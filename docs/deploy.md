@@ -12,6 +12,9 @@ Run **one instance only**. The AI run lock, rate-limit fallback and notification
 
 Required environment: `DATABASE_URL`, `FIREBASE_PROJECT_ID` (plus the Firebase admin credentials you already use locally), `APP_URL`, `PUBLIC_APP_URL`, `FIELD_ENCRYPTION_KEY`, `NEWSLETTER_SECRET`, `MENTOR_IP_HASH_KEY`, `REVIEWER_EMAIL`, an email sender (`RESEND_API_KEY` and `EMAIL_FROM` on your own domain), an AI key (`GROQ_API_KEY` or `OPENAI_API_KEY`), and the `COINPAYMENTS_*` values. Set `TRUST_PROXY=true` only when the API sits behind a proxy you control, and check that rate limits see real visitor addresses.
 
+## 3a. Frontend on Cloudflare Workers (what is deployed)
+`frontend/wrangler.jsonc` serves `dist/client` as static assets with `not_found_handling: "single-page-application"`, and `frontend/worker.js` forwards `/api/*` to the API (`API_ORIGIN`, `PROXY_KEY` as Worker variables). Do not add a `_redirects` file with `/page /index.html 200` rules: on Workers they turn into a 307 to `/` and every page link lands on the landing page. Unknown addresses show the app's own 404 page (with `noindex`), not a server 404. Set `REVIEWER_EMAIL=rishitsunku@gmail.com` on the API.
+
 ## 3. Frontend: Cloudflare Pages
 Build `npm run build` with `SITE_URL=https://your-domain` (and `VITE_TURNSTILE_SITE_KEY` if you use Turnstile). Publish `frontend/dist`. It contains `_headers`, `_redirects` and `404.html`.
 

@@ -72,3 +72,7 @@ Things built differently from the design boards, or not built. Each needs your d
 - Users page: grant, end plan, suspend and notes. Suspension is Firebase-side; already-open pages can read for up to an hour. Ending a plan does not refund.
 - Mentor verification now needs a camera-only live photo and 1 to 3 document images. This is a human comparison, not liveness or face recognition, and the copy says so. Browsers can in principle let a camera be virtual; the check is only as strong as the reviewer's judgement. Privacy Policy updated; `TERMS_VERSION` still not bumped. Existing mentor drafts must add these to submit.
 - My tickets now has an in-page New ticket form (the old link only opened the Help center).
+
+## Cloudflare Workers hosting
+- The site is deployed as a Worker with static assets, not Pages. `_redirects` rewrites caused a redirect to `/` on every page, so they are no longer written and `wrangler.jsonc` uses single-page-application handling. Result: unknown addresses return the app with HTTP 200 and the in-app 404 page (noindex) instead of a real 404 status.
+- Admin account is `rishitsunku@gmail.com` (set `REVIEWER_EMAIL` on the API; the code falls back to the same address).

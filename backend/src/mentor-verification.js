@@ -10,7 +10,7 @@ const editable=['draft','needs_info','rejected','revoked'];
 const DOC_KINDS=['certificate','id','other'],MAX_DOCS=3;
 const STATUSES=['pending','needs_info','approved','rejected','revoked'];
 // The one address allowed to review mentor applications. Set REVIEWER_EMAIL to change it without editing code.
-const adminEmail=(process.env.REVIEWER_EMAIL||'sairishitsunku@gmail.com').toLowerCase();
+const adminEmail=(process.env.REVIEWER_EMAIL||'rishitsunku@gmail.com').toLowerCase();
 // With REQUIRE_REVIEWER_MFA=true the reviewer must have turned on two-step sign-in and entered the code for this sign-in.
 const needsMfa=()=>process.env.REQUIRE_REVIEWER_MFA==='true';
 export const eligibleReviewer=u=>u.email_verified===true&&u.email?.toLowerCase()===adminEmail&&(!needsMfa()||u.mfa===true);

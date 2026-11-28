@@ -55,9 +55,10 @@ await writeFile(new URL('_headers', dist), rules);
 import { appPages, adminPages, publicPages, prefixPages } from '../src/routes.js';
 const known = [...new Set([...Object.keys(appPages), ...Object.keys(adminPages), ...publicPages.filter((p) => p !== '/'), ...prefixPages])];
 const redirectPages = known.filter((p) => !p.endsWith('/*'));
-await writeFile(new URL('_redirects', dist), redirectPages.map((p) => `${p} /index.html 200`).join('\n') + '\n');
+// No _redirects file: on Cloudflare Workers a `/page /index.html 200` rule becomes a 307 to `/`, which sent every page to the landing page. wrangler.jsonc uses single-page-application handling instead.
+void redirectPages;
 await writeFile(new URL('404.html', dist), html);
-console.log(`Wrote dist/_redirects (${known.length} pages) and dist/404.html.`);
+console.log(`Wrote dist/404.html (${known.length} known pages).`);
 
 // Search engines: sitemap and robots need the real address, so they are written only when SITE_URL is set (for example SITE_URL=https://ledgerline.app).
 const site = (process.env.SITE_URL ?? '').replace(/\/$/, '');
