@@ -42,9 +42,8 @@ export const billing={
     if(location.hash!=='#'+tab)history.replaceState(null,'',location.pathname+location.search+'#'+tab);
   });
   selectTab(location.hash.slice(1));
-  const activeOrderEnd=data.orders.find(o=>Date.parse(o.paid_until)>Date.now());
   el('summary').innerHTML='';
-  el('summary').append(node('span','Current plan','bill-summary-label'),node('strong',labels[data.current]??'Free','bill-summary-plan'),...(activeOrderEnd?[node('small','Active until '+formatDate(activeOrderEnd.paid_until))]:[]));
+  el('summary').append(node('span','Current plan','bill-summary-label'),node('strong',labels[data.current]??'Free','bill-summary-plan'),...(data.current!=='free'&&data.activeUntil?[node('small','Active until '+formatDate(data.activeUntil)+' · then back to Free unless you extend')]:[]));
   const paymentStatus=el('payment-status');
   const note=text=>{(payment.open?el('payment-message'):el('notice')).textContent=text;};
   function openPayment(){el('notice').textContent='';payment.showModal();}
@@ -53,16 +52,19 @@ export const billing={
   function choices(container,options,value,change){
    container.replaceChildren(...options.map(([key,label])=>{const b=button(label,()=>{const restore=document.activeElement===b;change(key);if(restore)Array.from(container.querySelectorAll('button')).find(next=>next.textContent===label)?.focus({preventScroll:true});});b.setAttribute('aria-pressed',String(key===value));return b;}));
   }
-  const price=(key,n)=>{const p=data.plans[key];if(n===12)return {total:p.yearly,intro:false};if(n===1&&data.introLeft?.[key]>0)return {total:p.intro,intro:true};return {total:p.monthly*n,intro:false};};
+  // First payment full price, second 30% off, third onward full price again. The server decides; this mirrors it for display.
+  const paid=key=>data.paidCount?.[key]??0;
+  const price=(key,n)=>{const p=data.plans[key],full=n===12?p.yearly:p.monthly*n;if(key!=='free'&&paid(key)===1)return {total:n===1?p.intro:Math.round(full*70)/100,full,intro:true};return {total:full,full,intro:false};};
   function termChange(key){term=key;months=key==='monthly'?1:12;paint();}
   function paint(){
    choices(el('period'),[['monthly','Monthly'],['yearly','Yearly · 2 months free']],term,termChange);
    const cards=Object.entries(labels).map(([key,label])=>{
     const card=node('article','','ws-card n-out bill-plan');card.dataset.selected=String(key===plan);
     const head=node('header');head.append(node('h2',label));if(key!=='free')head.append(node('small',key==='pro'?'Most chosen':'Verified mentors only'));
-    const intro=key!=='free'&&term==='monthly'&&data.introLeft?.[key]>0;
-    if(intro){const deal=node('div','','bill-deal'),was=node('s',money(data.plans[key].monthly),'bill-was');deal.append(was,node('span','30% off','bill-off'));card.append(head,deal);}else card.append(head);
-    card.append(node('strong',money(data.plans[key][intro?'intro':term]),'bill-price'),node('small',(intro?'30% off your first '+data.introLeft[key]+' month'+(data.introLeft[key]===1?'':'s')+' · ':'')+'per '+(term==='monthly'?'month':'year')));
+    const quote=price(key,term==='monthly'?1:12),intro=key!=='free'&&quote.intro;
+    if(intro){const deal=node('div','','bill-deal'),was=node('s',money(quote.full),'bill-was');deal.append(was,node('span','30% off','bill-off'));card.append(head,deal);}else card.append(head);
+    const per=term==='monthly'?'month':'year',next=key==='free'?'':paid(key)===0?' · First payment is full price, your next one is 30% off':paid(key)===1?' · 30% off this payment, the one after is full price':'';
+    card.append(node('strong',money(quote.total),'bill-price'),node('small','per '+per+next));
     const blurb={free:'Everything needed to journal and size trades safely.',pro:'Far higher limits on Trade replay, Mistake lab and Ask your journal, plus AI reports.',mentor:'Pro, plus private teaching spaces for your students.'};head.after(node('p',blurb[key]));
     const choose=button(key===data.current?'Current plan':key==='mentor'&&!data.verified?'Verify first':key===plan?'Selected':'Choose '+label,()=>{
      if(key==='mentor'&&!data.verified){location.assign('/mentor-verification');return;}plan=key;paint();
@@ -104,7 +106,7 @@ export const billing={
    const id=activeOrder;if(!id||!page.isConnected)return;
    try{
     const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder)return;
-    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();showConfirmation('payment','Your '+labels[state.plan]+' access is active.',()=>planReadyScreen(state.plan,data.plans[state.plan].features,()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/billing')));return;}
+    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await request('/api/billing/overview','GET').catch(()=>null);planReadyScreen(state.plan,data.plans[state.plan].features,()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/billing'),fresh?.activeUntil??null);});return;}
     if(!paymentStatus.querySelector('a')&&state.hosted_url){const link=node('a','Resume secure payment','btn btn-secondary');link.href=state.hosted_url;link.target='_blank';link.rel='noopener noreferrer';paymentStatus.append(link);}
     if(['expired','failed','cancelled'].includes(state.payment_state)){reset();note('That payment '+state.payment_state+'. If you already sent funds, they are checked automatically. Otherwise start again.');return;}
     if(state.payment_state==='underpaid')note('The amount sent was short. Our team reviews it, and nothing is lost.');

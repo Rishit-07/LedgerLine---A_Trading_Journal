@@ -1,8 +1,8 @@
 import {gsap} from 'gsap';
-import {node} from '../../pages/workspace-ui.js';
+import {node,formatDate} from '../../pages/workspace-ui.js';
 import './ready.css';
 
-export function planReadyScreen(plan,features,done){
+export function planReadyScreen(plan,features,done,until=null){
  const dialog=node('dialog','','plan-ready');
  dialog.setAttribute('aria-label','Your plan is ready');
  const glow=node('div','','pr-light'),wipe=node('div','','pr-wipe'),stage=node('div','','pr-stage');
@@ -11,7 +11,7 @@ export function planReadyScreen(plan,features,done){
  const name=plan==='mentor'?'Mentor':'Pro';
  card.append(node('small','Ledgerline'),node('strong',name),node('i','','pr-shine'));
  const title=node('h2');for(const word of ['You','are','on',name])title.append(node('span',word+' '));
- const caption=node('p','Your workspace is ready.'),chips=node('div','','pr-chips'),actions=node('div','','pr-actions');
+ const caption=node('p',until?'Your workspace is ready. Active until '+formatDate(until)+'.':'Your workspace is ready.'),chips=node('div','','pr-chips'),actions=node('div','','pr-actions');
  for(const feature of features){
   const chip=node('span',feature),tick=node('i','','pr-check');tick.setAttribute('aria-hidden','true');chip.prepend(tick);chips.append(chip);
  }

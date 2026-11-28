@@ -6,6 +6,7 @@ import {PERIODS,GRACE_DAYS,QUOTE_MINUTES,REMIND_DAYS,priceFor} from './billing-c
 import {coinpaymentsReady,createInvoice,getInvoice,verifyWebhook,classify} from './coinpayments.js';
 import {eligibleReviewer} from './mentor-verification.js';
 import {notify} from './notifications.js';
+import {activePlan} from './entitlements.js';
 import {readJson,send} from './http.js';
 
 const labelOf=plan=>plan==='mentor'?'Mentor':'Pro';
@@ -14,14 +15,13 @@ const fmt=d=>new Date(d).toISOString().slice(0,10);
 const log=(db,id,source,state,note=null)=>db.query('INSERT INTO payment_events(checkout_id,source,state,note) VALUES($1,$2,$3,$4)',[id,source,state,note]);
 
 /** Add the paid months to whatever the account already has, then record the invoice.
- *  Runs inside the caller's transaction, so access, intro use, invoice and log either all happen or none do. */
+ *  Runs inside the caller's transaction, so access, invoice and log either all happen or none do. */
 async function credit(db,order,transactionId,now,source){
  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,21))',[order.user_id]);
  const {rows:[s]}=await db.query(`SELECT greatest($3::timestamptz,coalesce((SELECT valid_until FROM report_subscriptions WHERE user_id=$1),$3::timestamptz),
    coalesce((SELECT expires_at FROM mentor_entitlements WHERE user_id=$1 AND active),$3::timestamptz))+make_interval(months=>$2) until`,[order.user_id,order.months,now]);
  await grant(db,order,s.until);
  await db.query("UPDATE report_checkouts SET paid_until=$2,payment_state='paid',needs_review=false,review_note=NULL WHERE id=$1",[order.id,s.until]);
- if(order.intro_months>0)await db.query('INSERT INTO intro_usage(user_id,plan,months_used) VALUES($1,$2,$3) ON CONFLICT(user_id,plan) DO UPDATE SET months_used=least(2,intro_usage.months_used+$3)',[order.user_id,order.plan,order.intro_months]);
  await invoice(db,order,transactionId,order.price_usd_cents);
  await log(db,order.id,source,'paid','Access until '+fmt(s.until));
  return s.until;
@@ -84,12 +84,15 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,21))',[claims.uid]);
    const {rows:[open]}=await db.query("SELECT id,hosted_url FROM report_checkouts WHERE user_id=$1 AND plan=$2 AND months=$3 AND method='Crypto' AND payment_state IN ('waiting','confirming') AND expires_at>$4 AND hosted_url IS NOT NULL",[claims.uid,plan,months,now()]);
    if(open){await db.query('COMMIT');return send(res,200,{id:open.id,url:open.hosted_url});}
-   const {rows:[u]}=await db.query(`SELECT coalesce((SELECT months_used FROM intro_usage WHERE user_id=$1 AND plan=$2),0)
-     +coalesce((SELECT sum(intro_months) FROM report_checkouts WHERE user_id=$1 AND plan=$2 AND paid_until IS NULL AND payment_state IN ('waiting','confirming') AND expires_at>$3),0) n`,[claims.uid,plan,now()]);
+   // Payments already made for this plan (refunded ones do not count), plus an open quote that already holds the 30% off, so two tabs cannot both get it.
+   const {rows:[u]}=await db.query(`SELECT
+     (SELECT count(*) FROM report_checkouts c WHERE c.user_id=$1 AND c.plan=$2 AND c.payment_state='paid'
+        AND NOT EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled'))
+     +(SELECT count(*) FROM report_checkouts WHERE user_id=$1 AND plan=$2 AND intro_months>0 AND paid_until IS NULL AND payment_state IN ('waiting','confirming') AND expires_at>$3) n`,[claims.uid,plan,now()]);
    price=priceFor(plan,months,Number(u.n));
    ({rows:[order]}=await db.query("INSERT INTO report_checkouts(user_id,term,plan,method,months,plan_ref,price_usd_cents,intro_months,recipient,expires_at) VALUES($1,$2,$3,'Crypto',$4,'coinpayments',$5,$6,$7,$8) RETURNING id",
     [claims.uid,months===12?'yearly':'monthly',plan,months,price.cents,price.intro,claims.email,new Date(now().getTime()+QUOTE_MINUTES*60000)]));
-   await log(db,order.id,'checkout','waiting',`${months} month(s), ${price.cents} cents${price.intro?' (intro)':''}`);
+   await log(db,order.id,'checkout','waiting',`${months} month(s), ${price.cents} cents${price.intro?' (30% off, second payment)':''}`);
    await db.query('COMMIT');
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
   try{
@@ -151,8 +154,10 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
   // The latest paid order per account and plan decides whether to remind.
   const {rows:latest}=await pool.query("SELECT DISTINCT ON (user_id,plan) id,user_id,plan,paid_until,renewal_action FROM report_checkouts WHERE method='Crypto' AND paid_until IS NOT NULL ORDER BY user_id,plan,paid_until DESC");
   for(const o of latest){
-   if(o.renewal_action==='cancel')continue;
    const days=(new Date(o.paid_until)-t)/864e5;
+   // Once the grace days are over, tell the account it is back on Free (only if nothing else keeps it on a paid plan).
+   if(days<=-GRACE_DAYS&&days>-(GRACE_DAYS+30)&&(await activePlan(pool,o.user_id,t)).plan==='free')await notify(pool,o.user_id,'billing',{title:'You are back on the Free plan',body:`Your ${labelOf(o.plan)} plan ended on ${fmt(o.paid_until)}. Your journal and data are kept. Extend any time to get ${labelOf(o.plan)} back.`,target:'/billing',dedupe:`free:${o.id}:${fmt(o.paid_until)}`});
+   if(o.renewal_action==='cancel')continue;
    for(const d of REMIND_DAYS)if(days>0&&days<=d)await notify(pool,o.user_id,'billing',{title:`Your ${labelOf(o.plan)} plan ends ${d===1?'tomorrow':'in '+d+' days'}`,body:'Extend it to keep access. Nothing renews by itself.',target:'/billing',dedupe:`remind${d}:${o.id}:${fmt(o.paid_until)}`});
    if(days<=0&&days>-GRACE_DAYS)await notify(pool,o.user_id,'billing',{title:`Your ${labelOf(o.plan)} plan has ended`,body:`You have until ${fmt(new Date(new Date(o.paid_until).getTime()+GRACE_DAYS*864e5))} to extend it.`,target:'/billing',dedupe:`grace:${o.id}:${fmt(o.paid_until)}`});
   }

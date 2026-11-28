@@ -15,23 +15,13 @@ export function initLandingPricing() {
   let term = 'monthly';
   let shown = false;
 
-  const deal = term_ => term_ === 'monthly';
-  // Paid plans, monthly: show the real price crossed out, a "30% off" tag, and the discounted price counting down to it.
-  const target = (key) => (deal(term) && PRICES[key].intro ? PRICES[key].intro : PRICES[key][term]);
-  const dealRow = (card, key) => {
-    let row = card.querySelector('.lp-deal');
-    if (!row) { row = document.createElement('div'); row.className = 'lp-deal'; const was = document.createElement('s'); was.className = 'lp-was'; const off = document.createElement('span'); off.className = 'lp-off'; off.textContent = '30% off'; row.append(was, off); card.querySelector('.lp-price').before(row); }
-    const on = deal(term) && Boolean(PRICES[key].intro);
-    row.hidden = !on;
-    row.querySelector('.lp-was').textContent = '$' + money(PRICES[key].monthly);
-    return row;
-  };
+  const target = (key) => PRICES[key][term];
   const text = (card, key) => {
     const p = PRICES[key];
     card.querySelector('.lp-per').textContent = key === 'free' ? 'forever' : term === 'monthly' ? 'a month' : 'a year';
     card.querySelector('[data-note]').textContent =
       key === 'free' ? 'No card, no trial clock.'
-        : term === 'monthly' ? `30% off your first 2 months, then $${money(p.monthly)} a month.`
+        : term === 'monthly' ? `First payment $${money(p.monthly)}. Your second payment is 30% off ($${money(p.intro)}), then $${money(p.monthly)} again.`
           : `About $${money(Math.round((p.yearly / 12) * 100) / 100)} a month. Two months free.`;
   };
   const tween = (el, to, from = 0) => {
@@ -49,10 +39,8 @@ export function initLandingPricing() {
     for (const card of root.querySelectorAll('[data-plan]')) {
       const key = card.dataset.plan, amt = card.querySelector('[data-count]');
       text(card, key);
-      const row = dealRow(card, key);
-      row.classList.remove('lp-deal-in'); if (!row.hidden && animate) { void row.offsetWidth; row.classList.add('lp-deal-in'); } else if (!row.hidden) row.classList.add('lp-deal-in', 'lp-deal-still');
       if (!animate) { amt.textContent = money(target(key)); continue; }
-      if (term === 'monthly' && !shown) tween(amt, target(key), PRICES[key].intro ? PRICES[key].monthly : 0);
+      if (term === 'monthly' && !shown) tween(amt, target(key));
       else { amt.classList.remove('roll'); void amt.offsetWidth; amt.classList.add('roll'); amt.textContent = money(target(key)); }
     }
   };
