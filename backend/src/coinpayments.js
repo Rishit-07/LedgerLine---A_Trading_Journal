@@ -10,8 +10,9 @@ const base = (env) => {
   return /\/api\/v\d+$/.test(raw) ? raw : raw + '/api/v1';
 };
 
-export function sign(secret, { method, url, clientId, timestamp, body = '' }) {
-  return createHmac('sha256', secret).update(`${method}${url}${clientId}${timestamp}${body}`).digest('base64');
+/* CoinPayments signs the text with a leading byte order mark (U+FEFF) before the method. */
+export function sign(secret, { method, url, clientId, timestamp, body = '' }, bom = true) {
+  return createHmac('sha256', secret).update(`${bom ? '\ufeff' : ''}${method}${url}${clientId}${timestamp}${body}`).digest('base64');
 }
 async function call(env, fetcher, method, path, data) {
   const url = base(env) + path, timestamp = new Date().toISOString().split('.')[0], body = data ? JSON.stringify(data) : '';
@@ -42,9 +43,8 @@ export function verifyWebhook(raw, headers, env, now = Date.now()) {
   if (!secret || client !== env.COINPAYMENTS_CLIENT_ID || typeof ts !== 'string' || typeof sig !== 'string') return false;
   const at = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(ts) ? ts : ts + 'Z');
   if (!Number.isFinite(at) || Math.abs(now - at) > 5 * 60000) return false;
-  const want = Buffer.from(sign(secret, { method: 'POST', url: webhookUrl(env), clientId: client, timestamp: ts, body: raw.toString('utf8') }));
-  const got = Buffer.from(sig);
-  return want.length === got.length && timingSafeEqual(want, got);
+  const got = Buffer.from(sig), parts = { method: 'POST', url: webhookUrl(env), clientId: client, timestamp: ts, body: raw.toString('utf8') };
+  return [true, false].some((bom) => { const want = Buffer.from(sign(secret, parts, bom)); return want.length === got.length && timingSafeEqual(want, got); });
 }
 
 /** Map CoinPayments' invoice state to ours. Anything unrecognised is held for review, never credited. */
