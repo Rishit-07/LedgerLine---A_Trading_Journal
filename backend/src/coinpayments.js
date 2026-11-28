@@ -17,7 +17,7 @@ export function sign(secret, { method, url, clientId, timestamp, body = '' }, bo
 async function call(env, fetcher, method, path, data) {
   const url = base(env) + path, timestamp = new Date().toISOString().split('.')[0], body = data ? JSON.stringify(data) : '';
   const response = await fetcher(url, { method, headers: { 'Content-Type': 'application/json', 'X-CoinPayments-Client': env.COINPAYMENTS_CLIENT_ID, 'X-CoinPayments-Timestamp': timestamp, 'X-CoinPayments-Signature': sign(env.COINPAYMENTS_CLIENT_SECRET, { method, url, clientId: env.COINPAYMENTS_CLIENT_ID, timestamp, body }) }, body: body || undefined, signal: AbortSignal.timeout(12000) });
-  if (!response.ok) throw Object.assign(new Error('CoinPayments refused the request'), { status: response.status, detail: (await response.text().catch(() => '')).slice(0, 300) });
+  if (!response.ok) throw Object.assign(new Error('CoinPayments refused the request'), { status: response.status, detail: (await response.text().catch(() => '')).slice(0, 1500) });
   return response.json();
 }
 const first = (r) => r?.invoices?.[0] ?? r;
