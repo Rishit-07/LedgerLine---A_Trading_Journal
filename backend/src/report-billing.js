@@ -99,8 +99,9 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    const inv=await createInvoice(env,fetcher,{order:order.id,cents:price.cents,title:`Ledgerline ${labelOf(plan)} · ${months} month${months===1?'':'s'}`,email:claims.email});
    await pool.query('UPDATE report_checkouts SET provider_ref=$2,hosted_url=$3 WHERE id=$1',[order.id,inv.id,inv.link]);
    send(res,201,{id:order.id,url:inv.link,cents:price.cents,intro:price.intro>0});
-  }catch{
-   await pool.query("UPDATE report_checkouts SET payment_state='failed' WHERE id=$1",[order.id]);await log(pool,order.id,'checkout','failed','Provider refused the invoice').catch(()=>{});
+  }catch(e){
+   console.error('CoinPayments checkout failed:',e.status??'',e.message,e.detail??'');
+   await pool.query("UPDATE report_checkouts SET payment_state='failed' WHERE id=$1",[order.id]);await log(pool,order.id,'checkout','failed','Provider refused the invoice'+(e.status?' (HTTP '+e.status+')':'')).catch(()=>{});
    send(res,502,{error:'Could not open checkout. Please try again.'});
   }
  }

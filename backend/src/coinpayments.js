@@ -4,7 +4,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export const coinpaymentsReady = (env) => Boolean(env.COINPAYMENTS_CLIENT_ID && env.COINPAYMENTS_CLIENT_SECRET && /^https:\/\//.test(env.PUBLIC_APP_URL ?? ''));
 export const webhookUrl = (env) => env.COINPAYMENTS_WEBHOOK_URL || new URL('/api/billing/coinpayments/webhook', env.PUBLIC_APP_URL).href;
-const base = (env) => (env.COINPAYMENTS_API_BASE || 'https://api.coinpayments.com/api/v1').replace(/\/$/, '');
+const base = (env) => {
+  // The integration page shows the host only (https://a-api.coinpayments.net); the API lives under /api/v1.
+  const raw = (env.COINPAYMENTS_API_BASE || 'https://a-api.coinpayments.net').replace(/\/$/, '');
+  return /\/api\/v\d+$/.test(raw) ? raw : raw + '/api/v1';
+};
 
 export function sign(secret, { method, url, clientId, timestamp, body = '' }) {
   return createHmac('sha256', secret).update(`${method}${url}${clientId}${timestamp}${body}`).digest('base64');
@@ -12,7 +16,7 @@ export function sign(secret, { method, url, clientId, timestamp, body = '' }) {
 async function call(env, fetcher, method, path, data) {
   const url = base(env) + path, timestamp = new Date().toISOString().split('.')[0], body = data ? JSON.stringify(data) : '';
   const response = await fetcher(url, { method, headers: { 'Content-Type': 'application/json', 'X-CoinPayments-Client': env.COINPAYMENTS_CLIENT_ID, 'X-CoinPayments-Timestamp': timestamp, 'X-CoinPayments-Signature': sign(env.COINPAYMENTS_CLIENT_SECRET, { method, url, clientId: env.COINPAYMENTS_CLIENT_ID, timestamp, body }) }, body: body || undefined, signal: AbortSignal.timeout(12000) });
-  if (!response.ok) throw Object.assign(new Error('CoinPayments refused the request'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error('CoinPayments refused the request'), { status: response.status, detail: (await response.text().catch(() => '')).slice(0, 300) });
   return response.json();
 }
 const first = (r) => r?.invoices?.[0] ?? r;
