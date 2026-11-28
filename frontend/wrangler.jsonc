@@ -3,7 +3,9 @@
   "name": "ledgerline",
   "compatibility_date": "2026-11-28",
   "main": "./worker.js",
+  // Keep API_ORIGIN, PROXY_KEY and other dashboard variables when this config is deployed.
   "keep_vars": true,
+  "observability": { "enabled": true },
   "assets": {
     "not_found_handling": "single-page-application",
     "html_handling": "drop-trailing-slash",

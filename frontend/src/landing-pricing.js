@@ -2,8 +2,8 @@
    The prices below must match backend/src/billing-config.js (a backend test checks this). */
 const PRICES = {
   free: { monthly: 0, yearly: 0 },
-  pro: { monthly: 5.99, yearly: 59, intro: 2.99 },
-  mentor: { monthly: 17.99, yearly: 179, intro: 8.99 },
+  pro: { monthly: 5.99, yearly: 59, intro: 4.19 },
+  mentor: { monthly: 17.99, yearly: 179, intro: 12.59 },
 };
 const money = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
 
@@ -21,12 +21,13 @@ export function initLandingPricing() {
     card.querySelector('.lp-per').textContent = key === 'free' ? 'forever' : term === 'monthly' ? 'a month' : 'a year';
     card.querySelector('[data-note]').textContent =
       key === 'free' ? 'No card, no trial clock.'
-        : term === 'monthly' ? `Intro price: $${money(p.intro)} a month for your first 2 months, then $${money(p.monthly)}.`
+        : term === 'monthly' ? `First payment $${money(p.monthly)}. Your second payment is 30% off ($${money(p.intro)}), then $${money(p.monthly)} again.`
           : `About $${money(Math.round((p.yearly / 12) * 100) / 100)} a month. Two months free.`;
   };
   const tween = (el, to, from = 0) => {
     if (reduce) { el.textContent = money(to); return; }
     const start = performance.now(), dur = 900;
+    setTimeout(() => { el.textContent = money(to); }, dur + 250); // a hidden tab pauses animation frames: never leave the number part-way
     const step = (now) => {
       const t = Math.min(1, (now - start) / dur), e = 1 - (1 - t) ** 3;
       el.textContent = money(Math.round((from + (to - from) * e) * 100) / 100);

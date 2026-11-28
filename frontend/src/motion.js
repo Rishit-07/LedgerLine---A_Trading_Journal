@@ -70,7 +70,7 @@ export function initMotion() {
       });
     });
 
-    const counters = all('[data-count]');
+    const counters = all('[data-count]:not(.lp-amt)'); // price amounts are driven by landing-pricing.js
     counters.forEach((element) => {
       const target = Number(element.dataset.count);
       const decimals = Number(element.dataset.dec);

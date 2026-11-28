@@ -25,11 +25,15 @@ test('only a Completed invoice with the right total is credited',()=>{
  assert.equal(classify({state:'Cancelled'},499).state,'cancelled');
  assert.equal(classify({state:'Mystery'},499).state,'needs_review');
 });
-test('intro price: one monthly period at a time, twice, never for 3 months or a year',()=>{
- assert.deepEqual(priceFor('pro',1,0),{cents:PRICES.pro.intro,intro:1});
+test('first payment full price, second 30% off, then full price again',()=>{
+ assert.deepEqual(priceFor('pro',1,0),{cents:PRICES.pro.monthly,intro:0});
  assert.deepEqual(priceFor('pro',1,1),{cents:PRICES.pro.intro,intro:1});
  assert.deepEqual(priceFor('pro',1,2),{cents:PRICES.pro.monthly,intro:0});
+ assert.deepEqual(priceFor('pro',1,9),{cents:PRICES.pro.monthly,intro:0});
  assert.deepEqual(priceFor('mentor',3,0),{cents:PRICES.mentor.monthly*3,intro:0});
+ assert.deepEqual(priceFor('mentor',3,1),{cents:Math.round(PRICES.mentor.monthly*3*.7),intro:1});
  assert.deepEqual(priceFor('mentor',12,0),{cents:PRICES.mentor.yearly,intro:0});
+ assert.deepEqual(priceFor('mentor',12,1),{cents:Math.round(PRICES.mentor.yearly*.7),intro:1});
+ assert.equal(priceFor('pro',2,0),null);
  assert.equal(priceFor('free',1,0),null);assert.equal(priceFor('pro',2,0),null);
 });
