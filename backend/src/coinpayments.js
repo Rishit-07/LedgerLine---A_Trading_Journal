@@ -38,12 +38,12 @@ export async function createInvoice(env, fetcher, { order, cents, title, email }
     clientId: env.COINPAYMENTS_CLIENT_ID, invoiceId: order, currency: 'USD', description: title,
     buyer: email ? { emailAddress: email } : undefined,
     items: [{ name: title, quantity: { value: 1, type: 2 }, originalAmount: money(env, cents), amount: money(env, cents) }],
-    amount: { currencyId: USD_ID(env), breakdown: { subtotal: money(env, cents) }, total: money(env, cents) },
+    amount: { ...money(env, cents), breakdown: { subtotal: money(env, cents) } },
   }));
   const link = r.checkoutLink ?? r.link;
   if (!r.id || typeof link !== 'string' || !link.startsWith('https://')) throw new Error('Invalid invoice');
   // Never hand out a checkout whose total differs from the price we set.
-  const echoed = dollars(r.amount?.total);
+  const echoed = dollars(r.amount?.total ?? r.amount);
   if (Number.isFinite(echoed) && Math.round(echoed * 100) !== cents) throw new Error('Invoice total does not match the price');
   return { id: String(r.id), link };
 }
@@ -62,7 +62,7 @@ export function verifyWebhook(raw, headers, env, now = Date.now()) {
 /** Map CoinPayments' invoice state to ours. Anything unrecognised is held for review, never credited. */
 export function classify(invoice, expectedCents) {
   const state = String(invoice?.state ?? invoice?.status ?? '').toLowerCase();
-  const total = dollars(invoice?.amount?.total ?? invoice?.total);
+  const total = dollars(invoice?.amount?.total ?? invoice?.amount ?? invoice?.total);
   if (state === 'completed') {
     if (!Number.isFinite(total) || Math.round(total * 100) !== expectedCents) return { state: 'needs_review', note: 'Invoice total does not match the order.' };
     return { state: 'paid' };
