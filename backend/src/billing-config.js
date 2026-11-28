@@ -47,5 +47,5 @@ export const AI_TOKENS = {
 /* Rewards. A journaling-streak badge on this list earns one voucher (once per account per badge). The voucher gives Pro for
    VOUCHER_PRO_MONTHS month and must be claimed within VOUCHER_CLAIM_DAYS days of being issued. Change the numbers here only. */
 export const VOUCHER_BADGES = ['streak-100'];
-export const VOUCHER_CLAIM_DAYS = 30;
+export const VOUCHER_CLAIM_DAYS = 15;
 export const VOUCHER_PRO_MONTHS = 1;

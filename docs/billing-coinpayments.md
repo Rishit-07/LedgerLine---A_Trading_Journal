@@ -65,5 +65,5 @@ My tickets has a New ticket form (topic, priority, subject, message) that create
 
 ## Receipts and rewards
 - Billing → Payments & receipts lists every crypto checkout. Paid ones open an animated receipt sheet (also shown right after payment, once the plan-ready screen closes) and download as a PDF.
-- Rewards (`/rewards`): journaling-streak milestones (100 days) issue a voucher for 1 month of Pro, claimable for 30 days. Claiming never counts as a payment, so it does not affect the first-payment/second-payment discount rule. Migration **055** adds `reward_vouchers`.
+- Rewards (`/rewards`): journaling-streak milestones (100 days) issue a voucher for 1 month of Pro, claimable for 15 days. Claiming never counts as a payment, so it does not affect the first-payment/second-payment discount rule. Migration **055** adds `reward_vouchers`.
 - Certificates are PDFs for every earned badge (process wording only, no results or money).

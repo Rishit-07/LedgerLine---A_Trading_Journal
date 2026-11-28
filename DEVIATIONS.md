@@ -78,6 +78,6 @@ Things built differently from the design boards, or not built. Each needs your d
 - Admin account is `rishitsunku@gmail.com` (set `REVIEWER_EMAIL` on the API; the code falls back to the same address).
 
 ## Rewards and receipts
-- "Chance to win" free Pro is a deterministic voucher earned at the 100-day journaling streak, not a random draw. It gives one month of Pro (with the standard 3-day grace) and must be claimed within 30 days of issue. A Mentor plan holder cannot claim until Mentor ends; the voucher is kept.
+- "Chance to win" free Pro is a deterministic voucher earned at the 100-day journaling streak, not a random draw. It gives one month of Pro (with the standard 3-day grace) and must be claimed within 15 days of issue. A Mentor plan holder cannot claim until Mentor ends; the voucher is kept.
 - Certificates carry a certificate number but there is no public verification page.
 - Certificate artwork is a custom Ledgerline seal per badge category, not the badge icon.
