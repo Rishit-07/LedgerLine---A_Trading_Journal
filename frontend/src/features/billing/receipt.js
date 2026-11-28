@@ -1,0 +1,46 @@
+import {node,button,formatDate} from '../../pages/workspace-ui.js';
+import './receipt.css';
+
+const names={pro:'Pro',mentor:'Mentor'};
+export const receiptNumber=id=>'LL-'+String(id).padStart(6,'0');
+const money=cents=>'$'+(cents/100).toFixed(2);
+const stamp=value=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZoneName:'short'}).format(new Date(value));
+const period=months=>months===1?'1 month':months+' months';
+
+export function downloadReceipt(request,payment,onError){
+ return request('/api/billing/invoice?id='+payment.invoice_id,'GET').then(({pdf})=>{
+  const a=node('a');a.download='Ledgerline-receipt-'+receiptNumber(payment.invoice_id)+'.pdf';a.href='data:application/pdf;base64,'+pdf;a.click();
+ }).catch(e=>onError?.(e.message));
+}
+
+export function receiptSheet(payment,{request,onClose,note}={}){
+ const dialog=node('dialog','','rc-dialog');dialog.setAttribute('aria-label','Receipt');
+ const sheet=node('article','','rc-sheet');
+ const rows=[
+  ['Receipt no.',receiptNumber(payment.invoice_id)],
+  ['Paid on',stamp(payment.paid_at||payment.created_at)],
+  ['Plan',(names[payment.plan]||payment.plan)+' · '+period(payment.months)],
+  ['Active until',formatDate(payment.paid_until)],
+  ['Method','Crypto via CoinPayments'],
+  ['Transaction',payment.transaction_id||'—'],
+  ['Status',payment.refunded?'Refunded':'Paid']
+ ];
+ const head=node('header','','rc-head');
+ head.append(node('small','Ledgerline'),node('h2',payment.refunded?'Receipt (refunded)':'Payment received'));
+ const list=node('dl','','rc-rows');
+ rows.forEach(([k,v],i)=>{const row=node('div','','rc-row');row.style.setProperty('--rc-i',i);row.append(node('dt',k),node('dd',v));list.append(row);});
+ const total=node('div','','rc-total');total.style.setProperty('--rc-i',rows.length);
+ total.append(node('span','Total paid'),node('strong',money(payment.price_usd_cents)));
+ sheet.append(head,list);
+ if(payment.discounted){const d=node('p','30% second-payment discount applied.','rc-note');d.style.setProperty('--rc-i',rows.length);sheet.append(d);}
+ sheet.append(total);
+ const actions=node('div','','rc-actions');
+ const close=()=>dialog.close();
+ const pdf=button('Download PDF',async()=>{pdf.disabled=true;await downloadReceipt(request,payment,note);pdf.disabled=false;});
+ pdf.classList.add('btn','btn-secondary');
+ const done=button('Done',close);done.classList.add('btn','btn-primary');
+ actions.append(pdf,done);sheet.append(actions);dialog.append(sheet);
+ dialog.addEventListener('close',()=>{dialog.remove();onClose?.();});
+ document.body.append(dialog);dialog.showModal();done.focus({preventScroll:true});
+ return dialog;
+}

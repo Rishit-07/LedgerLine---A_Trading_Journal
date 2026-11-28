@@ -2,6 +2,7 @@ import {showConfirmation} from '../../components/confirmation-motion.js';
 import {node,button,formatDate,formatResetCountdown} from '../../pages/workspace-ui.js';
 import {playBillingIntro,processingCard} from '../../components/billing-ready.js';
 import {planReadyScreen} from './plan-ready.js';
+import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
 import './page.css';
 
 const labels={free:'Free',pro:'Pro',mentor:'Mentor'};
@@ -14,12 +15,12 @@ const money=v=>'$'+(Number.isInteger(Number(v))?Number(v):Number(v).toFixed(2));
 const cents=(v,cur)=>(cur==='USD'?'$':'₹')+(v/100).toFixed(2);
 const section=(key,title)=>'<section class="ws-card n-out bill-section"><h2>'+title+'</h2><div data-bill="'+key+'"></div></section>';
 export const billing={
- title:'Billing',description:'Your plan, how you pay, and your invoices.',endpoint:'/api/billing/overview',
+ title:'Billing',description:'Your plan, how you pay, and your receipts.',endpoint:'/api/billing/overview',
  content:'<div class="bill-board n-out"><div data-bill="notice" role="status"></div>'
-  + '<div class="bill-topbar"><div class="bill-summary" data-bill="summary"></div><nav class="bill-tabs n-in" aria-label="Billing sections" role="tablist"><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="plans" aria-selected="true">Plans</button><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="usage" aria-selected="false">Usage</button><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="invoices" aria-selected="false">Invoices &amp; details</button></nav></div>'
+  + '<div class="bill-topbar"><div class="bill-summary" data-bill="summary"></div><nav class="bill-tabs n-in" aria-label="Billing sections" role="tablist"><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="plans" aria-selected="true">Plans</button><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="usage" aria-selected="false">Usage</button><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="invoices" aria-selected="false">Payments &amp; receipts</button></nav></div>'
   + '<div data-bill-panel="plans"><header class="bill-head"><div><h2>Choose your plan</h2><p class="bill-sample">Prices in US dollars. Prepaid in crypto, nothing renews by itself.</p></div><div class="bill-period n-in" data-bill="period"></div></header><div class="bill-plans" data-bill="plans"></div><footer class="bill-footer"><div data-bill="actions"></div><small>Prepaid. Nothing renews by itself. We remind you 7 days and 1 day before it ends.</small></footer><details class="bill-compare-wrap n-in"><summary>Compare all features and limits</summary><div class="bill-section" data-bill="compare"></div></details></div>'
   + '<div data-bill-panel="usage" hidden>'+section('usage','Usage this month')+'</div>'
-  + '<div data-bill-panel="invoices" hidden><div class="bill-columns"><aside>'+section('profile','Billing details')+section('invoices','Invoices')+'</aside></div><p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
+  + '<div data-bill-panel="invoices" hidden><div class="bill-columns"><aside>'+section('profile','Billing details')+section('invoices','Payments and receipts')+'</aside></div><p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
   + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title"><header><h2 id="bill-payment-title">Pay with crypto</h2><button class="btn btn-secondary" type="button" data-close-payment>Close</button></header><p data-bill="payment-plan"></p><div data-bill="crypto"></div><div data-bill="payment-status"><span data-bill="payment-message" role="status"></span></div><div data-bill="confirm-payment"></div></dialog></div>',
  async bind(page,{data,request,uid}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
@@ -106,7 +107,7 @@ export const billing={
    const id=activeOrder;if(!id||!page.isConnected)return;
    try{
     const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder)return;
-    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await request('/api/billing/overview','GET').catch(()=>null);planReadyScreen(state.plan,data.plans[state.plan].features,()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/billing'),fresh?.activeUntil??null);});return;}
+    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await request('/api/billing/overview','GET').catch(()=>null);const go=()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/billing');const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
     if(!paymentStatus.querySelector('a')&&state.hosted_url){const link=node('a','Resume secure payment','btn btn-secondary');link.href=state.hosted_url;link.target='_blank';link.rel='noopener noreferrer';paymentStatus.append(link);}
     if(['expired','failed','cancelled'].includes(state.payment_state)){reset();note('That payment '+state.payment_state+'. If you already sent funds, they are checked automatically. Otherwise start again.');return;}
     if(state.payment_state==='underpaid')note('The amount sent was short. Our team reviews it, and nothing is lost.');
@@ -125,8 +126,11 @@ export const billing={
   const form=node('form','','ws-form');for(const [name,label] of [['billing_name','Name on invoice'],['gstin','GSTIN (optional)'],['address','Billing address']]){const field=node('label',label),input=node('input');input.name=name;input.value=data.profile[name]??'';input.required=name==='billing_name';field.append(input);form.append(field);}
   const save=node('button','Save details','btn btn-secondary');form.append(node('p','Invoices are sent to '+data.profile.email),save);el('profile').append(form);
   form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await request('/api/billing/profile','PUT',Object.fromEntries(new FormData(form)));note('Invoice details saved.');}catch(err){note(err.message);}finally{save.disabled=false;}};
-  for(const row of data.invoices){const entry=node('div','','bill-invoice');entry.append(node('strong','LL-'+String(row.id).padStart(6,'0')),node('span',formatDate(row.created_at)),node('span',row.method+' · '+cents(row.amount_paise,row.currency)),button('PDF',async()=>{try{const {pdf}=await request('/api/billing/invoice?id='+row.id,'GET');const a=node('a');a.download='Ledgerline-'+row.id+'.pdf';a.href='data:application/pdf;base64,'+pdf;a.click();}catch(e){note(e.message);}}));el('invoices').append(entry);}
-  if(!data.invoices.length)el('invoices').append(node('p','Your first invoice appears here after payment.'));
+  const statusText=r=>r.refunded?'Refunded':r.payment_state==='paid'?'Paid':({expired:'Expired',failed:'Failed',cancelled:'Cancelled',underpaid:'Underpaid',needs_review:'Under review',confirming:'Confirming'})[r.payment_state]||'Pending';
+  for(const row of data.payments){const entry=node('div','','bill-invoice');const detail=node('span',formatDate(row.created_at)+' · '+labels[row.plan]+' '+row.months+(row.months===1?' month':' months')+(row.discounted?' · 30% off':''));entry.append(node('strong',row.invoice_id?receiptNumber(row.invoice_id):'Pending'),detail,node('span',cents(row.price_usd_cents,'USD')+' · '+statusText(row)));
+   if(row.invoice_id){entry.append(button('View',()=>receiptSheet(row,{request,note})),button('PDF',()=>downloadReceipt(request,row,note)));}
+   el('invoices').append(entry);}
+  if(!data.payments.length)el('invoices').append(node('p','Your first receipt appears here after payment.'));
   const ended=data.orders.find(o=>Date.parse(o.paid_until)<Date.now());if(ended)note('Your '+labels[ended.plan]+' period ended. Extend within 3 days to keep access.');
   paint();const saved=JSON.parse(sessionStorage.getItem(orderKey)||'null');if(saved){busy=true;activeOrder=saved.id;paint();openPayment();note('Checking payment status…');poll();}
   window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);},{once:true});

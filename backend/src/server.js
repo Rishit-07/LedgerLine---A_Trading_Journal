@@ -38,6 +38,7 @@ import { runStreakMaintenance } from './streak-maintenance.js';
 import { prepareWelcome, readMailConfig, startWelcomeDelivery } from './welcome-email.js';
 import { createTurnstile } from './turnstile.js';
 import { createBillingAdminApi } from './billing-admin.js';
+import { createRewardsApi } from './rewards.js';
 import { createAdminUsersApi } from './admin-users.js';
 import { createAdminHubApi } from './admin-hub.js';
 
@@ -190,6 +191,7 @@ const reports=reportApi(pool,authenticateRequest);
 const billing=billingApiHandlers.handler;
 const turnstile = createTurnstile();
 const billingAdmin = createBillingAdminApi(pool, { authenticate: authenticateRequest });
+const rewards = createRewardsApi(pool, { authenticate: authenticateRequest });
 const adminHub = createAdminHubApi(pool, { authenticate: authenticateRequest });
 const adminUsers = createAdminUsersApi(pool, { authenticate: authenticateRequest, auth });
 const routes = new Map([
@@ -198,6 +200,8 @@ const routes = new Map([
   ['/api/billing/checkout',{methods:['POST','GET'],handler:billing}],
   ['/api/billing/needs-review',{methods:['GET','POST'],handler:billing}],
   ['/api/billing-admin',{methods:['GET','POST'],handler:billingAdmin.handler}],
+  ['/api/rewards',{methods:['GET','POST'],handler:rewards.handler}],
+  ['/api/rewards/certificate',{methods:['GET'],handler:rewards.handler}],
   ['/api/admin',{methods:['GET'],handler:adminHub.handler}],
   ['/api/admin-users',{methods:['GET','POST'],handler:adminUsers.handler}],
   ['/api/admin-audit',{methods:['GET'],handler:adminUsers.audit}],
@@ -338,6 +342,7 @@ if (process.env.STREAK_NEON_SCHEDULE !== 'true') {
     running = true;
     try { await mentorTools.sweep(); } catch { console.error('Mentor tools maintenance failed.'); }
     try { await billingApiHandlers.sweep(); } catch { console.error('Billing maintenance failed.'); }
+    try { await rewards.sweep(); } catch { console.error('Rewards maintenance failed.'); }
     try { await mentorship.sweep(); } catch { console.error('Mentorship maintenance failed.'); }
     try { await newsletter.sendDueIssues(); } catch { console.error('Newsletter sending failed.'); }
     try { await flushPending(pool); } catch { console.error('Held notifications could not be sent.'); }

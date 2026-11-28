@@ -34,7 +34,7 @@ Prices are in US dollars and live in `backend/src/billing-config.js`. The landin
 3. Point payouts at your Trust Wallet (see `docs/payout-setup.md`).
 4. **Run a sandbox test before launch.** The invoice request body follows CoinPayments' public docs as far as they could be read, but it has not been run against a real account. Make a test payment for each plan and confirm access, the invoice and the receipt email.
 5. Confirm the prices, and have an accountant confirm how GST and invoices apply to USD crypto sales. Set `BILLING_*` variables only after that.
-6. Run migrations 031, 032, 040, 050, 051, 052, 053 and 054 (in that order; rollbacks are in `database/rollback`).
+6. Run migrations 031, 032, 040, 050, 051, 052, 053, 054 and 055 (in that order; rollbacks are in `database/rollback`).
 7. Keep the API process running: expired and stuck checkouts are cleaned up by `sweep()` every 5 minutes inside the server. It is skipped when `STREAK_NEON_SCHEDULE=true`, so if you set that, run the maintenance from your own scheduler instead.
 8. Set `REVIEWER_EMAIL` in production so the built-in fallback is not used.
 9. After the first real payment, check the needs-review list and the webhook log before announcing the plans.
@@ -62,3 +62,8 @@ Run migration **054** (`admin_user_notes`, mentor live photo and documents) befo
 
 ## Support tickets (users)
 My tickets has a New ticket form (topic, priority, subject, message) that creates the ticket for the signed-in account without the visitor bot check. The Help center form still works for visitors.
+
+## Receipts and rewards
+- Billing → Payments & receipts lists every crypto checkout. Paid ones open an animated receipt sheet (also shown right after payment, once the plan-ready screen closes) and download as a PDF.
+- Rewards (`/rewards`): journaling-streak milestones (30 and 100 days) issue a voucher for 1 month of Pro, claimable for 30 days. Claiming never counts as a payment, so it does not affect the first-payment/second-payment discount rule. Migration **055** adds `reward_vouchers`.
+- Certificates are PDFs for every earned badge (process wording only, no results or money).

@@ -11,6 +11,7 @@ import { plan } from './workspace-community.js';
 import { coach } from './coach-page.js';
 import { portfolio } from './workspace-portfolio.js';
 import {application} from '../features/spaces/application.js';
+import {rewardsPage} from '../features/rewards/page.js';
 import {ticketsPage} from '../features/tickets/user.js';
 import {mentorshipPage,mentorJoinPage} from '../features/mentorship/page.js';
 import {notificationsPage} from '../features/notifications/page.js';
@@ -18,7 +19,7 @@ import { calendar } from './workspace-calendar.js';
 import { button } from './workspace-ui.js';
 import { showSkeleton } from '../skeleton.js';
 
-const pages = { billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
+const pages = { billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
 
 export async function renderWorkspace(landing, { path, request, uid, name, photoUrl, signOut }) {
   const mode=path.slice(1);

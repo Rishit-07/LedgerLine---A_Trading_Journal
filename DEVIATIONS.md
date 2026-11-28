@@ -76,3 +76,8 @@ Things built differently from the design boards, or not built. Each needs your d
 ## Cloudflare Workers hosting
 - The site is deployed as a Worker with static assets, not Pages. `_redirects` rewrites caused a redirect to `/` on every page, so they are no longer written and `wrangler.jsonc` uses single-page-application handling. Result: unknown addresses return the app with HTTP 200 and the in-app 404 page (noindex) instead of a real 404 status.
 - Admin account is `rishitsunku@gmail.com` (set `REVIEWER_EMAIL` on the API; the code falls back to the same address).
+
+## Rewards and receipts
+- "Chance to win" free Pro is a deterministic voucher earned at the 30- and 100-day journaling streaks, not a random draw. It gives one month of Pro (with the standard 3-day grace) and must be claimed within 30 days of issue. A Mentor plan holder cannot claim until Mentor ends; the voucher is kept.
+- Certificates carry a certificate number but there is no public verification page.
+- Certificate artwork is a custom Ledgerline seal per badge category, not the badge icon.

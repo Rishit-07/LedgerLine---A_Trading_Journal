@@ -18,6 +18,7 @@ export const appPages = {
   '/mistake': 'Mistake lab',
   '/reports': 'AI Reports',
   '/badges': 'Badges',
+  '/rewards': 'Rewards',
   '/portfolio': 'Portfolio',
   '/people': 'People',
   '/spaces': 'Mentor spaces',
