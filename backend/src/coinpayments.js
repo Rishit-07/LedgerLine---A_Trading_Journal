@@ -38,7 +38,7 @@ export async function createInvoice(env, fetcher, { order, cents, title, email }
     clientId: env.COINPAYMENTS_CLIENT_ID, invoiceId: order, currency: 'USD', description: title,
     buyer: email ? { emailAddress: email } : undefined,
     items: [{ name: title, quantity: { value: 1, type: 2 }, originalAmount: money(env, cents), amount: money(env, cents) }],
-    amount: { breakdown: { subtotal: money(env, cents) }, total: money(env, cents) },
+    amount: { currencyId: USD_ID(env), breakdown: { subtotal: money(env, cents) }, total: money(env, cents) },
   }));
   const link = r.checkoutLink ?? r.link;
   if (!r.id || typeof link !== 'string' || !link.startsWith('https://')) throw new Error('Invalid invoice');
