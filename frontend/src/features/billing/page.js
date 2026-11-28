@@ -61,7 +61,8 @@ export const billing={
     const card=node('article','','ws-card n-out bill-plan');card.dataset.selected=String(key===plan);
     const head=node('header');head.append(node('h2',label));if(key!=='free')head.append(node('small',key==='pro'?'Most chosen':'Verified mentors only'));
     const intro=key!=='free'&&term==='monthly'&&data.introLeft?.[key]>0;
-    card.append(head,node('strong',money(data.plans[key][term]),'bill-price'),node('small',(intro?'Intro price: '+money(data.plans[key].intro)+' for your first '+data.introLeft[key]+' month'+(data.introLeft[key]===1?'':'s')+' · ':'')+'per '+(term==='monthly'?'month':'year')));
+    if(intro){const deal=node('div','','bill-deal'),was=node('s',money(data.plans[key].monthly),'bill-was');deal.append(was,node('span','30% off','bill-off'));card.append(head,deal);}else card.append(head);
+    card.append(node('strong',money(data.plans[key][intro?'intro':term]),'bill-price'),node('small',(intro?'30% off your first '+data.introLeft[key]+' month'+(data.introLeft[key]===1?'':'s')+' · ':'')+'per '+(term==='monthly'?'month':'year')));
     const blurb={free:'Everything needed to journal and size trades safely.',pro:'Far higher limits on Trade replay, Mistake lab and Ask your journal, plus AI reports.',mentor:'Pro, plus private teaching spaces for your students.'};head.after(node('p',blurb[key]));
     const choose=button(key===data.current?'Current plan':key==='mentor'&&!data.verified?'Verify first':key===plan?'Selected':'Choose '+label,()=>{
      if(key==='mentor'&&!data.verified){location.assign('/mentor-verification');return;}plan=key;paint();
@@ -72,7 +73,7 @@ export const billing={
     const box=node('section','','ws-card n-out bill-section');crypto.append(box);
     box.append(node('p','Prepaid access paid in crypto. Nothing renews by itself, and periods add to what you already have. You choose the coin on the secure CoinPayments page; the price is locked for 15 minutes.'),node('h3','Period'));
     const group=node('div','','bill-options');box.append(group);
-    choices(group,[1,3,12].map(n=>{const p=price(plan,n);return [n,n+' month'+(n===1?'':'s')+' · '+money(p.total)+(p.intro?' intro':'')];}),months,n=>{months=n;term=n===12?'yearly':'monthly';paint();});
+    choices(group,[1,3,12].map(n=>{const p=price(plan,n);return [n,n+' month'+(n===1?'':'s')+' · '+money(p.total)+(p.intro?' · 30% off':'')];}),months,n=>{months=n;term=n===12?'yearly':'monthly';paint();});
    }
    el('payment-plan').textContent=plan==='free'?'':labels[plan]+' · '+months+' month'+(months===1?'':'s')+' · '+money(price(plan,months).total);
    const confirm=button('Continue to secure payment',checkout);

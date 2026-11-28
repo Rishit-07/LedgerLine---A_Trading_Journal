@@ -2,12 +2,12 @@
 
 Prices are in US dollars and live in `backend/src/billing-config.js`. The landing page copy is in `frontend/src/landing-pricing.js`; a test keeps the two equal.
 
-| Plan | Monthly | Yearly | Intro (first 2 months, once per account) |
+| Plan | Monthly | Yearly | 30% off first 2 months (once per account) |
 |---|---|---|---|
-| Pro | $5.99 | $59 | $2.99 |
-| Mentor | $17.99 | $179 | $8.99 |
+| Pro | $5.99 | $59 | $4.19 |
+| Mentor | $17.99 | $179 | $12.59 |
 
-The intro price applies only to one-month purchases, twice per account per plan. Three months and a year are always full price. Prepaid periods stack on what the account already has.
+The 30% off applies only to one-month purchases, twice per account per plan. Three months and a year are always full price. Prepaid periods stack on what the account already has.
 
 ## How a payment works
 1. The user picks a plan and period. The server picks the price, reserves the order, then creates a hosted CoinPayments invoice in USD. The user chooses the coin on the CoinPayments page; the price is locked for about 15 minutes.

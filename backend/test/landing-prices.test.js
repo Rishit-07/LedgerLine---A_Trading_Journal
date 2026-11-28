@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PRICES} from '../src/billing-config.js';
+import {PRICES,INTRO_PERCENT_OFF} from '../src/billing-config.js';
+
+test('intro price is exactly the advertised percentage off',()=>{
+ for(const [plan,p] of Object.entries(PRICES))assert.equal(p.intro,Math.round(p.monthly*(100-INTRO_PERCENT_OFF)/100),plan);
+});
 
 // The landing page cannot import the server config, so this keeps the two copies from drifting apart.
 test('landing page prices match billing-config.js',()=>{
