@@ -279,9 +279,9 @@ export async function authenticatedRequest(user, path, method, body) {
   const response = await fetch(path, {
     method, headers,
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(path === '/api/ai/report' ? 85000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 10000),
+    signal: AbortSignal.timeout(path === '/api/ai/report' ? 85000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 45000),
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(data.error ?? 'Account unavailable'), { status: response.status, reason: data.reason });
   return data;
 }
@@ -296,9 +296,17 @@ function requestAccount(user) {
   try { terms = localStorage.getItem('ledgerline-terms'); } catch { /* storage unavailable */ }
   const load = () => authenticatedRequest(user, '/api/account', 'PUT', terms ? { terms } : undefined)
     .then((account) => { try { localStorage.removeItem('ledgerline-terms'); } catch { /* ignore */ } return account; });
-  return load().catch((error) => {
-    if (error.status && error.status < 500) throw error;
-    return load();
+  // A sleeping free host needs up to a minute to wake: retry server errors and timeouts a few times.
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  return load().catch(async (first) => {
+    let error = first;
+    for (const delay of [2500, 6000, 12000]) {
+      if (error.status && error.status < 500) throw error;
+      await wait(delay);
+      try { return await load(); } catch (next) { error = next; }
+    }
+    console.error('Account could not load (' + (error.status ?? error.name ?? 'no response') + (error.reason ? ', ' + error.reason : '') + ').');
+    throw error;
   });
 }
 
