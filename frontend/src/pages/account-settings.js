@@ -9,7 +9,7 @@ import { metatraderMarkup, bindMetaTrader } from '../features/metatrader/panel.j
 
 const sections = [
   ['account','Account','user'],['metatrader','MetaTrader','briefcase-business'],['rules','Trading rules','list-checks'],
-  ['notifications','Notifications','bell'],['appearance','Appearance','sun'],['portfolio','Portfolio','user'],['security','Two-step sign-in','shield'],['privacy','Data and privacy','shield'],['billing','Plans and billing','credit-card']
+  ['notifications','Notifications','bell'],['appearance','Appearance','sun'],['portfolio','Portfolio','user'],['security','Two-step sign-in','shield'],['devices','Devices','shield'],['privacy','Data and privacy','shield'],['billing','Plans and billing','credit-card']
 ];
 const ruleDefinitions = [['risk','Risk per trade',[0.25,0.5,1,1.5,2],'%'],['loss','Daily loss limit',[1,2,3,4],'R'],['trades','Max trades per day',[2,3,5,8,10],'']];
 const iconPaths = {
@@ -33,6 +33,7 @@ export function settingsMarkup(notifications) {
     <div data-preference="notifications" hidden>${notifications}</div>
     ${panel('appearance','Appearance','<p>Choose a light or dark workspace on this device.</p><button class="btn btn-secondary" data-change-theme>Switch theme</button>')}
     ${panel('security','Two-step sign-in','<p>Ask for a 6-digit code from an authenticator app each time you sign in. This protects your journal even if your password leaks.</p><p data-mfa-state role="status"></p><div class="btn-row"><button type="button" class="btn btn-primary" data-mfa-on hidden>Turn on two-step sign-in</button><button type="button" class="btn btn-danger" data-mfa-off hidden>Turn off</button></div>')}
+    ${panel('devices','Devices and sign-in','<p>Where your account is signed in right now. End any device you do not recognise.</p><div data-device-list class="ws-stack"></div><p data-device-note role="status"></p><div class="btn-row"><button type="button" class="btn btn-secondary" data-devices-others>Sign out all other devices</button></div><label><input type="checkbox" data-approve-devices> Ask me to approve new devices from a device I am already signed in on</label><p><small>Needs two-step sign-in. A new device waits up to 10 minutes for you to approve it here. If you have no other device signed in, the two-step code alone lets you in.</small></p>')}
     ${panel('privacy','Data and privacy','<label><input type="checkbox" data-report-consent disabled> Allow AI reviews to use my aggregated trading records</label><p data-consent-status role="status"></p><button class="btn btn-secondary" type="button" data-cookie-settings>Cookie settings</button><p>Choose what visitors can see on your portfolio or export your trades.</p><div class="account-actions"><a href="/settings#portfolio">Portfolio visibility</a><a href="/history#export">Export trades as CSV</a></div><h3>Your data</h3><p>Download a copy of everything Ledgerline holds about you, or delete your account. Deleting removes your journal, settings and community activity and cannot be undone.</p><div class="btn-row"><button type="button" class="btn btn-secondary" data-export-data>Download my data</button><button type="button" class="btn btn-danger" data-delete-account>Delete my account…</button></div><p data-data-status role="status"></p>')}
     ${panel('portfolio','Portfolio',`<form class="ws-form" data-portfolio-settings>${portfolioVisibilityMarkup}<button class="btn btn-primary" disabled>Save portfolio settings</button><p role="status"></p></form><div class="account-actions"><a data-own-portfolio href="/portfolio">Open my portfolio</a></div>`)}
     ${panel('billing','Plans and billing','<p>Billing has its own page now: your plan, how long you have paid for, your monthly usage and invoices all live there. Payment is in crypto.</p><a class="btn btn-primary" href="/billing">Open billing</a>')}
@@ -95,6 +96,30 @@ export async function bindAccountSettings(page,request) {
   void showMfa();
   mfaOn.onclick=async()=>{try{if(await enrolTotp())await showMfa();}catch(error){mfaState.textContent=error.message;}};
   mfaOff.onclick=async()=>{try{if(await removeTotp())await showMfa();}catch(error){mfaState.textContent=error.message;}};
+  const deviceList=page.querySelector('[data-device-list]'),deviceNote=page.querySelector('[data-device-note]'),approve=page.querySelector('[data-approve-devices]');
+  const ago=v=>{const m=Math.round((Date.now()-Date.parse(v))/60000);return m<2?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago';};
+  const showDevices=async()=>{
+    try{
+      const d=await request('/api/sessions','GET');
+      deviceList.replaceChildren();
+      if(!d.devices.length)deviceList.append(Object.assign(document.createElement('p'),{textContent:'No devices listed yet. Yours appears after the next page load.'}));
+      for(const dev of d.devices){
+        const row=document.createElement('div');row.className='n-in ws-stat';
+        const title=Object.assign(document.createElement('strong'),{textContent:dev.label+(dev.current?' (this device)':'')});
+        const meta=Object.assign(document.createElement('small'),{textContent:[dev.place,dev.ip,'active '+ago(dev.lastSeenAt)].filter(Boolean).join(' · ')});
+        const actions=document.createElement('div');actions.className='btn-row';
+        const act=(label,action,primary)=>{const b=Object.assign(document.createElement('button'),{type:'button',className:'btn '+(primary?'btn-primary':'btn-secondary'),textContent:label});b.onclick=async()=>{b.disabled=true;try{await request('/api/sessions','POST',{action,id:dev.id});if(action==='revoke'&&dev.current){location.replace('/auth');return;}await showDevices();}catch(e){deviceNote.textContent=e.message;b.disabled=false;}};actions.append(b);};
+        if(dev.status==='pending'){row.append(title,meta,Object.assign(document.createElement('p'),{textContent:'Waiting for your approval.'}));act('Approve','approve',true);act('Deny','deny');}
+        else{row.append(title,meta);if(!dev.current)act('Sign out','revoke');}
+        row.append(actions);deviceList.append(row);
+      }
+      approve.checked=d.approveNewDevices;approve.disabled=!d.twoStep;
+      if(!d.twoStep)deviceNote.textContent='Turn on two-step sign-in to ask for approval on new devices.';
+    }catch(e){deviceNote.textContent=e.message;}
+  };
+  approve.onchange=async()=>{approve.disabled=true;try{await request('/api/sessions','POST',{action:'setting',approveNewDevices:approve.checked});deviceNote.textContent=approve.checked?'New devices will need your approval.':'New devices no longer need approval.';}catch(e){approve.checked=!approve.checked;deviceNote.textContent=e.message;}finally{approve.disabled=false;}};
+  page.querySelector('[data-devices-others]').onclick=async()=>{if(!confirm('Sign out every other device? They sign in again to continue.'))return;try{const r=await request('/api/sessions','POST',{action:'revoke_others'});deviceNote.textContent=r.ended?r.ended+' device(s) signed out.':'No other devices were signed in.';await showDevices();}catch(e){deviceNote.textContent=e.message;}};
+  void showDevices();
   const dataStatus=page.querySelector('[data-data-status]');
   page.querySelector('[data-export-data]').onclick=async event=>{
     const button=event.currentTarget;button.setAttribute('aria-disabled','true');button.classList.add('is-loading');dataStatus.textContent='';

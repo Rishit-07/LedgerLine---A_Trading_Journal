@@ -81,3 +81,8 @@ Things built differently from the design boards, or not built. Each needs your d
 - "Chance to win" free Pro is a deterministic voucher earned at the 100-day journaling streak, not a random draw. It gives one month of Pro (with the standard 3-day grace) and must be claimed within 15 days of issue. A Mentor plan holder cannot claim until Mentor ends; the voucher is kept.
 - Certificates carry a certificate number but there is no public verification page.
 - Certificate artwork is a custom Ledgerline seal per badge category, not the badge icon.
+
+## Devices and sign-in approval
+- Device sessions are our own list (migration 057), not Firebase's. Ending a device blocks that browser from the API at once, but it does not cancel its Firebase sign-in. To lock out a stolen sign-in completely, use the admin "Sign out everywhere" (Firebase) after ending the device.
+- Approval is opt-in and needs two-step sign-in. With no other active device, the two-step code alone lets a new device in. Approval requests appear under Settings, Devices and as a notification. There is no push to the phone or email prompt.
+- Only a coarse place (city, country) and the first part of the IP address are kept for each device.

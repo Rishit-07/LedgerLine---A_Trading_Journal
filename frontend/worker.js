@@ -19,6 +19,8 @@ export default {
         if (name.startsWith('x-ledgerline-')) upstream.headers.delete(name);
       }
       upstream.headers.set('x-ledgerline-client-ip', request.headers.get('cf-connecting-ip') ?? '');
+      upstream.headers.set('x-ledgerline-country', request.cf?.country ?? '');
+      upstream.headers.set('x-ledgerline-city', request.cf?.city ?? '');
       upstream.headers.set('x-ledgerline-proxy-key', env.PROXY_KEY);
       let response;
       try {

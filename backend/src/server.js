@@ -32,6 +32,7 @@ import { createNotificationSettingsApi } from './notification-settings.js';
 import { configureDelivery, createSenders, flushPending } from './notification-delivery.js';
 import { getMessaging } from 'firebase-admin/messaging';
 import { createTicketApi } from './support-tickets.js';
+import { createDeviceSessions } from './device-sessions.js';
 import { createStreakStore } from './streak-store.js';
 import { createStreakApi } from './streak-api.js';
 import { runStreakMaintenance } from './streak-maintenance.js';
@@ -86,8 +87,9 @@ const twoStepEnabled = async (uid) => {
   return enabled;
 };
 export const forgetTwoStep = (uid) => twoStepCache.delete(uid);
+const devices = createDeviceSessions(pool, { authenticate: (...args) => authenticateRequest(...args), notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null), twoStepEnabled });
 
-async function authenticateRequest(request, response, { skipSecondStep = false } = {}) {
+async function authenticateRequest(request, response, { skipSecondStep = false, skipDevice = false } = {}) {
   const token = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) {
     send(response, 401, { error: 'Sign in to continue.' });
@@ -116,6 +118,10 @@ async function authenticateRequest(request, response, { skipSecondStep = false }
       send(response, 401, { error: 'Enter your two-step code to continue.', mfaRequired: true });
       return;
     }
+  }
+  if (!skipDevice && !skipSecondStep) {   // the two-step routes must work before a device is registered
+    const blocked = await devices.check(claims, request).catch(() => null);   // a failing lookup must not lock people out
+    if (blocked) { send(response, blocked.status, blocked.body); return; }
   }
   return claims;
 }
@@ -252,6 +258,7 @@ const routes = new Map([
   ['/api/notifications/stream', { methods: ['GET'], handler: notifications.stream }],
   ['/api/tickets', { methods: ['GET', 'POST'], handler: tickets.mine }],
   ['/api/ticket-admin', { methods: ['GET', 'POST'], handler: tickets.admin }],
+  ['/api/sessions', { methods: ['GET', 'POST'], handler: devices.handler }],
   ['/api/ticket-files', { methods: ['GET', 'POST'], handler: tickets.files }],
   ['/api/onboarding', { methods: ['GET', 'PUT'], handler: createOnboardingHandler(pool, authenticateRequest) }],
   ['/api/dashboard', { methods: ['GET'], handler: createDashboardHandler(pool, authenticateRequest) }],

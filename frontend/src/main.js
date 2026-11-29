@@ -17,6 +17,7 @@ import { initControls } from './controls.js';
 import { startErrorCapture } from './diagnostics.js';
 startErrorCapture();
 import { installTwoStep } from './mfa.js';
+import { installDeviceSession } from './device-session.js';
 import { initMotion } from './motion.js';
 import { initSectionRail } from './section-rail.js';
 import { initLandingPricing } from './landing-pricing.js';
@@ -28,6 +29,7 @@ import { bindPublicAccount } from './pages/public-account.js';
 
 initControls();
 installTwoStep();
+installDeviceSession();
 if (import.meta.env.VITE_APPCHECK_SITE_KEY) void import('./app-check.js').then((module) => module.startAppCheck());
 const landing = document.querySelector('#landing');
 const root = document.documentElement;
