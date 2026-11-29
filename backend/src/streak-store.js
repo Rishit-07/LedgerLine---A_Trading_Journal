@@ -140,7 +140,13 @@ export function createStreakStore(pool, clock = () => new Date()) {
     const battles = [];
     for (const record of rows) {
       const battle = record.status === 'active' ? await settleBattle(record) : record;
-      battles.push({ id: battle.id, name: battle.name, startedOn: battle.startedOn, lengthDays: battle.lengthDays,
+      let mine = null, theirs = null;
+      if (battle.status === 'active' || battle.status === 'completed') {   // clean days each person kept inside the battle window
+        const days = (dates) => { const set = new Set(dates); let n = 0; for (let o = 0; o < battle.lengthDays; o++) if (set.has(shiftDay(battle.startedOn, o))) n++; return n; };
+        const [a, b] = [await recomputeStreak(record.challenger), await recomputeStreak(record.opponent)];
+        [mine, theirs] = record.challenger === userId ? [days(a.dates), days(b.dates)] : [days(b.dates), days(a.dates)];
+      }
+      battles.push({ id: battle.id, name: battle.name, startedOn: battle.startedOn, lengthDays: battle.lengthDays, mine, theirs,
         status: battle.status, outgoing: record.outgoing, result: battle.status !== 'completed' ? null : !battle.winner ? 'tie' : battle.winner === userId ? 'won' : 'lost' });
     }
     return battles;
