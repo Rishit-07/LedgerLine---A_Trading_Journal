@@ -1,5 +1,5 @@
 const pages = new Set(['/', '/auth', '/about', '/privacy', '/terms', '/cookies', '/legal', '/support', '/onboarding', '/streak/invite', '/dashboard', '/admin', '/admin/users', '/admin/mentors', '/admin/tickets', '/admin/billing', '/admin/newsletter', '/admin/audit',
-  '/journal','/history','/profile','/settings','/badges','/rewards','/streak','/calendar','/plan','/billing','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach']);
+  '/journal','/history','/profile','/settings','/badges','/rewards','/streak','/messages','/calendar','/plan','/billing','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach']);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 export function animatePageEntry(page) {

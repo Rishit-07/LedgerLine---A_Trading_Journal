@@ -34,3 +34,7 @@ A free host that sleeps (for example Render free) pauses the 5-minute maintenanc
 ## Cloudflare bot checks
 - **Turnstile** (code is in): create a widget in Cloudflare, put the site key in the frontend build as `VITE_TURNSTILE_SITE_KEY` and the secret on the API as `TURNSTILE_SECRET_KEY`. It protects the support and newsletter forms. Sign-up is handled by Firebase directly, so protect it with App Check (`APP_CHECK_ENFORCE`). If Cloudflare is unreachable the forms let people through.
 - **Bot Fight Mode, WAF and rate-limit rules** are dashboard settings, available once the domain is proxied by Cloudflare. Do them after the first deploy.
+
+## Messages (chat)
+
+Messages are stored in the same Neon database (migration 058). Files and voice notes are kept as small database rows (3 MB per file, 1.5 MB per voice note, 30 MB per person) and are deleted after 30 days, so no separate file storage is needed for now. No environment variables are needed. The page asks for new messages every few seconds; it is not instant, and messages are not end-to-end encrypted. Reports appear through `GET /api/chat-admin` (the admin console view is still to be added).

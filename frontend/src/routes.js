@@ -20,6 +20,7 @@ export const appPages = {
   '/badges': 'Badges',
   '/rewards': 'Rewards',
   '/streak': 'Streak',
+  '/messages': 'Messages',
   '/portfolio': 'Portfolio',
   '/people': 'People',
   '/spaces': 'Mentor spaces',

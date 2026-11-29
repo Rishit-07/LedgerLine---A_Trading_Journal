@@ -25,14 +25,20 @@ export function prepareTradingShell(template) {
 /** The sidebar's Streak link shows a small count while invites or battle challenges wait for an answer. */
 export function bindSocialPin(page, request) {
   const pin = page.querySelector('[data-social-pin]');
-  if (!pin || !request) return;
-  const refresh = () => request('/api/streak/social', 'GET').then(({ pending }) => {
+  if (!request) return;
+  const refresh = () => !pin ? Promise.resolve() : request("/api/streak/social", "GET").then(({ pending }) => {
     pin.textContent = pending > 0 ? String(Math.min(pending, 99)) : '';
     pin.hidden = !(pending > 0);
     pin.parentElement?.setAttribute('aria-label', pending > 0 ? 'Streak, ' + pending + ' waiting for you' : 'Streak');
   }).catch(() => {});
+  const chatPin = page.querySelector('[data-chat-pin]');
+  const refreshChat = () => request('/api/chat?unread=1', 'GET').then(({ unread }) => {
+    chatPin.textContent = unread > 0 ? String(Math.min(unread, 99)) : '';
+    chatPin.hidden = !(unread > 0);
+  }).catch(() => {});
   void refresh();
-  const timer = setInterval(() => { if (!page.isConnected) clearInterval(timer); else if (!document.hidden) void refresh(); }, 30000);
+  if (chatPin) void refreshChat();
+  const timer = setInterval(() => { if (!page.isConnected) clearInterval(timer); else if (!document.hidden) { void refresh(); if (chatPin) void refreshChat(); } }, 30000);
 }
 
 export function paintTradingShell(page, dashboard, streak = dashboard.streak) {
