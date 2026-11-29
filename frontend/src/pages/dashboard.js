@@ -106,6 +106,7 @@ function fillDashboard(page, data, name) {
   set('[data-loss-budget]', lossBudget);
   one('[data-loss-meter]').max = data.dailyLossLimit;
   one('[data-loss-meter]').value = data.dailyLoss;
+  one('[data-loss-meter]').dataset.level = data.dailyLoss >= data.dailyLossLimit ? 'over' : data.dailyLoss >= data.dailyLossLimit * 0.75 ? 'warn' : '';
   const hitLimit = data.dailyLoss >= data.dailyLossLimit;
   page.classList.toggle('dash-loss-limit-hit', hitLimit);
   set('[data-risk-note]', hitLimit ? 'Daily loss limit reached.' : 'Daily loss budget available.');

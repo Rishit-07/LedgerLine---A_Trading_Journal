@@ -31,7 +31,7 @@
 .badge-detail::backdrop { background:#17172080; }
 .badge-detail > button:first-child { float:right; }
 .badge-detail .bd-m { width:112px; margin:0 auto 14px; }
-.badge-detail progress { width:100%; accent-color:var(--acc); }
+.badge-detail progress { width:100%; }
 .badge-share { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-top:15px; border-top:2px solid var(--track); }
 .badge-shelf button:focus-visible,.badge-share input:focus-visible { outline:3px solid var(--acc); }
 @media(max-width:1090px) { .badge-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

@@ -51,6 +51,7 @@ export function paintTradingShell(page, dashboard, streak = dashboard.streak) {
   const meter = limit.querySelector('progress');
   meter.max = dashboard.dailyLossLimit;
   meter.value = dashboard.dailyLoss;
+  meter.dataset.level = dashboard.dailyLoss >= dashboard.dailyLossLimit ? 'over' : dashboard.dailyLoss >= dashboard.dailyLossLimit * 0.75 ? 'warn' : '';
   limit.querySelector('strong').textContent = new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(dashboard.dailyLoss)
     + 'R of ' + dashboard.dailyLossLimit + 'R used';
   limit.hidden = false;

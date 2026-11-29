@@ -15,7 +15,7 @@ export const rewardsPage={title:'Rewards',description:'Free Pro months and certi
    root.replaceChildren();
    const vs=node('section','','rw-block');vs.append(node('h2','Free Pro month'));
    vs.append(node('p','Journal for '+rule.badges.map(k=>k.replace('streak-','')).join(' or ')+' days in a row and Ledgerline gives you a voucher for '+rule.proMonths+' month of Pro, once per milestone. Each voucher stays claimable for '+rule.claimDays+' days. Claim it whenever you are ready within that time.'));
-   if(nextVoucher){const bar=node('div','','rw-progress'),meter=node('meter');meter.min=0;meter.max=nextVoucher.target;meter.value=Math.min(streak.current,nextVoucher.target);bar.append(node('span','Next voucher: '+nextVoucher.name+' · '+Math.min(streak.current,nextVoucher.target)+' of '+nextVoucher.target+' days'),meter);vs.append(bar);}
+   if(nextVoucher){const bar=node('div','','rw-progress'),meter=node('progress');meter.max=nextVoucher.target;meter.value=Math.min(streak.current,nextVoucher.target);bar.append(node('span','Next voucher: '+nextVoucher.name+' · '+Math.min(streak.current,nextVoucher.target)+' of '+nextVoucher.target+' days'),meter);vs.append(bar);}
    if(!vouchers.length)vs.append(node('p','No vouchers yet. Keep journaling and your first one appears here.','rw-empty'));
    for(const v of vouchers){
     const row=node('div','','rw-voucher rw-'+v.status);

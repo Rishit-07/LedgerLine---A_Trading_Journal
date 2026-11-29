@@ -78,7 +78,7 @@ export const coach = {
     function renderUsageCard() {
       const rows = [];
       if (Number.isFinite(usageState.limit)) {
-        const m = document.createElement('meter'); m.min = 0; m.max = Math.max(1, usageState.limit); m.value = usageState.used ?? 0;
+        const m = document.createElement('progress'); m.max = Math.max(1, usageState.limit); m.value = usageState.used ?? 0;
         const r = node('div', '', 'coach-usage-row');
         r.append(node('span', usageState.feature || 'Ask your journal'), node('strong', `${usageState.used ?? 0} of ${usageState.limit}`), m);
         const resetLabel = formatResetCountdown(usageState.resetsAt || fallbackThreeDayReset());
@@ -88,7 +88,7 @@ export const coach = {
       if (Number.isInteger(usageState.remaining)) {
         const cap = usageState.tokenLimit || Math.max(1, usageState.remaining);
         const spent = Math.max(0, cap - usageState.remaining);
-        const m = document.createElement('meter'); m.min = 0; m.max = cap; m.value = spent;
+        const m = document.createElement('progress'); m.max = cap; m.value = spent;
         const label = usageState.window === 'day' ? 'AI tokens today' : usageState.window === 'hour' ? 'AI tokens this hour' : 'AI tokens this month';
         const r = node('div', '', 'coach-usage-row');
         r.append(node('span', label), node('strong', `${usageState.remaining.toLocaleString()} left`), m);

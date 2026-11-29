@@ -20,7 +20,7 @@
 .community-topic { padding:15px; border-radius:17px; border:1px solid var(--track); overflow-wrap:anywhere; }
 .community-topic p { margin:0; white-space:pre-line; }
 .community-topic button { justify-self:start; }
-.community-topic progress { width:100%; accent-color:var(--acc); }
+.community-topic progress { width:100%; }
 .community-topic summary { cursor:pointer; }
 .community-check-row { display:inline-flex; align-items:center; gap:10px; width:fit-content; padding:8px 12px; border-radius:12px; border:1px solid var(--track); background:var(--bg); font-size:13px; font-weight:600; cursor:pointer; }
 .community-check-row:hover { border-color:color-mix(in srgb, var(--ink) 35%, var(--track)); }

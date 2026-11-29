@@ -1,5 +1,5 @@
 .rw-block{display:grid;gap:.8rem}
-.rw-progress{display:grid;gap:.3rem;font-size:.9rem}.rw-progress meter{width:100%;height:.6rem}
+.rw-progress{display:grid;gap:.3rem;font-size:.9rem}.rw-progress progress{width:100%;height:.6rem}
 .rw-voucher{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:.9rem 1rem;border:1px solid var(--line,#0002);border-radius:12px}
 .rw-voucher div{display:grid;gap:.15rem}.rw-voucher span{font-size:.85rem;opacity:.75}
 .rw-available{border-color:currentColor}.rw-expired{opacity:.55}

@@ -139,9 +139,28 @@ html:root.dark body .btn.btn-danger:not(:disabled, [aria-disabled="true"]):hover
   .ux-indeterminate-bar::after { animation: none; width: 50%; left: 25%; }
   .ux-skeleton-line { animation: none; }
 }
+/* Progress and meter bars: a slim rounded track with a filled bar that eases in. --bar sets the fill colour.
+   The bar turns amber as a limit gets close (data-level="warn") and red at the limit (data-level="over"), or red for losses (.is-loss). */
 progress, meter {
-  accent-color: var(--acc);
-  border-radius: 999px;
+  --bar: var(--acc);
+  appearance: none; -webkit-appearance: none; border: 0; border-radius: 999px; overflow: hidden;
+  height: 8px; vertical-align: middle;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+progress::-webkit-progress-bar, meter::-webkit-meter-bar { background: transparent; border: 0; border-radius: 999px; }
+meter::-webkit-meter-bar { height: 100%; }
+meter::-webkit-meter-optimum-value, meter::-webkit-meter-suboptimum-value, meter::-webkit-meter-even-less-good-value { height: 100%; }
+progress::-webkit-progress-value { background: var(--bar); border-radius: 999px; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+progress::-moz-progress-bar { background: var(--bar); border-radius: 999px; }
+meter::-webkit-meter-optimum-value, meter::-webkit-meter-suboptimum-value, meter::-webkit-meter-even-less-good-value { background: var(--bar); border-radius: 999px; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+meter::-moz-meter-bar { background: var(--bar); border-radius: 999px; }
+progress.is-loss { --bar: var(--down); }
+progress.is-win { --bar: var(--up); }
+progress[data-level="warn"], meter[data-level="warn"] { --bar: #d99a1e; }
+progress[data-level="over"], meter[data-level="over"] { --bar: var(--down); }
+@media (prefers-reduced-motion: reduce) {
+  progress::-webkit-progress-value, meter::-webkit-meter-optimum-value { transition: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .btn, .btn:hover { transition: none; transform: none; }
