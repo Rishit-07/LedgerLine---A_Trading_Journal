@@ -106,10 +106,10 @@
   transition-property: none;
 }
 .n-root {
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
 }
 .lp-pane {
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
@@ -227,7 +227,7 @@
 }
 .lp-hero {
   position: relative;
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
   overflow: hidden;
   isolation: isolate;
 }
@@ -420,14 +420,14 @@
   font-size: 30px;
 }
 .lp-exp {
-  height: 300vh;
+  height: calc(300vh / var(--ui-zoom, 1));
   position: relative;
 }
 .lp-exp > div {
   --score-title-inset: 80px;
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -439,7 +439,7 @@
   position: relative;
   flex: none;
   width: min(560px, 84vw);
-  height: 50vh;
+  height: calc(50vh / var(--ui-zoom, 1));
   border-radius: 34px;
   overflow: hidden;
   will-change: width, height;
@@ -490,13 +490,13 @@
   color: var(--acc);
 }
 .lp-mf {
-  height: 280vh;
+  height: calc(280vh / var(--ui-zoom, 1));
   position: relative;
 }
 .lp-mf > div {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -511,13 +511,13 @@
   font-style: normal;
 }
 .lp-show {
-  height: 900vh;
+  height: calc(900vh / var(--ui-zoom, 1));
   position: relative;
 }
 .lp-show > div {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
   display: flex;
   align-items: center;
   gap: 60px;
@@ -560,13 +560,13 @@
   transform: translateY(-60px) scale(0.94) rotate(-1.2deg);
 }
 .lp-hz {
-  height: 420vh;
+  height: calc(420vh / var(--ui-zoom, 1));
   position: relative;
 }
 .lp-hz > div {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
   overflow: hidden;
 }
 #lp-hztrack {
@@ -1028,14 +1028,14 @@
 }
 .ac-pivot.ac-pre {
   opacity: 0;
-  transform: translateY(100vh);
+  transform: translateY(calc(100vh / var(--ui-zoom, 1)));
 }
 .ac-pivot.ac-go {
   animation: acSlide 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 @keyframes acSlide {
   from {
-    transform: translateY(100vh);
+    transform: translateY(calc(100vh / var(--ui-zoom, 1)));
     opacity: 0;
   }
   to {

@@ -1,6 +1,6 @@
 /* Admin console shell: a fixed sidebar on wide screens, a scrolling tab row on phones. */
-.ad-shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); background: var(--bg); color: var(--ink); }
-.ad-side { position: sticky; top: 0; align-self: start; height: 100vh; display: flex; flex-direction: column; gap: 22px; padding: 26px 18px; border-right: 1px solid var(--track); }
+.ad-shell { min-height: calc(100vh / var(--ui-zoom, 1)); display: grid; grid-template-columns: 248px minmax(0, 1fr); background: var(--bg); color: var(--ink); }
+.ad-side { position: sticky; top: 0; align-self: start; height: calc(100vh / var(--ui-zoom, 1)); display: flex; flex-direction: column; gap: 22px; padding: 26px 18px; border-right: 1px solid var(--track); }
 .ad-brand { display: grid; gap: 2px; color: var(--ink); text-decoration: none; font: 400 28px/1 'Instrument Serif', Georgia, serif; }
 .ad-brand small { font: 700 11px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--sub); }
 .ad-nav { display: grid; gap: 4px; }
@@ -50,9 +50,9 @@
 .ad-proof figure { margin: 0; display: grid; gap: 6px; }
 .ad-proof img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; border: 1px solid var(--track); cursor: zoom-in; background: var(--track); }
 .ad-proof figcaption { font-size: 12px; color: var(--sub); }
-.ad-lightbox { border: 0; padding: 0; background: transparent; max-width: 94vw; max-height: 94vh; }
+.ad-lightbox { border: 0; padding: 0; background: transparent; max-width: 94vw; max-height: calc(94vh / var(--ui-zoom, 1)); }
 .ad-lightbox::backdrop { background: rgba(0, 0, 0, .8); }
-.ad-lightbox img { display: block; max-width: 94vw; max-height: 88vh; border-radius: 12px; }
+.ad-lightbox img { display: block; max-width: 94vw; max-height: calc(88vh / var(--ui-zoom, 1)); border-radius: 12px; }
 .ad-lightbox button { margin-top: 10px; }
 
 @media (max-width: 860px) {

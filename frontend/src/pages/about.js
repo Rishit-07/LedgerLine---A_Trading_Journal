@@ -92,7 +92,7 @@ export function renderAbout(landing) {
   const layers = all('#lp-hero [data-par]');
 
   function animate() {
-    const vh = innerHeight;
+    const vh = innerHeight / (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1);
     const staticView = reduce.matches;
     const pinned = desktop.matches && !staticView;
     const sectionProgress = (element) => {

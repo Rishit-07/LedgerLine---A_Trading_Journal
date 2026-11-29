@@ -1,4 +1,4 @@
-.invite-page { min-height: 100svh; padding: clamp(18px, 4vw, 48px); }
+.invite-page { min-height: calc(100svh / var(--ui-zoom, 1)); padding: clamp(18px, 4vw, 48px); }
 .invite-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1080px; margin: 0 auto; }
 .invite-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-size: 21px; font-weight: 650; text-decoration: none; }
 .invite-brand b { color: var(--acc); }
@@ -6,7 +6,7 @@
 .invite-theme { min-height: 39px; padding: 8px 13px; border-radius: 13px; font-size: 13px; font-weight: 750; }
 .invite-card {
   max-width: 920px;
-  margin: clamp(32px, 10vh, 108px) auto 24px;
+  margin: clamp(32px, calc(10vh / var(--ui-zoom, 1)), 108px) auto 24px;
   display: grid;
   grid-template-columns: minmax(0, 1.18fr) minmax(0, .82fr);
   border-radius: clamp(24px, 5vw, 44px);

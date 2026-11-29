@@ -1,4 +1,4 @@
-.onboarding-page { min-height: 100svh; padding: 40px clamp(20px, 5vw, 72px) 54px; overflow: clip; }
+.onboarding-page { min-height: calc(100svh / var(--ui-zoom, 1)); padding: 40px clamp(20px, 5vw, 72px) 54px; overflow: clip; }
 .onboarding-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .onboarding-header-actions { display: flex; gap: 10px; }
 .onboarding-brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; font-size: 22px; letter-spacing: -0.03em; }

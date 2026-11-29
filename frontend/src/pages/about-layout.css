@@ -117,7 +117,7 @@
     height: auto !important;
   }
   .about-page #ab-iris > div {
-    min-height: 65svh;
+    min-height: calc(65svh / var(--ui-zoom, 1));
   }
   .about-page #ab-ch > div {
     padding: 120px 0 20px;

@@ -77,7 +77,7 @@ button:focus-visible {
   transform-style: preserve-3d;
 }
 .pending-page {
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--ui-zoom, 1));
   display: grid;
   place-items: center;
   padding: 24px;
@@ -316,7 +316,7 @@ button:focus-visible {
     margin-bottom: 0;
   }
   #lp-panel {
-    height: min(480px, 75vh);
+    height: min(480px, calc(75vh / var(--ui-zoom, 1)));
     width: min(900px, 90vw);
   }
   #lp-curve {
@@ -326,7 +326,7 @@ button:focus-visible {
     opacity: 1;
   }
   .lp-mf > div {
-    min-height: 50vh;
+    min-height: calc(50vh / var(--ui-zoom, 1));
     height: auto;
     padding-block: 64px;
   }

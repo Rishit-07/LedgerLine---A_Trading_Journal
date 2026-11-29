@@ -29,7 +29,7 @@
 /* Whole-page placeholder, shown from the first paint until the real page mounts. */
 #route-skeleton { display: none; }
 html[data-page-loading] #route-skeleton {
-  display: grid; gap: 24px; min-height: 100vh; box-sizing: border-box; padding: 24px clamp(16px, 4vw, 40px);
+  display: grid; gap: 24px; min-height: calc(100vh / var(--ui-zoom, 1)); box-sizing: border-box; padding: 24px clamp(16px, 4vw, 40px);
   background: var(--bg, #f3f2ec); align-content: start;
 }
 html[data-page-loading] #route-skeleton .skel-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -40,9 +40,9 @@ html[data-page-loading] #route-skeleton .skel-nav { display: grid; gap: 12px; al
 html[data-page-loading] #route-skeleton .skel-nav .skel-line { height: 36px; border-radius: 12px; }
 html[data-page-loading] #route-skeleton .skel-main { display: grid; gap: 20px; align-content: start; min-width: 0; }
 html[data-page-loading] #route-skeleton .skel-article { width: min(760px, 100%); margin-inline: auto; display: grid; gap: 14px; }
-html[data-page-loading] #route-skeleton .skel-auth { width: min(420px, 100%); margin: 8vh auto 0; display: grid; gap: 14px; }
+html[data-page-loading] #route-skeleton .skel-auth { width: min(420px, 100%); margin: calc(8vh / var(--ui-zoom, 1)) auto 0; display: grid; gap: 14px; }
 html[data-page-loading] #route-skeleton .skel-auth .skel-block { min-height: 44px; border-radius: 14px; }
-html[data-page-loading] #route-skeleton .skel-hero { width: min(960px, 100%); margin: 6vh auto 0; display: grid; gap: 16px; justify-items: start; }
+html[data-page-loading] #route-skeleton .skel-hero { width: min(960px, 100%); margin: calc(6vh / var(--ui-zoom, 1)) auto 0; display: grid; gap: 16px; justify-items: start; }
 html[data-page-loading] #route-skeleton .skel-hero .skel-block { min-height: 240px; width: 100%; }
 /* Each layout is shown only for its page kind (data-skel is set before first paint). */
 #route-skeleton > [data-skel-kind] { display: none; }

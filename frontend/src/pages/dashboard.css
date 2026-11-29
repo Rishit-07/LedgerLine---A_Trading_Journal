@@ -1,11 +1,11 @@
 .dashboard-page {
   display: grid;
   grid-template-columns: 270px minmax(0, 1fr);
-  min-height: 100svh;
+  min-height: calc(100svh / var(--ui-zoom, 1));
   height: auto;
   overflow: clip;
 }
-.dash-sidebar { position: sticky; top: 0; align-self: start; height: 100svh; padding: 25px 22px 20px; display: flex; flex-direction: column; gap: 15px; }
+.dash-sidebar { position: sticky; top: 0; align-self: start; height: calc(100svh / var(--ui-zoom, 1)); padding: 25px 22px 20px; display: flex; flex-direction: column; gap: 15px; }
 .dash-sidebar-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dash-sidebar-header, .dash-sidebar-log, .dash-side-limit { flex: none; }
 .dash-sidebar .dash-menu-toggle { display: none; }
@@ -37,7 +37,7 @@
 .dash-account-trigger > svg { color: var(--acc); }
 .dash-account-popover {
   position: absolute; z-index: 3; inset-inline: 0; bottom: calc(100% + 9px);
-  display: grid; gap: 2px; max-height: max(124px, calc(100svh - 220px)); overflow: auto; padding: 7px;
+  display: grid; gap: 2px; max-height: max(124px, calc(calc(100svh / var(--ui-zoom, 1)) - 220px)); overflow: auto; padding: 7px;
   border: 1px solid var(--track); border-radius: 17px; background: var(--bg);
 }
 .dash-account-popover :is(a,button) {
@@ -196,7 +196,7 @@
 .dash-calendar-sources { padding-top: 12px; border-top: 1px solid var(--track); font-size: 12px; }
 :is(.dash-kpi, .dash-trades, .dash-breakdown-list) .is-win { color: var(--up); }
 :is(.dash-kpi, .dash-trades, .dash-breakdown-list) .is-loss { color: var(--down); }
-.dash-dialog { width: min(calc(100% - 28px), 565px); max-height: calc(100svh - 32px); padding: clamp(16px, 4vw, 26px); border: 0; color: var(--ink); }
+.dash-dialog { width: min(calc(100% - 28px), 565px); max-height: calc(calc(100svh / var(--ui-zoom, 1)) - 32px); padding: clamp(16px, 4vw, 26px); border: 0; color: var(--ink); }
 .dash-dialog::backdrop { background: color-mix(in srgb, var(--ink) 25%, transparent); backdrop-filter: blur(7px); }
 .dash-dialog-header h2 { margin: 0; font-size: 23px; }
 .dash-dialog-header button { min-width: 40px; padding: 5px; font-size: 19px; }

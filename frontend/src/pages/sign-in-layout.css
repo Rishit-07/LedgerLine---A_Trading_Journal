@@ -2,7 +2,7 @@
   overflow: clip;
 }
 .auth-page .au-root {
-  min-height: max(880px, 100svh);
+  min-height: max(880px, calc(100svh / var(--ui-zoom, 1)));
   height: auto;
 }
 .auth-page .au-root[inert] {
@@ -32,7 +32,7 @@
 .auth-page .au-ticket {
   width: 100%;
   background: var(--bg);
-  height: clamp(698px, 100svh - 172px, 780px);
+  height: clamp(698px, calc(100svh / var(--ui-zoom, 1)) - 172px, 780px);
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
 }

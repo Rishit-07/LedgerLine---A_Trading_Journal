@@ -27,7 +27,7 @@
 .bd-bar i { display:block; height:100%; background:var(--acc); border-radius:99px; transform-origin:left; }
 [data-badge-closest] { display:grid; gap:10px; margin-top:16px; }
 .badge-rules { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
-.badge-detail { width:min(480px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); box-sizing:border-box; overflow:auto; border:0; padding:28px; border-radius:24px; background:var(--bg); color:var(--ink); }
+.badge-detail { width:min(480px,calc(100vw - 24px)); max-height:calc(calc(100dvh / var(--ui-zoom, 1)) - 24px); box-sizing:border-box; overflow:auto; border:0; padding:28px; border-radius:24px; background:var(--bg); color:var(--ink); }
 .badge-detail::backdrop { background:#17172080; }
 .badge-detail > button:first-child { float:right; }
 .badge-detail .bd-m { width:112px; margin:0 auto 14px; }

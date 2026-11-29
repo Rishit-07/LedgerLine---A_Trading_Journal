@@ -154,11 +154,13 @@ function fillDashboard(page, data, name) {
 
 }
 
+import { nudgeTwoStep } from '../two-step-nudge.js';
 export function renderDashboard(landing, { initial, load, name, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay }) {
   document.title = 'Dashboard — Ledgerline';
   const page = mountPage(landing, pageMarkup);
   page.insertAdjacentHTML('beforeend', streakPanelMarkup + badgeMarkup);
   bindPageTheme(page);
+  void nudgeTwoStep(page.querySelector('.dash-content'));
   const menu = page.querySelector('[data-dash-menu]');
   menu.addEventListener('click', () => {
     const expanded = menu.getAttribute('aria-expanded') === 'true';

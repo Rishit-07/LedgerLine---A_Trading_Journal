@@ -7,7 +7,7 @@
 .bill-columns > aside { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .bill-columns { grid-template-columns:minmax(0,1fr); }
 .bill-payment {
-  width:min(100% - 24px,520px); max-height:calc(100dvh - 32px); box-sizing:border-box;
+  width:min(100% - 24px,520px); max-height:calc(calc(100dvh / var(--ui-zoom, 1)) - 32px); box-sizing:border-box;
   overflow:auto; border:0; border-radius:22px; padding:clamp(16px,4vw,28px);
   background:var(--bg); color:var(--ink);
 }

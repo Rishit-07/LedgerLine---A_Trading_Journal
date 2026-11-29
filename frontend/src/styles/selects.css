@@ -23,7 +23,7 @@ html select:not([multiple]):where(:not([size]),[size="1"]) {
   select:open::picker-icon { rotate:225deg; translate:0 .12em; color:var(--acc); }
   select:not([multiple])::picker(select) {
     box-sizing:border-box; min-inline-size:anchor-size(width); max-inline-size:calc(100vw - 16px);
-    max-block-size:min(22rem,48dvh); overflow:auto; overscroll-behavior:contain;
+    max-block-size:min(22rem,calc(48dvh / var(--ui-zoom, 1))); overflow:auto; overscroll-behavior:contain;
     margin-block:5px; padding:5px; border:1px solid color-mix(in srgb,var(--ink) 15%,transparent);
     border-radius:16px; background:var(--bg); color:var(--ink);
     box-shadow:0 10px 30px color-mix(in srgb,var(--ink) 16%,transparent);

@@ -36,7 +36,7 @@
 
 .community-create[hidden],.community-create form[hidden]{display:none}
 @media(max-width:680px){
-  .community-create:not([hidden]){position:fixed;inset:auto 0 0;z-index:100;max-height:85dvh;overflow:auto;padding:20px 18px max(18px,env(safe-area-inset-bottom));border-radius:22px 22px 0 0;box-shadow:0 0 0 100vmax #1116;background:var(--bg)}
+  .community-create:not([hidden]){position:fixed;inset:auto 0 0;z-index:100;max-height:calc(85dvh / var(--ui-zoom, 1));overflow:auto;padding:20px 18px max(18px,env(safe-area-inset-bottom));border-radius:22px 22px 0 0;box-shadow:0 0 0 100vmax #1116;background:var(--bg)}
   .community-grid{grid-template-columns:1fr}
 }
 

@@ -114,7 +114,13 @@ export async function bindAccountSettings(page,request) {
         row.append(actions);deviceList.append(row);
       }
       approve.checked=d.approveNewDevices;approve.disabled=!d.twoStep;
-      if(!d.twoStep)deviceNote.textContent='Turn on two-step sign-in to ask for approval on new devices.';
+      deviceNote.replaceChildren();
+      if(!d.twoStep){
+        deviceNote.setAttribute('role','alert');
+        deviceNote.append('Two-step sign-in is off, so new devices cannot be approved yet. ');
+        const go=Object.assign(document.createElement('a'),{className:'btn btn-primary',href:'#security',textContent:'Turn on two-step sign-in'});
+        deviceNote.append(go);
+      }else deviceNote.setAttribute('role','status');
     }catch(e){deviceNote.textContent=e.message;}
   };
   approve.onchange=async()=>{approve.disabled=true;try{await request('/api/sessions','POST',{action:'setting',approveNewDevices:approve.checked});deviceNote.textContent=approve.checked?'New devices will need your approval.':'New devices no longer need approval.';}catch(e){approve.checked=!approve.checked;deviceNote.textContent=e.message;}finally{approve.disabled=false;}};

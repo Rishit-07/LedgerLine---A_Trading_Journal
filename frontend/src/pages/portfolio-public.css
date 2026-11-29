@@ -31,7 +31,7 @@
   --mgn-night:#23262e;
   --mgn-ink:#1d2030;
   --mgn-pen:#5b6ee1;
-  --mgn-h:100svh;
+  --mgn-h:calc(100svh / var(--ui-zoom, 1));
   --mgn-display:'DM Serif Display',Georgia,serif;
   --mgn-hand:'Caveat Variable','Segoe Print',cursive;
   --mgn-body:Poppins,system-ui,sans-serif;
@@ -52,7 +52,7 @@
 .mgn-customize .mgn-setup-consent { display:flex; gap:.6em; align-items:center; }
 .mgn-customize .mgn-setup-consent input { width:auto; }
 .mgn-customize {
-  width:min(430px,calc(100% - 32px)); max-height:calc(100dvh - 36px); margin:auto 18px 18px auto;
+  width:min(430px,calc(100% - 32px)); max-height:calc(calc(100dvh / var(--ui-zoom, 1)) - 36px); margin:auto 18px 18px auto;
   padding:22px; border:1px solid #1d203025; border-radius:22px; background:var(--mgn-paper); color:var(--mgn-ink);
   box-shadow:0 18px 50px #0005; overflow:auto;
 }

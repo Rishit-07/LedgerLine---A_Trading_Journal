@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0 0 0 auto;
   width: min(440px, 100%);
-  height: 100dvh;
+  height: calc(100dvh / var(--ui-zoom, 1));
   max-width: none;
   max-height: none;
   margin: 0;
@@ -68,11 +68,11 @@ select.ql-input { appearance: auto; cursor: pointer; }
 .ql-holding .ql-save { color: var(--on-indigo); }
 .ql-holding .ql-save::before { clip-path: inset(0); transition: clip-path 1.2s linear; }
 
-.ql-receipt { width: min(392px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 10px 0; border: 0; overflow: visible; background: transparent; color: var(--ink); text-align: center; }
+.ql-receipt { width: min(392px, calc(100% - 32px)); max-height: calc(calc(100dvh / var(--ui-zoom, 1)) - 32px); padding: 10px 0; border: 0; overflow: visible; background: transparent; color: var(--ink); text-align: center; }
 .ql-receipt::backdrop { background: color-mix(in srgb, var(--ink) 38%, transparent); backdrop-filter: blur(8px); }
 .ql-printer { position: relative; z-index: 1; height: 26px; border-radius: 14px 14px 4px 4px; background: linear-gradient(#2b2f45,#12141f); box-shadow: 0 10px 24px #0005; }
 .ql-printer::after { content: ''; position: absolute; inset: auto 14px 5px; height: 5px; border-radius: 3px; background: #05060b; }
-.ql-paper-window { max-height: min(66dvh, 550px); margin: 0 13px; overflow: hidden; overscroll-behavior: contain; transform-origin: top center; }
+.ql-paper-window { max-height: min(calc(66dvh / var(--ui-zoom, 1)), 550px); margin: 0 13px; overflow: hidden; overscroll-behavior: contain; transform-origin: top center; }
 .ql-printed .ql-paper-window { overflow: auto; }
 .ql-perforation { position: relative; z-index: 1; height: 20px; padding-top: 3px; border-bottom: 1px dashed #a8a18d; background: #fbf8ef; color: #746d5e; opacity: 0; font: 700 9px var(--font-mono); letter-spacing: .26em; text-transform: uppercase; transition: opacity .3s ease; }
 .ql-printed .ql-perforation { opacity: 1; }

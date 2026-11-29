@@ -1,4 +1,4 @@
-.rc-dialog{border:0;padding:1rem;background:transparent;max-width:none;max-height:100dvh;overflow:visible;color:inherit}
+.rc-dialog{border:0;padding:1rem;background:transparent;max-width:none;max-height:calc(100dvh / var(--ui-zoom, 1));overflow:visible;color:inherit}
 .rc-dialog::backdrop{background:#0c0c10b8}
 .rc-sheet{width:min(92vw,380px);box-sizing:border-box;margin:auto;padding:1.4rem 1.4rem 1.2rem;border-radius:14px 14px 4px 4px;background:var(--surface,#fbf9f4);color:var(--text,#1c1b19);border:1px solid var(--line,#00000022);box-shadow:0 24px 60px #0006;position:relative;transform-origin:top center;font-variant-numeric:tabular-nums}
 .rc-head small{letter-spacing:.14em;text-transform:uppercase;opacity:.6;font-size:.7rem}

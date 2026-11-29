@@ -50,7 +50,7 @@ export function initMotion() {
       const width = document.documentElement.clientWidth;
       const startWidth = Math.min(560, width * (width < 720 ? 0.84 : 0.4));
       scorePanel.style.width = gsap.utils.interpolate(startWidth, width, expanded) + 'px';
-      scorePanel.style.height = gsap.utils.interpolate(0.5, 1, expanded) * innerHeight + 'px';
+      scorePanel.style.height = gsap.utils.interpolate(0.5, 1, expanded) * innerHeight / (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1) + 'px';
       scorePanel.style.borderRadius = 34 * (1 - expanded) + 'px';
       scoreTitle.style.opacity = 1 - clamp(expanded / 0.2);
       const titleSpace = 1 - ease(clamp((expanded - 0.2) / 0.3));

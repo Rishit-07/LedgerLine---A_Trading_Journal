@@ -3,7 +3,7 @@
 .ll-pg { --mx: 22px; --h: 42px; --hl: 44px; position: fixed; inset: 0; z-index: 9999; overflow: auto; background-color: var(--bg); color: var(--ink); font-family: var(--font-sans);
   background-image: linear-gradient(to bottom, transparent 43px, rgb(31 31 28 / .075) 43px, rgb(31 31 28 / .075) 44px); background-size: 100% 44px; }
 :root.dark .ll-pg { background-image: linear-gradient(to bottom, transparent 43px, rgb(236 238 244 / .06) 43px, rgb(236 238 244 / .06) 44px); }
-.ll-pg.page { position: relative; inset: auto; min-height: 100vh; z-index: 0; overflow: hidden; }
+.ll-pg.page { position: relative; inset: auto; min-height: calc(100vh / var(--ui-zoom, 1)); z-index: 0; overflow: hidden; }
 .ll-pg::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--mx); width: 2px; background: color-mix(in srgb, var(--acc) 32%, transparent); }
 @media (min-width: 721px) { .ll-pg { --mx: 120px; --h: 76px; --hl: 88px; } }
 .ll-col { margin-left: calc(var(--mx) + 44px); width: min(660px, calc(100% - var(--mx) - 56px)); padding: 88px 0; }

@@ -4,7 +4,7 @@
 .streak-page-header { margin: 0 0 24px; }
 .streak-page-header h1 { font: 400 clamp(40px, 6vw, 66px)/1.05 'Instrument Serif', Georgia, serif; }
 .streak-page-header > div { display: flex; gap: 10px; flex-wrap: wrap; }
-.streak-panel { width: min(520px, calc(100% - 26px)); max-height: calc(100dvh - 32px); padding: clamp(16px, 3vw, 26px); border: 0; border-radius: 30px; color: var(--ink); text-align: center; scrollbar-width: thin; scrollbar-color: var(--dn) transparent; }
+.streak-panel { width: min(520px, calc(100% - 26px)); max-height: calc(calc(100dvh / var(--ui-zoom, 1)) - 32px); padding: clamp(16px, 3vw, 26px); border: 0; border-radius: 30px; color: var(--ink); text-align: center; scrollbar-width: thin; scrollbar-color: var(--dn) transparent; }
 .streak-panel::backdrop { background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .streak-panel-header { position: sticky; z-index: 2; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 9px; background: var(--bg); }
 .streak-panel-header h2 { font-size: 19px; }
@@ -103,13 +103,13 @@
 .streak-badge-dialog::backdrop, .streak-share::backdrop { background: color-mix(in srgb, #141420 62%, transparent); }
 .streak-badge-dialog img { margin-inline: auto; }
 .streak-badge-dialog p { color: var(--sub); }
-.streak-share { width: min(460px, 100%); max-height: 94dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 26px 26px 0 0; background: var(--bg); color: var(--ink); scrollbar-width: thin; scrollbar-color: var(--dn) transparent; }
-.streak-share canvas, .streak-shared-page canvas { display: block; width: auto; max-width: 90%; height: min(48dvh, 430px); margin: 0 auto 14px; border-radius: 18px; object-fit: contain; }
+.streak-share { width: min(460px, 100%); max-height: calc(94dvh / var(--ui-zoom, 1)); margin: auto auto 0; padding: 0; border: 0; border-radius: 26px 26px 0 0; background: var(--bg); color: var(--ink); scrollbar-width: thin; scrollbar-color: var(--dn) transparent; }
+.streak-share canvas, .streak-shared-page canvas { display: block; width: auto; max-width: 90%; height: min(calc(48dvh / var(--ui-zoom, 1)), 430px); margin: 0 auto 14px; border-radius: 18px; object-fit: contain; }
 .streak-share-sheet { padding: 12px clamp(14px, 4vw, 24px) 22px; border-radius: 26px 26px 0 0; }
 .streak-share-sheet header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .streak-share-sheet h2 { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 18px; }
 .streak-share-sheet form button { width: 38px; padding: 0; font-size: 21px; color: var(--ink); background: transparent; }
-.streak-share-sheet canvas { margin-block: 10px 13px; height: min(43dvh, 350px); }
+.streak-share-sheet canvas { margin-block: 10px 13px; height: min(calc(43dvh / var(--ui-zoom, 1)), 350px); }
 .streak-share-themes { display: flex; justify-content: center; gap: 10px; }
 .streak-share-themes button { width: 27px; height: 27px; border: 2px solid var(--bg); border-radius: 50%; box-shadow: 0 0 0 1px var(--track); }
 .streak-share-themes :is([aria-pressed=true], :focus-visible) { box-shadow: 0 0 0 3px var(--acc); }
@@ -124,10 +124,10 @@
 [data-share-choice=instagram] .share-icon { background: radial-gradient(circle at 25% 100%, #f5b747, #c42b78 44%, #7544cb 85%); color: #fff; }
 .streak-share-targets button:hover .share-icon { outline: 2px solid var(--acc); outline-offset: 2px; }
 .streak-share .streak-message:empty { display: none; }
-.streak-shared-page { min-height: 100dvh; padding: 22px; text-align: center; }
+.streak-shared-page { min-height: calc(100dvh / var(--ui-zoom, 1)); padding: 22px; text-align: center; }
 .streak-shared-page header { display: flex; align-items: center; justify-content: space-between; max-width: 560px; margin: 0 auto 24px; }
 .streak-shared-page header a { color: var(--acc); font-size: 21px; font-weight: 750; }
-.streak-shared-page canvas { height: min(75dvh, 650px); }
+.streak-shared-page canvas { height: min(calc(75dvh / var(--ui-zoom, 1)), 650px); }
 @media (max-width: 560px) {
   .streak-profile-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .streak-stage img { width: 90px; height: 90px; }
