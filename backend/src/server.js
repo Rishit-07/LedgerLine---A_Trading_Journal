@@ -252,6 +252,7 @@ const routes = new Map([
   ['/api/notifications/stream', { methods: ['GET'], handler: notifications.stream }],
   ['/api/tickets', { methods: ['GET', 'POST'], handler: tickets.mine }],
   ['/api/ticket-admin', { methods: ['GET', 'POST'], handler: tickets.admin }],
+  ['/api/ticket-files', { methods: ['GET', 'POST'], handler: tickets.files }],
   ['/api/onboarding', { methods: ['GET', 'PUT'], handler: createOnboardingHandler(pool, authenticateRequest) }],
   ['/api/dashboard', { methods: ['GET'], handler: createDashboardHandler(pool, authenticateRequest) }],
   ['/api/plan', { methods: ['GET', 'PUT'], handler: createPlanHandler(pool, authenticateRequest) }],

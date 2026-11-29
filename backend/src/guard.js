@@ -81,7 +81,7 @@ export function limitClassFor(pathname, method) {
   if ((pathname === '/api/metatrader' || pathname === '/api/metatrader/ingest') && method === 'POST') return 'costly';
   if (pathname === '/api/newsletter/events') return 'general';
   if (pathname.startsWith('/api/newsletter/') || pathname === '/api/newsletter-admin') return 'costly';
-  if (pathname === '/api/tickets' && method === 'POST') return 'costly';
+  if ((pathname === '/api/tickets' || pathname === '/api/ticket-files') && method === 'POST') return 'costly';
   if (pathname === '/api/rewards/certificate' || (pathname === '/api/rewards' && method === 'POST')) return 'costly';
   if (pathname.startsWith('/api/coach') || pathname.startsWith('/api/mfa/')) return 'costly';
   return 'general';

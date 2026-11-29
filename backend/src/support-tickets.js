@@ -32,6 +32,22 @@ const diagnosticLines = (diagnostics) => Object.entries(diagnostics).map(([key, 
 const forbid = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const idFrom = (value) => /^\d{1,15}$/.test(String(value ?? '')) ? String(value) : null;
 
+
+/* Attachments: images, PDF and plain text only. The type is decided from the file's own bytes, never from what the browser says. */
+export const MAX_FILE_BYTES = 3 * 1024 * 1024, MAX_FILES_PER_TICKET = 8;
+export function sniff(bytes, name) {
+  const starts = (...sig) => sig.every((b, i) => bytes[i] === b);
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return 'image/png';
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (starts(0x47, 0x49, 0x46, 0x38)) return 'image/gif';
+  if (starts(0x52, 0x49, 0x46, 0x46) && bytes.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  if (starts(0x25, 0x50, 0x44, 0x46)) return 'application/pdf';
+  if (/\.txt$/i.test(name) && !bytes.includes(0)) return 'text/plain';
+  return null;
+}
+const fileName = (value) => clean(String(value ?? '').split(/[\\/]/).pop(), 120).replace(/[<>:"|?*]/g, '_') || 'attachment';
+const filesOf = async (pool, id) => (await pool.query('SELECT id::text,author,name,mime,size,created_at FROM support_ticket_files WHERE ticket_id=$1 ORDER BY id', [id])).rows;
+
 export function createTicketApi(pool, mailConfig, { authenticate, identify, auth, notify = async () => null }) {
   let windowEnds = 0;
   let attempts = 0;
@@ -150,7 +166,7 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
         'SELECT id::text,subject,topic,priority,status,created_at,updated_at,resolved_at FROM support_tickets WHERE id=$1 AND user_id=$2', [id, claims.uid]);
       if (!row) return send(response, 404, { error: 'Ticket not found.' });
       const messages = (await pool.query('SELECT author,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 ORDER BY id', [id])).rows;
-      return send(response, 200, { inbox, ticket: { ...row, ref: reference(row.id) }, messages });
+      return send(response, 200, { inbox, ticket: { ...row, ref: reference(row.id) }, messages, files: await filesOf(pool, id) });
     }
     const data = await readBody(request, 16384);
     if (data.action === 'create') return openTicket(request, response, data, claims);
@@ -199,7 +215,7 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
         'SELECT id::text,email,subject,topic,priority,status,diagnostics,created_at,updated_at,resolved_at,(user_id IS NOT NULL) AS member FROM support_tickets WHERE id=$1', [id]);
       if (!row) return send(response, 404, { error: 'Ticket not found.' });
       const messages = (await pool.query('SELECT author,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 ORDER BY id', [id])).rows;
-      return send(response, 200, { ticket: { ...row, ref: reference(row.id) }, messages });
+      return send(response, 200, { ticket: { ...row, ref: reference(row.id) }, messages, files: await filesOf(pool, id) });
     }
     const data = await readBody(request, 4096);
     const id = idFrom(data.id);
@@ -246,5 +262,48 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
     send(response, 200, { saved: true, status: ticket.next, emailed });
   });
 
-  return { create, mine, admin };
+  /* POST /api/ticket-files {ticket,name,data(base64)} adds a file; GET ?id= returns one. The customer who owns the ticket and the admin account only. */
+  const files = wrap(async (request, response) => {
+    const claims = await authenticate(request, response);
+    if (!claims) return;
+    const isAdmin = await reviewer(claims, auth);
+    const url = new URL(request.url, 'http://localhost');
+    if (request.method === 'GET') {
+      const fileId = idFrom(url.searchParams.get('id'));
+      if (!fileId) return send(response, 404, { error: 'File not found.' });
+      const { rows: [file] } = await pool.query(
+        `SELECT f.name,f.mime,f.data FROM support_ticket_files f JOIN support_tickets t ON t.id=f.ticket_id WHERE f.id=$1 AND ($3 OR t.user_id=$2)`, [fileId, claims.uid, isAdmin]);
+      if (!file) return send(response, 404, { error: 'File not found.' });
+      return send(response, 200, { name: file.name, type: file.mime, data: Buffer.from(file.data).toString('base64') });
+    }
+    const data = await readBody(request, 4.6 * 1024 * 1024);
+    const ticketId = idFrom(data.ticket);
+    if (!ticketId || typeof data.data !== 'string') return send(response, 400, { error: 'Choose a file to attach.' });
+    const bytes = Buffer.from(data.data, 'base64');
+    if (!bytes.length) return send(response, 400, { error: 'That file is empty.' });
+    if (bytes.length > MAX_FILE_BYTES) return send(response, 413, { error: 'Files can be up to 3 MB each.' });
+    const name = fileName(data.name);
+    const mime = sniff(bytes, name);
+    if (!mime) return send(response, 415, { error: 'Attach an image (PNG, JPG, GIF, WebP), a PDF, or a .txt file.' });
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      const { rows: [ticket] } = await db.query('SELECT id FROM support_tickets WHERE id=$1 AND ($3 OR user_id=$2) FOR UPDATE', [ticketId, claims.uid, isAdmin]);
+      if (!ticket) { await db.query('ROLLBACK'); return send(response, 404, { error: 'Ticket not found.' }); }
+      const { rows: [count] } = await db.query('SELECT count(*)::int AS n FROM support_ticket_files WHERE ticket_id=$1', [ticketId]);
+      if (count.n >= MAX_FILES_PER_TICKET) { await db.query('ROLLBACK'); return send(response, 429, { error: 'A ticket can hold ' + MAX_FILES_PER_TICKET + ' files. Email ' + inbox + ' for more.' }); }
+      const { rows: [saved] } = await db.query('INSERT INTO support_ticket_files(ticket_id,author,name,mime,size,data) VALUES($1,$2,$3,$4,$5,$6) RETURNING id::text',
+        [ticketId, isAdmin ? 'admin' : 'user', name, mime, bytes.length, bytes]);
+      await db.query("UPDATE support_tickets SET updated_at=now(), status=CASE WHEN $2 AND status='resolved' THEN 'open' ELSE status END WHERE id=$1", [ticketId, !isAdmin]);
+      await db.query('COMMIT');
+      send(response, 201, { id: saved.id, name, type: mime });
+    } catch (error) {
+      await db.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      db.release();
+    }
+  });
+
+  return { create, mine, admin, files };
 }
