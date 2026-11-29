@@ -67,3 +67,7 @@ My tickets has a New ticket form (topic, priority, subject, message) that create
 - Billing → Payments & receipts lists every crypto checkout. Paid ones open an animated receipt sheet (also shown right after payment, once the plan-ready screen closes) and download as a PDF.
 - Rewards (`/rewards`): journaling-streak milestones (100 days) issue a voucher for 1 month of Pro, claimable for 15 days. Claiming never counts as a payment, so it does not affect the first-payment/second-payment discount rule. Migration **055** adds `reward_vouchers`.
 - Certificates are PDFs for every earned badge (process wording only, no results or money).
+
+## Cancelling and coins
+- While a checkout is waiting, the payment dialog has **Open secure payment** and **Cancel payment** (`POST /api/billing/cancel`). A payment the network has already seen can't be cancelled. If funds arrive for a cancelled order they are still checked against CoinPayments and credited.
+- The coins offered on the CoinPayments page are the ones enabled on your CoinPayments account. "Litecoin Test" (LTCT) is a worthless test coin. Enable real coins and add a receiving address for each in your CoinPayments dashboard (Settings → coins).

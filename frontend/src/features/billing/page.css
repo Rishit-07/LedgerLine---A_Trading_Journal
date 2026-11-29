@@ -17,6 +17,9 @@
 .bill-payment [data-bill=methods] { display:grid; gap:10px; }
 .bill-payment [data-bill=methods] button { text-align:left; }
 .bill-payment [aria-pressed=true] { color:var(--acc); outline:1px solid var(--acc); }
+.bill-payment .bill-pay-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+.bill-payment .bill-pay-actions:empty { display:none; }
+.bill-payment [data-bill=payment-message] { display:block; }
 .bill-payment [data-bill=confirm-payment] { margin-top:16px; }
 .bill-payment [data-bill=payment-status]:not(:empty) { margin-top:12px; }
 .bill-start:not(:disabled) { position:relative; }

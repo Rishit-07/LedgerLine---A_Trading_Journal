@@ -21,7 +21,7 @@ export const billing={
   + '<div data-bill-panel="plans"><header class="bill-head"><div><h2>Choose your plan</h2><p class="bill-sample">Prices in US dollars. Prepaid in crypto, nothing renews by itself.</p></div><div class="bill-period n-in" data-bill="period"></div></header><div class="bill-plans" data-bill="plans"></div><footer class="bill-footer"><div data-bill="actions"></div><small>Prepaid. Nothing renews by itself. We remind you 7 days and 1 day before it ends.</small></footer><details class="bill-compare-wrap n-in"><summary>Compare all features and limits</summary><div class="bill-section" data-bill="compare"></div></details></div>'
   + '<div data-bill-panel="usage" hidden>'+section('usage','Usage this month')+'</div>'
   + '<div data-bill-panel="invoices" hidden><div class="bill-columns"><aside>'+section('profile','Billing details')+section('invoices','Payments and receipts')+'</aside></div><p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
-  + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title"><header><h2 id="bill-payment-title">Pay with crypto</h2><button class="btn btn-secondary" type="button" data-close-payment>Close</button></header><p data-bill="payment-plan"></p><div data-bill="crypto"></div><div data-bill="payment-status"><span data-bill="payment-message" role="status"></span></div><div data-bill="confirm-payment"></div></dialog></div>',
+  + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title"><header><h2 id="bill-payment-title">Pay with crypto</h2><button class="btn btn-secondary" type="button" data-close-payment>Close</button></header><p data-bill="payment-plan"></p><div data-bill="crypto"></div><div data-bill="payment-status"><span data-bill="payment-message" role="status"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
  async bind(page,{data,request,uid}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
   const params=new URLSearchParams(location.search);
@@ -81,7 +81,7 @@ export const billing={
    el('payment-plan').textContent=plan==='free'?'':labels[plan]+' · '+months+' month'+(months===1?'':'s')+' · '+money(price(plan,months).total);
    const confirm=button('Continue to secure payment',checkout);
    confirm.classList.replace('btn-secondary','btn-primary');confirm.disabled=busy||plan==='free'||!data.ready;
-   el('confirm-payment').replaceChildren(confirm);
+   el('confirm-payment').replaceChildren(...(busy?[]:[confirm]));
    if(!data.ready)note('Checkout opens soon. Payments are not switched on yet.');
    const actions=el('actions');
    const start=button(busy?'View payment':labels[plan]===labels[data.current]?'Extend '+labels[plan]:'Start '+labels[plan],openPayment);
@@ -95,20 +95,21 @@ export const billing={
    try{
     const order=await request('/api/billing/checkout','POST',{plan,months});activeOrder=order.id;
     sessionStorage.setItem(orderKey,JSON.stringify({id:order.id,destination}));note('');
-    paymentStatus.querySelector('a')?.remove();
-    const link=node('a','Open secure payment','btn btn-primary');link.href=order.url;link.target='_blank';link.rel='noopener noreferrer';paymentStatus.append(link);
+    const link=node('a','Open secure payment','btn btn-primary');link.href=order.url;link.target='_blank';link.rel='noopener noreferrer';payActions().replaceChildren(link,cancelButton());
     window.open(order.url,'_blank','noopener,noreferrer');
     note('Waiting for payment. Your plan unlocks here as soon as the network confirms it.');
     poll();
    }catch(e){busy=false;paint();note(e.message);}
   }
-  function reset(){clearTimeout(pollTimer);activeOrder=null;paymentStatus.querySelector('a')?.remove();el('payment-message').textContent='';sessionStorage.removeItem(orderKey);busy=false;paint();}
+  const payActions=()=>paymentStatus.querySelector('[data-bill=pay-actions]');
+  function cancelButton(){return button('Cancel payment',async()=>{const id=activeOrder;if(!id)return;try{await request('/api/billing/cancel','POST',{id});reset();note('Payment cancelled. You can start again any time.');}catch(e){note(e.message);}});}
+  function reset(){clearTimeout(pollTimer);activeOrder=null;payActions()?.replaceChildren();el('payment-message').textContent='';sessionStorage.removeItem(orderKey);busy=false;paint();}
   async function poll(){
    const id=activeOrder;if(!id||!page.isConnected)return;
    try{
     const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder)return;
     if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await request('/api/billing/overview','GET').catch(()=>null);const go=()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/billing');const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
-    if(!paymentStatus.querySelector('a')&&state.hosted_url){const link=node('a','Resume secure payment','btn btn-secondary');link.href=state.hosted_url;link.target='_blank';link.rel='noopener noreferrer';paymentStatus.append(link);}
+    if(!payActions().children.length&&state.hosted_url){const link=node('a','Resume secure payment','btn btn-primary');link.href=state.hosted_url;link.target='_blank';link.rel='noopener noreferrer';payActions().replaceChildren(link,...(state.payment_state==='waiting'?[cancelButton()]:[]));}
     if(['expired','failed','cancelled'].includes(state.payment_state)){reset();note('That payment '+state.payment_state+'. If you already sent funds, they are checked automatically. Otherwise start again.');return;}
     if(state.payment_state==='underpaid')note('The amount sent was short. Our team reviews it, and nothing is lost.');
     else if(state.payment_state==='needs_review')note('We are checking this payment by hand. You will be told when it is done.');

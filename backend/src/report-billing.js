@@ -117,6 +117,14 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     if(!row)return send(res,404,{error:'Invoice not found.'});
     return send(res,200,{pdf:(await invoicePdf(row)).toString('base64')});
    }
+   if(url.pathname.endsWith('/cancel')){
+    if(req.method!=='POST')return send(res,405,{error:'Method not allowed.'});
+    const {data:body}=await readJson(req,1024).catch(()=>({data:{}}));
+    const {rows}=await pool.query("UPDATE report_checkouts SET payment_state='cancelled' WHERE id::text=$1 AND user_id=$2 AND payment_state='waiting' AND paid_until IS NULL RETURNING id",[String(body?.id??''),claims.uid]);
+    if(!rows.length)return send(res,409,{error:'This payment can no longer be cancelled. If you already sent funds, it is checked automatically.'});
+    await log(pool,rows[0].id,'user','cancelled','Cancelled by the customer');
+    return send(res,200,{cancelled:true});
+   }
    if(url.pathname.endsWith('/status')){
     const {rows:[order]}=await pool.query('SELECT id,plan,months,hosted_url,payment_state,expires_at,coalesce(paid_until>now(),false) confirmed FROM report_checkouts WHERE id::text=$1 AND user_id=$2',[url.searchParams.get('id'),claims.uid]);
     if(!order)return send(res,404,{error:'Checkout not found.'});

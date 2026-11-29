@@ -198,6 +198,7 @@ const routes = new Map([
   ...['overview','invoice','status'].map(key=>['/api/billing/'+key,{methods:['GET'],handler:billing}]),
   ['/api/billing/profile',{methods:['GET','PUT'],handler:billingProfile(pool,authenticateRequest)}],
   ['/api/billing/checkout',{methods:['POST','GET'],handler:billing}],
+  ['/api/billing/cancel',{methods:['POST'],handler:billing}],
   ['/api/billing/needs-review',{methods:['GET','POST'],handler:billing}],
   ['/api/billing-admin',{methods:['GET','POST'],handler:billingAdmin.handler}],
   ['/api/rewards',{methods:['GET','POST'],handler:rewards.handler}],
