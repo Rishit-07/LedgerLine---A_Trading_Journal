@@ -127,7 +127,7 @@ export function bindRoom(page,{data,save},{label,plural,title,goals,hostLabel,vi
     if(listing)directory();else if(!creating)paintRoom();
   }
   const activate=tabs(find('[data-tabs]'),views,v=>{view=v;render();});
-  find('[data-start]').onclick=()=>{activate('Create');form.elements.name.focus();};
+  const startButton=find('[data-start]');if(startButton)startButton.onclick=()=>{activate('Create');form.elements.name.focus();};   // spaces replace this button with a link to Mentorship
   search.oninput=directory;reach.onchange=directory;room.onchange=()=>{roomId=room.value;paintRoom();};
   const syncGate=bindCreate({page,form,status,data,update,created:()=>{form.reset();activate(mine);}}) ?? (()=>{});
   topicForm.onsubmit=e=>submit(e,status,async v=>{await update({action:view===goals?'goal':view==='Announcements'?'announcement':'discussion',id:roomId,body:v.body});topicForm.reset();render();return 'Published.';});
