@@ -3,11 +3,10 @@ import { openCloseTrade } from './close-trade.js';
 import { paginate } from './pagination.js';
 import { bindQuickTrade } from './quick-trade.js';
 import { badgeMarkup, bindBadgeUnlock, notifyStreak } from './streak-view.js';
-import { bindStreakDialog, streakPanelMarkup } from './streak-panel.js';
 import { streakInviteCode } from '../streak-invite.js';
 import { bindTradingCalendar } from './trading-calendar.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
-import { bindWorkspaceAccount } from './workspace-shell.js';
+import { bindWorkspaceAccount, bindSocialPin } from './workspace-shell.js';
 import pageMarkup from './dashboard.html?raw';
 import { bindPageTheme, mountPage } from './shared.js';
 import '@fontsource/instrument-serif/latin-400.css';
@@ -158,7 +157,7 @@ import { nudgeTwoStep } from '../two-step-nudge.js';
 export function renderDashboard(landing, { initial, load, name, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay }) {
   document.title = 'Dashboard — Ledgerline';
   const page = mountPage(landing, pageMarkup);
-  page.insertAdjacentHTML('beforeend', streakPanelMarkup + badgeMarkup);
+  page.insertAdjacentHTML('beforeend', badgeMarkup);
   bindPageTheme(page);
   void nudgeTwoStep(page.querySelector('.dash-content'));
   const menu = page.querySelector('[data-dash-menu]');
@@ -216,22 +215,21 @@ export function renderDashboard(landing, { initial, load, name, photoUrl, save, 
   const badge = page.querySelector('[data-open-streak]');
   const showBadge = request ? bindBadgeUnlock(page, request) : () => {};
   let streak;
-  const streakDialog = request ? bindStreakDialog(page, { request, getState: () => streak, onState: applyStreak }) : null;
   function applyStreak(next) {
     streak = next;
     page.querySelector('[data-hero-level]').textContent=Number.isInteger(next.level)?'Level '+next.level:'';
     paintStreakChip(page,streak.current);
     badge.querySelector('[data-streak]').textContent = streak.current + (streak.current === 1 ? ' day' : ' days');
-    if (streakDialog?.dialog.open) streakDialog.paintState(streak);
     showBadge(streak);
     notifyStreak(page,streak);
   }
-  if (streakDialog) {
-    badge.addEventListener('click', () => streakDialog.open());
-    page.querySelector('[data-workspace-streak]').addEventListener('click',event=>{event.preventDefault();streakDialog.open();});
-    const invite = streakInviteCode(location.search);
-    if (invite || location.hash === '#streak') streakDialog.open(invite);
-    else void request('/api/streak', 'GET').then((initialStreak) => {
+  // Old links to the streak pop-up and to invite links land on the Streak page.
+  const invite = streakInviteCode(location.search);
+  if (invite) { location.replace('/streak?invite=' + encodeURIComponent(invite)); return; }
+  if (location.hash === '#streak') { location.replace('/streak'); return; }
+  if (request) {
+    bindSocialPin(page, request);
+    void request('/api/streak', 'GET').then((initialStreak) => {
       if (!streak) applyStreak(initialStreak);
     }).catch(() => { if (!streak) badge.querySelector('[data-streak]').textContent = 'View'; });
   }

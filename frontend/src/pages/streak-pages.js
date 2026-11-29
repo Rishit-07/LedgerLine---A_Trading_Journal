@@ -6,7 +6,7 @@ import { paginate } from './pagination.js';
 import { openCloseTrade } from './close-trade.js';
 import dashboardMarkup from './dashboard.html?raw';
 import { bindPageTheme, mountPage } from './shared.js';
-import { bindWorkspaceAccount, bindToolbarStreak, bindWorkspaceSearch, prepareTradingShell, paintTradingShell } from './workspace-shell.js';
+import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceSearch, prepareTradingShell, paintTradingShell } from './workspace-shell.js';
 import { signedR, stat, metric, rate, closedSummary, number } from './workspace-ui.js';
 import { screenshotPicker, screenshotData, tradeScreenshots } from '../components/trade-screenshots.js';
 import { bindQuickTrade, showReceipt } from './quick-trade.js';
@@ -142,7 +142,7 @@ export async function renderStreakPage(landing, { path, request, name, photoUrl,
     </div>`);
   bindPageTheme(page);
   bindWorkspaceSearch(page);
-  bindToolbarStreak(page,request);
+  bindSocialPin(page,request);
   const menu = page.querySelector('[data-dash-menu]');
   menu.addEventListener('click', () => {
     menu.setAttribute('aria-expanded', String(page.toggleAttribute('data-menu-open')));
@@ -174,7 +174,6 @@ export async function renderStreakPage(landing, { path, request, name, photoUrl,
         showBadge(state);
       }
       await displayProfile(state);
-      page.addEventListener('toolbar-streak',event=>void displayProfile(event.detail).catch(error=>{pageStatus.textContent=error.message;}));
     }
     pageStatus.textContent = '';
   } catch (error) { pageStatus.textContent = error.message; }
@@ -376,7 +375,6 @@ async function bindJournal(page, request, showBadge) {
   const [initial, dashboardData] = await Promise.all([request('/api/streak', 'GET'), request('/api/dashboard', 'GET')]);
   dashboard = initialDashboard(dashboardData, initial);
   applyStreak(initial);
-  page.addEventListener('toolbar-streak',event=>{applyStreak(event.detail);void loadJournal().catch(()=>{});});
   const onSaved=async(saved)=>{
     applyStreak(saved.streak);
     try {

@@ -19,6 +19,7 @@ export const appPages = {
   '/reports': 'AI Reports',
   '/badges': 'Badges',
   '/rewards': 'Rewards',
+  '/streak': 'Streak',
   '/portfolio': 'Portfolio',
   '/people': 'People',
   '/spaces': 'Mentor spaces',

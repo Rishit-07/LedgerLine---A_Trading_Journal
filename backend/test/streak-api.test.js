@@ -145,7 +145,13 @@ test('streak API applies the rules to real Postgres queries under a rolled-back 
     assert.equal((await call(api.accept, bob, { body: { id: relation.id } })).status, 200);
     assert.equal((await call(api.challenge, outsider, { body: { friendId: relation.id, lengthDays: 7 } })).status, 409);
     assert.equal((await call(api.challenge, alice, { body: { friendId: relation.id, lengthDays: 7 } })).status, 200);
-    assert.equal((await call(api.battles, bob)).body.battles[0].name, 'Alice');
+    const asked = (await call(api.battles, bob)).body.battles[0];
+    assert.deepEqual([asked.name, asked.status, asked.outgoing], ['Alice', 'pending', false]);
+    assert.equal((await call(api.social, bob)).body.challenges, 1);
+    assert.equal((await call(api.respondBattle, alice, { body: { id: asked.id, accept: true } })).status, 404);
+    assert.equal((await call(api.respondBattle, bob, { body: { id: asked.id, accept: true } })).status, 200);
+    assert.equal((await call(api.battles, bob)).body.battles[0].status, 'active');
+    assert.equal((await call(api.social, bob)).body.pending, 0);
     assert.deepEqual((await call(api.battles, outsider)).body.battles, []);
     assert.equal((await call(api.savePreferences, alice, {
       body: { timezone: 'UTC', exchanges: [], reminderTime: '20:00' }, email: 'streak-test@example.invalid',

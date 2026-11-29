@@ -22,26 +22,17 @@ export function prepareTradingShell(template) {
   return toolbar;
 }
 
-export function bindToolbarStreak(page, request) {
-  const trigger=page.querySelector('[data-workspace-streak]');
-  let panel, loading, state;
-  trigger.setAttribute('aria-haspopup','dialog');
-  trigger.addEventListener('click',async event=>{
-    if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    try {
-      loading ??= import('./streak-panel.js');
-      const {bindStreakDialog,streakPanelMarkup}=await loading;
-      if(!panel) {
-        page.insertAdjacentHTML('beforeend',streakPanelMarkup);
-        panel=bindStreakDialog(page,{request,getState:()=>state,onState:next=>{
-          state=next;notifyStreak(page,next);paintStreakChip(page,next.current);panel.paintState(next);
-          page.dispatchEvent(new CustomEvent('toolbar-streak',{detail:next}));
-        }});
-      }
-      panel.open();
-    } catch {location.assign(trigger.href);}
-  });
+/** The sidebar's Streak link shows a small count while invites or battle challenges wait for an answer. */
+export function bindSocialPin(page, request) {
+  const pin = page.querySelector('[data-social-pin]');
+  if (!pin || !request) return;
+  const refresh = () => request('/api/streak/social', 'GET').then(({ pending }) => {
+    pin.textContent = pending > 0 ? String(Math.min(pending, 99)) : '';
+    pin.hidden = !(pending > 0);
+    pin.parentElement?.setAttribute('aria-label', pending > 0 ? 'Streak, ' + pending + ' waiting for you' : 'Streak');
+  }).catch(() => {});
+  void refresh();
+  const timer = setInterval(() => { if (!page.isConnected) clearInterval(timer); else if (!document.hidden) void refresh(); }, 30000);
 }
 
 export function paintTradingShell(page, dashboard, streak = dashboard.streak) {

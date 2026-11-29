@@ -1,5 +1,5 @@
 import {billing} from '../features/billing/page.js';
-import { mountWorkspace, paintTradingShell, bindToolbarStreak } from './workspace-shell.js';
+import { mountWorkspace, paintTradingShell, bindSocialPin } from './workspace-shell.js';
 import { formatResetCountdown } from './workspace-ui.js';
 import { history, mistake } from './workspace-analysis.js';
 import { reports } from '../features/reports/index.js';
@@ -12,6 +12,7 @@ import { coach } from './coach-page.js';
 import { portfolio } from './workspace-portfolio.js';
 import {application} from '../features/spaces/application.js';
 import {rewardsPage} from '../features/rewards/page.js';
+import {streakHubPage} from '../features/streak/page.js';
 import {ticketsPage} from '../features/tickets/user.js';
 import {mentorshipPage,mentorJoinPage} from '../features/mentorship/page.js';
 import {notificationsPage} from '../features/notifications/page.js';
@@ -19,7 +20,7 @@ import { calendar } from './workspace-calendar.js';
 import { button } from './workspace-ui.js';
 import { showSkeleton } from '../skeleton.js';
 
-const pages = { billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
+const pages = { billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
 
 export async function renderWorkspace(landing, { path, request, uid, name, photoUrl, signOut }) {
   const mode=path.slice(1);
@@ -27,7 +28,7 @@ export async function renderWorkspace(landing, { path, request, uid, name, photo
   const endpoint=screen.endpoint ?? '/api/workspace?' + new URLSearchParams({page:mode});
   const page=mountWorkspace(landing,{...screen,mode,name,photoUrl,signOut});
   page.classList.toggle('learn-page',['coach','mistake','reports','sizing','forecast'].includes(mode));
-  bindToolbarStreak(page,request);
+  bindSocialPin(page,request);
   const status=page.querySelector('[data-workspace-status]');
   const content=[...page.querySelector('.workspace-content').children].slice(3);
   content.forEach((element)=>{element.hidden=true;});

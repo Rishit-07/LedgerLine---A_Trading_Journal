@@ -132,7 +132,7 @@ export function createStreakStore(pool, clock = () => new Date()) {
       SELECT b.id::text, b.challenger_id AS challenger, b.opponent_id AS opponent,
         b.started_on::text AS "startedOn", b.length_days AS "lengthDays", b.status, b.winner_id AS winner,
         a.timezone AS "challengerTimezone", o.timezone AS "opponentTimezone",
-        CASE WHEN b.challenger_id=$1 THEN o.display_name ELSE a.display_name END AS name
+        CASE WHEN b.challenger_id=$1 THEN o.display_name ELSE a.display_name END AS name, b.challenger_id=$1 AS outgoing
       FROM streak_battles b JOIN user_profile a ON a.user_id=b.challenger_id
       JOIN user_profile o ON o.user_id=b.opponent_id
       WHERE $1 IN (b.challenger_id,b.opponent_id) ORDER BY b.id DESC LIMIT 50
@@ -141,7 +141,7 @@ export function createStreakStore(pool, clock = () => new Date()) {
     for (const record of rows) {
       const battle = record.status === 'active' ? await settleBattle(record) : record;
       battles.push({ id: battle.id, name: battle.name, startedOn: battle.startedOn, lengthDays: battle.lengthDays,
-        status: battle.status, result: battle.status !== 'completed' ? null : !battle.winner ? 'tie' : battle.winner === userId ? 'won' : 'lost' });
+        status: battle.status, outgoing: record.outgoing, result: battle.status !== 'completed' ? null : !battle.winner ? 'tie' : battle.winner === userId ? 'won' : 'lost' });
     }
     return battles;
   }

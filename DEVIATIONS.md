@@ -86,3 +86,9 @@ Things built differently from the design boards, or not built. Each needs your d
 - Device sessions are our own list (migration 057), not Firebase's. Ending a device blocks that browser from the API at once, but it does not cancel its Firebase sign-in. To lock out a stolen sign-in completely, use the admin "Sign out everywhere" (Firebase) after ending the device.
 - Approval is opt-in and needs two-step sign-in. With no other active device, the two-step code alone lets a new device in. Approval requests appear under Settings, Devices and as a notification. There is no push to the phone or email prompt.
 - Only a coarse place (city, country) and the first part of the IP address are kept for each device.
+
+## Streak page, friends and battles (replaces the streak pop-up)
+- The streak is now its own page (/streak) with Personal and Friends tabs, inspired by the reference screens but with our own artwork and wording. Old links to the pop-up (`/dashboard#streak`) and invite links (`?streakInvite=`) redirect to it.
+- A streak battle is now a request: the friend gets a notification and must accept or decline (database migration 059). Nothing is staked; whoever journals more days wins.
+- Invites, accepted invites, battle challenges and accepted battles send in-app notifications. The sidebar Streak link and the Friends tab show a count of invites and challenges waiting for an answer, refreshed every 30 seconds while the page is open. This is polling, not instant.
+- The month calendar shows days journaled, rest days and market-closed days that protected the streak. It does not show freezes the user can buy, because the app has none.

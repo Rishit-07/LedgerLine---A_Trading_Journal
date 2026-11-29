@@ -33,6 +33,7 @@ import { configureDelivery, createSenders, flushPending } from './notification-d
 import { getMessaging } from 'firebase-admin/messaging';
 import { createTicketApi } from './support-tickets.js';
 import { createDeviceSessions } from './device-sessions.js';
+import { createChat } from './chat.js';
 import { createStreakStore } from './streak-store.js';
 import { createStreakApi } from './streak-api.js';
 import { runStreakMaintenance } from './streak-maintenance.js';
@@ -175,6 +176,7 @@ const identify = async (request) => {
     return claims.email_verified === true && claims.email ? claims : null;
   } catch { return null; }
 };
+const chat = createChat(pool, { authenticate: authenticateRequest, auth, notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 const tickets = createTicketApi(pool, mailConfig, { authenticate: authenticateRequest, identify, auth, notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 const notifications = createNotificationApi(pool, authenticateRequest);
 const notificationSettings = createNotificationSettingsApi(pool, authenticateRequest);
@@ -190,7 +192,7 @@ const twoStepRaw = createTwoStepApi(pool, authenticateRequest);
 const twoStep = Object.fromEntries(Object.entries(twoStepRaw).map(([name, handler]) => [name, async (request, response) => { await handler(request, response); twoStepCache.clear(); }]));
 const calendar = createCalendarHandlers(pool, authenticateRequest);
 const streaks = createStreakStore(pool);
-const streak = createStreakApi(pool, authenticateRequest, streaks, { remindersAvailable: Boolean(mailConfig) });
+const streak = createStreakApi(pool, authenticateRequest, streaks, { remindersAvailable: Boolean(mailConfig), notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 const saveTrade = createTradeHandler(streaks, authenticateRequest);
 const workspace = createWorkspaceApi(pool, authenticateRequest, { getMarketNews: calendar.getMarketNews });
 const reports=reportApi(pool,authenticateRequest);
@@ -258,6 +260,8 @@ const routes = new Map([
   ['/api/notifications/stream', { methods: ['GET'], handler: notifications.stream }],
   ['/api/tickets', { methods: ['GET', 'POST'], handler: tickets.mine }],
   ['/api/ticket-admin', { methods: ['GET', 'POST'], handler: tickets.admin }],
+  ['/api/chat', { methods: ['GET', 'POST'], handler: chat.handler }],
+  ['/api/chat-admin', { methods: ['GET', 'POST'], handler: chat.admin }],
   ['/api/sessions', { methods: ['GET', 'POST'], handler: devices.handler }],
   ['/api/ticket-files', { methods: ['GET', 'POST'], handler: tickets.files }],
   ['/api/onboarding', { methods: ['GET', 'PUT'], handler: createOnboardingHandler(pool, authenticateRequest) }],
@@ -279,6 +283,10 @@ const routes = new Map([
   ...['invite', 'accept', 'end'].map((action) => ['/api/streak/friends/' + action, { methods: ['POST'], handler: streak[action] }]),
   ['/api/streak/friends', { methods: ['GET'], handler: streak.friends }],
   ['/api/streak/friends/preview', { methods: ['GET'], handler: streak.invitePreview }],
+  ['/api/streak/battles/respond', { methods: ['POST'], handler: streak.respondBattle }],
+  ['/api/streak/battles/cancel', { methods: ['POST'], handler: streak.cancelBattle }],
+  ['/api/streak/month', { methods: ['GET'], handler: streak.month }],
+  ['/api/streak/social', { methods: ['GET'], handler: streak.social }],
   ['/api/streak/battles', { methods: ['GET', 'POST'], handler: (request, response) =>
     (request.method === 'GET' ? streak.battles : streak.challenge)(request, response) }],
   ['/api/profile-picture', {methods:['PUT'], handler:createProfilePictureHandler(pool,authenticateRequest)}],

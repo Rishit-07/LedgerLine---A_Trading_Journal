@@ -203,7 +203,7 @@ async function attachAccountNavigation(page) {
   const request=(path,method,body)=>authenticatedRequest(user,path,method,body);
   const account=await request('/api/onboarding','GET');
   if(!account.completedAt || !page.isConnected || auth.currentUser!==user)return;
-  const {mountWorkspace,bindToolbarStreak,paintTradingShell}=await import('./workspace-shell.js');
+  const {mountWorkspace,bindSocialPin,paintTradingShell}=await import('./workspace-shell.js');
   const shell=mountWorkspace(page,{mode:'support',title:'Support',description:'Find an answer fast, or talk to a person.',content:'<div data-account-help></div>',name:account.displayName,photoUrl:user.photoURL,signOut:()=>auth.signOut()});
   const content=page.querySelector('.support-content');
   const inner=document.createElement('div');
@@ -215,7 +215,7 @@ async function attachAccountNavigation(page) {
   page.querySelector('.support-intro').remove();
   page.classList.add('account-help');
   shell.querySelector('[data-account-help]').append(page);
-  bindToolbarStreak(shell,request);
+  bindSocialPin(shell,request);
   const dashboard=await request('/api/dashboard','GET');
   paintTradingShell(shell,dashboard);
   if(location.hash==='#contact')page.querySelector('#contact').scrollIntoView();
