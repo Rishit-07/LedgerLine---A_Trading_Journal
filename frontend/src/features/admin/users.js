@@ -55,7 +55,9 @@ export const usersPage = {
       const form = node('div', '', 'ad-form');
       form.append(field('Give plan', which), field('Days', days), field('Reason', why),
         primary('Give plan', () => act({ action: 'grant', plan: which.value, days: Number(days.value), reason: why.value }, `Give ${which.value} for ${days.value} days?`)),
-        button('End paid plan now', () => act({ action: 'end_plan', reason: why.value }, 'End this account’s paid plan right now, with no grace period? This does not refund anything.')));
+        button('End Pro now', () => act({ action: 'end_pro', reason: why.value }, 'End this account’s Pro plan right now, with no grace period? This does not refund anything.')),
+        button('End Mentor now', () => act({ action: 'end_mentor', reason: why.value }, 'End this account’s Mentor plan right now, with no grace period? This does not refund anything.')),
+        button('End all paid plans', () => act({ action: 'end_plan', reason: why.value }, 'End every paid plan on this account right now, with no grace period? This does not refund anything.')));
       plan.append(form, node('small', 'Giving a plan adds days to whatever is left. Ending one does not refund; use Billing for refunds.'));
 
       const access = node('div', '', 'ad-panel'); access.append(node('h3', 'Sign-in access'));
@@ -63,19 +65,28 @@ export const usersPage = {
       access.append(field('Reason', why2), a.disabled
         ? button('Allow sign-in again', () => act({ action: 'unsuspend', reason: why2.value }, 'Let this account sign in again?'))
         : button('Suspend account', () => act({ action: 'suspend', reason: why2.value }, 'Suspend this account? It cannot sign in, and changes it makes stop straight away.')),
+        button('Sign out everywhere', () => act({ action: 'revoke_sessions', reason: why2.value }, 'End every open session for this account? They sign in again to continue.')),
         node('small', 'Suspending uses Firebase: the account cannot sign in or refresh, and open sessions stop writing at once. Pages already open can read for up to an hour.'));
 
-      const orders = node('div', '', 'ad-panel'); orders.append(node('h3', 'Recent orders'));
-      orders.append(d.orders.length ? table(['Date', 'Plan', 'Months', 'Price', 'State'], d.orders.map((o) => [day(o.created_at), o.plan ?? '—', String(o.months ?? '—'), usd(o.price_usd_cents), o.payment_state])) : node('p', 'No orders.', 'ws-empty'));
+      const receipt = async (id) => { try { const r = await request(path + '?receipt=' + encodeURIComponent(id), 'GET'); const link = node('a'); link.download = 'Ledgerline-receipt-LL-' + String(id).padStart(6, '0') + '.pdf'; link.href = 'data:application/pdf;base64,' + r.pdf; link.click(); } catch (e) { status.textContent = e.message; } };
+      const orders = node('div', '', 'ad-panel'); orders.append(node('h3', 'Payments and receipts'));
+      orders.append(d.orders.length ? table(['Date', 'Plan', 'Months', 'Price', 'State', 'Receipt'], d.orders.map((o) => [day(o.created_at), o.plan ?? '—', String(o.months ?? '—') + (o.discounted ? ' (30% off)' : ''), usd(o.price_usd_cents), o.payment_state, o.invoice_id ? Object.assign(node('button', 'LL-' + String(o.invoice_id).padStart(6, '0'), 'ad-open'), { type: 'button', onclick: () => receipt(o.invoice_id) }) : '—'])) : node('p', 'No orders.', 'ws-empty'));
       const billing = node('a', 'Open Billing', 'btn btn-secondary'); billing.href = '/admin/billing'; orders.append(billing);
+
+      const rewards = node('div', '', 'ad-panel'); rewards.append(node('h3', 'Reward vouchers'));
+      const why3 = input({ type: 'text', maxLength: 300, placeholder: 'Reason (kept in the audit log)' });
+      const state = (v) => v.claimed_at ? 'Claimed, Pro until ' + day(v.pro_until) : new Date(v.expires_at) < new Date() ? 'Expired ' + day(v.expires_at) : 'Open until ' + day(v.expires_at);
+      rewards.append(d.vouchers.length ? table(['Earned for', 'Issued', 'State', ''], d.vouchers.map((v) => [v.badge_key.startsWith('admin-') ? 'Given by admin' : v.badge_key, day(v.issued_at), state(v),
+        !v.claimed_at ? button('Revoke', () => act({ action: 'revoke_voucher', voucher: v.id, reason: why3.value }, 'Revoke this voucher? The account loses it.')) : ''])) : node('p', 'No vouchers.', 'ws-empty'));
+      rewards.append(field('Reason', why3), primary('Give a free Pro month voucher', () => act({ action: 'grant_voucher', reason: why3.value }, 'Give this account a voucher for one month of Pro?')));
 
       const notes = node('div', '', 'ad-panel'); notes.append(node('h3', 'Private notes'));
       for (const n of d.notes) { const item = node('div', '', 'ad-note'); item.append(node('span', n.body), node('small', when(n.created_at))); notes.append(item); }
       const box = node('textarea', '', 'n-in'); box.maxLength = 1000; box.placeholder = 'Add a note only you can see'; box.setAttribute('aria-label', 'New note');
       notes.append(box, primary('Save note', () => { if (!box.value.trim()) { status.textContent = 'Write the note first.'; return; } act({ action: 'note', body: box.value }); }));
 
-      const grid = node('div', '', 'ad-grid'); grid.append(account, use, plan, access, orders, notes);
-      root.replaceChildren(button('Back to users', () => list().catch(fail)), node('h2', a.name || a.email || a.uid), grid, status);
+      const grid = node('div', '', 'ad-grid'); grid.append(account, use, plan, access, orders, rewards, notes);
+      root.replaceChildren(button('Back to users', () => list().catch(fail)), node('h2', a.name || a.email || a.uid), status, grid);
     }
 
     list().catch(fail);

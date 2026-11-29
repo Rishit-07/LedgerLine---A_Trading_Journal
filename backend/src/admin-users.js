@@ -2,7 +2,8 @@
 // All changes run in one transaction with an append-only audit row, and each needs a written reason.
 import { reviewer } from './mentor-verification.js';
 import { readJson, send } from './http.js';
-import { GRACE_DAYS } from './billing-config.js';
+import { GRACE_DAYS, VOUCHER_CLAIM_DAYS } from './billing-config.js';
+import { invoicePdf } from './billing-ledger.js';
 
 const PAGE_SIZE = 25;
 const PLANS = ['free', 'pro', 'mentor'];
@@ -71,9 +72,10 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     if (!row) return send(response, 404, { error: 'No account with that id.' });
     const people = await emailsFor([uid]);
     const person = people.get(uid) ?? {};
-    const [orders, stats, mentor, notes, mentorUntil] = await Promise.all([
-      pool.query(`SELECT id::text, plan, method, months, price_usd_cents, payment_state, paid_until, created_at
-                  FROM report_checkouts WHERE user_id = $1 ORDER BY created_at DESC LIMIT 8`, [uid]),
+    const [orders, stats, mentor, notes, mentorUntil, vouchers] = await Promise.all([
+      pool.query(`SELECT c.id::text, c.plan, c.method, c.months, c.price_usd_cents, c.payment_state, c.paid_until, c.created_at, c.intro_months > 0 AS discounted,
+                    i.id::text AS invoice_id, i.transaction_id
+                  FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id = c.id WHERE c.user_id = $1 ORDER BY c.created_at DESC LIMIT 50`, [uid]),
       pool.query(`SELECT
           (SELECT count(*) FROM trades WHERE user_id = $1)::int AS trades,
           (SELECT count(*) FROM support_tickets WHERE user_id = $1)::int AS tickets,
@@ -82,6 +84,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       pool.query('SELECT id::text, status, submitted_at FROM mentor_verifications WHERE user_id = $1', [uid]),
       pool.query('SELECT id::text, author_id, body, created_at FROM admin_user_notes WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30', [uid]),
       pool.query('SELECT expires_at FROM mentor_entitlements WHERE user_id = $1 AND active', [uid]),
+      pool.query('SELECT id::text, badge_key, issued_at, expires_at, claimed_at, pro_until FROM reward_vouchers WHERE user_id = $1 ORDER BY issued_at DESC', [uid]),
     ]);
     send(response, 200, {
       account: {
@@ -89,7 +92,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
         lastSignIn: person.lastSignIn ?? null, disabled: person.disabled ?? false, verified: person.verified ?? null,
       },
       plan: { plan: row.plan, proUntil: row.pro_until, mentorUntil: mentorUntil.rows[0]?.expires_at ?? null },
-      stats: stats.rows[0], orders: orders.rows, mentor: mentor.rows[0] ?? null, notes: notes.rows,
+      stats: stats.rows[0], orders: orders.rows, vouchers: vouchers.rows, mentor: mentor.rows[0] ?? null, notes: notes.rows,
     });
   }
 
@@ -97,7 +100,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     const uid = clean(data.uid, 128);
     const reason = clean(data.reason, 300);
     const action = data.action;
-    if (!uid || !['grant', 'end_plan', 'note', 'suspend', 'unsuspend'].includes(action)) return send(response, 400, { error: 'Choose a valid action.' });
+    if (!uid || !['grant', 'end_plan', 'end_pro', 'end_mentor', 'grant_voucher', 'revoke_voucher', 'revoke_sessions', 'note', 'suspend', 'unsuspend'].includes(action)) return send(response, 400, { error: 'Choose a valid action.' });
     if (action === 'note') {
       const body = clean(data.body, 1000);
       if (!body) return send(response, 400, { error: 'Write the note first.' });
@@ -124,6 +127,13 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       return send(response, 200, { saved: true });
     }
 
+    if (action === 'revoke_sessions') {
+      if (!(await pool.query('SELECT 1 FROM ledgerline_accounts WHERE firebase_uid = $1', [uid])).rowCount) return send(response, 404, { error: 'No account with that id.' });
+      await auth.revokeRefreshTokens(uid);
+      await pool.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_revoke_sessions', uid, JSON.stringify({ reason })]);
+      return send(response, 200, { saved: true });
+    }
+
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
@@ -145,11 +155,19 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
             [uid, now(), days]);
         }
         await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_grant', uid, JSON.stringify({ plan, days, reason })]);
+      } else if (action === 'grant_voucher') {
+        await db.query(`INSERT INTO reward_vouchers(user_id, badge_key, issued_at, expires_at) VALUES($1, $2, $3, $3::timestamptz + $4 * interval '1 day')`,
+          [uid, 'admin-' + now().getTime(), now(), VOUCHER_CLAIM_DAYS]);
+        await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_grant_voucher', uid, JSON.stringify({ reason, claim_days: VOUCHER_CLAIM_DAYS })]);
+      } else if (action === 'revoke_voucher') {
+        const gone = await db.query('DELETE FROM reward_vouchers WHERE id::text = $1 AND user_id = $2 AND claimed_at IS NULL', [clean(data.voucher, 40), uid]);
+        if (!gone.rowCount) { await db.query('ROLLBACK'); return send(response, 409, { error: 'That voucher is already claimed or no longer exists.' }); }
+        await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_revoke_voucher', uid, JSON.stringify({ reason, voucher: clean(data.voucher, 40) })]);
       } else {
         // A hard stop: the grace period is for late renewals, not for an operator ending access on purpose.
-        const pro = await db.query('DELETE FROM report_subscriptions WHERE user_id = $1', [uid]);
-        const mentor = await db.query('UPDATE mentor_entitlements SET active = false, expires_at = $2 WHERE user_id = $1 AND active', [uid, now()]);
-        await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_end_plan', uid, JSON.stringify({ reason, pro_removed: pro.rowCount > 0, mentor_ended: mentor.rowCount > 0 })]);
+        const pro = action === 'end_mentor' ? { rowCount: 0 } : await db.query('DELETE FROM report_subscriptions WHERE user_id = $1', [uid]);
+        const mentor = action === 'end_pro' ? { rowCount: 0 } : await db.query('UPDATE mentor_entitlements SET active = false, expires_at = $2 WHERE user_id = $1 AND active', [uid, now()]);
+        await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_' + action, uid, JSON.stringify({ reason, pro_removed: pro.rowCount > 0, mentor_ended: mentor.rowCount > 0 })]);
       }
       await db.query('COMMIT');
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
@@ -163,6 +181,12 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       if (!await reviewer(admin, auth)) return send(response, 403, { error: 'Admin access required.' });
       const url = new URL(request.url, 'http://localhost');
       if (request.method === 'GET') {
+        const receipt = clean(url.searchParams.get('receipt'), 20);
+        if (receipt) {
+          const { rows: [row] } = await pool.query('SELECT * FROM billing_invoices WHERE id::text = $1', [receipt]);
+          if (!row) return send(response, 404, { error: 'No receipt with that id.' });
+          return send(response, 200, { pdf: (await invoicePdf(row)).toString('base64') });
+        }
         const uid = clean(url.searchParams.get('uid'), 128);
         return uid ? await detail(uid, response) : await list(url, response);
       }
