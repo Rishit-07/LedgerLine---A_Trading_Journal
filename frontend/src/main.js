@@ -133,8 +133,26 @@ if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else 
   landing.hidden = true;
   import('./auth.js')
     .then(({ renderAccountPage }) => renderAccountPage(path, landing, { ...appPages, ...adminPages }))
-    .catch(() => renderPending(path === '/auth' ? 'Sign-in unavailable' : 'Account could not load',
-      'Try again in a moment.', true));
+    .catch((error) => {
+      const status = Number(error?.status) || 0;
+      const why = status === 401 ? 'Your sign-in has expired or this device was signed out. Sign in again to continue.'
+        : status === 403 ? (error.message || 'This account cannot open that page right now.')
+        : status >= 500 ? 'Our server had a problem and may be waking up. Try again in a minute.'
+        : status ? (error.message || 'Try again in a moment.')
+        : 'Could not reach the server. Check your connection, then try again.';
+      renderPending(path === '/auth' ? 'Sign-in unavailable' : 'Account could not load', why + (status ? ' (code ' + status + ')' : ''), true);
+      if (status === 401 && path !== '/auth') {
+        const again = document.createElement('button');
+        again.type = 'button';
+        again.className = 'btn btn-primary';
+        again.textContent = 'Sign in again';
+        again.addEventListener('click', async () => {
+          try { const { auth } = await import('./firebase-session.js'); await auth.signOut(); } catch { /* go on to the sign-in page */ }
+          location.replace('/auth?next=' + encodeURIComponent(path));
+        });
+        document.querySelector('.n-root p:last-of-type')?.append(' ', again);
+      }
+    });
 } else {
   landing.hidden = true;
   import('./features/screens/notfound.js').then(({ renderNotFound }) => renderNotFound(landing)).catch(() => renderPending('Page not found', 'This page is not in the book. Your journal is untouched.'));
