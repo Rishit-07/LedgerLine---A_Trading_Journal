@@ -1,3 +1,4 @@
+import { applySeo } from './seo.js';
 import {legacyBillingRoute} from './features/billing/route.js';
 import {initConsent,remember} from './consent.js';
 import {openingReveal} from './components/file-actions.js';
@@ -69,6 +70,7 @@ function renderPending(title, message, retry = false) {
 
 const renderLoadError = () => renderPending('Page unavailable', 'Reload the page to try again.');
 
+applySeo(path);
 const communityDestination=communityRedirect(new URL(location.href));
 if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);

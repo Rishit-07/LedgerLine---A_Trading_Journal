@@ -65,9 +65,9 @@ if (dist === rootDist) {
 await writeFile(new URL('404.html', dist), html);
 
 // Search engines: sitemap and robots need the real address, so they are written only when SITE_URL is set (for example SITE_URL=https://ledgerline.app).
-const site = (process.env.SITE_URL ?? '').replace(/\/$/, '');
-const crawlable = ['/', '/about', '/support', '/terms', '/privacy'];
-const robots = ['User-agent: *', 'Allow: /', ...Object.keys(appPages).concat(['/auth', '/onboarding']).map((p) => `Disallow: ${p}`), ...(site ? [`Sitemap: ${site}/sitemap.xml`] : []), ''].join('\n');
+const site = (process.env.SITE_URL ?? 'https://ledgerline.ledgerline-team.workers.dev').replace(/\/$/, '');   // set SITE_URL when you move to your own domain
+const crawlable = ['/', '/about', '/support', '/terms', '/privacy', '/cookies'];
+const robots = ['User-agent: *', 'Allow: /', ...Object.keys(appPages).concat(Object.keys(adminPages), ['/auth', '/onboarding']).map((p) => `Disallow: ${p}`), ...(site ? [`Sitemap: ${site}/sitemap.xml`] : []), ''].join('\n');
 await writeFile(new URL('robots.txt', dist), robots);
 if (site) {
   await writeFile(new URL('sitemap.xml', dist), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + crawlable.map((p) => `  <url><loc>${site}${p === '/' ? '/' : p}</loc></url>`).join('\n') + '\n</urlset>\n');
