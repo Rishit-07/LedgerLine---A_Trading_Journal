@@ -64,6 +64,12 @@ export function createDeviceSessions(pool, { authenticate, notify = async () => 
       const snap = await snapshot(uid);
       const me = snap.byId.get(current);
       const active = !snap.count || me?.status === 'active';
+      if (request.method === 'GET' && new URL(request.url, 'http://localhost').searchParams.get('pending') === '1') {
+        // Polled by signed-in devices so an approval request can pop up wherever the person is. Cheap: no query unless something is waiting.
+        if (!active || ![...snap.byId.values()].some((r) => r.status === 'pending')) return send(response, 200, { pending: [] });
+        const { rows } = await pool.query("SELECT * FROM device_sessions WHERE user_id=$1 AND status='pending' ORDER BY created_at DESC LIMIT 5", [uid]);
+        return send(response, 200, { pending: rows.map((r) => view(r, current)) });
+      }
       if (request.method === 'GET') {
         if (!active) return send(response, 200, { status: me?.status ?? 'unknown', devices: [] });   // a waiting device only learns its own status
         const [{ rows }, { rows: [settings] }] = await Promise.all([
