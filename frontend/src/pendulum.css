@@ -13,10 +13,7 @@
 .pd-tile svg{width:52%;height:52%}
 .pd-3d .pd-tile{background:none;box-shadow:none}.pd-3d .pd-tile svg{display:none}
 .pd-held{cursor:grabbing}
-.pd-foot{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:0 24px}
-.pd-hint{margin:0;font:600 14px var(--font-sans);color:var(--sub)}
 .pd-still .pd-stage{height:auto;min-height:0;overflow:visible;padding:20px 24px}
 .pd-still .pd-layer{position:static;padding:0;display:block}.pd-still .pd-layer span{margin:0 auto;font-size:clamp(36px,7vw,84px)}
 .pd-still .pd-canvas,.pd-still .pd-tile{display:none}
 @media (max-width:720px){.pd-stage{min-height:480px}}
-.pd-still .pd-hint{display:none}

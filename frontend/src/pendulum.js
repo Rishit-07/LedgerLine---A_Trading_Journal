@@ -25,22 +25,15 @@ export function initPendulum() {
   const layerA = root.querySelector('[data-pd-a]');
   const canvas = root.querySelector('[data-pd-canvas]');
   const grab = root.querySelector('[data-pd-grab]');
-  const link = root.querySelector('[data-pd-link]');
-  const next = root.querySelector('[data-pd-next]');
   const textQ = layerQ.querySelector('span');
   const textA = layerA.querySelector('span');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let index = 0; /* pair currently shown on the question side */
-  const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; layerQ.style.setProperty('--pd-c', PAIRS[i].hue); link.href = PAIRS[i].href; link.textContent = PAIRS[i].text; };
+  const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; layerQ.style.setProperty('--pd-c', PAIRS[i].hue); };
   const showAnswer = (i) => { textA.textContent = PAIRS[i].a; layerA.style.setProperty('--pd-c', PAIRS[(i + 3) % PAIRS.length].hue); };
   showQuestion(0);
   showAnswer(0);
-  next.addEventListener('click', () => {
-    index = (index + 1) % PAIRS.length;
-    showQuestion(index);
-    showAnswer(index);
-  });
   if (reduced) { root.classList.add('pd-still'); return; }
 
   let w = 0, h = 0, S = 110, pivotX = 0, rope = 0;
