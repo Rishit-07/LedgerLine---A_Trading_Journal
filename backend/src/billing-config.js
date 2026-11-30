@@ -46,6 +46,10 @@ export const AI_TOKENS = {
 
 /* Rewards. A journaling-streak badge on this list earns one voucher (once per account per badge). The voucher gives Pro for
    VOUCHER_PRO_MONTHS month and must be claimed within VOUCHER_CLAIM_DAYS days of being issued. Change the numbers here only. */
-export const VOUCHER_BADGES = ['streak-100'];
+export const VOUCHER_REWARDS = { 'streak-30': 'pro_discount', 'streak-100': 'pro_month' };   // which reward each streak badge gives
+export const VOUCHER_BADGES = Object.keys(VOUCHER_REWARDS);
+export const DISCOUNT_BADGES = VOUCHER_BADGES.filter((k) => VOUCHER_REWARDS[k] === 'pro_discount');
+export const REWARD_DISCOUNT_PERCENT = 30;   // off one Pro payment, never added on top of the second-payment 30% off
+export const REWARD_DISCOUNT_USE_DAYS = 30;  // how long a claimed discount stays usable
 export const VOUCHER_CLAIM_DAYS = 15;
 export const VOUCHER_PRO_MONTHS = 1;

@@ -1,11 +1,13 @@
 import {node,button,formatDate} from '../../pages/workspace-ui.js';
+import {milestoneTrack,rewardLabels,ceremonyReward} from '../streak/track.js';
+import {celebrateMilestone} from '../streak/celebrate.js';
 import './page.css';
 
 const NS='http://www.w3.org/2000/svg';
 function icon(d){const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.setAttribute('class','rw-icon');const p=document.createElementNS(NS,'path');p.setAttribute('d',d||'');s.append(p);return s;}
 const days=ms=>Math.max(0,Math.ceil(ms/86400000));
 
-export const rewardsPage={title:'Rewards',description:'Free Pro months and certificates for the habits you build.',endpoint:'/api/rewards',
+export const rewardsPage={title:'Rewards',description:'Streak rewards, free Pro months and certificates for the habits you build.',endpoint:'/api/rewards',
  content:'<section class="n-out ws-card ws-stack rw" data-rewards></section>',
  bind(page,{data,request,reload}){
   const root=page.querySelector('[data-rewards]'),msg=node('p','','rw-msg');msg.setAttribute('role','status');
@@ -13,15 +15,23 @@ export const rewardsPage={title:'Rewards',description:'Free Pro months and certi
   function paint(){
    const {rule,streak,nextVoucher,vouchers,certificates}=data;
    root.replaceChildren();
-   const vs=node('section','','rw-block');vs.append(node('h2','Free Pro month'));
-   vs.append(node('p','Journal for '+rule.badges.map(k=>k.replace('streak-','')).join(' or ')+' days in a row and Ledgerline gives you a voucher for '+rule.proMonths+' month of Pro, once per milestone. Each voucher stays claimable for '+rule.claimDays+' days. Claim it whenever you are ready within that time.'));
-   if(nextVoucher){const bar=node('div','','rw-progress'),meter=node('progress');meter.max=nextVoucher.target;meter.value=Math.min(streak.current,nextVoucher.target);bar.append(node('span','Next voucher: '+nextVoucher.name+' · '+Math.min(streak.current,nextVoucher.target)+' of '+nextVoucher.target+' days'),meter);vs.append(bar);}
-   if(!vouchers.length)vs.append(node('p','No vouchers yet. Keep journaling and your first one appears here.','rw-empty'));
+   const vs=node('section','','rw-block');vs.append(node('h2','Streak rewards'));
+   vs.append(node('p','Journal '+rule.discountBadges.map(k=>k.replace('streak-','')).join(' or ')+' days in a row for '+rule.discountPercent+'% off one Pro payment, or '+rule.badges.filter(k=>!rule.discountBadges.includes(k)).map(k=>k.replace('streak-','')).join(' or ')+' days for '+rule.proMonths+' month of Pro. Each reward comes once per milestone and stays claimable for '+rule.claimDays+' days. A claimed discount applies at your next Pro checkout for '+rule.discountUseDays+' days. It is not added on top of the second-payment 30% off.'));
+   const earnedOn={};for(const c of certificates){if(c.key.startsWith('streak-')&&c.earnedAt)earnedOn[Number(c.key.slice(7))]=new Date(c.earnedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'});}
+   vs.append(milestoneTrack({current:streak.current,best:streak.best??streak.current,rewards:rewardLabels(rule),earnedOn,onPick:(m,el)=>{
+    const c=certificates.find(x=>x.key==='streak-'+m.days);
+    celebrateMilestone({milestone:m,from:el,badge:{name:c?.name||m.days+'-day streak',earnedOn:earnedOn[m.days]},reward:ceremonyReward({days:m.days,rule,vouchers,request,refresh:async()=>{data=await reload();paint();}})});
+   }}));
+   if(nextVoucher)vs.append(node('p','Next voucher: '+nextVoucher.name+', '+Math.min(streak.current,nextVoucher.target)+' of '+nextVoucher.target+' days.','rw-next'));
+   if(!vouchers.length)vs.append(node('p','No rewards yet. Keep journaling and your first one appears here.','rw-empty'));
    for(const v of vouchers){
+    const off=v.reward==='pro_discount',name=off?rule.discountPercent+'% off Pro':'1 month of Pro';
     const row=node('div','','rw-voucher rw-'+v.status);
-    const info=node('div');info.append(node('strong','1 month of Pro · '+v.badge_name),node('span',v.status==='available'?'Claim by '+formatDate(v.expires_at)+' ('+days(Date.parse(v.expires_at)-Date.now())+' days left)':v.status==='claimed'?'Claimed '+formatDate(v.claimed_at)+' · Pro until '+formatDate(v.pro_until):'Expired '+formatDate(v.expires_at)));
+    const detail={available:'Claim by '+formatDate(v.expires_at)+' ('+days(Date.parse(v.expires_at)-Date.now())+' days left)',claimed:'Claimed '+formatDate(v.claimed_at)+' · Pro until '+formatDate(v.pro_until),ready:'Applied at your next Pro checkout until '+formatDate(v.use_until),used:'Used on a Pro payment',expired:'Expired '+formatDate(off&&v.use_until?v.use_until:v.expires_at)}[v.status];
+    const info=node('div');info.append(node('strong',name+' · '+v.badge_name),node('span',detail));
     row.append(info);
-    if(v.status==='available')row.append(button('Claim free month',async()=>{try{const r=await request('/api/rewards','POST',{action:'claim',id:v.id});say('Pro is active until '+formatDate(r.proUntil)+'.');data=await reload();paint();}catch(e){say(e.message);}}));
+    if(v.status==='available')row.append(button(off?'Claim '+rule.discountPercent+'% off':'Claim free month',async()=>{try{const r=await request('/api/rewards','POST',{action:'claim',id:v.id});say(off?'Ready. It is applied to your next Pro payment until '+formatDate(r.useUntil)+'.':'Pro is active until '+formatDate(r.proUntil)+'.');data=await reload();paint();}catch(e){say(e.message);}}));
+    if(v.status==='ready'){const go=node('a','Go to Billing','btn btn-secondary');go.href='/billing';row.append(go);}
     vs.append(row);
    }
    root.append(vs);

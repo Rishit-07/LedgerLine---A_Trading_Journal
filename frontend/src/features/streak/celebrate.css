@@ -1,0 +1,30 @@
+.cel{font-family:var(--font-sans);position:fixed;inset:0;z-index:120;display:grid;place-items:center;overflow:hidden;color:#f6f4ee;
+ background:radial-gradient(120% 90% at 50% 38%,rgb(46 38 66/.55),rgb(12 12 20/.92) 70%)}
+.cel-glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(40% 36% at 50% 38%,rgb(255 138 61/.22),transparent 70%)}
+.cel-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cel-flash{position:absolute;inset:0;background:radial-gradient(circle at 50% 38%,#fff,rgb(255 214 150/.6) 30%,transparent 62%);opacity:0;pointer-events:none}
+.cel-ring{position:absolute;left:50%;top:50%;width:160px;height:160px;margin:-80px 0 0 -80px;border-radius:50%;border:3px solid rgb(255 200 120/.9);opacity:0;pointer-events:none}
+.cel-shards{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.cel-shard{position:absolute;left:-7px;top:-14px;width:14px;height:28px;border-radius:5px;background:linear-gradient(160deg,#ffd98a,#ff6b2c)}
+.cel-tile{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:38px;display:grid;place-items:center;align-content:center;gap:0;
+ background:linear-gradient(150deg,#ffd27a 0%,#ff8a3d 48%,#ff5a1f 100%);box-shadow:0 30px 60px rgb(255 107 44/.45),inset 0 3px 4px rgb(255 255 255/.55),inset 0 -10px 18px rgb(190 60 10/.35);color:#fff;will-change:transform}
+.cel-tile::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,transparent 30%,rgb(255 255 255/.4) 46%,transparent 62%);mix-blend-mode:soft-light}
+.cel-tile-flame{width:34px;height:34px;fill:#fff;margin-bottom:2px}
+.cel-tile b{font:800 46px/1 var(--font-mono);font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.cel-tile span{font:700 11px var(--font-mono);letter-spacing:.16em;text-transform:uppercase;opacity:.85}
+.cel-card{position:relative;width:min(92vw,28rem);padding:2.2rem 2rem 1.8rem;border-radius:30px;text-align:center;display:grid;justify-items:center;gap:.7rem;
+ background:linear-gradient(180deg,rgb(255 255 255/.1),rgb(255 255 255/.04));border:1px solid rgb(255 255 255/.16);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+ box-shadow:0 40px 90px rgb(0 0 0/.5),inset 0 1px 0 rgb(255 255 255/.18)}
+.cel-medal{display:grid;place-items:center;width:92px;height:92px;border-radius:30px;margin-top:-3.6rem;position:relative;
+ background:linear-gradient(150deg,#ffd27a,#ff8a3d 55%,#ff5a1f);box-shadow:0 18px 36px rgb(255 107 44/.5),inset 0 2px 3px rgb(255 255 255/.6)}
+.cel-medal-flame{position:absolute;top:13px;width:22px;height:22px;fill:#fff}
+.cel-medal b{margin-top:26px;font:800 30px/1 var(--font-mono);color:#fff;font-variant-numeric:tabular-nums}
+.cel-eyebrow{margin:.8rem 0 0;font:700 12px var(--font-mono);letter-spacing:.18em;text-transform:uppercase;color:#ffc27a}
+.cel-title{margin:0;font:700 clamp(26px,5vw,34px)/1.1 var(--font-sans);letter-spacing:-.03em;text-wrap:balance}
+.cel-lines{list-style:none;margin:.4rem 0 0;padding:0;display:grid;gap:.5rem;width:100%}
+.cel-lines li{padding:.75rem 1rem;border-radius:16px;background:rgb(255 255 255/.07);border:1px solid rgb(255 255 255/.08);font-weight:600;font-size:.95rem}
+.cel-lines .cel-reward{background:linear-gradient(135deg,rgb(255 138 61/.22),rgb(255 107 44/.1));border-color:rgb(255 160 90/.4);color:#ffe2bf}
+.cel-status{margin:0;min-height:1.2em;font-size:.88rem;color:#d9d6ce}
+.cel-actions{justify-content:center;margin-top:.4rem}
+.cel .btn-secondary{background:rgb(255 255 255/.1);color:#fff;box-shadow:none;border:1px solid rgb(255 255 255/.22)}
+@media (prefers-reduced-motion:reduce){.cel{background:rgb(12 12 20/.9)}.cel-glow{display:none}}

@@ -124,3 +124,9 @@ Things built differently from the design boards, or not built. Each needs your d
 - Sharing a badge on the portfolio is a small "Show on portfolio" / "Hide from portfolio" button inside each badge on the Badges page (no checkboxes on the Streak page). The profile page's Badges panel says how many are shown and links to "Choose what to share".
 
 - Pendulum readability: the swing is wider and slower so each question and answer is fully visible at the end of a swing, and each side carries a small "Question" or "Answer" label.
+
+## Streak rewards flow, 30% off Pro, unlock ceremony
+
+- Milestones (7, 14, 30, 60, 100 days) are now a step track on the Streak and Rewards pages instead of a progress bar. Earned steps open an unlock ceremony: the app zooms out, the streak tile flies up and bursts open with confetti, the badge and reward appear, and Keep going zooms back in. With reduced motion it is a plain card.
+- New reward: the 30-day badge gives 30% off one Pro payment. It is claimed like the free month (within 15 days), then applied automatically at the next Pro checkout for 30 days. It is never added on top of the second-payment 30% off (the lower price wins, the voucher stays), it only applies to Pro, and an unpaid or expired quote releases it. The 100-day badge still gives one free month of Pro. Migration 060 adds the reward type and the order link.
+- `DESIGN.md` records the design system in the awesome-design-md format, from our own tokens. `AGENTS.md` points to it.

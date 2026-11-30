@@ -5,6 +5,8 @@ import {parseStreakInvite,streakInvitePath} from '../../streak-invite.js';
 import {bindStreakShare,shareMarkup} from '../../pages/streak-share.js';
 import {mountInline} from '../ledger-bot/index.js';
 import {gsap} from 'gsap';
+import {milestoneTrack,rewardLabels,ceremonyReward} from './track.js';
+import {celebrateMilestone} from './celebrate.js';
 import './page.css';
 
 const NS='http://www.w3.org/2000/svg';
@@ -118,32 +120,22 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   }
 
   /* ---------- milestones ---------- */
-  const mileCard=node('section','','n-out sk-side-card'),nextCard=node('section','','n-out sk-side-card'),countCard=node('section','','n-out sk-side-card');
+  const mileCard=node('section','','n-out sk-mile-card'),countCard=node('section','','n-out sk-side-card');
   function paintMilestones(){
-   nextCard.replaceChildren(node('h3','Next milestone'));
-   const next=upcoming();
-   if(next){
-    nextCard.append(node('p',next.name+' at '+next.days+' days. '+(next.days-state.current)+' more days. Rest days never break the run.','sk-muted'));
-    const p=node('progress','','sk-progress');p.max=next.days;p.value=state.current;p.setAttribute('aria-label','Progress to '+next.name);
-    const ends=node('div','','sk-ends');ends.append(node('span',String(state.current)),node('span',String(next.days)));nextCard.append(p,ends);
-   }else nextCard.append(node('p','You have reached every streak milestone. Keep going for your own record: your best is '+state.best+' days.','sk-muted'));
-   mileCard.replaceChildren(node('h3','Milestones'));
-   const list=node('ul','','sk-ladder');
-   for(const m of LADDER){
-    const earned=state.best>=m.days,badge=badges.find(x=>x.key==='streak-'+m.days);
-    const li=node('li','','sk-step'+(earned?' sk-done':''));
-    li.append(node('span',String(m.days),'sk-step-day'),node('span','','sk-step-text'));
-    const t=li.querySelector('.sk-step-text');t.append(node('strong',m.name),node('small',earned?(badge?.earnedAt?'Badge earned '+new Date(badge.earnedAt).toLocaleDateString('en-IN',{dateStyle:'medium'}):'Badge earned'):(m.days-state.current>0?(m.days-state.current)+' days to go':'Reached again')));
-    if(m.days===100){
-     const v=rewards?.vouchers?.find(x=>x.status==='available'),claimed=rewards?.vouchers?.some(x=>x.status==='claimed');
-     t.append(node('small',v?'Your 1 month of Pro is waiting to be claimed':claimed?'1 month of Pro claimed':(rewards?'Reward: 1 month of Pro':''),'sk-step-reward'));
-    }
-    list.append(li);
-   }
+   const next=upcoming(),earnedOn={};
+   for(const x of badges){const m=x.key?.startsWith('streak-')?Number(x.key.slice(7)):0;if(m&&x.earnedAt)earnedOn[m]=new Date(x.earnedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'});}
+   const refreshRewards=async()=>{rewards=await request('/api/rewards','GET');paintMilestones();};
+   const pick=(m,el)=>{
+    const b=badges.find(x=>x.key==='streak-'+m.days);
+    celebrateMilestone({milestone:m,from:el,badge:{name:b?.title||m.days+'-day streak',earnedOn:earnedOn[m.days]},reward:rewards?ceremonyReward({days:m.days,rule:rewards.rule,vouchers:rewards.vouchers,request,refresh:refreshRewards}):null});
+   };
+   mileCard.replaceChildren(node('h3','Milestones'),node('p',next?next.name+' at '+next.days+' days, '+(next.days-state.current)+' more to go. Rest days never break the run.':'You have reached every streak milestone. Your best is '+state.best+' days.','sk-muted'),milestoneTrack({current:state.current,best:state.best,rewards:rewardLabels(rewards?.rule),earnedOn,onPick:pick}));
+   const v=rewards?.vouchers?.find(x=>x.status==='available');
+   if(v)mileCard.append(node('p','Your free month of Pro is waiting to be claimed.','sk-step-reward'));
    const links=node('div','','btn-row');
    const b1=node('a','Open badges','btn btn-secondary');b1.href='/badges';
    const b2=node('a','Open rewards','btn btn-secondary');b2.href='/rewards';links.append(b1,b2);
-   mileCard.append(list,links);
+   mileCard.append(links);
    countCard.replaceChildren(node('h3','What counts toward your streak'));
    const ul=node('ul','','sk-checks');
    for(const t of ['You log a trade on the day','You review a past trade on the day','You log a rest day when you sit out','A scheduled market closure keeps an active streak safe'])ul.append(node('li',t));
@@ -160,8 +152,8 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
    catch(error){restMsg.textContent=error.message;}finally{save.disabled=false;}});
 
   const layout=node('div','','sk-layout'),left=node('div','','sk-col'),right=node('div','','sk-col');
-  left.append(calCard,rest);right.append(nextCard,mileCard,countCard);layout.append(left,right);
-  personal.append(hero,rule,layout);
+  left.append(calCard,rest);right.append(countCard);layout.append(left,right);
+  personal.append(hero,rule,mileCard,layout);
 
   /* ---------- friends ---------- */
   const msg=node('p','','sk-msg');msg.setAttribute('role','status');

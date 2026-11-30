@@ -55,7 +55,7 @@ export const billing={
   }
   // First payment full price, second 30% off, third onward full price again. The server decides; this mirrors it for display.
   const paid=key=>data.paidCount?.[key]??0;
-  const price=(key,n)=>{const p=data.plans[key],full=n===12?p.yearly:p.monthly*n;if(key!=='free'&&paid(key)===1)return {total:n===1?p.intro:Math.round(full*70)/100,full,intro:true};return {total:full,full,intro:false};};
+  const price=(key,n)=>{const p=data.plans[key],full=n===12?p.yearly:p.monthly*n;if(key!=='free'&&paid(key)===1)return {total:n===1?p.intro:Math.round(full*70)/100,full,intro:true};if(key==='pro'&&data.discount)return {total:Math.round(full*(100-data.discount.percent))/100,full,intro:true,reward:true};return {total:full,full,intro:false};};
   function termChange(key){term=key;months=key==='monthly'?1:12;paint();}
   function paint(){
    choices(el('period'),[['monthly','Monthly'],['yearly','Yearly · 2 months free']],term,termChange);
@@ -63,8 +63,8 @@ export const billing={
     const card=node('article','','ws-card n-out bill-plan');card.dataset.selected=String(key===plan);
     const head=node('header');head.append(node('h2',label));if(key!=='free')head.append(node('small',key==='pro'?'Most chosen':'Verified mentors only'));
     const quote=price(key,term==='monthly'?1:12),intro=key!=='free'&&quote.intro;
-    if(intro){const deal=node('div','','bill-deal'),was=node('s',money(quote.full),'bill-was');deal.append(was,node('span','30% off','bill-off'));card.append(head,deal);}else card.append(head);
-    const per=term==='monthly'?'month':'year',next=key==='free'?'':paid(key)===0?' · First payment is full price, your next one is 30% off':paid(key)===1?' · 30% off this payment, the one after is full price':'';
+    if(intro){const deal=node('div','','bill-deal'),was=node('s',money(quote.full),'bill-was');deal.append(was,node('span',(quote.reward?data.discount.percent:30)+'% off','bill-off'));card.append(head,deal);}else card.append(head);
+    const per=term==='monthly'?'month':'year',next=key==='pro'&&quote.reward?' · Streak reward applied to this payment. Use it by '+new Date(data.discount.useUntil).toLocaleDateString('en-IN',{day:'numeric',month:'short'}):key==='free'?'':paid(key)===0?' · First payment is full price, your next one is 30% off':paid(key)===1?' · 30% off this payment, the one after is full price':'';
     card.append(node('strong',money(quote.total),'bill-price'),node('small','per '+per+next));
     const blurb={free:'Everything needed to journal and size trades safely.',pro:'Far higher limits on Trade replay, Mistake lab and Ask your journal, plus AI reports.',mentor:'Pro, plus private teaching spaces for your students.'};head.after(node('p',blurb[key]));
     const choose=button(key===data.current?'Current plan':key==='mentor'&&!data.verified?'Verify first':key===plan?'Selected':'Choose '+label,()=>{

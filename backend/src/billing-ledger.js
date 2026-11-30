@@ -2,10 +2,19 @@ import {toolUsage,limitTable} from './usage-limits.js';
 import {decryptField} from './field-crypto.js';
 import {createRequire} from 'node:module';
 import PDFDocument from 'pdfkit';
-import {PRICES} from './billing-config.js';
+import {PRICES,REWARD_DISCOUNT_PERCENT} from './billing-config.js';
+import {usableDiscount} from './rewards.js';
 const features=createRequire(import.meta.url)('../../src/config/plans.ts').plans;
 // Prices shown to customers, in dollars, from billing-config.js.
 export const plans=Object.fromEntries(Object.entries(features).map(([k,v])=>[k,{features:v.features,monthlyReviews:v.monthlyReviews,monthly:PRICES[k]?.monthly/100||0,yearly:PRICES[k]?.yearly/100||0,intro:PRICES[k]?PRICES[k].intro/100:null}]));
+
+/** The streak discount waiting for this account, for the Billing page to show. Null when there is none. */
+export async function rewardDiscount(db,uid){
+ const v=await usableDiscount(db,uid,new Date());
+ if(!v)return null;
+ const {rows:[r]}=await db.query('SELECT use_until FROM reward_vouchers WHERE id=$1',[v.id]);
+ return {percent:REWARD_DISCOUNT_PERCENT,useUntil:r.use_until};
+}
 
 export async function verified(db,uid){
  return (await db.query("SELECT 1 FROM mentor_verifications WHERE user_id=$1 AND status='approved'",[uid])).rowCount>0;
@@ -26,7 +35,7 @@ export async function overview(db,user){
     FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id=c.id WHERE c.user_id=$1 AND c.method='Crypto' ORDER BY c.created_at DESC LIMIT 100`,[uid])
  ]);
  const current=mentor.rowCount?'mentor':sub.rows[0]?.plan??'free';
- return {plans,verified:await verified(db,uid),current,profile:{...profile.rows[0],address:decryptField(profile.rows[0]?.address),gstin:decryptField(profile.rows[0]?.gstin),email:user.email},invoices:invoices.rows,tools:await toolUsage(db,uid,current),limits:limitTable(),orders:orders.rows,payments:payments.rows,paidCount:Object.fromEntries(['pro','mentor'].map(k=>[k,intro.rows.find(r=>r.plan===k)?.n??0])),activeUntil:current==='free'?null:(current==='mentor'?mentor.rows[0]?.expires_at:sub.rows[0]?.valid_until)??null};
+ return {plans,discount:await rewardDiscount(db,uid),verified:await verified(db,uid),current,profile:{...profile.rows[0],address:decryptField(profile.rows[0]?.address),gstin:decryptField(profile.rows[0]?.gstin),email:user.email},invoices:invoices.rows,tools:await toolUsage(db,uid,current),limits:limitTable(),orders:orders.rows,payments:payments.rows,paidCount:Object.fromEntries(['pro','mentor'].map(k=>[k,intro.rows.find(r=>r.plan===k)?.n??0])),activeUntil:current==='free'?null:(current==='mentor'?mentor.rows[0]?.expires_at:sub.rows[0]?.valid_until)??null};
 }
 export async function grant(db,order,until){
  await db.query("INSERT INTO report_subscriptions (user_id,plan,valid_until) VALUES($1,'pro',$2) ON CONFLICT(user_id) DO UPDATE SET valid_until=greatest(report_subscriptions.valid_until,excluded.valid_until)",[order.user_id,until]);

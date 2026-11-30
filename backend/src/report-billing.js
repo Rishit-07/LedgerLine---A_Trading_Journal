@@ -2,7 +2,8 @@
    Access is granted only after CoinPayments says the invoice is Completed, checked by our own signed request. */
 import {createHash} from 'node:crypto';
 import {verified,overview,grant,invoice,invoicePdf} from './billing-ledger.js';
-import {PERIODS,GRACE_DAYS,QUOTE_MINUTES,REMIND_DAYS,priceFor} from './billing-config.js';
+import {PERIODS,GRACE_DAYS,QUOTE_MINUTES,REMIND_DAYS,priceFor,PRICES,REWARD_DISCOUNT_PERCENT} from './billing-config.js';
+import {usableDiscount} from './rewards.js';
 import {coinpaymentsReady,createInvoice,getInvoice,verifyWebhook,classify} from './coinpayments.js';
 import {eligibleReviewer} from './mentor-verification.js';
 import {notify} from './notifications.js';
@@ -90,15 +91,21 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
         AND NOT EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled'))
      +(SELECT count(*) FROM report_checkouts WHERE user_id=$1 AND plan=$2 AND intro_months>0 AND paid_until IS NULL AND payment_state IN ('waiting','confirming') AND expires_at>$3) n`,[claims.uid,plan,now()]);
    price=priceFor(plan,months,Number(u.n));
+   // A claimed streak discount takes 30% off one Pro payment. It is never added on top of the second-payment 30% off.
+   if(plan==='pro'&&!price.intro){
+    const held=await usableDiscount(db,claims.uid,now(),true);
+    if(held){const full=months===12?PRICES.pro.yearly:PRICES.pro.monthly*months;price={cents:Math.round(full*(100-REWARD_DISCOUNT_PERCENT)/100),intro:0,reward:held.id};}
+   }
    ({rows:[order]}=await db.query("INSERT INTO report_checkouts(user_id,term,plan,method,months,plan_ref,price_usd_cents,intro_months,recipient,expires_at) VALUES($1,$2,$3,'Crypto',$4,'coinpayments',$5,$6,$7,$8) RETURNING id",
     [claims.uid,months===12?'yearly':'monthly',plan,months,price.cents,price.intro,claims.email,new Date(now().getTime()+QUOTE_MINUTES*60000)]));
-   await log(db,order.id,'checkout','waiting',`${months} month(s), ${price.cents} cents${price.intro?' (30% off, second payment)':''}`);
+   if(price.reward)await db.query('UPDATE reward_vouchers SET order_id=$2 WHERE id=$1',[price.reward,order.id]);
+   await log(db,order.id,'checkout','waiting',`${months} month(s), ${price.cents} cents${price.intro?' (30% off, second payment)':''}${price.reward?' (30% off, streak reward)':''}`);
    await db.query('COMMIT');
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
   try{
    const inv=await createInvoice(env,fetcher,{order:order.id,cents:price.cents,title:`Ledgerline ${labelOf(plan)} · ${months} month${months===1?'':'s'}`,email:claims.email});
    await pool.query('UPDATE report_checkouts SET provider_ref=$2,hosted_url=$3 WHERE id=$1',[order.id,inv.id,inv.link]);
-   send(res,201,{id:order.id,url:inv.link,cents:price.cents,intro:price.intro>0});
+   send(res,201,{id:order.id,url:inv.link,cents:price.cents,intro:price.intro>0,reward:Boolean(price.reward)});
   }catch(e){
    console.error('CoinPayments checkout failed:',e.status??'',e.message,e.detail??'');
    await pool.query("UPDATE report_checkouts SET payment_state='failed' WHERE id=$1",[order.id]);await log(pool,order.id,'checkout','failed','Provider refused the invoice'+(e.status?' (HTTP '+e.status+')':'')).catch(()=>{});
