@@ -80,7 +80,8 @@ export function paintProfile(page,state,dashboard,portfolio,name,photoUrl,friend
       const badges=panel('Badges');
       const preview=node('div','','account-tags');
       shelfRows(state).slice(0,3).forEach(item=>preview.append(medal(item,!!item.earned)));
-      badges.append(preview,node('p',state.badges.length+' earned'),link('View shelf','/badges'));
+      const shown=(portfolio.badges??[]).filter(b=>b.shared!==false).length;
+      badges.append(preview,node('p',state.badges.length+' earned'+(state.badges.length?', '+shown+' shown on your portfolio':'')),link('Choose what to share','/badges'));
       const streak=panel('Streaks together');
       const active=friends?.friends?.filter(item=>item.status==='active') ?? [];
       for(const friend of active.slice(0,3)){

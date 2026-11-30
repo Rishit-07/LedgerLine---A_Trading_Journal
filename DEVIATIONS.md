@@ -120,3 +120,5 @@ Things built differently from the design boards, or not built. Each needs your d
 - The streak badge no longer appears in the header of public pages (landing, about, support, legal). Signed-in visitors still see the Dashboard button there. The streak, bell and profile controls belong to the app pages only.
 
 - The Streak page now shows the existing "Badge unlocked" popup for any streak badge not yet seen (on load and after logging a rest day), and marks it seen when dismissed.
+
+- Earned streak badges have a "Show on my portfolio" switch right in the Streak page milestone list (same setting as the Badges shelf). The profile page's Badges panel says how many are shown on the portfolio and links to "Choose what to share".
