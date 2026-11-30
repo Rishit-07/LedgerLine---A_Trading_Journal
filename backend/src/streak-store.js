@@ -1,6 +1,6 @@
-import { calculateStreak, localDay, scoreBattle, shiftDay } from './streak-logic.js';
+import { calculateStreak, localDay, scoreBattle, shiftDay, MILESTONE_DAYS, earnedMilestones } from './streak-logic.js';
 
-const milestoneDays = [7, 14, 30, 60, 100];
+const milestoneDays = MILESTONE_DAYS;
 export const badgeTitles = Object.fromEntries([
   ...milestoneDays.map((days) => ['streak-' + days, days + '-day streak']),
   ['process-cup', 'Process Cup'],
@@ -85,7 +85,8 @@ export function createStreakStore(pool, clock = () => new Date()) {
           freezes_available=excluded.freezes_available,last_counted_day=excluded.last_counted_day,
           level=excluded.level,xp=excluded.xp,updated_at=excluded.updated_at
       `, [userId, state.current, state.best, state.freezes, state.lastCountedDay, state.level, state.xp, now]);
-      const unlocks = milestoneDays.filter((threshold) => state.best >= threshold).map((threshold) => 'streak-' + threshold);
+      const { rows: [{ n: activeDays }] } = await db.query("SELECT count(*)::int AS n FROM streak_days WHERE user_id = $1 AND kind IN ('trade','review')", [userId]);
+      const unlocks = earnedMilestones(state.best, activeDays).map((threshold) => 'streak-' + threshold);
       if (perfectBest >= 9) unlocks.push('nine-clean-days');
       if (perfectBest >= 30) unlocks.push('process-cup');
       await db.query(`
@@ -99,7 +100,7 @@ export function createStreakStore(pool, clock = () => new Date()) {
       await db.query('COMMIT');
       return {
         result, dates,
-        streak: { ...state, perfectBest, today, timezone: profile.timezone, inviteCode: profile.inviteCode,
+        streak: { ...state, perfectBest, activeDays, today, timezone: profile.timezone, inviteCode: profile.inviteCode,
           badges: badges.map((badge) => ({ ...badge, title: badgeTitles[badge.key] ?? badge.key })) },
       };
     } catch (error) {

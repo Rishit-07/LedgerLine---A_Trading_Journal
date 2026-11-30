@@ -129,7 +129,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
     const b=badges.find(x=>x.key==='streak-'+m.days);
     celebrateMilestone({milestone:m,from:el,badge:{name:b?.title||m.days+'-day streak',earnedOn:earnedOn[m.days]},reward:rewards?ceremonyReward({days:m.days,rule:rewards.rule,vouchers:rewards.vouchers,request,refresh:refreshRewards}):null});
    };
-   mileCard.replaceChildren(node('h3','Milestones'),node('p',next?next.name+' at '+next.days+' days, '+(next.days-state.current)+' more to go. Rest days never break the run.':'You have reached every streak milestone. Your best is '+state.best+' days.','sk-muted'),milestoneTrack({current:state.current,best:state.best,rewards:rewardLabels(rewards?.rule),earnedOn,onPick:pick}));
+   mileCard.replaceChildren(node('h3','Milestones'),node('p',next?next.name+' at '+next.days+' days, '+(next.days-state.current)+' more to go. Rest days never break the run.':'You have reached every streak milestone. Your best is '+state.best+' days.','sk-muted'),milestoneTrack({current:state.current,best:state.best,earnedDays:(state.badges||[]).filter(x=>x.key?.startsWith('streak-')).map(x=>Number(x.key.slice(7))),activeDays:state.activeDays,rewards:rewardLabels(rewards?.rule),earnedOn,onPick:pick}));
    const v=rewards?.vouchers?.find(x=>x.status==='available');
    if(v)mileCard.append(node('p','Your free month of Pro is waiting to be claimed.','sk-step-reward'));
    const links=node('div','','btn-row');
@@ -138,7 +138,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
    mileCard.append(links);
    countCard.replaceChildren(node('h3','What counts toward your streak'));
    const ul=node('ul','','sk-checks');
-   for(const t of ['You log a trade on the day','You review a past trade on the day','You log a rest day when you sit out','A scheduled market closure keeps an active streak safe'])ul.append(node('li',t));
+   for(const t of ['You log a trade on the day','You review a past trade on the day','You log a rest day when you sit out','A scheduled market closure keeps an active streak safe','Badges, certificates and rewards need real journaling: at least 40% of a milestone\u2019s days must be a logged or reviewed trade. Rest days alone do not earn them.'])ul.append(node('li',t));
    countCard.append(ul);
   }
 
