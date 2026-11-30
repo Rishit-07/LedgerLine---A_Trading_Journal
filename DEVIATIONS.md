@@ -116,3 +116,5 @@ Things built differently from the design boards, or not built. Each needs your d
 - Pendulum colours: each side of the cord has its own soft tint (answers and questions use different ones), swept by the same wiper as the text. The tint behind a text only changes while that side is hidden at the end of a swing.
 
 - The row under the pendulum (hint, section link, Next question button) was removed at the owner's request. With reduced motion the section shows the first question and answer as static text.
+
+- The streak badge no longer appears in the header of public pages (landing, about, support, legal). Signed-in visitors still see the Dashboard button there. The streak, bell and profile controls belong to the app pages only.
