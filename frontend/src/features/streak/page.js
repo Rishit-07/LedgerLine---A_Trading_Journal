@@ -134,12 +134,6 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
     const li=node('li','','sk-step'+(earned?' sk-done':''));
     li.append(node('span',String(m.days),'sk-step-day'),node('span','','sk-step-text'));
     const t=li.querySelector('.sk-step-text');t.append(node('strong',m.name),node('small',earned?(badge?.earnedAt?'Badge earned '+new Date(badge.earnedAt).toLocaleDateString('en-IN',{dateStyle:'medium'}):'Badge earned'):(m.days-state.current>0?(m.days-state.current)+' days to go':'Reached again')));
-    if(badge?.earnedAt){
-     const row=node('label','Show on my portfolio','sk-share'),sw=node('input');sw.type='checkbox';sw.className='n-switch n-in';sw.setAttribute('role','switch');sw.checked=!!badge.shared;
-     const note=node('small','','sk-share-note');note.setAttribute('role','status');
-     sw.addEventListener('change',async()=>{sw.disabled=true;try{const r=await request('/api/streak/badges','PUT',{key:badge.key,shared:sw.checked});badge.shared=r.shared;note.textContent=r.shared?'Visitors can see this badge.':'Hidden from your portfolio.';}catch(e){sw.checked=!!badge.shared;note.textContent=e.message;}finally{sw.disabled=false;}});
-     row.append(sw);t.append(row,note);
-    }
     if(m.days===100){
      const v=rewards?.vouchers?.find(x=>x.status==='available'),claimed=rewards?.vouchers?.some(x=>x.status==='claimed');
      t.append(node('small',v?'Your 1 month of Pro is waiting to be claimed':claimed?'1 month of Pro claimed':(rewards?'Reward: 1 month of Pro':''),'sk-step-reward'));

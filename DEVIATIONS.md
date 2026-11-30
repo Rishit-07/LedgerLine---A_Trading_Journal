@@ -121,4 +121,4 @@ Things built differently from the design boards, or not built. Each needs your d
 
 - The Streak page now shows the existing "Badge unlocked" popup for any streak badge not yet seen (on load and after logging a rest day), and marks it seen when dismissed.
 
-- Earned streak badges have a "Show on my portfolio" switch right in the Streak page milestone list (same setting as the Badges shelf). The profile page's Badges panel says how many are shown on the portfolio and links to "Choose what to share".
+- Sharing a badge on the portfolio is a small "Show on portfolio" / "Hide from portfolio" button inside each badge on the Badges page (no checkboxes on the Streak page). The profile page's Badges panel says how many are shown and links to "Choose what to share".

@@ -26,7 +26,7 @@ export const badgesMarkup = `<div class="account-board badge-shelf" hidden>
   <section class="n-out account-panel"><h2>How badges work</h2><div class="badge-rules">
     <p><strong>Process only.</strong> You earn them for rules kept, reviews done and days logged.</p>
     <p><strong>No cash value.</strong> They cannot be bought, sold or traded.</p>
-    <p><strong>You choose what is public.</strong> Each badge has its own switch for your shared portfolio.</p>
+    <p><strong>You choose what is public.</strong> Each badge has its own button for your shared portfolio.</p>
   </div></section>
   <dialog class="n-out badge-detail" aria-label="Badge detail"></dialog>
 </div>`;
@@ -48,19 +48,18 @@ export async function paintBadges(page,request) {
     progress.value=portion(item)*item.target;
     progress.setAttribute('aria-label',item.name+' progress');
     for(const step of item.steps) steps.append(node('li',step));
-    const share=node('label','Show on my shared portfolio','badge-share'),input=node('input'),message=node('p');
-    input.type='checkbox'; input.className='n-switch n-in'; input.setAttribute('role','switch');
-    input.checked=item.shared; input.disabled=!item.earnedAt;
+    const share=node('div','','badge-share'),toggle=node('button','','btn btn-secondary badge-share-btn'),message=node('p');
+    toggle.type='button';toggle.disabled=!item.earnedAt;
     message.setAttribute('role','status');
-    function describe(){message.textContent=!item.earnedAt?'Earn this badge before sharing it.':item.shared?'Visitors can see the name and date.':'Hidden. Visitors will not see it.';}
+    function describe(){toggle.textContent=item.shared?'Hide from portfolio':'Show on portfolio';message.textContent=!item.earnedAt?'Earn this badge before sharing it.':item.shared?'Visitors can see the name and date.':'Hidden. Visitors will not see it.';}
     describe();
-    input.onchange=async()=>{
-      input.disabled=true;
-      try{const result=await request('/api/streak/badges','PUT',{key:item.key,shared:input.checked});item.shared=result.shared;describe();}
-      catch(error){input.checked=item.shared;message.textContent=error.message;}
-      finally{input.disabled=false;}
-    };
-    share.append(input);
+    toggle.addEventListener('click',async()=>{
+      toggle.disabled=true;
+      try{const result=await request('/api/streak/badges','PUT',{key:item.key,shared:!item.shared});item.shared=result.shared;describe();}
+      catch(error){message.textContent=error.message;}
+      finally{toggle.disabled=!item.earnedAt;}
+    });
+    share.append(node('span','On my shared portfolio'),toggle);
     const close=button('Close',()=>dialog.close());
     dialog.replaceChildren(close,medal(item),node('small',item.category),title,node('p',item.description),progress,node('p',status(item)),node('h3','How to get there'),steps,share,message);
     dialog.showModal();
