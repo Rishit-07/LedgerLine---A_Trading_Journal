@@ -1,6 +1,6 @@
 import {node,button} from '../../pages/workspace-ui.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
-import {stateMessage,streakRule} from '../../pages/streak-view.js';
+import {stateMessage,streakRule,badgeMarkup,bindBadgeUnlock} from '../../pages/streak-view.js';
 import {parseStreakInvite,streakInvitePath} from '../../streak-invite.js';
 import {bindStreakShare,shareMarkup} from '../../pages/streak-share.js';
 import {mountInline} from '../ledger-bot/index.js';
@@ -25,7 +25,8 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   let state=data,badges=[],rewards=null;
   const params=new URLSearchParams(location.search);
   let tab=params.get('tab')==='friends'||params.has('invite')?'friends':'personal';
-  page.insertAdjacentHTML('beforeend',shareMarkup);
+  page.insertAdjacentHTML('beforeend',shareMarkup+badgeMarkup);
+  const showBadge=bindBadgeUnlock(page,request);
   const share=bindStreakShare(page,request);
 
   /* ---------- tabs ---------- */
@@ -155,7 +156,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   const save=node('button',state.manualRestToday?'Update rest note':'Log rest day','btn btn-primary');
   rest.append(node('h3','Sitting today out?'),node('p','Note that you stayed out on purpose and keep your streak alive.','sk-muted'),field,save,restMsg);
   rest.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;restMsg.textContent='Saving...';
-   try{state=await request('/api/streak/rest-day','POST',{note:field.value});field.value='';restMsg.textContent='Rest day saved.';save.textContent='Update rest note';paintHero(false);paintMilestones();await loadMonth();}
+   try{state=await request('/api/streak/rest-day','POST',{note:field.value});field.value='';restMsg.textContent='Rest day saved.';save.textContent='Update rest note';showBadge(state);paintHero(false);paintMilestones();await loadMonth();}
    catch(error){restMsg.textContent=error.message;}finally{save.disabled=false;}});
 
   const layout=node('div','','sk-layout'),left=node('div','','sk-col'),right=node('div','','sk-col');
@@ -240,6 +241,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   }
 
   /* ---------- go ---------- */
+  showBadge(state);
   paintHero(true);paintMilestones();paintMonth();void loadMonth();show(tab);
   void request('/api/streak/badges','GET').then(r=>{badges=r.items;paintMilestones();}).catch(()=>{});
   void request('/api/rewards','GET').then(r=>{rewards=r;paintMilestones();}).catch(()=>{});
