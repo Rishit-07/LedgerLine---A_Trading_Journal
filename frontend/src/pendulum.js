@@ -32,8 +32,8 @@ export function initPendulum() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let index = 0; /* pair currently shown on the question side */
-  const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; root.style.setProperty('--pd-hue', PAIRS[i].hue); link.href = PAIRS[i].href; link.textContent = PAIRS[i].text; };
-  const showAnswer = (i) => { textA.textContent = PAIRS[i].a; };
+  const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; layerQ.style.setProperty('--pd-c', PAIRS[i].hue); link.href = PAIRS[i].href; link.textContent = PAIRS[i].text; };
+  const showAnswer = (i) => { textA.textContent = PAIRS[i].a; layerA.style.setProperty('--pd-c', PAIRS[(i + 3) % PAIRS.length].hue); };
   showQuestion(0);
   showAnswer(0);
   next.addEventListener('click', () => {

@@ -112,3 +112,5 @@ Things built differently from the design boards, or not built. Each needs your d
 - New admin screen `/admin/chat` (Message reports) lists reported chats with the copied messages and lets the reviewer dismiss, mark actioned, or action and block. It only shows the copies saved with each report.
 - The portfolio cover name now shrinks to fit long names instead of being clipped.
 - `docs/cloudflare-security.md` lists the free Cloudflare settings (TLS, bot mode, rate limit, WAF rules, Access for `/admin`). These are dashboard settings, so they are not applied until someone sets them.
+
+- Pendulum colours: each side of the cord has its own soft tint (answers and questions use different ones), swept by the same wiper as the text. The tint behind a text only changes while that side is hidden at the end of a swing.
