@@ -1,4 +1,5 @@
-.pd{position:relative;padding:40px 0 70px}
+.pd{position:relative;padding:40px 0 70px;--pd-hue:#7fd1ae;isolation:isolate}
+.pd::before{content:'';position:absolute;inset:0;z-index:-1;background-color:color-mix(in srgb,var(--bg) 74%,var(--pd-hue));transition:background-color 1.6s ease;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent)}
 .pd-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pd-stage{position:relative;height:min(86vh,760px);min-height:520px;overflow:hidden;touch-action:pan-y}
 .pd-layer{position:absolute;inset:0;display:flex;justify-content:center;padding-top:calc(min(86vh,760px) * .17);pointer-events:none}
@@ -18,3 +19,4 @@
 .pd-still .pd-canvas,.pd-still .pd-tile{display:none}
 @media (max-width:720px){.pd-stage{min-height:480px}}
 .pd-still .pd-hint{display:none}
+@media (prefers-reduced-motion:reduce){.pd::before{transition:none}}

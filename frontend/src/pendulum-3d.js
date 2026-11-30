@@ -1,5 +1,5 @@
 /* The glossy tile and cord, drawn with Three.js in stage pixels (orthographic camera). */
-import { WebGLRenderer, Scene, OrthographicCamera, Mesh, MeshPhysicalMaterial, MeshBasicMaterial, PlaneGeometry, Group, CanvasTexture, PMREMGenerator, DirectionalLight, SRGBColorSpace, Color } from 'three';
+import { SphereGeometry, WebGLRenderer, Scene, OrthographicCamera, Mesh, MeshPhysicalMaterial, MeshBasicMaterial, PlaneGeometry, Group, CanvasTexture, PMREMGenerator, DirectionalLight, SRGBColorSpace, Color } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -36,7 +36,9 @@ export function createTile({ canvas, stage, getGeometry }) {
   const face = new Mesh(new PlaneGeometry(0.62, 0.62), new MeshBasicMaterial({ map: logoTexture(), transparent: true }));
   face.position.z = 0.152;
   const tile = new Group();
-  tile.add(body, face);
+  const eyelet = new Mesh(new SphereGeometry(0.05, 20, 14), new MeshPhysicalMaterial({ color: 0x23252b, roughness: 0.3, metalness: 0.8 }));
+  eyelet.position.set(0, 0.5, 0.02);
+  tile.add(body, face, eyelet);
   const cord = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: new Color(css.getPropertyValue('--ink').trim() || '#23252b') }));
   scene.add(cord, tile);
 
@@ -64,14 +66,14 @@ export function createTile({ canvas, stage, getGeometry }) {
     const tx = g.pivotX + reach * sin, ty = reach * cos;
     tile.scale.set(g.S, g.S, g.S);
     tile.position.set(tx - g.w / 2, g.h / 2 - ty, 0);
-    tile.rotation.z = -theta;
+    tile.rotation.z = theta;
     tile.rotation.y = Math.max(-0.5, Math.min(0.5, omega * 0.12));
     tile.rotation.x = -0.06;
     const len = g.rope;
     const mx = g.pivotX + (len / 2) * sin, my = (len / 2) * cos;
     cord.scale.set(2.5, len, 1);
     cord.position.set(mx - g.w / 2, g.h / 2 - my, -1);
-    cord.rotation.z = -theta;
+    cord.rotation.z = theta;
     renderer.render(scene, camera);
   }
   resize();

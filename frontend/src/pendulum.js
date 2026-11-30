@@ -4,13 +4,13 @@
 import { gsap } from 'gsap';
 
 const PAIRS = [
-  { q: 'Only tracking wins?', a: 'Score the process.', href: '#score', text: 'How the score works' },
-  { q: 'Won by breaking your rules?', a: 'We count the rules.', href: '#score', text: 'How the score works' },
-  { q: 'Lost but followed the plan?', a: 'That still counts.', href: '#score', text: 'How the score works' },
-  { q: 'Typing trades in by hand?', a: 'Import them.', href: '#brokers', text: 'MetaTrader import' },
-  { q: 'Trading alone?', a: 'Bring a friend.', href: '#clubs', text: 'Clubs and mentor spaces' },
-  { q: 'Who sees your journal?', a: 'You decide.', href: '#privacy', text: 'Privacy and trust' },
-  { q: 'Want to start small?', a: 'Start free.', href: '#pricing', text: 'See pricing' },
+  { q: 'Only tracking wins?', a: 'Score the process.', href: '#score', hue: '#7fd1ae', text: 'How the score works' },
+  { q: 'Won by breaking your rules?', a: 'We count the rules.', href: '#score', hue: '#7db8e8', text: 'How the score works' },
+  { q: 'Lost but followed the plan?', a: 'That still counts.', href: '#score', hue: '#a99bea', text: 'How the score works' },
+  { q: 'Typing trades in by hand?', a: 'Import them.', href: '#brokers', hue: '#f2a77f', text: 'MetaTrader import' },
+  { q: 'Trading alone?', a: 'Bring a friend.', href: '#clubs', hue: '#e6cf6a', text: 'Clubs and mentor spaces' },
+  { q: 'Who sees your journal?', a: 'You decide.', href: '#privacy', hue: '#ee94ad', text: 'Privacy and trust' },
+  { q: 'Want to start small?', a: 'Start free.', href: '#pricing', hue: '#6fd0d6', text: 'See pricing' },
 ];
 const W0 = 2.2; /* swing speed: sqrt(g / L) */
 const DAMP = 0.09;
@@ -32,7 +32,7 @@ export function initPendulum() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let index = 0; /* pair currently shown on the question side */
-  const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; link.href = PAIRS[i].href; link.textContent = PAIRS[i].text; };
+  const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; root.style.setProperty('--pd-hue', PAIRS[i].hue); link.href = PAIRS[i].href; link.textContent = PAIRS[i].text; };
   const showAnswer = (i) => { textA.textContent = PAIRS[i].a; };
   showQuestion(0);
   showAnswer(0);
