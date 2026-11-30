@@ -106,3 +106,9 @@ Things built differently from the design boards, or not built. Each needs your d
 - Without WebGL the same physics moves a CSS tile. With reduced motion the section is static text, and the Next question button steps through the pairs. The full list of pairs is in the page for screen readers.
 - Lenis smooth scrolling runs on the landing page only, driven by the GSAP ticker so ScrollTrigger stays in sync. It is off for reduced motion, and dialogs keep native scrolling.
 - The `Permissions-Policy` header now allows the microphone for this site (`microphone=(self)`), which Messages voice notes need. Camera, location and payment stay blocked.
+
+## Admin message reports, portfolio cover name, Cloudflare guide
+
+- New admin screen `/admin/chat` (Message reports) lists reported chats with the copied messages and lets the reviewer dismiss, mark actioned, or action and block. It only shows the copies saved with each report.
+- The portfolio cover name now shrinks to fit long names instead of being clipped.
+- `docs/cloudflare-security.md` lists the free Cloudflare settings (TLS, bot mode, rate limit, WAF rules, Access for `/admin`). These are dashboard settings, so they are not applied until someone sets them.

@@ -8,7 +8,7 @@ import './page.css';
 
 export const NAV = [
   ['/admin', 'Home'], ['/admin/users', 'Users'], ['/admin/mentors', 'Mentor verification'],
-  ['/admin/tickets', 'Support tickets'], ['/admin/billing', 'Billing'], ['/admin/newsletter', 'Newsletter'], ['/admin/audit', 'Audit log'],
+  ['/admin/tickets', 'Support tickets'], ['/admin/chat', 'Message reports'], ['/admin/billing', 'Billing'], ['/admin/newsletter', 'Newsletter'], ['/admin/audit', 'Audit log'],
 ];
 
 const screens = {
@@ -16,6 +16,7 @@ const screens = {
   '/admin/users': () => import('./users.js').then((m) => m.usersPage),
   '/admin/mentors': () => import('./mentors.js').then((m) => m.mentorsPage),
   '/admin/tickets': () => import('../tickets/admin.js').then((m) => m.ticketAdminPage),
+  '/admin/chat': () => import('../chat/admin.js').then((m) => m.chatAdminPage),
   '/admin/billing': () => import('../billing-admin/page.js').then((m) => m.billingAdminPage),
   '/admin/newsletter': () => import('../newsletter/admin.js').then((m) => m.newsletterAdminPage),
   '/admin/audit': () => import('./audit.js').then((m) => m.auditPage),

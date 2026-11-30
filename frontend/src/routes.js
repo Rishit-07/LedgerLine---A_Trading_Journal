@@ -34,6 +34,7 @@ export const adminPages = {
   '/admin/users': 'Users',
   '/admin/mentors': 'Mentor verification',
   '/admin/tickets': 'Support tickets',
+  '/admin/chat': 'Message reports',
   '/admin/billing': 'Billing',
   '/admin/newsletter': 'Newsletter',
   '/admin/audit': 'Audit log',

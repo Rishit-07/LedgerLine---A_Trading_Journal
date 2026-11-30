@@ -7,6 +7,7 @@ export const TOOLS = [
   { key: 'users', title: 'Users', detail: 'Every account, filter by plan, plan controls, notes', href: '/admin/users' },
   { key: 'billing', title: 'Billing', detail: 'Payments, orders to review, refunds', href: '/admin/billing' },
   { key: 'tickets', title: 'Support tickets', detail: 'Answer and resolve customer messages', href: '/admin/tickets' },
+  { key: 'chat', title: 'Message reports', detail: 'Review chats members have reported', href: '/admin/chat' },
   { key: 'mentors', title: 'Mentor review', detail: 'Verify mentor applications', href: '/admin/mentors' },
   { key: 'newsletter', title: 'Newsletter', detail: 'Write, schedule and send issues', href: '/admin/newsletter' },
   { key: 'audit', title: 'Audit log', detail: 'Everything done in the admin role', href: '/admin/audit' },

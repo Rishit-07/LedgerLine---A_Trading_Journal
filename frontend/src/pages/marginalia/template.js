@@ -529,7 +529,7 @@ const CSS = `
 .mgn-cover{display:grid;place-items:center;overflow:hidden;padding-top:60px;touch-action:pan-y}
 .mgn-canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;pointer-events:none;z-index:3}
 .mgn-cover-in{position:relative;display:flex;flex-direction:column;align-items:center}
-.mgn-title{display:flex;white-space:nowrap;font-size:clamp(78px,21.5cqi,370px);color:var(--fg);margin:0;position:relative;z-index:1}
+.mgn-title{display:flex;white-space:nowrap;font-size:clamp(34px,min(21.5cqi,calc(88cqi / (var(--mgn-len,4) * .56))),370px);color:var(--fg);margin:0;position:relative;z-index:1}
 .mgn-l{position:relative;display:inline-block;will-change:transform}
 .mgn-lc{display:inline-block;overflow:hidden;padding:.08em .015em .16em;margin:-.08em -.015em -.16em}
 .mgn-li{display:inline-block}
@@ -1208,7 +1208,7 @@ function Cover({ info, title, name, role, year, location, docLabel, inkTrail }) 
     return (React.createElement(Sheet, { info: info, className: "mgn-cover" },
         React.createElement("canvas", { ref: canvasRef, className: "mgn-canvas", "aria-hidden": "true" }),
         React.createElement("div", { className: "mgn-cover-in" },
-            React.createElement("h1", { className: "mgn-display mgn-title", "aria-label": title + " — " + name + ", " + role },
+            React.createElement("h1", { className: "mgn-display mgn-title", style: { "--mgn-len": Math.max(4, chars.length) }, "aria-label": title + " — " + name + ", " + role },
                 chars.map((c, i) => (React.createElement("span", { key: i, className: "mgn-l", "aria-hidden": "true" },
                     React.createElement("span", { className: "mgn-lc" },
                         React.createElement("span", { className: "mgn-li" }, c === " " ? " " : c)),
