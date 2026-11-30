@@ -133,3 +133,8 @@ Things built differently from the design boards, or not built. Each needs your d
 
 - Streak badges, certificates and rewards now need real journaling: a milestone of N days is earned only when at least 40% of N days were a logged or reviewed trade (`ACTIVE_SHARE` in `streak-logic.js`). Rest-day notes still keep the streak alive, but a streak made of rest days alone earns nothing. Badges already earned are kept. The Streak page says what is still needed.
 - A streak discount also works when an active Pro plan is extended: paid time is added after the current period ends. A claimed discount stays usable for 90 days. If the next payment already gets the second-payment 30% off, the discount waits and applies to the first payment after that.
+
+## Stronger legal text (General Legal templates)
+- Terms and Privacy were extended with clauses adapted from the CC0 General Legal templates (licence and restrictions, ownership, third parties, no-advice, disclaimers, liability cap, indemnity, governing law, general terms; legal basis, rights, transfers). The page credits them. Only statements that match what Ledgerline does were kept.
+- Left out on purpose: the US arbitration, class-action waiver and US state notices (they do not fit an India-based operator and would be false promises without a lawyer). Amounts, governing law, city and contact emails stay as bracketed placeholders.
+- `TERMS_VERSION` (frontend `auth.js` and backend `account-data.js`) was not bumped: both must change in the same deploy or sign-ups fail. Bump both together if you want everyone to accept again.

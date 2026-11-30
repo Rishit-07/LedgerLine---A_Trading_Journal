@@ -12,7 +12,7 @@ export function renderLegal(landing) {
   const links = [...tabs.querySelectorAll('a')];
   const titles = page.querySelectorAll('[data-legal-title]');
   const notice =
-    'Questions about this document? Contact [legal contact email]. Operator: [company name and registered address].';
+    'Questions about this document? Contact [legal contact email]. Operator: [company name and registered address]. Draft, not legal advice: have a lawyer review before relying on it. Adapted in part from the CC0 templates by General Legal, PC.';
   let activeDocument;
 
   function setDocument() {
