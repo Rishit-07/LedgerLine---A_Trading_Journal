@@ -98,3 +98,11 @@ Things built differently from the design boards, or not built. Each needs your d
 - Only people who are connected (People) or share a club, space or mentor space can start a chat; the first chat is a request the other person accepts. Chats end when the connection ends.
 - Messages must not contain links or money amounts (process, not profit). Files are stored in Neon, small, and deleted after 30 days. Updates are by polling every 4 seconds. No end-to-end encryption.
 - Admin review of reports exists in the API only; the admin console screen is not built yet.
+
+## Landing page: pendulum, Lenis, GSAP, Three.js
+
+- The plain word marquee strip under the hero was replaced by the pendulum section (`#pendulum`). A glossy Ledgerline tile (Three.js, loaded only when the section is near the screen) swings from a cord. The cord is a wiper: left of it shows an answer, right of it shows the next question. Visitors can drag the tile and let go to throw it. A swing is kept alive with a small push, like a clock.
+- The seven question and answer pairs describe only what the product does (process score, MetaTrader import, clubs, privacy, free plan). Each links to a section already on the page. No results, prices or broker names appear in them.
+- Without WebGL the same physics moves a CSS tile. With reduced motion the section is static text, and the Next question button steps through the pairs. The full list of pairs is in the page for screen readers.
+- Lenis smooth scrolling runs on the landing page only, driven by the GSAP ticker so ScrollTrigger stays in sync. It is off for reduced motion, and dialogs keep native scrolling.
+- The `Permissions-Policy` header now allows the microphone for this site (`microphone=(self)`), which Messages voice notes need. Camera, location and payment stay blocked.

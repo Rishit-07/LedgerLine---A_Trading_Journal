@@ -1,0 +1,144 @@
+/* Pendulum section: a glossy Ledgerline tile (Three.js) swings from a cord. The cord is a wiper:
+   left of it shows an answer, right of it shows the next question. Drag the tile and let go to throw it.
+   Three.js loads only when the section is near the screen. Without WebGL the same physics drives a CSS tile. */
+import { gsap } from 'gsap';
+
+const PAIRS = [
+  { q: 'Only tracking wins?', a: 'Score the process.', href: '#score', text: 'How the score works' },
+  { q: 'Won by breaking your rules?', a: 'We count the rules.', href: '#score', text: 'How the score works' },
+  { q: 'Lost but followed the plan?', a: 'That still counts.', href: '#score', text: 'How the score works' },
+  { q: 'Typing trades in by hand?', a: 'Import them.', href: '#brokers', text: 'MetaTrader import' },
+  { q: 'Trading alone?', a: 'Bring a friend.', href: '#clubs', text: 'Clubs and mentor spaces' },
+  { q: 'Who sees your journal?', a: 'You decide.', href: '#privacy', text: 'Privacy and trust' },
+  { q: 'Want to start small?', a: 'Start free.', href: '#pricing', text: 'See pricing' },
+];
+const W0 = 2.2; /* swing speed: sqrt(g / L) */
+const DAMP = 0.09;
+const LIMIT = 1.5; /* the cord cannot swing past the top rail */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export function initPendulum() {
+  const root = document.querySelector('#pendulum');
+  if (!root) return;
+  const stage = root.querySelector('[data-pd]');
+  const layerQ = root.querySelector('[data-pd-q]');
+  const layerA = root.querySelector('[data-pd-a]');
+  const canvas = root.querySelector('[data-pd-canvas]');
+  const grab = root.querySelector('[data-pd-grab]');
+  const link = root.querySelector('[data-pd-link]');
+  const next = root.querySelector('[data-pd-next]');
+  const textQ = layerQ.querySelector('span');
+  const textA = layerA.querySelector('span');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let index = 0; /* pair currently shown on the question side */
+  const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; link.href = PAIRS[i].href; link.textContent = PAIRS[i].text; };
+  const showAnswer = (i) => { textA.textContent = PAIRS[i].a; };
+  showQuestion(0);
+  showAnswer(0);
+  next.addEventListener('click', () => {
+    index = (index + 1) % PAIRS.length;
+    showQuestion(index);
+    showAnswer(index);
+  });
+  if (reduced) { root.classList.add('pd-still'); return; }
+
+  let w = 0, h = 0, S = 110, pivotX = 0, rope = 0;
+  let theta = -0.85, omega = 0, grabbed = false;
+  const samples = [];
+  let visible = false, frame = 0, last = 0, render = null;
+
+  function measure() {
+    w = stage.clientWidth; h = stage.clientHeight;
+    S = clamp(w * 0.13, 84, 150);
+    pivotX = w / 2;
+    rope = Math.min(h * 0.74, h - S * 0.9) - S / 2;
+  }
+  const tileAt = (t) => ({ x: pivotX + (rope + S / 2) * Math.sin(t), y: (rope + S / 2) * Math.cos(t) });
+  const local = (e) => {
+    const r = stage.getBoundingClientRect();
+    const k = r.width / w || 1;
+    return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k };
+  };
+
+  function wipe() {
+    const x = pivotX + h * Math.tan(theta);
+    layerA.style.clipPath = `polygon(0px 0px, ${pivotX}px 0px, ${x}px ${h}px, 0px ${h}px)`;
+    layerQ.style.clipPath = `polygon(${pivotX}px 0px, ${w}px 0px, ${w}px ${h}px, ${x}px ${h}px)`;
+    const p = tileAt(theta);
+    grab.style.transform = `translate(${p.x - S / 2}px, ${p.y - S / 2}px) rotate(${theta}rad)`;
+    grab.style.width = grab.style.height = S + 'px';
+  }
+
+  function step(dt) {
+    const n = 4, d = dt / n;
+    for (let i = 0; i < n; i++) {
+      const before = omega;
+      omega += (-W0 * W0 * Math.sin(theta) - DAMP * omega) * d;
+      theta += omega * d;
+      if (Math.abs(theta) > LIMIT) { theta = Math.sign(theta) * LIMIT; omega *= -0.45; }
+      /* keep the swing alive like a clock so the headline never settles into a split */
+      const energy = 0.5 * omega * omega + W0 * W0 * (1 - Math.cos(theta));
+      if (energy < 1.3) omega += Math.sign(omega || 1) * 0.9 * d;
+      if (before > 0 && omega <= 0) { index = (index + 1) % PAIRS.length; showQuestion(index); } /* right end: the question side is hidden */
+      if (before < 0 && omega >= 0) showAnswer(index); /* left end: the answer side is hidden */
+    }
+  }
+
+  grab.addEventListener('pointerdown', (e) => {
+    grabbed = true; omega = 0; samples.length = 0;
+    grab.setPointerCapture(e.pointerId);
+    grab.classList.add('pd-held');
+    e.preventDefault();
+  });
+  grab.addEventListener('pointermove', (e) => {
+    if (!grabbed) return;
+    const p = local(e);
+    theta = clamp(Math.atan2(p.x - pivotX, Math.max(8, p.y)), -LIMIT, LIMIT);
+    samples.push({ t: performance.now(), theta });
+    if (samples.length > 6) samples.shift();
+  });
+  const release = () => {
+    if (!grabbed) return;
+    grabbed = false;
+    grab.classList.remove('pd-held');
+    const a = samples[0], b = samples[samples.length - 1];
+    if (a && b && b.t - a.t > 8 && performance.now() - b.t < 120) omega = clamp(((b.theta - a.theta) / (b.t - a.t)) * 1000, -7, 7);
+  };
+  grab.addEventListener('pointerup', release);
+  grab.addEventListener('pointercancel', release);
+
+  function loop(now) {
+    frame = visible ? requestAnimationFrame(loop) : 0;
+    const dt = Math.min(0.033, (now - last) / 1000 || 0.016);
+    last = now;
+    if (!grabbed) step(dt);
+    wipe();
+    render?.(theta, omega);
+  }
+  const start = () => { if (!frame && visible && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(loop); } };
+
+  measure(); wipe();
+  new ResizeObserver(() => { measure(); wipe(); render?.resize?.(); }).observe(stage);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (visible) { void loadThree(); start(); }
+  }, { rootMargin: '300px 0px' }).observe(stage);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+  gsap.from(stage, { opacity: 0, y: 36, duration: 0.9, ease: 'power3.out', scrollTrigger: { trigger: stage, start: 'top 85%', once: true } });
+
+  let loading = false;
+  async function loadThree() {
+    if (loading) return;
+    loading = true;
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+      if (!gl) throw new Error('no webgl');
+      const mod = await import('./pendulum-3d.js');
+      render = mod.createTile({ canvas, stage, getGeometry: () => ({ w, h, S, pivotX, rope }) });
+      root.classList.add('pd-3d');
+    } catch {
+      root.classList.remove('pd-3d'); /* the CSS tile stays visible */
+    }
+  }
+}

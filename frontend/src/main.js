@@ -19,6 +19,9 @@ startErrorCapture();
 import { installTwoStep } from './mfa.js';
 import { installDeviceSession } from './device-session.js';
 import { initMotion } from './motion.js';
+import { initSmoothScroll } from './smooth-scroll.js';
+import { initPendulum } from './pendulum.js';
+import './pendulum.css';
 import { initSectionRail } from './section-rail.js';
 import { initLandingPricing } from './landing-pricing.js';
 import { initToolWheel } from './tool-wheel.js';
@@ -101,6 +104,8 @@ if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else 
   );
 
   initMotion();
+  initSmoothScroll(landing);
+  initPendulum();
   initSectionRail();
   initLandingPricing();
   initToolWheel();
