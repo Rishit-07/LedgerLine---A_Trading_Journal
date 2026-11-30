@@ -12,7 +12,7 @@ const PAIRS = [
   { q: 'Who sees your journal?', a: 'You decide.', href: '#privacy', hue: '#ee94ad', text: 'Privacy and trust' },
   { q: 'Want to start small?', a: 'Start free.', href: '#pricing', hue: '#6fd0d6', text: 'See pricing' },
 ];
-const W0 = 2.2; /* swing speed: sqrt(g / L) */
+const W0 = 1.7; /* swing speed: sqrt(g / L) */
 const DAMP = 0.09;
 const LIMIT = 1.5; /* the cord cannot swing past the top rail */
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -25,8 +25,8 @@ export function initPendulum() {
   const layerA = root.querySelector('[data-pd-a]');
   const canvas = root.querySelector('[data-pd-canvas]');
   const grab = root.querySelector('[data-pd-grab]');
-  const textQ = layerQ.querySelector('span');
-  const textA = layerA.querySelector('span');
+  const textQ = layerQ.querySelector('.pd-text');
+  const textA = layerA.querySelector('.pd-text');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let index = 0; /* pair currently shown on the question side */
@@ -37,7 +37,7 @@ export function initPendulum() {
   if (reduced) { root.classList.add('pd-still'); return; }
 
   let w = 0, h = 0, S = 110, pivotX = 0, rope = 0;
-  let theta = -0.85, omega = 0, grabbed = false;
+  let theta = -1.15, omega = 0, grabbed = false;
   const samples = [];
   let visible = false, frame = 0, last = 0, render = null;
 
@@ -72,7 +72,7 @@ export function initPendulum() {
       if (Math.abs(theta) > LIMIT) { theta = Math.sign(theta) * LIMIT; omega *= -0.45; }
       /* keep the swing alive like a clock so the headline never settles into a split */
       const energy = 0.5 * omega * omega + W0 * W0 * (1 - Math.cos(theta));
-      if (energy < 1.3) omega += Math.sign(omega || 1) * 0.9 * d;
+      if (energy < 1.75) omega += Math.sign(omega || 1) * 0.7 * d;
       if (before > 0 && omega <= 0) { index = (index + 1) % PAIRS.length; showQuestion(index); } /* right end: the question side is hidden */
       if (before < 0 && omega >= 0) showAnswer(index); /* left end: the answer side is hidden */
     }

@@ -122,3 +122,5 @@ Things built differently from the design boards, or not built. Each needs your d
 - The Streak page now shows the existing "Badge unlocked" popup for any streak badge not yet seen (on load and after logging a rest day), and marks it seen when dismissed.
 
 - Sharing a badge on the portfolio is a small "Show on portfolio" / "Hide from portfolio" button inside each badge on the Badges page (no checkboxes on the Streak page). The profile page's Badges panel says how many are shown and links to "Choose what to share".
+
+- Pendulum readability: the swing is wider and slower so each question and answer is fully visible at the end of a swing, and each side carries a small "Question" or "Answer" label.
