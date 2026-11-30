@@ -5,3 +5,4 @@ dist/
 !.env.example
 .neon
 firebase-debug.log
+frontend/.wrangler/
