@@ -3,3 +3,8 @@
 .ws-field input[type=checkbox] { justify-self: start; width: 18px; height: 18px; }
 [data-billing-admin] .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
 [data-billing-admin] .btn[aria-pressed=true] { outline: 2px solid var(--acc); }
+.bill-nav-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--track); border-radius: 10px; color: var(--ink); background: var(--bg); cursor: pointer; }
+.bill-nav-icon .ad-action-icon { margin: 0; }
+.bill-nav-icon:hover:not(:disabled), .bill-nav-icon:focus-visible { color: var(--acc); border-color: currentColor; }
+[data-billing-admin] .ad-table-wrap { min-width: 0; }
+[data-billing-admin] > button { justify-self: start; }

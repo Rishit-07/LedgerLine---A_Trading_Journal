@@ -9,6 +9,8 @@ export function field(label, control) { const wrap = node('label'); wrap.append(
 
 export function actionIcon(element, kind) {
   const paths = {
+    next: 'M9 5l7 7-7 7',
+    previous: 'M15 5l-7 7 7 7',
     account: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',
     billing: 'M3 5h18v14H3z M3 10h18 M6 15h4',
     grant: 'M12 5v14 M5 12h14',

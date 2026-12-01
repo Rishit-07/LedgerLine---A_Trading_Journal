@@ -24,6 +24,8 @@ export function createBillingAdminApi(pool, { authenticate, now = () => new Date
     db.query("INSERT INTO payment_events(checkout_id,source,state,note) VALUES($1,'reviewer',$2,$3)", [id, state, note]);
 
   async function overview(query) {
+    const size = 10;
+    const offset = key => (Math.min(2147483647, Math.max(1, parseInt(query.get(key), 10) || 1)) - 1) * size;
     const q = clean(query.get('q'), 80);
     const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
     const filter = ['all', 'paid', 'review', 'refunded'].includes(query.get('filter')) ? query.get('filter') : 'all';
@@ -34,18 +36,18 @@ export function createBillingAdminApi(pool, { authenticate, now = () => new Date
           (SELECT count(*) FROM report_checkouts WHERE needs_review)::int needs_review,
           (SELECT count(*) FROM billing_refunds WHERE status='owed')::int refunds_owed,
           (SELECT coalesce(sum(amount_usd_cents),0) FROM billing_refunds WHERE status='owed')::int refunds_owed_cents`),
-      pool.query(`SELECT o.id, o.recipient AS email, o.user_id, o.plan, o.months, o.price_usd_cents, o.payment_state, o.needs_review, o.review_note,
+      pool.query(`SELECT count(*) OVER()::int AS match_count, o.id, o.recipient AS email, o.user_id, o.plan, o.months, o.price_usd_cents, o.payment_state, o.needs_review, o.review_note,
           o.created_at, o.paid_until, coalesce((SELECT sum(amount_usd_cents) FROM billing_refunds r WHERE r.checkout_id=o.id AND r.status<>'cancelled'),0)::int refunded_cents
         FROM report_checkouts o
         WHERE ($1 = '' OR o.recipient ILIKE $2 ESCAPE '\\' OR o.id::text = $1 OR o.user_id = $1)
           AND ($3 = 'all' OR ($3 = 'paid' AND o.payment_state='paid') OR ($3 = 'review' AND o.needs_review)
                OR ($3 = 'refunded' AND EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=o.id AND r.status<>'cancelled')))
-        ORDER BY o.created_at DESC LIMIT 50`, [q, like, filter]),
+        ORDER BY o.created_at DESC, o.id DESC LIMIT $4 OFFSET $5`, [q, like, filter, size, offset('page')]),
       pool.query(`SELECT r.id, r.checkout_id, r.amount_usd_cents, r.reason, r.note, r.ends_access, r.refund_to, r.status, r.tx_ref, r.created_at, r.sent_at, o.recipient AS email
         FROM billing_refunds r JOIN report_checkouts o ON o.id = r.checkout_id
-        ORDER BY (r.status='owed') DESC, r.created_at DESC LIMIT 50`),
+        WHERE r.status='owed' ORDER BY r.created_at DESC, r.id DESC LIMIT $1 OFFSET $2`, [size, offset('refundPage')]),
     ]);
-    return { totals: totals.rows[0], payments: payments.rows, refunds: refunds.rows, reasons: REFUND_REASONS };
+    return { pageSize: size, paymentCount: payments.rows[0]?.match_count ?? 0, totals: totals.rows[0], payments: payments.rows, refunds: refunds.rows, reasons: REFUND_REASONS };
   }
 
   async function detail(id) {

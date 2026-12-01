@@ -1,7 +1,7 @@
 // Operator billing panel (reviewer only). Everything is built with textContent, so nothing a customer typed can run as markup.
 import { node, button } from '../../pages/workspace-ui.js';
 import './page.css';
-import { actionIcon } from '../admin/ui.js';
+import { actionIcon, table, pill } from '../admin/ui.js';
 
 const path = '/api/billing-admin';
 const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -36,15 +36,22 @@ export const billingAdminPage = {
     const status = node('p');
     status.setAttribute('role', 'status');
     let query = '';
+    let pageNumber = 1, refundPage = 1, generation = 0;
     const asked = new URLSearchParams(location.search).get('filter');
     let filter = ['paid', 'review', 'refunded'].includes(asked) ? asked : 'all';
     const fail = (error) => { status.textContent = error.message || 'Something went wrong.'; };
 
     async function list(useInitial = false) {
-      if (!useInitial) data = await request(path + '?' + new URLSearchParams({ q: query, filter }), 'GET');
-      const home = node('a', 'Admin home', 'btn btn-secondary');
-      home.href = '/admin';
-      root.replaceChildren(home, node('h2', 'Billing admin'));
+      const version = ++generation;
+      const result = useInitial ? data : await request(path + '?' + new URLSearchParams({ q: query, filter, page: pageNumber, refundPage }), 'GET');
+      if (version !== generation) return;
+      data = result;
+      if ((!data.payments.length && pageNumber > 1) || (!data.refunds.length && refundPage > 1)) {
+        if (!data.payments.length) pageNumber = 1;
+        if (!data.refunds.length) refundPage = 1;
+        return list();
+      }
+      root.replaceChildren();
       const t = data.totals;
       const stats = node('div', '', 'ws-stats');
       for (const [label, value, detail] of [
@@ -60,35 +67,59 @@ export const billingAdminPage = {
 
       const search = input({ type: 'search', placeholder: 'Email, order id or account id', value: query, maxLength: 80 });
       search.setAttribute('aria-label', 'Search payments');
-      const go = () => { query = search.value.trim(); list().catch(fail); };
+      const go = () => { query = search.value.trim(); pageNumber = 1; list().catch(fail); };
       search.addEventListener('keydown', (event) => { if (event.key === 'Enter') go(); });
       const bar = node('div', '', 'btn-row');
       for (const [value, label] of [['all', 'All'], ['paid', 'Paid'], ['review', 'Needs review'], ['refunded', 'Refunded']]) {
-        const b = button(label, () => { filter = value; list().catch(fail); });
+        const b = button(label, () => { filter = value; pageNumber = 1; list().catch(fail); });
         if (filter === value) b.setAttribute('aria-pressed', 'true');
         bar.append(b);
       }
       const searchRow = node('div', '', 'ad-bar');
       searchRow.append(search, actionIcon(primary('Search', go), 'search'));
-      root.append(searchRow, bar);
+      root.append(node('h2', 'Payments'), bar, searchRow);
 
       if (!data.payments.length) root.append(node('p', 'No payments match.', 'ws-empty'));
-      for (const p of data.payments) {
-        const line = `${when(p.created_at)} · ${p.email ?? p.user_id} · ${p.plan} ${p.months}m · ${usd(p.price_usd_cents)} · ${stateLabel[p.payment_state] ?? p.payment_state}`
-          + (p.needs_review ? ' · needs review' : '') + (p.refunded_cents ? ` · refunded ${usd(p.refunded_cents)}` : '');
-        root.append(button(line, () => open(p.id).catch(fail)));
+      function iconControl(label, icon, run) {
+        const control = actionIcon(button('', run), icon);
+        control.className = 'bill-nav-icon';
+        control.setAttribute('aria-label', label);
+        control.title = label;
+        return control;
       }
+      function pagination(label, current, total, change) {
+        const pages = Math.max(1, Math.ceil(total / data.pageSize));
+        const nav = node('nav', '', 'ad-pager');
+        nav.setAttribute('aria-label', label + ' pages');
+        const previous = iconControl('Previous ' + label + ' page', 'previous', () => change(current - 1));
+        const next = iconControl('Next ' + label + ' page', 'next', () => change(current + 1));
+        previous.disabled = current <= 1;
+        next.disabled = current >= pages;
+        nav.append(node('span', `Page ${current} of ${pages} · ${total} total`), previous, next);
+        return nav;
+      }
+      const openOrder = id => iconControl('Open order ' + id, 'next', () => open(id).catch(fail));
+      if (data.payments.length) root.append(table(['Account','Plan','Date','Amount','Status','Order'], data.payments.map(p => {
+        const state = node('div');
+        state.append(pill(stateLabel[p.payment_state] ?? p.payment_state));
+        if (p.needs_review) state.append(node('small','Needs review','ad-sub'));
+        if (p.refunded_cents) state.append(node('small','Refunded ' + usd(p.refunded_cents),'ad-sub'));
+        return [p.email ?? p.user_id, `${p.plan} · ${p.months}m`, when(p.created_at), usd(p.price_usd_cents), state, openOrder(p.id)];
+      })), pagination('payments', pageNumber, data.paymentCount, n => { pageNumber = n; list().catch(fail); }));
 
       const owed = data.refunds.filter((r) => r.status === 'owed');
-      root.append(node('h3', `Refunds owed (${owed.length})`));
+      root.append(node('h3', `Refunds owed (${t.refunds_owed})`));
       if (!owed.length) root.append(node('p', 'Nothing owed.', 'ws-empty'));
-      for (const r of owed) root.append(button(`${usd(r.amount_usd_cents)} · ${r.email ?? ''} · ${reasonLabel[r.reason]} · ${r.refund_to ? 'address on file' : 'needs a wallet address'}`, () => open(r.checkout_id).catch(fail)));
+      if (owed.length) root.append(table(['Account','Amount','Reason','Wallet','Order'], owed.map(r => [
+        r.email ?? r.recipient ?? '—', usd(r.amount_usd_cents), reasonLabel[r.reason] ?? r.reason,
+        r.refund_to ? 'Address on file' : 'Address needed', openOrder(r.checkout_id),
+      ])), pagination('refunds', refundPage, t.refunds_owed, n => { refundPage = n; list().catch(fail); }));
       root.append(status);
     }
 
     async function open(id) {
       const { order, events, refunds } = await request(path + '?order=' + encodeURIComponent(id), 'GET');
-      root.replaceChildren(button('Back to payments', () => list().catch(fail)), node('h2', `${order.plan} ${order.months}m · ${usd(order.price_usd_cents)}`));
+      root.replaceChildren(actionIcon(button('Back to payments', () => list().catch(fail)), 'previous'), node('h2', `${order.plan} ${order.months}m · ${usd(order.price_usd_cents)}`));
       root.append(node('p', `${order.email ?? order.user_id} · ${stateLabel[order.payment_state] ?? order.payment_state} · opened ${when(order.created_at)} · access to ${when(order.paid_until)}`));
       root.append(node('p', 'Order ' + order.id, 'ws-empty'));
 
