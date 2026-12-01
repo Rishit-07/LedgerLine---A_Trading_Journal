@@ -134,6 +134,18 @@ export const billing={
   if(!data.payments.length)el('invoices').append(node('p','Your first receipt appears here after payment.'));
   const ended=data.orders.find(o=>Date.parse(o.paid_until)<Date.now());if(ended)note('Your '+labels[ended.plan]+' period ended. Extend within 3 days to keep access.');
   paint();const saved=JSON.parse(sessionStorage.getItem(orderKey)||'null');if(saved){busy=true;activeOrder=saved.id;paint();openPayment();note('Checking payment status…');poll();}
+  let checking = false;
+  async function refreshPlan() {
+    if (checking || document.hidden || busy || payment.open || !page.isConnected) return;
+    checking = true;
+    try {
+      const latest = await request('/api/billing/overview', 'GET');
+      if (!busy && !payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) location.reload();
+    } catch { /* A later visit to the tab retries. */ }
+    finally { checking = false; }
+  }
+  document.addEventListener('visibilitychange', refreshPlan);
+  window.addEventListener('pageshow', event => { if (event.persisted) refreshPlan(); });
   window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);},{once:true});
  }
 };

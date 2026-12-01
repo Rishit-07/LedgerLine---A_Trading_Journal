@@ -1,6 +1,7 @@
 // Operator billing panel (reviewer only). Everything is built with textContent, so nothing a customer typed can run as markup.
 import { node, button } from '../../pages/workspace-ui.js';
 import './page.css';
+import { actionIcon } from '../admin/ui.js';
 
 const path = '/api/billing-admin';
 const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -39,8 +40,8 @@ export const billingAdminPage = {
     let filter = ['paid', 'review', 'refunded'].includes(asked) ? asked : 'all';
     const fail = (error) => { status.textContent = error.message || 'Something went wrong.'; };
 
-    async function list() {
-      data = await request(path + '?' + new URLSearchParams({ q: query, filter }), 'GET');
+    async function list(useInitial = false) {
+      if (!useInitial) data = await request(path + '?' + new URLSearchParams({ q: query, filter }), 'GET');
       const home = node('a', 'Admin home', 'btn btn-secondary');
       home.href = '/admin';
       root.replaceChildren(home, node('h2', 'Billing admin'));
@@ -67,7 +68,9 @@ export const billingAdminPage = {
         if (filter === value) b.setAttribute('aria-pressed', 'true');
         bar.append(b);
       }
-      root.append(search, primary('Search', go), bar);
+      const searchRow = node('div', '', 'ad-bar');
+      searchRow.append(search, actionIcon(primary('Search', go), 'search'));
+      root.append(searchRow, bar);
 
       if (!data.payments.length) root.append(node('p', 'No payments match.', 'ws-empty'));
       for (const p of data.payments) {
@@ -151,7 +154,6 @@ export const billingAdminPage = {
       root.append(status);
     }
 
-    list().catch(fail);
-    void data;
+    list(filter === 'all').catch(fail);
   },
 };

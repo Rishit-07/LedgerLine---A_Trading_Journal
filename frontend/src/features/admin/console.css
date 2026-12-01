@@ -18,6 +18,11 @@
 .ad-head p { margin: 0; color: var(--sub); }
 .ad-status:empty { display: none; }
 
+ .ad-action-icon { width: 1.1em; height: 1.1em; margin-inline-end: .45em; vertical-align: -.15em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.ad-end-actions { display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--track); padding-top: 12px; }
+.ad-confirm { max-width: min(420px, 90vw); padding: 24px; background: var(--bg); color: var(--ink); border: 1px solid var(--track); border-radius: 18px; }
+.ad-confirm::backdrop { background: rgb(0 0 0 / .48); }
+.ad-confirm .ad-bar { justify-content: flex-end; }
 /* Tables */
 .ad-shell[data-admin-shell] { --ad-surface: color-mix(in srgb, var(--bg) 88%, white); background: color-mix(in srgb, var(--bg) 92%, #88aa9c); }
 .dark .ad-shell[data-admin-shell] { --ad-surface: color-mix(in srgb, var(--bg) 95%, white); }

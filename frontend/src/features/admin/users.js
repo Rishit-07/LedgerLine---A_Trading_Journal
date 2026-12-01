@@ -1,6 +1,6 @@
 // Every registered account: search, filter by plan, open one to see it and use the admin controls.
 import { node, button } from '../../pages/workspace-ui.js';
-import { when, day, pill, primary, field, input, select, table, cellWith, chips, pager } from './ui.js';
+import { when, day, pill, primary, field, input, select, table, cellWith, chips, pager, actionIcon, confirmAccountChange } from './ui.js';
 
 const path = '/api/admin-users';
 const usd = (cents) => '$' + (Number(cents) / 100).toFixed(2);
@@ -14,8 +14,8 @@ export const usersPage = {
     const state = { q: new URLSearchParams(location.search).get('q') ?? '', plan: new URLSearchParams(location.search).get('plan') ?? '', page: 1 };
     const fail = (error) => { status.textContent = error.message || 'Something went wrong.'; };
 
-    async function list() {
-      data = await request(path + '?' + new URLSearchParams({ q: state.q, plan: state.plan, page: String(state.page) }), 'GET');
+    async function list(useInitial = false) {
+      if (!useInitial) data = await request(path + '?' + new URLSearchParams({ q: state.q, plan: state.plan, page: String(state.page) }), 'GET');
       const c = data.counts;
       const search = input({ type: 'search', placeholder: 'Name, email or account id', value: state.q, maxLength: 100 });
       search.setAttribute('aria-label', 'Search users');
@@ -36,9 +36,30 @@ export const usersPage = {
     async function open(uid) {
       const d = await request(path + '?uid=' + encodeURIComponent(uid), 'GET');
       const a = d.account;
+      let saving = false;
       const act = async (body, ask) => {
-        if (ask && !confirm(ask)) return;
-        try { await request(path, 'POST', { uid, ...body }); status.textContent = 'Saved.'; await open(uid); status.textContent = 'Saved.'; } catch (e) { status.textContent = e.message; }
+        if (saving) return;
+        const panel = document.activeElement?.closest('.ad-panel');
+        if (panel) panel.append(status);
+        if ('reason' in body && body.reason.trim().length < 5) {
+          status.textContent = 'Enter a reason of at least 5 characters before saving.';
+          panel?.querySelector('input[placeholder^="Reason"]')?.focus();
+          return;
+        }
+        if (body.action === 'grant' && (!Number.isInteger(body.days) || body.days < 1 || body.days > 366)) {
+          status.textContent = 'Choose between 1 and 366 whole days.';
+          return;
+        }
+        if (ask && !await confirmAccountChange(ask)) return;
+        saving = true;
+        status.textContent = 'Saving…';
+        try {
+          await request(path, 'POST', { uid, ...body });
+          status.textContent = 'Saved. Refreshing account…';
+          try { await open(uid); status.textContent = 'Account updated.'; }
+          catch { status.textContent = 'Saved. Reopen this account to see the update.'; }
+        } catch (e) { status.textContent = e.message; }
+        finally { saving = false; }
       };
       const kv = (pairs) => { const dl = node('dl', '', 'ad-kv'); for (const [k, v] of pairs) dl.append(node('dt', k), node('dd', v ?? '—')); return dl; };
 
@@ -85,10 +106,18 @@ export const usersPage = {
       const box = node('textarea', '', 'n-in'); box.maxLength = 1000; box.placeholder = 'Add a note only you can see'; box.setAttribute('aria-label', 'New note');
       notes.append(box, primary('Save note', () => { if (!box.value.trim()) { status.textContent = 'Write the note first.'; return; } act({ action: 'note', body: box.value }); }));
 
-      const grid = node('div', '', 'ad-grid'); grid.append(account, use, plan, access, orders, rewards, notes);
+      for (const panel of [account, access]) actionIcon(panel.querySelector('h3'), 'account');
+      for (const panel of [plan, orders]) actionIcon(panel.querySelector('h3'), 'billing');
+      const endActions = node('div', '', 'ad-end-actions');
+      for (const control of form.querySelectorAll('button')) {
+        if (control.classList.contains('btn-primary')) actionIcon(control, 'grant');
+        else endActions.append(actionIcon(control, 'end'));
+      }
+      form.append(endActions);
+      const grid = node('div', '', 'ad-grid'); grid.append(account, plan, access, orders, use, rewards, notes);
       root.replaceChildren(button('Back to users', () => list().catch(fail)), node('h2', a.name || a.email || a.uid), status, grid);
     }
 
-    list().catch(fail);
+    list(!state.q && !state.plan).catch(fail);
   },
 };

@@ -6,6 +6,42 @@ export const day = (value) => (value ? new Date(value).toLocaleDateString('en-IN
 export const pill = (text, tone = '') => { const p = node('span', text, 'ad-pill'); if (tone) p.dataset.tone = tone; return p; };
 export const primary = (text, handler) => { const b = node('button', text, 'btn btn-primary'); b.type = 'button'; b.addEventListener('click', handler); return b; };
 export function field(label, control) { const wrap = node('label'); wrap.append(node('span', label), control); return wrap; }
+
+export function actionIcon(element, kind) {
+  const paths = {
+    account: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',
+    billing: 'M3 5h18v14H3z M3 10h18 M6 15h4',
+    grant: 'M12 5v14 M5 12h14',
+    end: 'M5 12h14',
+    search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 M15 15l6 6',
+  };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('ad-action-icon');
+  path.setAttribute('d', paths[kind]);
+  svg.append(path);
+  element.prepend(svg);
+  return element;
+}
+
+export function confirmAccountChange(message) {
+  const dialog = node('dialog', '', 'ad-confirm');
+  const heading = node('h2', 'Confirm account change');
+  heading.id = 'ad-confirm-title';
+  dialog.setAttribute('aria-labelledby', heading.id);
+  const actions = node('div', '', 'ad-bar');
+  actions.append(button('Cancel', () => dialog.close()), primary('Confirm', () => dialog.close('confirmed')));
+  dialog.append(heading, node('p', message), actions);
+  document.body.append(dialog);
+  const result = new Promise(resolve => dialog.addEventListener('close', () => {
+    dialog.remove();
+    resolve(dialog.returnValue === 'confirmed');
+  }, {once: true}));
+  dialog.showModal();
+  return result;
+}
 export function input(attrs = {}) { const item = node('input', '', 'n-in'); Object.assign(item, attrs); return item; }
 export function select(options, value) { const item = node('select', '', 'n-in'); for (const [v, l] of options) item.append(new Option(l, v)); if (value !== undefined) item.value = value; return item; }
 export function table(headers, rows) {

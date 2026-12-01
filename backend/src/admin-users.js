@@ -51,7 +51,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       `${PLAN_SQL}
        SELECT uid, created_at, display_name, onboarded_at IS NOT NULL AS onboarded, plan, pro_until, count(*) OVER() AS total
        FROM u WHERE ($2::text IS NULL OR plan = $2) AND ($3::text IS NULL OR display_name ILIKE $3 OR uid = $4)
-       ORDER BY created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
+       ORDER BY created_at DESC, uid LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
       [cutoff(), plan, match[0], match[1]]);
     const { rows: counts } = await pool.query(`${PLAN_SQL} SELECT plan, count(*)::int AS n FROM u GROUP BY plan`, [cutoff()]);
     const byPlan = Object.fromEntries(PLANS.map((name) => [name, counts.find((row) => row.plan === name)?.n ?? 0]));

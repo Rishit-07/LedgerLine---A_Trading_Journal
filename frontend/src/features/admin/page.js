@@ -39,7 +39,7 @@ export const adminPage = {
   description: 'What needs you now, and every admin tool. Reviewer only.',
   endpoint: '/api/admin',
   content: '<section class="n-out ws-card ws-stack" data-admin-home></section>',
-  bind(page, { data }) {
+  bind(page, { data, reload }) {
     const root = page.querySelector('[data-admin-home]');
     root.append(node('h2', 'Needs you now'));
     if (!data.attention.length) root.append(node('p', 'Nothing needs you right now.', 'ws-empty'));
@@ -72,5 +72,17 @@ export const adminPage = {
       grid.append(cell);
     }
     root.prepend(platformTitle, grid);
+    let checking = false;
+    async function refresh() {
+      if (document.hidden || checking || !page.isConnected) return;
+      checking = true;
+      try {
+        const latest = await reload();
+        if (JSON.stringify(latest) !== JSON.stringify(data)) location.reload();
+      } catch { /* Recheck when the tab is next visible. */ }
+      finally { checking = false; }
+    }
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   },
 };
