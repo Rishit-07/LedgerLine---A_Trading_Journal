@@ -16,9 +16,9 @@ export const rewardsPage={title:'Rewards',description:'Streak rewards, free Pro 
    const {rule,streak,nextVoucher,vouchers,certificates}=data;
    root.replaceChildren();
    const vs=node('section','','rw-block');vs.append(node('h2','Streak rewards'));
-   vs.append(node('p','Journal '+rule.discountBadges.map(k=>k.replace('streak-','')).join(' or ')+' days in a row for '+rule.discountPercent+'% off one Pro payment, or '+rule.badges.filter(k=>!rule.discountBadges.includes(k)).map(k=>k.replace('streak-','')).join(' or ')+' days for '+rule.proMonths+' month of Pro. Each reward comes once per milestone and stays claimable for '+rule.claimDays+' days. A claimed discount applies at your next Pro checkout for '+rule.discountUseDays+' days. It is not added on top of the second-payment 30% off.'));
+   vs.append(node('p','Journal '+rule.discountBadges.map(k=>k.replace('streak-','')).join(' or ')+' days in a row for '+rule.discountPercent+'% off one Pro payment, or '+rule.badges.filter(k=>!rule.discountBadges.includes(k)).map(k=>k.replace('streak-','')).join(' or ')+' days for '+rule.proMonths+' month of Pro. Each reward comes once per milestone and stays claimable for '+rule.claimDays+' days. A claimed discount applies at your next Pro checkout for '+rule.discountUseDays+' days. It also works when you extend an active Pro plan: the new time starts after your current period ends. It is not added on top of the second-payment 30% off. Rewards need real journaling: at least 40% of the milestone days must be a logged or reviewed trade.'));
    const earnedOn={};for(const c of certificates){if(c.key.startsWith('streak-')&&c.earnedAt)earnedOn[Number(c.key.slice(7))]=new Date(c.earnedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'});}
-   vs.append(milestoneTrack({current:streak.current,best:streak.best??streak.current,rewards:rewardLabels(rule),earnedOn,onPick:(m,el)=>{
+   vs.append(milestoneTrack({current:streak.current,best:streak.best??streak.current,earnedDays:Object.keys(earnedOn).map(Number),rewards:rewardLabels(rule),earnedOn,onPick:(m,el)=>{
     const c=certificates.find(x=>x.key==='streak-'+m.days);
     celebrateMilestone({milestone:m,from:el,badge:{name:c?.name||m.days+'-day streak',earnedOn:earnedOn[m.days]},reward:ceremonyReward({days:m.days,rule,vouchers,request,refresh:async()=>{data=await reload();paint();}})});
    }}));

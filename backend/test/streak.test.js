@@ -87,3 +87,12 @@ test('battle scoring measures the longest streak inside a fixed window and allow
   assert.equal(scoreBattle(days, '2026-11-11', 5), 3);
   assert.equal(scoreBattle([], '2026-11-11', 5), 0);
 });
+
+import { earnedMilestones, activeDaysNeeded } from '../src/streak-logic.js';
+test('rest-day-only streaks earn no milestones, real journaling does', () => {
+  assert.deepEqual(earnedMilestones(100, 0), []);
+  assert.deepEqual(earnedMilestones(30, 11), [7, 14]);
+  assert.deepEqual(earnedMilestones(30, 12), [7, 14, 30]);
+  assert.equal(activeDaysNeeded(100), 40);
+  assert.deepEqual(earnedMilestones(14, 20), [7, 14]);
+});

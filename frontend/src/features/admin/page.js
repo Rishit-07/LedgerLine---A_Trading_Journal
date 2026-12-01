@@ -5,6 +5,28 @@ import './page.css';
 const number = new Intl.NumberFormat('en-IN');
 const levelLabel = { urgent: 'Urgent', normal: 'To do', info: 'For your information' };
 
+function cardList(items, render, size = 6) {
+  const wrapper = node('div', '', 'ad-card-section');
+  const grid = node('div', '', 'ad-list');
+  const controls = node('div', '', 'ad-pager');
+  let current = 0;
+  function draw() {
+    grid.replaceChildren(...items.slice(current * size, (current + 1) * size).map(render));
+    controls.replaceChildren();
+    if (items.length <= size) return;
+    const previous = node('button', 'Previous', 'btn btn-secondary');
+    previous.type = 'button'; previous.disabled = current === 0;
+    previous.addEventListener('click', () => { current--; draw(); });
+    const next = node('button', 'Next', 'btn btn-secondary');
+    next.type = 'button'; next.disabled = (current + 1) * size >= items.length;
+    next.addEventListener('click', () => { current++; draw(); });
+    const count = node('span', `${current * size + 1}–${Math.min((current + 1) * size, items.length)} of ${items.length}`);
+    count.setAttribute('aria-live', 'polite');
+    controls.append(previous, count, next);
+  }
+  draw(); wrapper.append(grid, controls); return wrapper;
+}
+
 function link(title, detail, href, className = 'btn btn-secondary') {
   const item = node('a', '', className + ' ad-link');
   item.href = href;
@@ -17,25 +39,23 @@ export const adminPage = {
   description: 'What needs you now, and every admin tool. Reviewer only.',
   endpoint: '/api/admin',
   content: '<section class="n-out ws-card ws-stack" data-admin-home></section>',
-  bind(page, { data }) {
+  bind(page, { data, reload }) {
     const root = page.querySelector('[data-admin-home]');
     root.append(node('h2', 'Needs you now'));
     if (!data.attention.length) root.append(node('p', 'Nothing needs you right now.', 'ws-empty'));
-    const list = node('div', '', 'ad-list');
-    for (const item of data.attention) {
+    const list = cardList(data.attention, (item) => {
       const row = link(item.title, item.detail, item.href);
       row.dataset.level = item.level;
       row.prepend(node('span', levelLabel[item.level] ?? '', 'ad-level'));
-      list.append(row);
-    }
+      return row;
+    });
     root.append(list);
 
     root.append(node('h3', 'Admin tools'));
-    const tools = node('div', '', 'ad-list');
-    for (const tool of data.tools) tools.append(link(tool.title, tool.detail, tool.href));
+    const tools = cardList(data.tools, (tool) => link(tool.title, tool.detail, tool.href));
     root.append(tools);
 
-    root.append(node('h3', 'The platform'));
+    const platformTitle = node('h2', 'Platform overview');
     const s = data.stats;
     const grid = node('div', '', 'ws-stats');
     for (const [label, value, detail] of [
@@ -51,6 +71,18 @@ export const adminPage = {
       cell.append(node('span', label), node('strong', number.format(value)), node('small', detail));
       grid.append(cell);
     }
-    root.append(grid);
+    root.prepend(platformTitle, grid);
+    let checking = false;
+    async function refresh() {
+      if (document.hidden || checking || !page.isConnected) return;
+      checking = true;
+      try {
+        const latest = await reload();
+        if (JSON.stringify(latest) !== JSON.stringify(data)) location.reload();
+      } catch { /* Recheck when the tab is next visible. */ }
+      finally { checking = false; }
+    }
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   },
 };

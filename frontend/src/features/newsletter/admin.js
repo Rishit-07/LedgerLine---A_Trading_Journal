@@ -1,5 +1,6 @@
 import { node, button } from '../../pages/workspace-ui.js';
 import './newsletter.css';
+import {queueCard,queueGrid} from '../admin/queue.js';
 
 const path = '/api/newsletter-admin';
 const TOPICS = ['Market wrap', 'Process lessons', 'Journal and sizing tips', 'Product updates'];
@@ -20,7 +21,7 @@ export const newsletterAdminPage = {
       root.append(el('p', '', `Subscribed ${c.subscribed ?? 0} · Pending ${c.pending ?? 0} · Unsubscribed ${c.unsubscribed ?? 0} · Bounced ${c.bounced ?? 0}`));
       if (!data.ready || !data.hasAddress) root.append(el('p', '', 'Sending is off: ' + (!data.ready ? 'email is not set up. ' : '') + (!data.hasAddress ? 'Set NEWSLETTER_POSTAL_ADDRESS.' : '')));
       root.append(button('New issue', () => edit()));
-      for (const i of data.items) root.append(button(`#${i.number} · ${i.status} · ${i.title}${i.scheduled_at ? ' · ' + when(i.scheduled_at) : ''}${i.status === 'sent' ? ` · sent ${i.sent_count}, failed ${i.failed_count}` : ''}`, () => edit(i.id).catch(say)));
+      root.append(queueGrid(data.items, i => queueCard(i.title, i.status, `Issue #${i.number}${i.scheduled_at ? ' · ' + when(i.scheduled_at) : ''}${i.status === 'sent' ? ` · sent ${i.sent_count}, failed ${i.failed_count}` : ''}`, () => edit(i.id).catch(say))));
       root.append(msg);
     }
     async function edit(id) {

@@ -1,5 +1,6 @@
 import {node,button} from '../../pages/workspace-ui.js';
 import {filePicker,fileList} from './files.js';
+import {queueCard,queueGrid} from '../admin/queue.js';
 const path='/api/ticket-admin';
 const when=(value)=>new Date(value).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 const labels={open:'Open',in_progress:'In progress',resolved:'Resolved'};
@@ -18,7 +19,7 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    }
    root.append(bar);
    if(!data.items.length)root.append(node('p','No tickets here.'));
-   for(const t of data.items)root.append(button(`${t.ref} · ${t.priority} · ${labels[t.status]} · ${t.topic} · ${t.subject} · ${t.email}${t.member?'':' (visitor)'}`,()=>open(t.id).catch(e=>{msg.textContent=e.message;})));
+   root.append(queueGrid(data.items,t=>queueCard(t.subject,`${labels[t.status]} · ${t.priority}`,`${t.ref} · ${t.topic} · ${t.email}${t.member?'':' (visitor)'}`,()=>open(t.id).catch(e=>{msg.textContent=e.message;}))));
    root.append(msg);
   }
   async function open(id){

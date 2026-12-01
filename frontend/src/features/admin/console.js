@@ -26,8 +26,19 @@ const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
 
 export async function renderAdminConsole(path, landing) {
   landing.hidden = true;
+  const loading = document.createElement('main');
+  loading.className = 'n-root ad-shell';
+  loading.setAttribute('role', 'status');
+  loading.textContent = 'Loading admin console…';
+  landing.after(loading);
+  try {
   const { auth } = await import('../../firebase-session.js');
-  await auth.authStateReady();
+  let sessionTimer;
+  try {
+    await Promise.race([auth.authStateReady(), new Promise((_, reject) => {
+      sessionTimer = setTimeout(() => reject(new Error('Sign-in timed out.')), 45000);
+    })]);
+  } finally { clearTimeout(sessionTimer); }
   const user = auth.currentUser;
   if (!user || user.emailVerified !== true) {
     location.replace('/auth?next=' + encodeURIComponent(path));
@@ -38,8 +49,17 @@ export async function renderAdminConsole(path, landing) {
   const screen = await screens[path]();
   const endpoint = screen.endpoint;
   let data;
+  let failure;
+  loading.textContent = 'Loading ' + screen.title + '…';
   try {
-    data = await request(endpoint, 'GET');
+    try {
+      data = await request(endpoint, 'GET');
+    } catch (error) {
+      if (![502, 503, 504].includes(error.status) && !['TypeError', 'TimeoutError', 'AbortError'].includes(error.name)) throw error;
+      loading.textContent = 'Waiting for the server. Retrying ' + screen.title + '…';
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      data = await request(endpoint, 'GET');
+    }
   } catch (error) {
     if ([401, 403, 404].includes(error.status)) {
       const { renderNotFound } = await import('../screens/notfound.js');
@@ -47,32 +67,52 @@ export async function renderAdminConsole(path, landing) {
       return;
     }
     data = null;
-    var failure = error.message || 'The admin console could not load.'; // eslint-disable-line no-var
+    failure = error.message || 'The admin console could not load.';
   }
   document.title = screen.title + ' — Ledgerline admin';
-  const links = NAV.map(([href, label]) => `<a href="${href}" class="ad-nav-link"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('');
+  const groups = [['Workspace', NAV.slice(0, 3)], ['Operations', NAV.slice(3, 7)], ['Governance', NAV.slice(7)]];
+  const links = groups.map(([group, entries]) => `<div class="ad-nav-group"><strong>${group}</strong>${entries.map(([href, label]) => `<a href="${href}" class="ad-nav-link"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div>`).join('');
   const page = mountPage(landing, `<div class="n-root ad-shell" data-admin-shell>
     <aside class="ad-side">
       <a class="ad-brand" href="/admin">Ledgerline<small>Admin console</small></a>
-      <nav class="ad-nav" aria-label="Admin">${links}</nav>
-      <div class="ad-who"><span data-ad-email></span><button type="button" class="btn btn-secondary" data-page-theme>Dark mode</button><button type="button" class="btn btn-secondary" data-ad-signout>Sign out</button></div>
+      <button class="ad-menu-toggle btn btn-secondary" aria-expanded="false" aria-controls="admin-navigation" type="button">Menu</button>
+      <nav id="admin-navigation" class="ad-nav" aria-label="Admin">${links}</nav>
     </aside>
     <main class="ad-main">
+      <div class="ad-toolbar"><div class="ad-crumb"><a href="/admin">Console</a> / ${esc(screen.title)}</div><div class="ad-who"><span data-ad-email></span><button type="button" class="btn btn-secondary" data-page-theme>Dark mode</button><button type="button" class="btn btn-secondary" data-ad-signout>Sign out</button></div></div>
       <header class="ad-head"><h1>${esc(screen.title)}</h1><p>${esc(screen.description)}</p></header>
       <p class="ad-status" data-workspace-status role="status"></p>
       ${screen.content}
     </main></div>`);
   bindPageTheme(page);
+  const menu = page.querySelector('.ad-menu-toggle');
+  menu.addEventListener('click', () => menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true')));
+  page.querySelector('.ad-side').addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+      menu.setAttribute('aria-expanded', 'false');
+      menu.focus();
+    }
+  });
   page.querySelector('[data-ad-email]').textContent = user.email;
   page.querySelector('[data-ad-signout]').addEventListener('click', async () => { await auth.signOut(); location.replace('/auth'); });
   const status = page.querySelector('[data-workspace-status]');
   if (!data) {
     status.textContent = failure;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn-secondary';
+    retry.textContent = 'Try again';
+    retry.onclick = () => location.reload();
+    page.querySelector('.ad-main > section')?.remove();
+    status.after(retry);
     return;
   }
   try {
     await screen.bind(page, { data, request, save: (details) => request(endpoint, 'POST', details), reload: () => request(endpoint, 'GET'), uid: user.uid });
   } catch (error) {
     status.textContent = error.message || 'Something went wrong.';
+  }
+  } finally {
+    loading.remove();
   }
 }

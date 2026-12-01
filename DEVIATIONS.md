@@ -128,5 +128,40 @@ Things built differently from the design boards, or not built. Each needs your d
 ## Streak rewards flow, 30% off Pro, unlock ceremony
 
 - Milestones (7, 14, 30, 60, 100 days) are now a step track on the Streak and Rewards pages instead of a progress bar. Earned steps open an unlock ceremony: the app zooms out, the streak tile flies up and bursts open with confetti, the badge and reward appear, and Keep going zooms back in. With reduced motion it is a plain card.
-- New reward: the 30-day badge gives 30% off one Pro payment. It is claimed like the free month (within 15 days), then applied automatically at the next Pro checkout for 30 days. It is never added on top of the second-payment 30% off (the lower price wins, the voucher stays), it only applies to Pro, and an unpaid or expired quote releases it. The 100-day badge still gives one free month of Pro. Migration 060 adds the reward type and the order link.
+- New reward: the 30-day badge gives 30% off one Pro payment. It is claimed like the free month (within 15 days), then applied automatically at the next Pro checkout for 90 days. It is never added on top of the second-payment 30% off (the lower price wins, the voucher stays), it only applies to Pro, and an unpaid or expired quote releases it. The 100-day badge still gives one free month of Pro. Migration 060 adds the reward type and the order link.
 - `DESIGN.md` records the design system in the awesome-design-md format, from our own tokens. `AGENTS.md` points to it.
+
+- Streak badges, certificates and rewards now need real journaling: a milestone of N days is earned only when at least 40% of N days were a logged or reviewed trade (`ACTIVE_SHARE` in `streak-logic.js`). Rest-day notes still keep the streak alive, but a streak made of rest days alone earns nothing. Badges already earned are kept. The Streak page says what is still needed.
+- A streak discount also works when an active Pro plan is extended: paid time is added after the current period ends. A claimed discount stays usable for 90 days. If the next payment already gets the second-payment 30% off, the discount waits and applies to the first payment after that.
+
+## Stronger legal text (General Legal templates)
+- Terms and Privacy were extended with clauses adapted from the CC0 General Legal templates (licence and restrictions, ownership, third parties, no-advice, disclaimers, liability cap, indemnity, governing law, general terms; legal basis, rights, transfers). The page credits them. Only statements that match what Ledgerline does were kept.
+- Left out on purpose: the US arbitration, class-action waiver and US state notices (they do not fit an India-based operator and would be false promises without a lawyer). Amounts, governing law, city and contact emails stay as bracketed placeholders.
+- `TERMS_VERSION` (frontend `auth.js` and backend `account-data.js`) was not bumped: both must change in the same deploy or sign-ups fail. Bump both together if you want everyone to accept again.
+
+## AI tokens and recovery codes
+- The usage bar never moved because the page read `tokens.limit` while the server sends `allowance`; fixed. Answers now ask the model for low reasoning effort (hidden reasoning was billed and slow), keep shorter chat history, and the safety check is no longer charged to the person. The Free daily wallet went from 8,000 to 20,000 tokens (`AI_TOKENS` in `billing-config.js`; Plans page and landing copy updated).
+- The recovery-codes dialog now downloads a text file instead of copying to the clipboard.
+
+## Notifications redesign
+- The inbox now groups by Today, This week and Earlier, with a round filter button (the filters sit behind it), an unread dot, an icon per category and a delete button on every row. New actions on `/api/notifications`: `delete` (one) and `clear_read` (all already read; asks to confirm). Deleted rows cannot be restored.
+- The reference design shows a picture on the right of each row. Ledgerline notifications are about you, not other people, so there is no thumbnail or profile photo (nothing invented).
+- Notifications about a person (a message, friend invite or battle) show that person's profile photo, or their initials if they have none; billing ones show a card icon. This needed migration `061_notification_actor.sql` (run `npm run db:migrate`). Chat notifications now read "Name sent you a message" and never include the message text.
+- Messages in the sidebar shows the unread chat count and now updates straight away when you read a chat, every 15 seconds otherwise, and shows on the Menu button on phones while the menu is closed.
+
+## Dashboard widgets (streak widgets pack)
+- The dashboard cards are now widgets: **Customize** shows size (S/M/L), earlier/later arrows, drag, hide, an Add widgets panel, four presets and Reset. Laptop (4 columns) and phone (2 columns) keep separate layouts, saved to the account (`dashboard_layouts`, migration 062, `/api/dashboard-layout`). The server checks known widgets, allowed sizes, no repeats, and that the Pre-trade checklist stays.
+- The existing cards were kept and moved, not rebuilt: calendar, performance, risk and limits, recent trades, open positions, checklist. Four compact widgets were added from the same data: journal streak, today's plan, equity in R, rule adherence. The hero and metric row stay above the grid.
+- Four more widgets were added, each reading the person's own data: **Mistake lab** (the slips logged in the last 30 days, from the mistakes table), **Next badge** (the closest unearned badge with real progress), **Coming up** (the next 14 days of events from the same calendar feed the Calendar page uses) and **Ledger says**. Ledger says is a plain rule over the dashboard numbers (loss limit used, plan locked, rules followed, streak), not an AI call, so it costs no tokens and says nothing the numbers do not. When there is nothing yet, each widget says so in words (for example "nothing scheduled") instead of showing a blank.
+- The grid follows the width it actually has (4 columns wide, 2 narrow). Rows stretch to equal height and a row that would end with empty columns gives them to its last card, so there are no holes however widgets are sized, added or hidden.
+- Dragging uses the browser's drag and drop, which does not work by touch; on a phone use the arrow buttons.
+
+## Streak: Friends tab (streak widgets pack)
+- The Friends tab follows the boards: Shared streaks, Invite friends (link, WhatsApp / Messages / Email / More, QR with Save image and Scan), Battles, Quest and the monthly quest. "You" is your own profile photo (initials if you have none), never the mascot.
+- Done as a page with panels, not as the pack's separate full-screen templates: picking a partner, the challenge setup and the invite tabs are the Add new match and Battle panels on the page. Only the finished-day and finished-battle moments are full screen, and each shows once.
+- The invite link stays your one personal link (`/streak/invite?...`). The boards show one-use `/j/<token>` links with Active links and Revoke; that needs a token table and is not built, so the page does not claim "one person per link" or an expiry. Anyone with your link can send an invite, which you accept or decline.
+- The chests are pictures of the goal only. Quests have no reward, and the page says none. Weekly quest = 8 combined clean days with one friend (computed from streak days); monthly quest = 40 across you and your friends. Both are computed from `streak_days`, not stored.
+- The boards' "Add my clean day" and "High five" buttons are previews with nothing behind them, so they are "Log your day" (a real link), "Send a nudge" and "Continue". A cheer exists only inside a live battle. Nudges say only "keep your rules today" and are limited to one per friend per day.
+- Rest days pause a shared streak and a battle for both people. A forfeit ends a battle and marks the other person the winner. Friends and opponents see only whether rules were kept on a day, never trades, results or notes.
+- "End" stays on each shared streak row so a friendship can be ended; the boards have no control for it.
+- Needs migrations 061 and 062 (notification actor, streak nudges).

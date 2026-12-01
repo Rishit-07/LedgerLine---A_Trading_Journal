@@ -1,5 +1,6 @@
 import { readJson, send } from './http.js';
 import { localDay } from './streak-logic.js';
+import { pairStats } from './streak-social.js';
 import { preferredExchanges, StreakError } from './streak-store.js';
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -7,7 +8,7 @@ const numericId = /^[1-9][0-9]{0,17}$/;
 
 export function createStreakApi(pool, authenticate, store, { remindersAvailable = false, notify = async () => null } = {}) {
   const nameOf = async (uid) => (await pool.query("SELECT coalesce(nullif(display_name,''),'A Ledgerline member') AS n FROM user_profile WHERE user_id=$1", [uid])).rows[0]?.n ?? 'A Ledgerline member';
-  const tell = (uid, title, body, key) => notify(uid, 'community', { title, body, target: '/friends', dedupe: key }).catch(() => null);
+  const tell = (uid, title, body, key, actor = null) => notify(uid, 'community', { title, body, target: '/friends', dedupe: key, actor }).catch(() => null);
   const endpoint = (action, json = false) => async (request, response) => {
     const claims = await authenticate(request, response);
     if (!claims) return;
@@ -38,7 +39,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
       ) RETURNING user_id
     `, [uid, requiredId(id), accept ? 'active' : 'ended']);
     if (!changed) throw new StreakError(404, 'This invitation or friendship is unavailable.');
-    if (accept) await tell(changed.user_id, (await nameOf(uid)) + ' accepted your invite', 'You are now streaking together.', 'friend-accepted:' + id);
+    if (accept) await tell(changed.user_id, (await nameOf(uid)) + ' accepted your invite', 'You are now streaking together.', 'friend-accepted:' + id, uid);
     else await pool.query(`UPDATE streak_battles SET status='ended' WHERE status IN ('pending','active') AND ((challenger_id=$1 AND opponent_id=(SELECT CASE WHEN user_id=$1 THEN friend_user_id ELSE user_id END FROM streak_friends WHERE id=$2)) OR (opponent_id=$1 AND challenger_id=(SELECT CASE WHEN user_id=$1 THEN friend_user_id ELSE user_id END FROM streak_friends WHERE id=$2)))`, [uid, id]);
     return { ok: true };
   }
@@ -119,14 +120,64 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
     },true),
     friends: endpoint(async ({ uid }) => {
       const { rows } = await pool.query(`
-        SELECT f.id::text, f.status, f.user_id=$1 AS outgoing, p.display_name AS name, encode(p.profile_picture,'base64') AS avatar,
+        SELECT f.id::text, f.status, f.user_id=$1 AS outgoing, p.user_id AS other, p.display_name AS name, encode(p.profile_picture,'base64') AS avatar,
           CASE WHEN f.status='active' THEN coalesce(s.current,0) END AS current
         FROM streak_friends f JOIN user_profile p ON p.user_id=CASE WHEN f.user_id=$1 THEN f.friend_user_id ELSE f.user_id END
         LEFT JOIN streak_state s ON s.user_id=p.user_id
         WHERE $1 IN (f.user_id,f.friend_user_id) AND f.status<>'ended' ORDER BY f.id DESC
       `, [uid]);
-      return { friends: rows };
+      const { rows: [me] } = await pool.query("SELECT timezone, coalesce(nullif(display_name,''),'You') AS name, encode(profile_picture,'base64') AS avatar FROM user_profile WHERE user_id=$1", [uid]);
+      const today = localDay(new Date(), me?.timezone ?? 'UTC');
+      const active = rows.filter((r) => r.status === 'active');
+      const { rows: days } = await pool.query(`SELECT user_id, day::text, kind FROM streak_days WHERE user_id = ANY($1::text[]) AND day >= $2::date - 400`, [[uid, ...active.map((r) => r.other)], today]);
+      const { rows: nudges } = await pool.query('SELECT to_user FROM streak_nudges WHERE from_user=$1 AND day=$2', [uid, today]);
+      const nudged = new Set(nudges.map((n) => n.to_user));
+      const by = (id) => days.filter((d) => d.user_id === id);
+      const mineMonth = by(uid).filter((d) => d.kind === 'trade' || d.kind === 'review').filter((d) => d.day.startsWith(today.slice(0, 7)) && d.day <= today).length;
+      let monthTotal = 0;
+      const friends = rows.map(({ other, ...row }) => {
+        if (row.status !== 'active') return row;
+        const stats = pairStats(by(uid), by(other), today);
+        monthTotal += stats.month.theirs;
+        return { ...row, ...stats, nudged: nudged.has(other) };
+      });
+      return { friends, me: { name: me?.name ?? 'You', avatar: me?.avatar ?? null }, month: { total: monthTotal + mineMonth, target: 40, label: today.slice(0, 7) } };
     }),
+    nudge: endpoint(async ({ uid }, { id }) => {
+      const { rows: [pair] } = await pool.query(`
+        SELECT CASE WHEN user_id=$1 THEN friend_user_id ELSE user_id END AS other FROM streak_friends
+        WHERE id=$2 AND $1 IN (user_id,friend_user_id) AND status='active'`, [uid, requiredId(id)]);
+      if (!pair) throw new StreakError(404, 'Choose an active friend.');
+      const { rows: [me] } = await pool.query('SELECT timezone FROM user_profile WHERE user_id=$1', [uid]);
+      const { rows: [them] } = await pool.query('SELECT timezone FROM user_profile WHERE user_id=$1', [pair.other]);
+      const today = localDay(new Date(), them?.timezone ?? me?.timezone ?? 'UTC');
+      const { rows: [kept] } = await pool.query(`SELECT 1 FROM streak_days WHERE user_id=$1 AND day=$2 AND kind IN ('trade','review')`, [pair.other, today]);
+      if (kept) throw new StreakError(409, 'They have already kept their rules today.');
+      const { rowCount } = await pool.query('INSERT INTO streak_nudges(from_user,to_user,day) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [uid, pair.other, today]);
+      if (!rowCount) throw new StreakError(409, 'You already nudged them today.');
+      await tell(pair.other, (await nameOf(uid)) + ' sent you a nudge', 'Keep your rules today.', 'nudge:' + uid + ':' + today, uid);
+      return { ok: true };
+    }, true),
+    forfeitBattle: endpoint(async ({ uid }, { id }) => {
+      const { rows: [row] } = await pool.query(`
+        UPDATE streak_battles SET status='completed', forfeited_by=$1,
+          winner_id=CASE WHEN challenger_id=$1 THEN opponent_id ELSE challenger_id END
+        WHERE id=$2 AND status='active' AND $1 IN (challenger_id,opponent_id)
+        RETURNING challenger_id, opponent_id`, [uid, requiredId(id)]);
+      if (!row) throw new StreakError(404, 'This battle is unavailable.');
+      const other = row.challenger_id === uid ? row.opponent_id : row.challenger_id;
+      await tell(other, (await nameOf(uid)) + ' ended the battle', 'You won this one. Good battle.', 'battle-forfeit:' + id, uid);
+      return { ok: true };
+    }, true),
+    cheerBattle: endpoint(async ({ uid }, { id }) => {
+      const { rows: [row] } = await pool.query(`
+        SELECT CASE WHEN challenger_id=$1 THEN opponent_id ELSE challenger_id END AS other FROM streak_battles
+        WHERE id=$2 AND status='active' AND $1 IN (challenger_id,opponent_id)`, [uid, requiredId(id)]);
+      if (!row) throw new StreakError(404, 'This battle is unavailable.');
+      const made = await tell(row.other, (await nameOf(uid)) + ' sent you a cheer', 'Keep your rules today.', 'cheer:' + id + ':' + uid + ':' + new Date().toISOString().slice(0, 10), uid);
+      if (!made) throw new StreakError(409, 'You already sent a cheer today.');
+      return { ok: true };
+    }, true),
     invitePreview: async (request, response) => {
       const code = new URL(request.url, 'http://localhost').searchParams.get('code');
       if (!uuid.test(code ?? '')) return send(response, 404, { error: 'This invitation is unavailable.' });
@@ -151,7 +202,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         ON CONFLICT DO NOTHING RETURNING id::text, friend_user_id
       `, [uid, code.trim()]);
       if (!friend) throw new StreakError(409, 'Friend not found, already invited, or already connected.');
-      await tell(friend.friend_user_id, (await nameOf(uid)) + ' invited you to streak together', 'Open Friends to accept or decline.', 'friend-invite:' + friend.id);
+      await tell(friend.friend_user_id, (await nameOf(uid)) + ' invited you to streak together', 'Open Friends to accept or decline.', 'friend-invite:' + friend.id, uid);
       return { ok: true, id: friend.id };
     }, true),
     accept: endpoint(({ uid }, { id }) => friendStatus(uid, id, true), true),
@@ -169,7 +220,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         FROM friends CROSS JOIN user_profile p WHERE p.user_id=$1 ON CONFLICT DO NOTHING RETURNING id::text, opponent_id
       `, [uid, requiredId(friendId), lengthDays]);
       if (!made) throw new StreakError(409, 'Choose an active friend you have no ongoing battle with.');
-      await tell(made.opponent_id, (await nameOf(uid)) + ' challenged you to a ' + lengthDays + '-day streak battle', 'Open Friends to accept or decline.', 'battle:' + made.id);
+      await tell(made.opponent_id, (await nameOf(uid)) + ' challenged you to a ' + lengthDays + '-day streak battle', 'Open Friends to accept or decline.', 'battle:' + made.id, uid);
       return { ok: true, id: made.id };
     }, true),
     respondBattle: endpoint(async ({ uid }, { id, accept }) => {
@@ -180,7 +231,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         RETURNING b.challenger_id, b.length_days
       `, [uid, requiredId(id), accept ? 'active' : 'declined']);
       if (!row) throw new StreakError(404, 'This challenge is unavailable.');
-      if (accept) await tell(row.challenger_id, (await nameOf(uid)) + ' accepted your battle', 'The ' + row.length_days + '-day battle has started.', 'battle-accepted:' + id);
+      if (accept) await tell(row.challenger_id, (await nameOf(uid)) + ' accepted your battle', 'The ' + row.length_days + '-day battle has started.', 'battle-accepted:' + id, uid);
       return { ok: true };
     }, true),
     cancelBattle: endpoint(async ({ uid }, { id }) => {

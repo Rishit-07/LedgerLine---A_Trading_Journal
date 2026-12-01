@@ -8,12 +8,23 @@ permissions:
 jobs:
   test-build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: ledgerline_encryption_test
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 127.0.0.1:55432:5432
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci --ignore-scripts
       - run: npm test --workspace @ledgerline/backend
+        env:
+          RUN_LOCAL_ENCRYPTION_DB_TEST: '1'
       - run: npm run build
       - name: Dependency audit (fails on critical)
         run: npm audit --omit=dev --audit-level=critical

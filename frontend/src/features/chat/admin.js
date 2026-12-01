@@ -1,4 +1,5 @@
 import {node,button} from '../../pages/workspace-ui.js';
+import {queueGrid} from '../admin/queue.js';
 const path='/api/chat-admin';
 const when=(v)=>new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 const reasons={spam:'Spam',harassment:'Harassment',unsafe:'Unsafe or off-limits content',other:'Other'};
@@ -14,7 +15,7 @@ export const chatAdminPage={title:'Message reports',description:'Review reported
    root.append(bar);
    const items=data.reports.filter(r=>filter==='all'||r.status==='open');
    if(!items.length)root.append(node('p','No reports here.'));
-   for(const r of items){
+   root.append(queueGrid(items,r=>{
     const card=node('div','','n-in ws-stat');
     card.append(node('strong',`${reasons[r.reason]||r.reason}: ${r.reporter||'A member'} reported ${r.reported||'a chat'}`),node('small',`${when(r.created_at)} · ${r.status}`));
     if(r.note)card.append(node('p','Note: '+r.note));
@@ -29,8 +30,8 @@ export const chatAdminPage={title:'Message reports',description:'Review reported
      if(r.reported_id)row.append(button('Action taken and block',()=>act({status:'actioned',block:true},'Block this person for the reporter, and close the report?')));
      card.append(row);
     }
-    root.append(card);
-   }
+    return card;
+   }));
    root.append(msg);
   };
   draw();

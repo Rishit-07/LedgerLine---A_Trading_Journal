@@ -105,7 +105,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    r.append(t);
    r.addEventListener('click',()=>open(c.id));return r;
   }
-  async function refreshList(){try{chats=(await request('/api/chat','GET')).chats;paintList();}catch{}}
+  async function refreshList(){try{const r=await request('/api/chat','GET');chats=r.chats;paintList();dispatchEvent(new CustomEvent('ledgerline:chat-unread',{detail:r.unread}));}catch{}}
 
   /* ---------- dialogs ---------- */
   function dialog(title,build){

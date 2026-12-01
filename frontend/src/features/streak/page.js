@@ -7,6 +7,7 @@ import {mountInline} from '../ledger-bot/index.js';
 import {gsap} from 'gsap';
 import {milestoneTrack,rewardLabels,ceremonyReward} from './track.js';
 import {celebrateMilestone} from './celebrate.js';
+import {bindFriends} from './friends.js';
 import './page.css';
 
 const NS='http://www.w3.org/2000/svg';
@@ -129,7 +130,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
     const b=badges.find(x=>x.key==='streak-'+m.days);
     celebrateMilestone({milestone:m,from:el,badge:{name:b?.title||m.days+'-day streak',earnedOn:earnedOn[m.days]},reward:rewards?ceremonyReward({days:m.days,rule:rewards.rule,vouchers:rewards.vouchers,request,refresh:refreshRewards}):null});
    };
-   mileCard.replaceChildren(node('h3','Milestones'),node('p',next?next.name+' at '+next.days+' days, '+(next.days-state.current)+' more to go. Rest days never break the run.':'You have reached every streak milestone. Your best is '+state.best+' days.','sk-muted'),milestoneTrack({current:state.current,best:state.best,rewards:rewardLabels(rewards?.rule),earnedOn,onPick:pick}));
+   mileCard.replaceChildren(node('h3','Milestones'),node('p',next?next.name+' at '+next.days+' days, '+(next.days-state.current)+' more to go. Rest days never break the run.':'You have reached every streak milestone. Your best is '+state.best+' days.','sk-muted'),milestoneTrack({current:state.current,best:state.best,earnedDays:(state.badges||[]).filter(x=>x.key?.startsWith('streak-')).map(x=>Number(x.key.slice(7))),activeDays:state.activeDays,rewards:rewardLabels(rewards?.rule),earnedOn,onPick:pick}));
    const v=rewards?.vouchers?.find(x=>x.status==='available');
    if(v)mileCard.append(node('p','Your free month of Pro is waiting to be claimed.','sk-step-reward'));
    const links=node('div','','btn-row');
@@ -138,7 +139,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
    mileCard.append(links);
    countCard.replaceChildren(node('h3','What counts toward your streak'));
    const ul=node('ul','','sk-checks');
-   for(const t of ['You log a trade on the day','You review a past trade on the day','You log a rest day when you sit out','A scheduled market closure keeps an active streak safe'])ul.append(node('li',t));
+   for(const t of ['You log a trade on the day','You review a past trade on the day','You log a rest day when you sit out','A scheduled market closure keeps an active streak safe','Badges, certificates and rewards need real journaling: at least 40% of a milestone\u2019s days must be a logged or reviewed trade. Rest days alone do not earn them.'])ul.append(node('li',t));
    countCard.append(ul);
   }
 
@@ -156,81 +157,8 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   personal.append(hero,rule,mileCard,layout);
 
   /* ---------- friends ---------- */
-  const msg=node('p','','sk-msg');msg.setAttribute('role','status');
-  const requests=node('section','','sk-stack'),list=node('section','','n-out sk-friends'),battles=node('section','','sk-stack');
-  friends.append(msg,requests,list,battles);
-  const say=t=>{msg.textContent=t;};
-  const run=(fn,done)=>async()=>{try{say('Working...');await fn();say(done||'');await loadSocial();}catch(e){say(e.message);}};
-  function addFriendDialog(){
-   const d=document.createElement('dialog');d.className='n-out sk-dialog';d.setAttribute('aria-label','Add a friend');
-   const status=node('p','','sk-msg');status.setAttribute('role','status');
-   const link=state.inviteCode?new URL(streakInvitePath('/streak/invite',state.inviteCode),location.origin).href:'';
-   const row=node('div','','btn-row'),field2=node('input','','n-in');field2.readOnly=true;field2.value=link;field2.setAttribute('aria-label','Your invite link');
-   const qrFigure=node('figure','','streak-invite-qr');qrFigure.hidden=true;const canvas=node('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Your Ledgerline streak invite QR code');qrFigure.append(canvas);
-   row.append(button('Copy invite link',async()=>{if(!link){status.textContent='Your invite link is not ready yet.';return;}try{await navigator.clipboard.writeText(link);status.textContent='Invite link copied.';}catch{field2.select();status.textContent='Select and copy your invite link.';}}));
-   const qr=button('Show QR code',async()=>{if(!qrFigure.hidden){qrFigure.hidden=true;qr.textContent='Show QR code';return;}if(!link)return;try{const {drawInviteQr}=await import('../../pages/streak-invite-qr.js');await drawInviteQr(canvas,link);qrFigure.hidden=false;qr.textContent='Hide QR code';}catch{status.textContent='Could not show the QR code. Copy your link instead.';}});
-   row.append(qr);
-   const form=node('form','','sk-add-form'),input=node('input','','n-in');input.required=true;input.maxLength=512;input.setAttribute('aria-label','Friend invite link or code');input.placeholder='Paste a friend’s invite link or code';
-   const incoming=params.get('invite');if(incoming&&(parseStreakInvite(incoming)||/^[\da-f-]{36}$/i.test(incoming)))input.value=incoming;
-   const send=node('button','Send invite','btn btn-primary');form.append(input,send);
-   form.addEventListener('submit',async e=>{e.preventDefault();const code=parseStreakInvite(input.value);
-    if(!code){status.textContent='Enter a Ledgerline invite link or a friend’s code.';return;}
-    if(code.toLowerCase()===String(state.inviteCode).toLowerCase()){status.textContent='That is your own invite link. Share it with a friend instead.';return;}
-    send.disabled=true;try{await request('/api/streak/friends/invite','POST',{code});input.value='';status.textContent='Invite sent. Your friend is notified and can accept it on this page.';await loadSocial();}catch(error){status.textContent=error.message;}finally{send.disabled=false;}});
-   d.append(node('h2','Add a friend'),node('p','Share your link or QR code, or paste a friend’s. Friends see only whether you kept your streak each day, never your trades or results.','sk-muted'),row,qrFigure,field2,form,status,button('Close',()=>d.close()));
-   d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();
-   if(incoming)input.focus();
-  }
-  function pair(friend){
-   const wrap=node('span','','sk-pair'),me=node('span','','sk-me');mountInline(me,{state:'calm',size:44,interactive:false});
-   const av=communityAvatar(name(friend),friend.avatar);av.classList.add('sk-av');wrap.append(me,av);return wrap;
-  }
-  async function loadSocial(){
-   let f,b;
-   try{[f,b]=await Promise.all([request('/api/streak/friends','GET'),request('/api/streak/battles','GET')]);}catch{say('Could not load your friends. Reload to try again.');return;}
-   const incoming=f.friends.filter(x=>x.status==='pending'&&!x.outgoing),outgoing=f.friends.filter(x=>x.status==='pending'&&x.outgoing),active=f.friends.filter(x=>x.status==='active');
-   const challenges=b.battles.filter(x=>x.status==='pending'&&!x.outgoing),count=incoming.length+challenges.length;
-   const pin=tabButtons.friends.querySelector('.sk-pin');pin.textContent=count?String(count):'';pin.hidden=!count;
-   requests.replaceChildren();
-   if(count){
-    requests.append(node('h2','Waiting for you'));
-    for(const x of incoming){const r=node('div','','n-out sk-row');r.append(pair(x),node('span',name(x)+' invited you to streak together','sk-grow'));const a=node('div','','btn-row');const yes=node('button','Accept','btn btn-primary');yes.addEventListener('click',run(()=>request('/api/streak/friends/accept','POST',{id:x.id}),'You are now streaking together.'));a.append(yes,button('Decline',run(()=>request('/api/streak/friends/end','POST',{id:x.id}),'Invite declined.')));r.append(a);requests.append(r);}
-    for(const x of challenges){const r=node('div','','n-out sk-row');r.append(node('span',name(x)+' challenged you to a '+x.lengthDays+'-day streak battle','sk-grow'));const a=node('div','','btn-row');const yes=node('button','Accept battle','btn btn-primary');yes.addEventListener('click',run(()=>request('/api/streak/battles/respond','POST',{id:x.id,accept:true}),'Battle started. Keep your streak going every day.'));a.append(yes,button('Decline',run(()=>request('/api/streak/battles/respond','POST',{id:x.id,accept:false}),'Challenge declined.')));r.append(a);requests.append(r);}
-   }
-   list.replaceChildren();
-   const head=node('div','','sk-friends-head');head.append(node('h2','Friend streaks'),button('Add a friend',addFriendDialog));
-   list.append(head,node('p','Friends see only whether you kept your streak each day. Never your trades or results.','sk-muted'));
-   if(!active.length&&!outgoing.length)list.append(node('p','No friends yet. Use Add a friend to share your invite link or QR code.','sk-empty-note'));
-   const busy=new Set(b.battles.filter(x=>x.status==='pending'||x.status==='active').map(x=>x.name));
-   for(const x of active){
-    const r=node('div','','sk-friend');r.append(pair(x));
-    const info=node('div','','sk-grow');info.append(node('strong',[node('span','You and ')].length?'You and '+name(x):''),node('small',(x.current||0)>0?name(x)+' is on a '+x.current+'-day streak':name(x)+' has no streak running'));r.append(info);
-    const flame=node('span','','sk-flame-count');flame.append(flameIcon('sk-count-flame'),node('b',String(x.current||0)));flame.setAttribute('aria-label',name(x)+' streak, '+(x.current||0)+' days');r.append(flame);
-    const a=node('div','','btn-row');
-    if(!busy.has(x.name)){const len=node('select','','n-in');len.setAttribute('aria-label','Battle length');for(const d of [3,7,14])len.append(new Option(d+' days',String(d)));
-     a.append(len,button('Challenge',run(()=>request('/api/streak/battles','POST',{friendId:x.id,lengthDays:Number(len.value)}),'Challenge sent. '+name(x)+' can accept it on this page.')));}
-    a.append(button('End friendship',run(()=>request('/api/streak/friends/end','POST',{id:x.id}),'Friendship ended.')));
-    r.append(a);list.append(r);
-   }
-   for(const x of outgoing){const r=node('div','','sk-friend');r.append(pair(x),node('div','','sk-grow'));r.querySelector('.sk-grow').append(node('strong','You and '+name(x)),node('small','Invite sent, waiting for them'));r.append(button('Cancel invite',run(()=>request('/api/streak/friends/end','POST',{id:x.id}),'Invite removed.')));list.append(r);}
-   battles.replaceChildren(node('h2','Battles'));
-   const live=b.battles.filter(x=>x.status==='active'||x.status==='completed'||(x.status==='pending'&&x.outgoing));
-   if(!live.length)battles.append(node('p','No battles yet. Challenge a friend for 3, 7 or 14 days. Whoever keeps more days wins. Nothing is staked.','sk-empty-note'));
-   for(const x of live){
-    const card=node('div','','n-out sk-battle'),title=node('h3','Battle with '+name(x));
-    const body=node('div','','sk-battle-body');
-    if(x.status==='pending'){body.append(node('p','Waiting for '+name(x)+' to accept your '+x.lengthDays+'-day challenge.','sk-muted'),button('Cancel challenge',run(()=>request('/api/streak/battles/cancel','POST',{id:x.id}),'Challenge cancelled.')));}
-    else{
-     const n=Math.min(x.lengthDays,Math.max(1,dayNumber(state,x.startedOn))),done=x.status==='completed';
-     const p=node('progress','','sk-progress');p.max=x.lengthDays;p.value=done?x.lengthDays:n;p.setAttribute('aria-label','Battle progress');
-     const bar=node('div','','sk-bar-row');bar.append(p,node('b',(done?x.lengthDays:n)+' / '+x.lengthDays));
-     const you=node('div','','sk-score');you.append(node('span','','sk-dot'),node('span','You'),node('b',x.mine+(x.mine===1?' day kept':' days kept')));
-     const them=node('div','','sk-score');them.append(node('span','','sk-dot sk-dot-b'),node('span',name(x)),node('b',x.theirs+(x.theirs===1?' day kept':' days kept')));
-     body.append(node('p',done?({won:'You won this battle.',lost:name(x)+' won this battle.',tie:'It ended in a tie.'})[x.result]:'The battle ends after day '+x.lengthDays+'. Whoever keeps the longest unbroken run wins.','sk-muted'),bar,you,them);
-    }
-    card.append(title,body);battles.append(card);
-   }
-  }
+  const social=bindFriends({root:friends,state,request,params,pin:tabButtons.friends.querySelector('.sk-pin'),dayNumber});
+  const loadSocial=social.load;
 
   /* ---------- go ---------- */
   showBadge(state);
@@ -238,6 +166,5 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   void request('/api/streak/badges','GET').then(r=>{badges=r.items;paintMilestones();}).catch(()=>{});
   void request('/api/rewards','GET').then(r=>{rewards=r;paintMilestones();}).catch(()=>{});
   void loadSocial();
-  if(params.has('invite'))addFriendDialog();
   const timer=setInterval(()=>{if(!page.isConnected){clearInterval(timer);return;}if(!document.hidden&&tab==='friends')void loadSocial();},20000);
  }};

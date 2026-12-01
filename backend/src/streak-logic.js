@@ -109,3 +109,12 @@ export function scoreBattle(days, start, length) {
   }
   return best;
 }
+
+/* Streak badges, certificates and rewards need real journaling behind them. Rest days keep a streak alive, but a milestone of N days
+   is only earned once at least ACTIVE_SHARE of N days were a logged or reviewed trade, so a streak made only of rest-day notes earns none. */
+export const MILESTONE_DAYS = [7, 14, 30, 60, 100];
+export const ACTIVE_SHARE = 0.4;
+export const activeDaysNeeded = (days) => Math.ceil(days * ACTIVE_SHARE);
+export function earnedMilestones(best, activeDays) {
+  return MILESTONE_DAYS.filter((days) => best >= days && activeDays >= activeDaysNeeded(days));
+}

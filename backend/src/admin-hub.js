@@ -2,6 +2,7 @@
 // Reviewer only. It counts rows and shows no customer text, so it is cheap and safe to open often.
 import { eligibleReviewer } from './mentor-verification.js';
 import { send } from './http.js';
+import { GRACE_DAYS } from './billing-config.js';
 
 export const TOOLS = [
   { key: 'users', title: 'Users', detail: 'Every account, filter by plan, plan controls, notes', href: '/admin/users' },
@@ -31,11 +32,11 @@ export function createAdminHubApi(pool, { authenticate }) {
           (SELECT count(*) FROM ledgerline_accounts WHERE created_at > now() - interval '7 days')::int new_7d,
           (SELECT count(*) FROM user_profile WHERE onboarded_at IS NOT NULL)::int onboarded,
           (SELECT count(*) FROM trades WHERE opened_at > now() - interval '7 days')::int trades_7d,
-          (SELECT count(*) FROM report_subscriptions WHERE valid_until > now())::int paid_now,
-          (SELECT count(*) FROM mentor_entitlements WHERE active AND (expires_at IS NULL OR expires_at > now()))::int mentors_now,
+          (SELECT count(*) FROM (SELECT user_id FROM report_subscriptions WHERE valid_until > $1 UNION SELECT user_id FROM mentor_entitlements WHERE active AND (expires_at IS NULL OR expires_at > $1)) paid)::int paid_now,
+          (SELECT count(*) FROM mentor_entitlements WHERE active AND (expires_at IS NULL OR expires_at > $1))::int mentors_now,
           (SELECT count(*) FROM mt_links WHERE revoked_at IS NULL AND last_seen_at > now() - interval '10 minutes')::int mt_connected,
           (SELECT count(*) FROM ai_tool_runs WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'UTC'))::int ai_runs_month,
-          (SELECT count(*) FROM newsletter_subscribers WHERE status='subscribed')::int subscribers`),
+          (SELECT count(*) FROM newsletter_subscribers WHERE status='subscribed')::int subscribers`, [new Date(Date.now() - GRACE_DAYS * 864e5)]),
     ]);
     const c = counts.rows[0];
     const usd = (cents) => '$' + (cents / 100).toFixed(2);

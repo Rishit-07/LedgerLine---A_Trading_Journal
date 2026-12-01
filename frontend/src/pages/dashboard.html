@@ -74,7 +74,14 @@
       </div>
     </section>
     <section class="dash-kpis" aria-label="Trading metrics" data-dash-kpis></section>
-    <section class="n-out dash-card dash-calendar-card" id="trading-calendar" aria-labelledby="dash-calendar-title">
+    <div class="dw-head">
+      <div><h2>Your dashboard</h2><p class="dash-muted">Choose what it shows. It is saved for this device.</p></div>
+      <div class="btn-row"><p class="dw-status" role="status" data-w-status></p><button class="btn btn-secondary" type="button" data-w-edit aria-pressed="false">Customize</button></div>
+    </div>
+    <div class="n-in dw-editbar" data-w-bar hidden></div>
+    <div class="dash-wshell">
+      <div class="dash-widgets" data-widgets>
+      <section class="n-out dash-card dash-calendar-card" data-widget="cal" id="trading-calendar" aria-labelledby="dash-calendar-title">
       <div class="dash-calendar-header">
         <div><h2 id="dash-calendar-title">Trading calendar</h2><p class="dash-muted" id="dash-calendar-period">Realized P&amp;L in R · IST</p></div>
         <button type="button" class="btn btn-secondary" data-calendar-events>Market events</button>
@@ -95,8 +102,7 @@
           <ul data-calendar-rollup-list></ul>
         </details>
     </section>
-    <div class="dash-board dash-activity-grid">
-      <section class="n-out dash-card dash-performance-card" id="performance" aria-labelledby="dash-breakdown">
+      <section class="n-out dash-card dash-performance-card" data-widget="performance" id="performance" aria-labelledby="dash-breakdown">
         <h2 id="dash-breakdown">Performance breakdown</h2>
         <p class="dash-muted">Average R per closed trade · Last 42 days</p>
         <div class="n-in dash-breakdown-tabs" role="group" aria-label="Group performance">
@@ -106,7 +112,7 @@
         </div>
         <div class="dash-breakdown-body" data-breakdown-list aria-live="polite"></div>
       </section>
-      <section class="n-out dash-card" id="dash-risk" aria-labelledby="dash-risk-title">
+      <section class="n-out dash-card" data-widget="risk" id="dash-risk" aria-labelledby="dash-risk-title">
         <h2 id="dash-risk-title">Risk &amp; limits</h2><p class="dash-muted" data-risk-note></p>
         <dl class="dash-risk-list" data-risk-list></dl>
         <div class="dash-plan">
@@ -114,20 +120,23 @@
           <a class="dash-card-link" href="/plan" data-plan-open>Open plan</a>
         </div>
       </section>
-      <section class="n-out dash-card" id="today" aria-labelledby="dash-today">
+      <section class="n-out dash-card" data-widget="trades" id="today" aria-labelledby="dash-today">
         <h2 id="dash-today">Recent trades</h2><p class="dash-muted">Latest logged trade activity</p>
         <figure class="dash-entry-chart"><figcaption>Trades opened · Last 7 days</figcaption><ol data-entry-chart></ol></figure>
         <div data-recent-list></div><div class="dash-pager" data-recent-pager></div>
       </section>
-      <section class="n-out dash-card" aria-labelledby="dash-positions">
+      <section class="n-out dash-card" data-widget="positions" aria-labelledby="dash-positions">
         <h2 id="dash-positions">Open positions</h2><p class="dash-muted" data-open-count></p>
         <div data-open-list></div><div class="dash-pager" data-open-pager></div>
       </section>
+      <section class="n-out dash-card" data-widget="rules" aria-labelledby="dash-rules-title">
+        <h2 id="dash-rules-title">Pre-trade checklist</h2>
+        <ul class="dash-rules" data-rule-list></ul>
+      </section>
+      </div>
+      <aside class="n-out dw-rail" data-w-rail aria-label="Widget gallery" hidden></aside>
     </div>
-    <details class="n-out dash-details">
-      <summary>Pre-trade checklist</summary>
-      <ul class="dash-rules" data-rule-list></ul>
-    </details>
+    <div data-w-hold hidden></div>
   </main>
   <dialog class="n-out dash-dialog" data-plan-dialog aria-labelledby="dash-plan-title">
     <div class="dash-dialog-header">

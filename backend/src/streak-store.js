@@ -1,6 +1,7 @@
-import { calculateStreak, localDay, scoreBattle, shiftDay } from './streak-logic.js';
+import { battleStrip } from './streak-social.js';
+import { calculateStreak, localDay, scoreBattle, shiftDay, MILESTONE_DAYS, earnedMilestones } from './streak-logic.js';
 
-const milestoneDays = [7, 14, 30, 60, 100];
+const milestoneDays = MILESTONE_DAYS;
 export const badgeTitles = Object.fromEntries([
   ...milestoneDays.map((days) => ['streak-' + days, days + '-day streak']),
   ['process-cup', 'Process Cup'],
@@ -85,7 +86,8 @@ export function createStreakStore(pool, clock = () => new Date()) {
           freezes_available=excluded.freezes_available,last_counted_day=excluded.last_counted_day,
           level=excluded.level,xp=excluded.xp,updated_at=excluded.updated_at
       `, [userId, state.current, state.best, state.freezes, state.lastCountedDay, state.level, state.xp, now]);
-      const unlocks = milestoneDays.filter((threshold) => state.best >= threshold).map((threshold) => 'streak-' + threshold);
+      const { rows: [{ n: activeDays }] } = await db.query("SELECT count(*)::int AS n FROM streak_days WHERE user_id = $1 AND kind IN ('trade','review')", [userId]);
+      const unlocks = earnedMilestones(state.best, activeDays).map((threshold) => 'streak-' + threshold);
       if (perfectBest >= 9) unlocks.push('nine-clean-days');
       if (perfectBest >= 30) unlocks.push('process-cup');
       await db.query(`
@@ -99,7 +101,7 @@ export function createStreakStore(pool, clock = () => new Date()) {
       await db.query('COMMIT');
       return {
         result, dates,
-        streak: { ...state, perfectBest, today, timezone: profile.timezone, inviteCode: profile.inviteCode,
+        streak: { ...state, perfectBest, activeDays, today, timezone: profile.timezone, inviteCode: profile.inviteCode,
           badges: badges.map((badge) => ({ ...badge, title: badgeTitles[badge.key] ?? badge.key })) },
       };
     } catch (error) {
@@ -130,7 +132,7 @@ export function createStreakStore(pool, clock = () => new Date()) {
   async function listBattles(userId) {
     const { rows } = await pool.query(`
       SELECT b.id::text, b.challenger_id AS challenger, b.opponent_id AS opponent,
-        b.started_on::text AS "startedOn", b.length_days AS "lengthDays", b.status, b.winner_id AS winner,
+        b.started_on::text AS "startedOn", b.length_days AS "lengthDays", b.status, b.winner_id AS winner, b.forfeited_by AS "forfeitedBy",
         a.timezone AS "challengerTimezone", o.timezone AS "opponentTimezone",
         CASE WHEN b.challenger_id=$1 THEN o.display_name ELSE a.display_name END AS name, b.challenger_id=$1 AS outgoing
       FROM streak_battles b JOIN user_profile a ON a.user_id=b.challenger_id
@@ -140,13 +142,17 @@ export function createStreakStore(pool, clock = () => new Date()) {
     const battles = [];
     for (const record of rows) {
       const battle = record.status === 'active' ? await settleBattle(record) : record;
-      let mine = null, theirs = null;
+      let mine = null, theirs = null, mineDays = null, theirsDays = null;
       if (battle.status === 'active' || battle.status === 'completed') {   // clean days each person kept inside the battle window
         const days = (dates) => { const set = new Set(dates); let n = 0; for (let o = 0; o < battle.lengthDays; o++) if (set.has(shiftDay(battle.startedOn, o))) n++; return n; };
         const [a, b] = [await recomputeStreak(record.challenger), await recomputeStreak(record.opponent)];
         [mine, theirs] = record.challenger === userId ? [days(a.dates), days(b.dates)] : [days(b.dates), days(a.dates)];
+        const strip = (dates, tz) => battleStrip(dates.map((day) => ({ day, kind: 'trade' })), battle.startedOn, battle.lengthDays, localDay(clock(), tz));
+        const [sa, sb] = [strip(a.dates, record.challengerTimezone), strip(b.dates, record.opponentTimezone)];
+        [mineDays, theirsDays] = record.challenger === userId ? [sa, sb] : [sb, sa];
       }
       battles.push({ id: battle.id, name: battle.name, startedOn: battle.startedOn, lengthDays: battle.lengthDays, mine, theirs,
+        mineDays, theirsDays, forfeited: Boolean(record.forfeitedBy) ? (record.forfeitedBy === userId ? 'me' : 'them') : null,
         status: battle.status, outgoing: record.outgoing, result: battle.status !== 'completed' ? null : !battle.winner ? 'tie' : battle.winner === userId ? 'won' : 'lost' });
     }
     return battles;

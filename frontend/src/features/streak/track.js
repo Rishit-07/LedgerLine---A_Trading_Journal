@@ -9,11 +9,12 @@ const CHECK='M5 12.5l4.5 4.5L19 7.5';
 
 /* A step-by-step track: earned steps, the next step highlighted, the rest ahead. Only describes what exists:
    badges for every step, and a Pro-month voucher for the days listed in rewardDays. */
-export function milestoneTrack({current=0,best=0,rewards={},earnedOn={},onPick=null}){
+export function milestoneTrack({current=0,best=0,earnedDays=null,activeDays=null,rewards={},earnedOn={},onPick=null}){
   const list=node('ol','','mt');list.setAttribute('aria-label','Streak milestones');
-  const nextIndex=MILESTONES.findIndex(m=>best<m.days);
+  const isEarned=(m)=>earnedDays?earnedDays.includes(m.days):best>=m.days;
+  const nextIndex=MILESTONES.findIndex(m=>!isEarned(m));
   MILESTONES.forEach((m,i)=>{
-    const done=best>=m.days,next=i===nextIndex,state=done?'done':next?'next':'future';
+    const done=isEarned(m),reachedOnly=!done&&best>=m.days,next=i===nextIndex,state=done?'done':next?'next':'future';
     const li=node('li','','mt-step mt-'+state);
     const prev=i?MILESTONES[i-1].days:0;
     li.style.setProperty('--p',next?Math.round(Math.max(0,Math.min(1,(current-prev)/(m.days-prev)))*100)+'%':'100%');
@@ -21,7 +22,7 @@ export function milestoneTrack({current=0,best=0,rewards={},earnedOn={},onPick=n
     if(done&&onPick){box.type='button';box.setAttribute('aria-label',m.name+' reward. Open it.');box.addEventListener('click',()=>onPick(m,box));}
     box.append(svg(done?CHECK:FLAME),node('b',String(m.days)));
     li.append(box,node('span',m.name,'mt-name'));
-    li.append(node('span',done?(earnedOn[m.days]?'Earned '+earnedOn[m.days]:'Earned'):next?Math.max(0,m.days-current)+' days left':'Day '+m.days,'mt-state'));
+    li.append(node('span',done?(earnedOn[m.days]?'Earned '+earnedOn[m.days]:'Earned'):reachedOnly?needText(m.days,activeDays):next?Math.max(0,m.days-current)+' days left':'Day '+m.days,'mt-state'));
     if(rewards[m.days])li.append(node('span',rewards[m.days],'mt-reward'));
     if(next)li.setAttribute('aria-current','step');
     list.append(li);
@@ -29,6 +30,7 @@ export function milestoneTrack({current=0,best=0,rewards={},earnedOn={},onPick=n
   return list;
 }
 
+const needText=(days,active)=>{const need=Math.ceil(days*0.4);return active==null?'Streak reached. Log or review more trades to earn it':'Streak reached. Log or review '+Math.max(1,need-active)+' more trades to earn it';};
 const when=(v)=>new Date(v).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
 
 /** The short label under each milestone that carries a reward, from the rewards rule the server sends. */

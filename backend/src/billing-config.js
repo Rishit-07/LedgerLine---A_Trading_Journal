@@ -39,7 +39,7 @@ export const FEATURE_NAMES = { replay: 'Trade replay', mistake: 'Mistake lab', c
    Free: a small wallet that refills at midnight IST. Pro: enough for the month, spent at no more than `hour` tokens in any rolling hour (the cooldown).
    Mentor: a very large month and hour. Change the numbers here and nowhere else. */
 export const AI_TOKENS = {
-  free:   { day: 8000 },
+  free:   { day: 20_000 },
   pro:    { month: 600_000, hour: 40_000 },
   mentor: { month: 3_000_000, hour: 150_000 },
 };
@@ -50,6 +50,6 @@ export const VOUCHER_REWARDS = { 'streak-30': 'pro_discount', 'streak-100': 'pro
 export const VOUCHER_BADGES = Object.keys(VOUCHER_REWARDS);
 export const DISCOUNT_BADGES = VOUCHER_BADGES.filter((k) => VOUCHER_REWARDS[k] === 'pro_discount');
 export const REWARD_DISCOUNT_PERCENT = 30;   // off one Pro payment, never added on top of the second-payment 30% off
-export const REWARD_DISCOUNT_USE_DAYS = 30;  // how long a claimed discount stays usable
+export const REWARD_DISCOUNT_USE_DAYS = 90;  // how long a claimed discount stays usable
 export const VOUCHER_CLAIM_DAYS = 15;
 export const VOUCHER_PRO_MONTHS = 1;

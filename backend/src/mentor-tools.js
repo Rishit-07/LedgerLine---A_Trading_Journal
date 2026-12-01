@@ -1,6 +1,7 @@
 /* Mentor tools: cohort content, assignments, feedback, audit and export for one space.
    Students pay nothing here and nothing here moves money. A mentor only ever reads what a student chose to share. */
 import { hasPlan } from './entitlements.js';
+import { decryptField, encryptField } from './field-crypto.js';
 import { notify } from './notifications.js';
 import { cachedStats } from './mentorship-stats.js';
 import { readJson, send } from './http.js';
@@ -98,7 +99,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
   async function feedback(space) {
     const rub = await pool.query(`SELECT r.*, coalesce(p.display_name,'Student') name FROM space_rubrics r LEFT JOIN user_profile p ON p.user_id=r.student_id WHERE r.space_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [space.id]);
     const notes = await pool.query('SELECT student_id, body, updated_at FROM mentor_notes WHERE space_id=$1', [space.id]);
-    return { rubrics: rub.rows, notes: notes.rows, scale: 'Score the process, not the outcome. 0 to 5.' };
+    return { rubrics: rub.rows, notes: notes.rows.map(note => ({ ...note, body: decryptField(note.body) })), scale: 'Score the process, not the outcome. 0 to 5.' };
   }
   async function exportCsv(space, uid) {
     const { rows } = await pool.query(`SELECT m.student_id, m.level2, m.level3, coalesce(p.display_name,'Student') name, m.joined_at FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active' AND m.level1`, [space.id]);
@@ -174,7 +175,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     },
     async note(space, uid, d) {
       await sharingStudent(space, d.student_id);
-      await pool.query('INSERT INTO mentor_notes(space_id,student_id,body) VALUES($1,$2,$3) ON CONFLICT (space_id,student_id) DO UPDATE SET body=excluded.body, updated_at=now()', [space.id, d.student_id, clean(d.body, 2000)]);
+      await pool.query('INSERT INTO mentor_notes(space_id,student_id,body) VALUES($1,$2,$3) ON CONFLICT (space_id,student_id) DO UPDATE SET body=excluded.body, updated_at=now()', [space.id, d.student_id, encryptField(clean(d.body, 2000))]);
     },
   };
   async function notifyMembers(space, title, body, key) {

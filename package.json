@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "workspaces": ["frontend", "backend"],
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7"
+  },
   "scripts": {
     "dev": "npm run dev --workspace @ledgerline/frontend --",
     "build": "npm run build --workspace @ledgerline/frontend --",
