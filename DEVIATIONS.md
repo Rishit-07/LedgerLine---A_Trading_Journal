@@ -142,3 +142,8 @@ Things built differently from the design boards, or not built. Each needs your d
 ## AI tokens and recovery codes
 - The usage bar never moved because the page read `tokens.limit` while the server sends `allowance`; fixed. Answers now ask the model for low reasoning effort (hidden reasoning was billed and slow), keep shorter chat history, and the safety check is no longer charged to the person. The Free daily wallet went from 8,000 to 20,000 tokens (`AI_TOKENS` in `billing-config.js`; Plans page and landing copy updated).
 - The recovery-codes dialog now downloads a text file instead of copying to the clipboard.
+
+## Notifications redesign
+- The inbox now groups by Today, This week and Earlier, with a round filter button (the filters sit behind it), an unread dot, an icon per category and a delete button on every row. New actions on `/api/notifications`: `delete` (one) and `clear_read` (all already read; asks to confirm). Deleted rows cannot be restored.
+- The reference design shows a picture on the right of each row. Ledgerline notifications are about you, not other people, so there is no thumbnail or profile photo (nothing invented).
+- Messages in the sidebar shows the unread chat count and now updates straight away when you read a chat, every 15 seconds otherwise, and shows on the Menu button on phones while the menu is closed.

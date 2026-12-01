@@ -1,5 +1,5 @@
 /* Notifications: one notify() applies the person's switches, stores the inbox row and tells open pages.
-   The API lists, marks read, mutes a category and streams new rows to open tabs. */
+   The API lists, marks read, deletes, mutes a category and streams new rows to open tabs. */
 import { EventEmitter } from 'node:events';
 import { readJson, send } from './http.js';
 import { KINDS, lockedKinds, switchableKinds } from './notification-kinds.js';
@@ -79,6 +79,12 @@ export function createNotificationApi(pool, authenticate) {
       if (!id) return send(response, 400, { error: 'Unknown notification.' });
       const { rowCount } = await pool.query('UPDATE notifications SET read_at = CASE WHEN $3 THEN now() END WHERE id=$1 AND user_id=$2', [id, claims.uid, data.action === 'read']);
       if (!rowCount) return send(response, 404, { error: 'Unknown notification.' });
+    } else if (data.action === 'delete') {
+      if (!id) return send(response, 400, { error: 'Unknown notification.' });
+      const { rowCount } = await pool.query('DELETE FROM notifications WHERE id=$1 AND user_id=$2', [id, claims.uid]);
+      if (!rowCount) return send(response, 404, { error: 'Unknown notification.' });
+    } else if (data.action === 'clear_read') {
+      await pool.query('DELETE FROM notifications WHERE user_id=$1 AND read_at IS NOT NULL', [claims.uid]);
     } else if (data.action === 'read_all') {
       await pool.query('UPDATE notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL', [claims.uid]);
     } else if (data.action === 'mute') {

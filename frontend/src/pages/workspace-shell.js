@@ -32,13 +32,23 @@ export function bindSocialPin(page, request) {
     pin.parentElement?.setAttribute('aria-label', pending > 0 ? 'Streak, ' + pending + ' waiting for you' : 'Streak');
   }).catch(() => {});
   const chatPin = page.querySelector('[data-chat-pin]');
-  const refreshChat = () => request('/api/chat?unread=1', 'GET').then(({ unread }) => {
-    chatPin.textContent = unread > 0 ? String(Math.min(unread, 99)) : '';
-    chatPin.hidden = !(unread > 0);
-  }).catch(() => {});
+  const menuButton = page.querySelector('[data-dash-menu]');
+  /* Shows how many chat messages wait: on the Messages link, and on the Menu button while the phone menu is closed. */
+  const paintChat = (unread) => {
+    const count = Number.isFinite(unread) && unread > 0 ? Math.min(unread, 99) : 0;
+    if (chatPin) {
+      chatPin.textContent = count ? String(count) : '';
+      chatPin.hidden = !count;
+      chatPin.parentElement?.setAttribute('aria-label', count ? 'Messages, ' + count + ' unread' : 'Messages');
+    }
+    if (menuButton) { if (count) menuButton.dataset.unread = String(count); else delete menuButton.dataset.unread; }
+  };
+  const refreshChat = () => request('/api/chat?unread=1', 'GET').then(({ unread }) => paintChat(unread)).catch(() => {});
+  const onChat = (event) => { if (!page.isConnected) removeEventListener('ledgerline:chat-unread', onChat); else paintChat(event.detail); };
+  addEventListener('ledgerline:chat-unread', onChat);
   void refresh();
-  if (chatPin) void refreshChat();
-  const timer = setInterval(() => { if (!page.isConnected) clearInterval(timer); else if (!document.hidden) { void refresh(); if (chatPin) void refreshChat(); } }, 30000);
+  void refreshChat();
+  const timer = setInterval(() => { if (!page.isConnected) clearInterval(timer); else if (!document.hidden) { void refresh(); void refreshChat(); } }, 15000);
 }
 
 export function paintTradingShell(page, dashboard, streak = dashboard.streak) {
