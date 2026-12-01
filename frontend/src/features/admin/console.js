@@ -26,8 +26,18 @@ const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
 
 export async function renderAdminConsole(path, landing) {
   landing.hidden = true;
+  const loading = document.createElement('main');
+  loading.className = 'n-root ad-shell';
+  loading.setAttribute('role', 'status');
+  loading.textContent = 'Loading admin console…';
+  landing.after(loading);
+  const timed = (promise) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('The admin console took too long to load. Please try again.')), 15000)),
+  ]);
+  try {
   const { auth } = await import('../../firebase-session.js');
-  await auth.authStateReady();
+  await timed(auth.authStateReady());
   const user = auth.currentUser;
   if (!user || user.emailVerified !== true) {
     location.replace('/auth?next=' + encodeURIComponent(path));
@@ -39,7 +49,7 @@ export async function renderAdminConsole(path, landing) {
   const endpoint = screen.endpoint;
   let data;
   try {
-    data = await request(endpoint, 'GET');
+    data = await timed(request(endpoint, 'GET'));
   } catch (error) {
     if ([401, 403, 404].includes(error.status)) {
       const { renderNotFound } = await import('../screens/notfound.js');
@@ -74,5 +84,8 @@ export async function renderAdminConsole(path, landing) {
     await screen.bind(page, { data, request, save: (details) => request(endpoint, 'POST', details), reload: () => request(endpoint, 'GET'), uid: user.uid });
   } catch (error) {
     status.textContent = error.message || 'Something went wrong.';
+  }
+  } finally {
+    loading.remove();
   }
 }
