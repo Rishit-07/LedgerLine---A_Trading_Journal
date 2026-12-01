@@ -146,4 +146,5 @@ Things built differently from the design boards, or not built. Each needs your d
 ## Notifications redesign
 - The inbox now groups by Today, This week and Earlier, with a round filter button (the filters sit behind it), an unread dot, an icon per category and a delete button on every row. New actions on `/api/notifications`: `delete` (one) and `clear_read` (all already read; asks to confirm). Deleted rows cannot be restored.
 - The reference design shows a picture on the right of each row. Ledgerline notifications are about you, not other people, so there is no thumbnail or profile photo (nothing invented).
+- Notifications about a person (a message, friend invite or battle) show that person's profile photo, or their initials if they have none; billing ones show a card icon. This needed migration `061_notification_actor.sql` (run `npm run db:migrate`). Chat notifications now read "Name sent you a message" and never include the message text.
 - Messages in the sidebar shows the unread chat count and now updates straight away when you read a chat, every 15 seconds otherwise, and shows on the Menu button on phones while the menu is closed.

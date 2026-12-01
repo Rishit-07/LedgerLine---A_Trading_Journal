@@ -1,4 +1,5 @@
 import { node } from '../../pages/workspace-ui.js';
+import { communityAvatar } from '../../pages/profile-picture.js';
 import { onNotifications, setUnread } from './store.js';
 import { toast } from './toast.js';
 import { buildSettings } from './settings.js';
@@ -59,6 +60,7 @@ export const notificationsPage = {
     let next = null;
     let loading = false;
     let rows = [];
+    const actors = new Map(Object.entries(data.actors ?? {}));
 
     side.append(html('h2', '', 'What shows up here'), html('p', 'notif-sub', 'Only things you can act on.'));
     for (const [code, title, text] of KINDS) {
@@ -106,6 +108,7 @@ export const notificationsPage = {
     const act = (body) => request(path, 'POST', body).then((result) => { setUnread(result.unread); paintHead(result.unread); return result; });
 
     const GLYPH = { 0: '<path d="M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4"/>', 1: '<path d="m2 9 10-5 10 5-10 5z M6 12v5q6 5 12 0v-5 M22 9v7"/>', 2: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2 M16 5a3 3 0 0 1 0 6 M17 14c3 0 4 2 4 5"/>', 3: '<rect x="3" y="8" width="18" height="4"/><path d="M12 8v13 M5 12v9h14v-9 M12 8c-3 0-4-4-1.5-4S12 8 12 8z M12 8c3 0 4-4 1.5-4S12 8 12 8z"/>', 4: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>' };
+    const CARD = '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18 M7 15h4"/>';
     const dayStart = (value) => { const d = new Date(value); d.setHours(0, 0, 0, 0); return d.getTime(); };
     const groupOf = (value) => { const days = Math.round((dayStart(Date.now()) - dayStart(value)) / 86400000); return days <= 0 ? 'Today' : days < 7 ? 'This week' : 'Earlier'; };
 
@@ -114,7 +117,11 @@ export const notificationsPage = {
       row.dataset.id = item.id; row.dataset.cat = String(item.category);
       const dot = html('span', 'notif-unread-dot'); dot.setAttribute('aria-hidden', 'true');
       const tile = html('span', 'notif-avatar'); tile.setAttribute('aria-hidden', 'true');
-      tile.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (GLYPH[item.category] ?? GLYPH[4]) + '</svg>';
+      const who = item.actor_id ? actors.get(item.actor_id) : null;
+      const billing = item.kind === 'billing' || item.target_url.startsWith('/billing');
+      if (who) {
+        const photo = communityAvatar(who.name, who.avatar); photo.classList.add('notif-photo'); tile.classList.add('has-photo'); tile.append(photo);
+      } else tile.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (billing ? CARD : GLYPH[item.category] ?? GLYPH[4]) + '</svg>';
       const open = html('button', 'notif-open'); open.type = 'button';
       const srState = html('span', 'notif-sr', '');
       const text = html('span', 'notif-text');
@@ -198,6 +205,7 @@ export const notificationsPage = {
         if (!reset && next) query.set('before', next);
         const result = await request(path + '?' + query, 'GET');
         rows = reset ? result.items.slice() : rows.concat(result.items);
+        for (const [id, who] of Object.entries(result.actors ?? {})) actors.set(id, who);
         next = result.next;
         sentinel.hidden = !next;
         setUnread(result.unread); paintHead(result.unread);
@@ -246,6 +254,7 @@ export const notificationsPage = {
       paintHead(event.unread);
       if (event.type !== 'new') return;
       const row = event.row;
+      if (row.actor_id && row.actor) actors.set(row.actor_id, row.actor);
       if (filter !== 'all' && filter !== 'unread' && filter !== String(row.category)) return;
       rows.unshift(row);
       render(false);

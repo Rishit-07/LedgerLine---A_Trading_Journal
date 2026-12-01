@@ -155,7 +155,10 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     return { id: msg.id, recipients: others.filter((o) => !o.muted).map((o) => o.user_id) };
   }
 
-  const tell = (uid, id) => notify(uid, 'community', { title: 'You have a new message', body: 'Open Messages to read it.', target: '/messages', dedupe: 'chat:' + id + ':' + new Date(now()).toISOString().slice(0, 13) });
+  const tell = async (uid, id, from) => {
+    const { rows: [p] } = await pool.query("SELECT coalesce(nullif(display_name,''),'Someone') AS n FROM user_profile WHERE user_id=$1", [from]).catch(() => ({ rows: [] }));
+    return notify(uid, 'community', { title: (p?.n ?? 'Someone') + ' sent you a message', body: 'Open Messages to read it.', target: '/messages', actor: from, dedupe: 'chat:' + id + ':' + new Date(now()).toISOString().slice(0, 13) });
+  };
 
   async function actions(request, response, claims, data) {
     const uid = claims.uid, action = String(data.action ?? '');
@@ -224,7 +227,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       }
       if (body && rejectText(body)) fail(400, rejectText(body));
       const out = await transaction((db) => post(db, uid, id, { kind, body, file }));
-      for (const other of out.recipients) tell(other, id).catch(() => {});
+      for (const other of out.recipients) tell(other, id, uid).catch(() => {});
       return send(response, 201, { id: out.id });
     }
     if (action === 'accept') {
