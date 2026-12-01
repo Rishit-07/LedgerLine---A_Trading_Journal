@@ -1,3 +1,4 @@
+import { battleStrip } from './streak-social.js';
 import { calculateStreak, localDay, scoreBattle, shiftDay, MILESTONE_DAYS, earnedMilestones } from './streak-logic.js';
 
 const milestoneDays = MILESTONE_DAYS;
@@ -131,7 +132,7 @@ export function createStreakStore(pool, clock = () => new Date()) {
   async function listBattles(userId) {
     const { rows } = await pool.query(`
       SELECT b.id::text, b.challenger_id AS challenger, b.opponent_id AS opponent,
-        b.started_on::text AS "startedOn", b.length_days AS "lengthDays", b.status, b.winner_id AS winner,
+        b.started_on::text AS "startedOn", b.length_days AS "lengthDays", b.status, b.winner_id AS winner, b.forfeited_by AS "forfeitedBy",
         a.timezone AS "challengerTimezone", o.timezone AS "opponentTimezone",
         CASE WHEN b.challenger_id=$1 THEN o.display_name ELSE a.display_name END AS name, b.challenger_id=$1 AS outgoing
       FROM streak_battles b JOIN user_profile a ON a.user_id=b.challenger_id
@@ -141,13 +142,17 @@ export function createStreakStore(pool, clock = () => new Date()) {
     const battles = [];
     for (const record of rows) {
       const battle = record.status === 'active' ? await settleBattle(record) : record;
-      let mine = null, theirs = null;
+      let mine = null, theirs = null, mineDays = null, theirsDays = null;
       if (battle.status === 'active' || battle.status === 'completed') {   // clean days each person kept inside the battle window
         const days = (dates) => { const set = new Set(dates); let n = 0; for (let o = 0; o < battle.lengthDays; o++) if (set.has(shiftDay(battle.startedOn, o))) n++; return n; };
         const [a, b] = [await recomputeStreak(record.challenger), await recomputeStreak(record.opponent)];
         [mine, theirs] = record.challenger === userId ? [days(a.dates), days(b.dates)] : [days(b.dates), days(a.dates)];
+        const strip = (dates, tz) => battleStrip(dates.map((day) => ({ day, kind: 'trade' })), battle.startedOn, battle.lengthDays, localDay(clock(), tz));
+        const [sa, sb] = [strip(a.dates, record.challengerTimezone), strip(b.dates, record.opponentTimezone)];
+        [mineDays, theirsDays] = record.challenger === userId ? [sa, sb] : [sb, sa];
       }
       battles.push({ id: battle.id, name: battle.name, startedOn: battle.startedOn, lengthDays: battle.lengthDays, mine, theirs,
+        mineDays, theirsDays, forfeited: Boolean(record.forfeitedBy) ? (record.forfeitedBy === userId ? 'me' : 'them') : null,
         status: battle.status, outgoing: record.outgoing, result: battle.status !== 'completed' ? null : !battle.winner ? 'tie' : battle.winner === userId ? 'won' : 'lost' });
     }
     return battles;
