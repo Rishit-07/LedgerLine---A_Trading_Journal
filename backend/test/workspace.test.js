@@ -100,7 +100,7 @@ test('workspace uses real records, enforces ownership and only publishes selecte
     assert.equal((await work('replay&tradeId='+trade.id)).body.candles[0].close,103);
     assert.equal((await work('history')).body.trades[0].note,'Use the checklist again.');
     assert.equal((await work('mistake',owner,{tradeId:trade.id,kind:'Early exit',note:''})).status,200);
-    assert.equal((await work('sizing',owner,{win:45,payoff:2,risk:1,events:7,needed:4})).body.preset.win,45);
+    assert.equal((await work('sizing',owner,{win:45,payoff:2,fraction:.5})).body.preset.win,45);
     const {rows:[{due}]}=await db.query("SELECT ((now() AT TIME ZONE 'Asia/Kolkata')::date+1)::text AS due");
     assert.equal((await work('forecast',owner,{symbol:'NIFTY',category:'Technical',direction:'up',probability:65,thesis:'Test',dueOn:due})).status,200);
     const forecast=(await work('forecast')).body.forecasts[0];

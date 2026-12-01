@@ -472,3 +472,27 @@
 .calendar-event-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .calendar-usd-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--neg,#dc2626) 14%,transparent);color:var(--neg-text,#dc2626);font-size:11px;font-weight:800;letter-spacing:.03em}
 .calendar-event.is-usd-event{border-left:3px solid var(--neg-text,#dc2626)}
+
+/* Sizing lab: Trade plan */
+.sz-plan-form { display: grid; gap: .9rem; align-content: start; }
+.sz-plan-form label { display: grid; gap: .35rem; font-weight: 700; font-size: .85rem; color: var(--sub); }
+.sz-plan-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.sz-plan-actions .btn { min-height: 52px; border-radius: 999px; }
+.sz-plan-actions .btn.is-loss { background: #e2504a; color: #fff; }
+.sz-plan-actions .btn:disabled { opacity: .45; }
+.sz-plan-board { display: grid; gap: 1rem; align-content: start; }
+.sz-plan-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; text-align: center; }
+.sz-plan-top span, .sz-cell span, .sz-plan-tp span { display: block; font-size: .8rem; color: var(--sub); }
+.sz-plan-top b { font-size: 1.4rem; }
+.sz-plan-bar { height: 14px; border-radius: 99px; overflow: hidden; }
+.sz-plan-bar i { display: block; height: 100%; background: var(--acc); border-radius: 99px; transition: width .4s; }
+.sz-plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
+.sz-cell { padding: .9rem .6rem; border-radius: 16px; text-align: center; display: grid; gap: .3rem; min-width: 0; }
+.sz-cell b { font-size: 1.05rem; overflow-wrap: anywhere; }
+.sz-cell.is-up b { color: #1c9a54; } .sz-cell.is-down b { color: #d6453f; }
+.sz-plan-tp { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .9rem 1.1rem; border-radius: 16px; }
+.sz-plan-tp b { font-size: 1.3rem; color: #1c9a54; }
+.sz-plan-actions + .ws-note { margin: 0; }
+@media (max-width: 560px) { .sz-plan-grid { grid-template-columns: 1fr 1fr; } }
+.sz-plan-board .sz-plan-actions .btn-primary { background: #1c9a54; color: #fff; }
+.sz-plan-board .sz-plan-actions .btn:nth-child(3) { grid-column: 1 / -1; min-height: 44px; }

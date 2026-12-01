@@ -4,6 +4,8 @@
 //| orders, and it never reads your account password.                |
 //| Setup: Tools > Options > Expert Advisors > tick "Allow WebRequest"|
 //| and add the Ledgerline address below to the list.                |
+//| MT4 keeps each partial close as its own ticket, so each is sent  |
+//| as its own trade. Times are sent with the server's UTC offset.   |
 //+------------------------------------------------------------------+
 #property strict
 extern string LedgerlineUrl = "https://YOUR-LEDGERLINE-API/api/metatrader/ingest"; // shown in Settings > MetaTrader
@@ -39,7 +41,9 @@ void Send()
       count++; if(OrderCloseTime() > newest) newest = OrderCloseTime();
    }
    // With no new closed trades this still posts an empty list, so Ledgerline can show the link as connected.
-   string body = "{\"account\":\"" + IntegerToString(AccountNumber()) + "\",\"trades\":[" + items + "]}";
+   long off = (long)(TimeCurrent() - TimeGMT());
+   int offset = (int)(((off + (off >= 0 ? 450 : -450)) / 900) * 900);   // server distance from UTC, to the quarter hour; Ledgerline stores UTC
+   string body = "{\"account\":\"" + IntegerToString(AccountNumber()) + "\",\"offset_seconds\":" + IntegerToString(offset) + ",\"trades\":[" + items + "]}";
    char post[], result[]; string headers = "Content-Type: application/json\r\nAuthorization: Bearer " + Token + "\r\n", rh;
    StringToCharArray(body, post, 0, StringLen(body));
    int code = WebRequest("POST", LedgerlineUrl, headers, 8000, post, result, rh);

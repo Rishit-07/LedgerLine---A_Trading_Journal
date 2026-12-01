@@ -95,7 +95,9 @@ export function toTrade({ ticket, account, symbol, type, volume, openedAt, close
     openedAt, closedAt, result: Math.max(-999, Math.min(999, Math.round(r * 10000) / 10000)) } };
 }
 
-export function parseReport(text) {
+/** Report times are the broker's server time. `offsetMinutes` is the server's distance from UTC (UTC+3 is 180), taken off so times are stored as real UTC. */
+export function parseReport(text, offsetMinutes = 0) {
+  const shift = (d) => (d && offsetMinutes ? new Date(d.getTime() - offsetMinutes * 60_000) : d);
   const body = String(text ?? '');
   if (!body.trim()) return { error: 'The file is empty.' };
   if (body.length > MAX_TEXT) return { error: 'That file is too large. Export a shorter date range.' };
@@ -110,7 +112,7 @@ export function parseReport(text) {
     if (!/^(buy|sell)$/.test(type)) continue;       // balance, credit, pending orders and totals are not trades
     if (++seen > MAX_ROWS) return { error: `That report has more than ${MAX_ROWS} trades. Export a shorter date range.` };
     const out = toTrade({ ticket: (cells[col.ticket] ?? '').replace(/\D/g, ''), account, symbol: cells[col.symbol], type, volume: number(cells[col.volume]),
-      openedAt: serverTime(cells[col.open]), closedAt: serverTime(cells[col.close]), entry: number(cells[col.openPrice]), exit: number(cells[col.closePrice]),
+      openedAt: shift(serverTime(cells[col.open])), closedAt: shift(serverTime(cells[col.close])), entry: number(cells[col.openPrice]), exit: number(cells[col.closePrice]),
       stop: col.sl === undefined ? NaN : number(cells[col.sl]), target: col.tp === undefined ? NaN : number(cells[col.tp]),
       commission: col.commission < 0 ? NaN : number(cells[col.commission]) });
     if (out.trade) trades.push(out.trade); else skipped.push(out.skip);

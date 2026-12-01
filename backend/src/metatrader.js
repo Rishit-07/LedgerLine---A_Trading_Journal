@@ -47,7 +47,9 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
   }
 
   async function importReport(uid, data) {
-    const parsed = parseReport(data.text);
+    const offset = data.offsetMinutes === undefined || data.offsetMinutes === '' ? 0 : Number(data.offsetMinutes);
+    if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60 || offset % 15) fail(400, 'Choose your platform’s time zone from the list.');
+    const parsed = parseReport(data.text, offset);
     if (parsed.error) fail(400, parsed.error);
     const paid = await plans.hasPlan(pool, uid, 'pro', now());
     const result = await store(uid, parsed.trades, 'report', paid ? Infinity : 0);
@@ -99,8 +101,11 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       if (error || !Array.isArray(data?.trades)) return send(response, error ?? 400, { error: 'Send {"trades":[...]}.' });
       if (data.trades.length > 200) return send(response, 413, { error: 'Send at most 200 trades per request.' });
       const account = String(data.account ?? '').replace(/\D/g, '').slice(0, 16);
+      // The bridge sends server-time seconds plus how far the server is from UTC; the offset is taken off here so times are stored as UTC.
+      const raw = Number(data.offset_seconds ?? 0);
+      const offset = Number.isInteger(raw) && Math.abs(raw) <= 14 * 3600 ? raw : 0;
       const at = (s) => {
-        const n = Number(s);
+        const n = Number(s) - offset;
         if (!Number.isFinite(n) || n < 946684800 || n > 4102444800) return null;
         const d = new Date(n * 1000);
         return Number.isNaN(d.getTime()) ? null : d;

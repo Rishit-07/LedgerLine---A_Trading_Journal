@@ -10,3 +10,14 @@
 .mt-code{padding:8px 10px;border-radius:10px;background:var(--track);word-break:break-all;font:500 13px var(--font-mono)}
 .mt-left{display:flex;gap:10px;align-items:center}.mt-left small{color:var(--sub)}
 .mt-chip{padding:4px 10px;border-radius:999px;font:700 12px var(--font-sans);background:var(--track);color:var(--sub);white-space:nowrap}.mt-chip.is-ok{color:var(--up)}
+
+.mt-zone { display: grid; gap: .4rem; margin: .8rem 0; }
+.mt-zone span { font-weight: 800; font-size: .9rem; }
+.mt-zone small { color: var(--sub); line-height: 1.5; }
+
+.mt-video { width: 100%; border-radius: 18px; background: #000; aspect-ratio: 16 / 9; }
+.mt-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+.mt-two h4 { margin: 0 0 .25rem; } .mt-two p { margin: 0; color: var(--sub); line-height: 1.5; }
+.mt-facts { margin: 1rem 0 0; padding-left: 1.2rem; display: grid; gap: .4rem; line-height: 1.5; }
+.mt-faq { margin-top: 1rem; } .mt-faq summary { cursor: pointer; font-weight: 800; }
+.mt-faq ul { padding-left: 1.2rem; display: grid; gap: .5rem; line-height: 1.5; }

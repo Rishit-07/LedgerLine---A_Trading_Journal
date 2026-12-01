@@ -255,10 +255,9 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
       return record;
     },
     sizing: async (uid, data) => {
-      const { win, payoff, risk, events, needed, fraction = .25 } = data;
-      requireValue(numeric(win,0,100) && numeric(payoff,0.01,100) && numeric(risk,0.01,25) && [.25,.5,1].includes(fraction) &&
-        Number.isInteger(events) && numeric(events,1,30) && Number.isInteger(needed) && numeric(needed,1,events), 'Check your sizing inputs.');
-      const preset = { win, payoff, risk, events, needed, fraction };
+      const { win, payoff, fraction = .25 } = data;
+      requireValue(numeric(win,0,100) && numeric(payoff,0.01,100) && [.25,.5,1].includes(fraction), 'Check your sizing inputs.');
+      const preset = { win, payoff, fraction };
       await query(`INSERT INTO sizing_presets (user_id,settings) VALUES ($1,$2)
         ON CONFLICT (user_id) DO UPDATE SET settings=excluded.settings`, [uid, preset]);
       return { preset };

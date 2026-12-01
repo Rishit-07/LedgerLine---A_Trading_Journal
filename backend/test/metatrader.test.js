@@ -44,3 +44,10 @@ test('hostile files finish quickly', () => {
     const t = Date.now(); parseReport(evil); assert.ok(Date.now() - t < 1500, 'parse took too long');
   }
 });
+
+test('report times are moved from broker server time to UTC', () => {
+  const r = parseReport(mt5, 180);   // broker at UTC+3
+  assert.equal(r.trades[0].openedAt.toISOString(), '2026-11-02T06:15:00.000Z');
+  assert.equal(r.trades[0].closedAt.toISOString(), '2026-11-02T08:00:00.000Z');
+  assert.equal(parseReport(mt5).trades[0].openedAt.toISOString(), '2026-11-02T09:15:00.000Z');
+});

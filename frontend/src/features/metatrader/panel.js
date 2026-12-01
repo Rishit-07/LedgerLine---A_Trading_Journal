@@ -20,7 +20,11 @@ export function bindMetaTrader(root,request){
   function importCard(){
     const card=el('section',undefined,'n-out mt-card'),meter=el('p',undefined,'mt-meter');
     card.append(el('h3','Import a report'));
-    card.append(el('p','In MetaTrader open History (MT5) or Account History (MT4), right-click, choose a report, and save it as HTML or CSV. Trades need a stop loss so R can be worked out. Times are read as your platform’s server time.'));
+    card.append(el('p','In MetaTrader open History (MT5) or Account History (MT4), right-click, choose a report, and save it as HTML or CSV. Trades need a stop loss so R can be worked out.'));
+    const zone=el('select');zone.className='n-in';zone.setAttribute('aria-label','Platform time zone');
+    const offsets=[];for(let h=-12;h<=14;h++)offsets.push(h*60);for(const m of [210,270,330,345,570])offsets.push(m);offsets.sort((a,b)=>a-b);
+    for(const m of offsets){const sign=m<0?'−':'+',abs=Math.abs(m),o=el('option',m===0?'UTC (times are already UTC)':`UTC${sign}${Math.floor(abs/60)}${abs%60?':'+String(abs%60).padStart(2,'0'):''}`);o.value=String(m);if(m===0)o.selected=true;zone.append(o);}
+    const zoneLabel=el('label',undefined,'mt-zone');zoneLabel.append(el('span','Your broker’s time zone'),zone,el('small','Reports show your broker’s server time, which is often UTC+2 (UTC+3 in summer). Pick it so your trades land on the right hours and days. If you do not know, the clock in MetaTrader’s Market Watch shows it, or ask your broker.'));
     if(state.limit!==null){
       meter.textContent=`${state.used} of ${state.limit} free imports used this month`;
       const bar=el('span',undefined,'mt-bar'),fill=el('i');fill.style.width=Math.min(100,state.used/state.limit*100)+'%';bar.append(fill);card.append(meter,bar);
@@ -33,7 +37,7 @@ export function bindMetaTrader(root,request){
       if(file.files[0].size>1_500_000){note(out,'That file is too large. Export a shorter date range.');return;}
       go.classList.add('is-loading');go.disabled=true;note(out,'');
       try{
-        const r=await request('/api/metatrader','POST',{action:'import',text:await file.files[0].text()});
+        const r=await request('/api/metatrader','POST',{action:'import',text:await file.files[0].text(),offsetMinutes:Number(zone.value)});
         state=r;paint();
         const done=host.querySelector('.mt-result');
         done.textContent=`${r.imported} imported, ${r.duplicates} already in your journal, ${r.skippedCount} skipped.`+(r.limited?` ${r.limited} more are waiting on Pro.`:'');
@@ -41,9 +45,30 @@ export function bindMetaTrader(root,request){
         if(r.limited)done.after(upgrade('Your free limit is reached. Pro removes it.'));
       }catch(e){note(out,e.message);go.classList.remove('is-loading');go.disabled=false;}
     });
-    card.append(uploader.root,go,out);return card;
+    card.append(zoneLabel,uploader.root,go,out);return card;
   }
   const upgrade=(text)=>{const box=el('div',undefined,'mt-lock');const a=el('a','See plans','btn btn-primary');a.href='/billing?from=reports';box.append(el('p',text),a);return box;};
+
+  /* A short video and a written guide, so the setup is clear before anything is installed. */
+  function guideCard(){
+    const card=el('section',undefined,'n-out mt-card mt-guide');
+    card.append(el('h3','How MetaTrader works with Ledgerline'));
+    const video=document.createElement('video');video.className='mt-video';video.controls=true;video.preload='metadata';video.poster='/metatrader/how-it-works.jpg';video.playsInline=true;
+    video.setAttribute('aria-label','Video guide: bringing MetaTrader 5 trades into Ledgerline, about 80 seconds, with captions on screen');
+    const src=document.createElement('source');src.src='/metatrader/how-it-works.mp4';src.type='video/mp4';video.append(src,el('p','Your browser cannot play this video. The steps are written below.'));
+    card.append(video,el('p','About 80 seconds. The steps are captioned on screen and written out below.','mt-note'));
+    const two=el('div',undefined,'mt-two');
+    const a=el('div');a.append(el('h4','Import a report'),el('p','Every plan. Save a history report from MetaTrader and upload it below. Good for a first load of your past trades.'));
+    const b=el('div');b.append(el('h4','Live sync'),el('p','Pro. A read-only script inside MetaTrader sends each trade a few seconds after it closes, so the journal fills itself.'));
+    two.append(a,b);card.append(two);
+    const facts=el('ul',undefined,'mt-facts');
+    for(const t of ['One trade per position. Partial closes and scale-ins are added up, with a volume-weighted entry and exit.','R comes from your stop loss. A trade with no stop loss is skipped and listed, never guessed.','Times are converted from your broker’s server time to UTC.','Closed trades only. It cannot place, change or close an order, and no password is ever asked for.','Sending the same trade twice does nothing.'])facts.append(el('li',t));
+    card.append(facts);
+    const faq=document.createElement('details');faq.className='mt-faq';faq.append(el('summary','Not connecting? Check these'));
+    const fl=el('ul');
+    for(const t of ['MetaTrader must be open with the script on a chart, or running on a VPS.','In MetaTrader open the Experts tab at the bottom. “not sent (-1)” means the address is not in Tools, Options, Expert Advisors, Allow WebRequest for listed URL.','“This token is not valid” means the connection was disconnected here, or the token was pasted wrong. Create a new connection and paste the new token.','“Live sync needs an active Pro plan” means your plan has lapsed. Trades already imported stay.','Algorithmic trading must be switched on (the Algo Trading button in MT5’s toolbar).','Only fully closed positions are sent. A position that is still partly open waits until its last part closes.'])fl.append(el('li',t));
+    faq.append(fl);card.append(faq);return card;
+  }
 
   const SEEN_MS=10*60_000;
   const connected=(l)=>l.lastSeenAt&&Date.now()-new Date(l.lastSeenAt).getTime()<SEEN_MS;
@@ -52,7 +77,7 @@ export function bindMetaTrader(root,request){
 
   function liveCard(){
     const card=el('section',undefined,'n-out mt-card');card.append(el('h3','Live sync'));
-    card.append(el('p','Optional, and set up once. A small read-only script inside MetaTrader sends each closed trade to your journal within a couple of minutes. It never places, changes or closes a trade.'));
+    card.append(el('p','Optional, and set up once. A small read-only script inside MetaTrader sends each trade to your journal a few seconds after the position is fully closed. Partial closes and scale-ins are added up into one trade, and times are converted to UTC. It never places, changes or closes a trade.'));
     if(!state.live){card.append(upgrade('Live sync is part of Pro. It switches on as soon as your payment is confirmed.'));return card;}
     const origin=new URL(apiUrl).origin;
     const steps=el('ol',undefined,'mt-steps');
@@ -106,6 +131,6 @@ export function bindMetaTrader(root,request){
     pollTimer=setTimeout(async()=>{polls++;await refresh();poll();},8000);
   }
 
-  function paint(){host.replaceChildren(importCard(),liveCard());polls=0;poll();}
+  function paint(){host.replaceChildren(guideCard(),importCard(),liveCard());polls=0;poll();}
   void load();
 }
