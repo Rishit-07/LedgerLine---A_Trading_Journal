@@ -12,6 +12,7 @@ import { configureErrorReport, reportError } from './error-report.js';
 import { createAppCheckGate } from './app-check.js';
 import { getAuth } from 'firebase-admin/auth';
 import pg from 'pg';
+import { databaseConnectionString } from './database-connection.js';
 import { isEmail, readJson, send } from './http.js';
 import { TERMS_VERSION, createAccountDataApi, recordTerms } from './account-data.js';
 import { LIMITS, clientAddress, createRateLimiter, createSharedLimiter, limitClassFor, safely } from './guard.js';
@@ -64,7 +65,7 @@ if (!hasAdminCreds && process.env.NODE_ENV !== 'production') {
 const auth = getAuth(firebaseApp);
 const appCheckGate = createAppCheckGate(firebaseApp);
 const pool = new pg.Pool({
-  connectionString,
+  connectionString: databaseConnectionString(connectionString),
   connectionTimeoutMillis: 5000,
   max: Number(process.env.DATABASE_POOL_MAX ?? 10),
   idleTimeoutMillis: 30_000,
@@ -101,8 +102,11 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
   try {
     // Changes and data downloads also check that the sign-in was not revoked or its account deleted.
     // Plain reads skip that extra Firebase round trip to stay fast.
+    const path = new URL(request.url, 'http://localhost').pathname;
+    const privilegedRead = path.startsWith('/api/admin') || path.endsWith('-admin')
+      || ['/api/account/export', '/api/mentor-review', '/api/billing/needs-review', '/api/ticket-files'].includes(path);
     const sensitive = (hasAdminCreds || process.env.NODE_ENV === 'production')
-      && (!['GET', 'HEAD'].includes(request.method) || (request.url ?? '').startsWith('/api/account/export'));
+      && (!['GET', 'HEAD'].includes(request.method) || privilegedRead);
     claims = await auth.verifyIdToken(token, sensitive);
   } catch {
     send(response, 401, { error: 'Sign in again to continue.' });
@@ -114,7 +118,11 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
   }
   // Accounts that turned on two-step sign-in need the code entered for this sign-in before anything else.
   claims.mfa = false;
-  if (process.env.FIELD_ENCRYPTION_KEY && await twoStepEnabled(claims.uid)) {
+  if (await twoStepEnabled(claims.uid)) {
+    if (!process.env.FIELD_ENCRYPTION_KEY) {
+      send(response, 503, { error: 'Two-step verification is temporarily unavailable.' });
+      return;
+    }
     if (checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time)) claims.mfa = true;
     else if (!skipSecondStep) {
       send(response, 401, { error: 'Enter your two-step code to continue.', mfaRequired: true });
@@ -122,7 +130,9 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
     }
   }
   if (!skipDevice && !skipSecondStep) {   // the two-step routes must work before a device is registered
-    const blocked = await devices.check(claims, request).catch(() => null);   // a failing lookup must not lock people out
+    const blocked = await devices.check(claims, request).catch(() => ({
+      status: 503, body: { error: 'Device verification is temporarily unavailable. Try again shortly.' },
+    }));
     if (blocked) { send(response, blocked.status, blocked.body); return; }
   }
   return claims;

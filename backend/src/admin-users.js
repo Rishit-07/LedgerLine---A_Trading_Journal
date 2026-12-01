@@ -4,6 +4,7 @@ import { reviewer } from './mentor-verification.js';
 import { readJson, send } from './http.js';
 import { GRACE_DAYS, VOUCHER_CLAIM_DAYS } from './billing-config.js';
 import { invoicePdf } from './billing-ledger.js';
+import { encryptField, decryptField } from './field-crypto.js';
 
 const PAGE_SIZE = 25;
 const PLANS = ['free', 'pro', 'mentor'];
@@ -92,7 +93,8 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
         lastSignIn: person.lastSignIn ?? null, disabled: person.disabled ?? false, verified: person.verified ?? null,
       },
       plan: { plan: row.plan, proUntil: row.pro_until, mentorUntil: mentorUntil.rows[0]?.expires_at ?? null },
-      stats: stats.rows[0], orders: orders.rows, vouchers: vouchers.rows, mentor: mentor.rows[0] ?? null, notes: notes.rows,
+      stats: stats.rows[0], orders: orders.rows, vouchers: vouchers.rows, mentor: mentor.rows[0] ?? null,
+      notes: notes.rows.map(note => ({ ...note, body: decryptField(note.body) })),
     });
   }
 
@@ -108,7 +110,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       try {
         await db.query('BEGIN');
         if (!(await db.query('SELECT 1 FROM ledgerline_accounts WHERE firebase_uid = $1', [uid])).rowCount) { await db.query('ROLLBACK'); return send(response, 404, { error: 'No account with that id.' }); }
-        await db.query('INSERT INTO admin_user_notes(user_id,author_id,body) VALUES($1,$2,$3)', [uid, admin.uid, body]);
+        await db.query('INSERT INTO admin_user_notes(user_id,author_id,body) VALUES($1,$2,$3)', [uid, admin.uid, encryptField(body)]);
         await db.query("INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,'user_note',$2,'{}')", [admin.uid, uid]);
         await db.query('COMMIT');
       } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }

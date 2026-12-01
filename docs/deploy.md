@@ -3,7 +3,11 @@
 Three parts: the static frontend, the Node API, and Postgres. Secrets live only in each host's environment settings, never in the repo or the image.
 
 ## 1. Database: Neon
-Create a production database (separate from development). Run migrations 031, 032, 040, 050, 051, 052, 053 to 062, or `npm run db:migrate` with `DATABASE_URL` pointing at it.
+Use a dedicated production database. Use a pooled `DATABASE_URL` for the API and a direct `DATABASE_URL_UNPOOLED` for `npm run db:migrate`. Give the API role only the table and sequence permissions it uses. Keep schema ownership and migration credentials with the release job.
+
+Before rolling out private-field encryption, confirm that the API and the backfill use the same `FIELD_ENCRYPTION_KEY` from the deployment secret store. Preserve the existing key if any records are already encrypted. Keep a protected recovery copy separately from the database backup. Changing the key in place makes existing ciphertext unreadable.
+
+Take a restorable backup and test the migration and backfill on an isolated database branch first. Confirm the API role has explicit privileges on the tables listed in migration 064, then apply the migration before starting the updated API. Once all API instances are updated, run `npm run encrypt-existing --workspace @ledgerline/backend` with the direct connection and the same key. It processes billing addresses and tax IDs, invoice copies of those fields, mentor proof images, private mentor notes and private admin notes in restartable transactions. Verify that each table completes and repeat the command to validate the encrypted values. Earlier backups retain the data as it existed when they were taken.
 
 ## 2. API: a container or a Node host
 The root `Dockerfile` builds only the API (`docker build -t ledgerline-api .`). It runs as a non-root user, listens on `0.0.0.0:8787`, and has a health check on `/api/health`. It has not been built in this repo's CI yet, so run one build and one start before relying on it. Hosts that build Node directly (Render, Railway) can skip Docker: build command `npm ci --omit=dev -w @ledgerline/backend`, start command `node backend/src/server.js`.

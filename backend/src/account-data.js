@@ -7,7 +7,7 @@ import { decryptField } from './field-crypto.js';
 export const TERMS_VERSION = '2026-11';
 const OWNER_COLUMNS = ['user_id', 'firebase_uid', 'owner_id', 'author_id'];
 const MAX_ROWS_PER_TABLE = 50_000;
-const SECRET_TABLES = new Set(['user_totp', 'totp_recovery_codes']);
+const SECRET_TABLES = new Set(['user_totp', 'totp_recovery_codes', 'admin_user_notes']);
 
 /** Tables and columns that hold this account's id. Schema and table names come from the catalogue, never from the request. */
 async function ownedColumns(db) {
@@ -22,22 +22,30 @@ async function ownedColumns(db) {
 export async function exportAccount(db, uid) {
   const out = { exportedAt: new Date().toISOString(), format: 'ledgerline-export-1', tables: {}, note: 'Images such as your profile picture and trade screenshots are binary and are left out of this file.' };
   for (const { table_name: table, column_name: column } of await ownedColumns(db)) {
-    if (SECRET_TABLES.has(table)) continue; // authenticator secrets and recovery code hashes are never exported
+    if (SECRET_TABLES.has(table)) continue;
     const { rows } = await db.query(
       `SELECT to_jsonb(t) - ARRAY(SELECT c.column_name FROM information_schema.columns c
           WHERE c.table_schema='public' AND c.table_name=$3 AND c.data_type='bytea') AS row
        FROM public.${quote(table)} t WHERE t.${quote(column)} = $1 LIMIT $2`, [uid, MAX_ROWS_PER_TABLE, table]);
-    if (rows.length) out.tables[table] = [...(out.tables[table] ?? []), ...rows.map((r) => unlock(r.row))];
+    if (rows.length) out.tables[table] = [...(out.tables[table] ?? []), ...rows.map(({row}) => exportRow(table, row))];
   }
   return out;
 }
 
-/** Give people their own billing details in readable form, including ones inside invoice records. */
-function unlock(value) {
-  if (typeof value === 'string') { try { return decryptField(value); } catch { return value; } }
-  if (Array.isArray(value)) return value.map(unlock);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, unlock(v)]));
-  return value;
+function exportRow(table, row) {
+  const { token_hash, ...result } = row;
+  if (table === 'mentor_verifications') delete result.live_photo;
+  if (table === 'device_sessions') delete result.id;
+  if (table === 'notifications') delete result.dedupe_key;
+  if (table === 'push_tokens') {
+    delete result.token;
+    delete result.device_id;
+  }
+  if (table === 'billing_profiles') {
+    result.address = decryptField(result.address);
+    result.gstin = decryptField(result.gstin);
+  }
+  return result;
 }
 
 const quote = (name) => '"' + String(name).replace(/"/g, '""') + '"';
