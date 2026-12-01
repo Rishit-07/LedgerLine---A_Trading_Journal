@@ -11,6 +11,13 @@ const NS = 'http://www.w3.org/2000/svg';
 const icon = (d, size = 18, cls = '') => { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '2'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls); const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); return s; };
 const FLAME = 'M13 2c2 6 6 8 6 13a7 7 0 1 1-14 0c0-3 2-5 4-7 0 3 1 4 2 4 1-3 3-6 2-10Z';
 const CHEST = 'M4 11h16v9H4z M4 11a8 5 0 0 1 16 0 M12 14v3';
+const pri = (b) => { b.classList.remove('btn-secondary'); b.classList.add('btn-primary'); return b; };
+/* The treasure chest from the design boards. It is only a picture of the goal; it promises nothing. */
+function chestArt(size = 44) {
+  const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 48 44'); s.setAttribute('width', size); s.setAttribute('height', size * 44 / 48); s.setAttribute('aria-hidden', 'true');
+  for (const [tag, a] of [['rect', { x: 4, y: 20, width: 40, height: 22, rx: 5, fill: '#FF8A2C' }], ['path', { d: 'M4 22a20 16 0 0 1 40 0z', fill: '#FFC24A' }], ['rect', { x: 20, y: 8, width: 8, height: 34, rx: 2, fill: '#8C86E8' }], ['rect', { x: 21.5, y: 24, width: 5, height: 6, rx: 1.5, fill: '#fff' }]]) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); s.append(e); }
+  return s;
+}
 const name = (f) => f.name || 'A Ledgerline member';
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const seen = { has: (k) => { try { return localStorage.getItem('fr:' + k) === '1'; } catch { return false; } }, add: (k) => { try { localStorage.setItem('fr:' + k, '1'); } catch { /* private mode */ } } };
@@ -34,25 +41,29 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
   const pair = (friend) => { const w = node('span', '', 'sk-pair'); const av = communityAvatar(name(friend), friend.avatar); av.classList.add('sk-av'); w.append(ledger(), av); return w; };
 
   /* Full-screen moments: a friend streak, a finished day, a finished battle. */
-  function overlay({ title, count, note, friend, tone = 'flame', strip, button: label = 'Continue' }) {
-    const ov = node('div', '', 'fr-ov'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
+  function overlay({ title, count, note, friend, tone = 'flame', strip, card, button: label = 'Continue', more }) {
+    const ov = node('div', '', 'fr-ov fr-ov-' + tone); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
     const pairRow = node('div', '', 'fr-ov-pair'); pairRow.append(pair(friend));
-    const num = node('div', '', 'fr-ov-num fr-' + tone);
-    if (tone === 'flame') num.append(icon(FLAME, 54, 'fr-flame'), node('span', String(count)));
-    else num.append(icon(CHEST, 54, 'fr-flame'), node('span', title));
-    const done = button(label, () => close()); done.classList.add('btn-primary');
-    ov.append(node('h2', tone === 'flame' ? title : ''), pairRow, num, node('p', note, 'fr-muted'));
-    if (strip) ov.append(strip);
-    ov.append(done);
+    const done = button(label, () => close()); pri(done); done.classList.add('fr-ov-go');
     const prev = document.activeElement;
     function close() { document.removeEventListener('keydown', key); ov.remove(); prev?.focus?.(); }
     const key = (e) => { if (e.key === 'Escape') close(); };
+    if (tone === 'flame') {
+      const num = node('div', '', 'fr-ov-num'); num.append(node('span', String(count)));
+      ov.append(pairRow, num, node('p', count === 1 ? 'day shared streak' : 'day shared streak', 'fr-ov-unit'), node('p', note, 'fr-ov-note'), node('span', 'Rules kept by both of you', 'n-out fr-ov-chip'));
+      if (strip) ov.append(strip);
+    } else {
+      ov.append(node('h2', title, 'fr-ov-win'), node('p', note, 'fr-muted'));
+      if (card) ov.append(card);
+    }
+    ov.append(done);
+    if (more) { const link = node('button', more[0], 'fr-ov-more'); link.type = 'button'; link.addEventListener('click', () => { close(); more[1](); }); ov.append(link); }
     document.addEventListener('keydown', key);
     document.body.append(ov); done.focus();
     if (!reduce()) {
       gsap.from(ov, { opacity: 0, duration: .25 });
       gsap.from(pairRow.children, { y: 24, opacity: 0, duration: .5, ease: 'back.out(1.6)' });
-      if (tone === 'flame') { const el = num.querySelector('span'); const o = { v: Math.max(0, count - 1) }; gsap.to(o, { v: count, duration: .9, delay: .25, ease: 'power2.out', onUpdate: () => { el.textContent = String(Math.round(o.v)); } }); gsap.fromTo(num.querySelector('svg'), { scale: .4, opacity: 0 }, { scale: 1, opacity: 1, duration: .6, delay: .15, ease: 'back.out(2)' }); }
+      if (tone === 'flame') { const el = ov.querySelector('.fr-ov-num span'); const o = { v: Math.max(0, count - 1) }; gsap.to(o, { v: count, duration: .9, delay: .25, ease: 'power2.out', onUpdate: () => { el.textContent = String(Math.round(o.v)); } }); }
     }
   }
   const weekStrip = (f) => { const s = node('div', '', 'fr-weekstrip'); for (let i = 0; i < 7; i++) s.append(node('i', '', i < Math.min(7, f.week.mine) ? 'on' : '')); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'You kept your rules on ' + f.week.mine + ' of 7 days this week'); return s; };
@@ -65,12 +76,12 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
     shared.replaceChildren(head, node('p', 'Friends see only whether you kept your rules each day. Never your trades or results.', 'fr-muted'));
     for (const x of incoming) {
       const row = node('div', '', 'n-in fr-pending'); const text = node('p', ''); text.append(node('b', name(x)), ' invited you to start a shared streak.');
-      const yes = button('Accept', run(() => request('/api/streak/friends/accept', 'POST', { id: x.id }), 'You are now streaking together.')); yes.classList.add('btn-primary');
-      row.append(pair(x), text, button('Decline', run(() => request('/api/streak/friends/end', 'POST', { id: x.id }), 'Invite declined.')), yes); shared.append(row);
+      const yes = button('Accept', run(() => request('/api/streak/friends/accept', 'POST', { id: x.id }), 'You are now streaking together.')); pri(yes);
+      const who = communityAvatar(name(x), x.avatar); who.classList.add('sk-av', 'fr-solo'); row.append(who, text, button('Decline', run(() => request('/api/streak/friends/end', 'POST', { id: x.id }), 'Invite declined.')), yes); shared.append(row);
     }
     for (const x of challenges) {
       const row = node('div', '', 'n-in fr-pending'); const text = node('p', ''); text.append(node('b', name(x)), ' challenged you to a ' + x.lengthDays + '-day battle.');
-      const yes = button('Accept', run(() => request('/api/streak/battles/respond', 'POST', { id: x.id, accept: true }), 'Battle started.')); yes.classList.add('btn-primary');
+      const yes = button('Accept', run(() => request('/api/streak/battles/respond', 'POST', { id: x.id, accept: true }), 'Battle started.')); pri(yes);
       row.append(text, button('Decline', run(() => request('/api/streak/battles/respond', 'POST', { id: x.id, accept: false }), 'Challenge declined.')), yes); shared.append(row);
     }
     const rows = node('div', '', 'fr-rows');
@@ -138,17 +149,18 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
     }
     inviteCard.append(tiles);
     const field = node('div', '', 'n-in fr-link'); field.append(node('span', link ? link.replace(/^https?:\/\//, '') : 'Your invite link is not ready yet.'));
-    const copy = button('Copy', async () => { if (!link) return; try { await navigator.clipboard.writeText(link); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1800); } catch { say('Select the link and copy it.'); } }); copy.classList.add('btn-primary'); field.append(copy);
+    const copy = button('Copy', async () => { if (!link) return; try { await navigator.clipboard.writeText(link); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1800); } catch { say('Select the link and copy it.'); } }); pri(copy); field.append(copy);
     inviteCard.append(field);
     const targets = node('div', '', 'fr-targets');
     const enc = encodeURIComponent(shareText + link);
-    for (const [label, href, c] of [['WhatsApp', 'https://wa.me/?text=' + enc, '#25D366'], ['Messages', 'sms:?&body=' + enc, '#34A853'], ['Email', 'mailto:?subject=' + encodeURIComponent('Streak with me on Ledgerline') + '&body=' + enc, '#4F5BD5']]) {
-      const a = node('a', '', 'btn fr-target'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.append(node('i', label[0], ''), label); a.firstChild.style.background = c; targets.append(a);
+    const tile = (label, c, el) => { el.classList.add('n-out', 'fr-target'); const i = node('i', label === 'More' ? '…' : label[0]); i.style.background = c; el.append(i, node('span', label)); targets.append(el); };
+    for (const [label, href, c] of [['WhatsApp', 'https://wa.me/?text=' + enc, '#25A05A'], ['Messages', 'sms:?&body=' + enc, '#3A8EE0'], ['Email', 'mailto:?subject=' + encodeURIComponent('Streak with me on Ledgerline') + '&body=' + enc, '#E0557A']]) {
+      const a = node('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; tile(label, c, a);
     }
-    if (navigator.share) { const more = button('More', () => navigator.share({ title: 'Ledgerline streak', text: shareText, url: link }).catch(() => {})); targets.append(more); }
+    const more = node('button'); more.type = 'button'; more.addEventListener('click', async () => { try { if (navigator.share) await navigator.share({ title: 'Ledgerline streak', text: shareText, url: link }); else { await navigator.clipboard.writeText(link); say('Link copied.'); } } catch { /* cancelled */ } }); tile('More', '#77766F', more);
     inviteCard.append(targets);
     const qrw = node('div', '', 'fr-qr'); const canvas = node('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'QR code for your invite link'); canvas.className = 'fr-qr-canvas';
-    const qrt = node('div', ''); qrt.append(node('b', 'Or let them scan'), node('p', 'Open the phone camera, or scan from Ledgerline. Same rules as the link.', 'fr-muted'));
+    const qrt = node('div', '', 'fr-qr-text'); qrt.append(node('b', 'Or let them scan'), node('p', 'Open the phone camera, or scan from Ledgerline. Same rules as the link.', 'fr-muted'));
     const qrActions = node('div', '', 'fr-btns'); const saveBtn = button('Save image', () => { if (canvas.width > 300) savePng(canvas, state.displayName || 'my'); }); saveBtn.disabled = !link;
     qrActions.append(saveBtn, button('Scan a friend’s code', scanDialog)); qrt.append(qrActions); qrw.append(canvas, qrt); inviteCard.append(qrw);
     if (link) import('../../pages/streak-invite-qr.js').then(({ drawInviteQr }) => drawInviteQr(canvas, link)).catch(() => { qrw.hidden = true; });
@@ -170,7 +182,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
         let pick = choices[0].id, len = 7;
         const chips = (label, items, current, set) => { const g = node('div', '', 'fr-chips'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label); const rebuild = () => { g.replaceChildren(...items.map(([v, t]) => { const c = node('button', t, 'btn fr-chip'); c.type = 'button'; c.setAttribute('aria-pressed', String(current() === v)); c.addEventListener('click', () => { set(v); rebuild(); }); return c; })); }; rebuild(); return g; };
         box.append(chips('Friend', choices.map((x) => [x.id, name(x)]), () => pick, (v) => { pick = v; }), chips('Length', [3, 7, 14].map((n) => [n, n + ' days']), () => len, (v) => { len = v; }));
-        const go = button('Send challenge', run(() => request('/api/streak/battles', 'POST', { friendId: pick, lengthDays: len }), 'Challenge sent. They can accept it on this page.')); go.classList.add('btn-primary'); box.append(go);
+        const go = button('Send challenge', run(() => request('/api/streak/battles', 'POST', { friendId: pick, lengthDays: len }), 'Challenge sent. They can accept it on this page.')); pri(go); box.append(go);
       }
       inviteCard.append(box);
     }
@@ -189,7 +201,11 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
     if (x.status !== 'completed' || seen.has('battle:' + x.id)) return false;
     seen.add('battle:' + x.id);
     const won = x.result === 'won', tie = x.result === 'tie';
-    overlay({ tone: 'chest', title: won ? 'Battle won' : tie ? 'A tie' : 'Good battle', friend: x, note: (won ? 'You kept your rules on more days than ' + name(x) + '.' : tie ? 'You both kept the same number of days. Nobody loses.' : name(x) + ' kept more days this time. You can start another any time.') + ' ' + x.mine + ' to ' + x.theirs + ' clean days.', button: 'Continue' });
+    const total = 2 * x.lengthDays; const card = node('div', '', 'n-out fr-ov-card');
+    const bar = node('div', '', 'fr-bar'); const track = node('div', '', 'n-in fr-track'); const a1 = node('div', '', 'fr-a'), o1 = node('div', '', 'fr-b'); a1.style.width = (x.mine / total * 100) + '%'; o1.style.width = (x.theirs / total * 100) + '%'; track.append(a1, o1); const ch = node('span', '', 'fr-chest-art'); ch.append(chestArt(48)); bar.append(track, ch);
+    const days = (n) => n + (n === 1 ? ' clean day' : ' clean days'); const vs = node('div', '', 'fr-vs'); const y = node('div'); y.append(node('b', 'You'), node('span', days(x.mine), 'fr-you')); const t = node('div'); t.append(node('b', name(x)), node('span', days(x.theirs), 'fr-them')); vs.append(y, t);
+    card.append(node('b', 'Keep your rules for ' + x.lengthDays + ' days'), bar, vs);
+    overlay({ tone: 'chest', title: won ? 'Battle won!' : tie ? 'A tie' : 'Good battle', friend: x, card, note: x.lengthDays + ' days. ' + (won ? 'You kept your rules on ' + x.mine + ', ' + name(x) + ' on ' + x.theirs + '.' : tie ? 'You both kept the same number of days. Nobody loses.' : name(x) + ' kept more days this time. Start another any time.'), button: 'Continue', more: ['Start another battle', () => openPanel('battle', true)] });
     return true;
   }
   function paintBattles() {
@@ -201,13 +217,13 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
       const top = node('div', '', 'fr-top'); top.append(node('b', 'You vs ' + name(x)), node('span', x.lengthDays + '-day battle' + (done ? ', finished' : ', day ' + Math.min(x.lengthDays, Math.max(1, dayNumber(state, x.startedOn)))), 'fr-muted'));
       const bar = node('div', '', 'fr-bar'); const track = node('div', '', 'n-in fr-track'); const total = 2 * x.lengthDays;
       const a = node('div', '', 'fr-a'); a.style.width = (x.mine / total * 100) + '%'; const o = node('div', '', 'fr-b'); o.style.width = (x.theirs / total * 100) + '%';
-      track.append(a, o); track.setAttribute('role', 'img'); track.setAttribute('aria-label', 'You ' + x.mine + ' days, ' + name(x) + ' ' + x.theirs + ' days'); const chest = node('span', '', 'fr-chest'); chest.append(icon(CHEST, 22)); bar.append(track, chest);
-      const vs = node('div', '', 'fr-vs'); const you = node('div'); you.append(node('b', 'You'), node('span', String(x.mine), 'fr-you')); const them = node('div'); them.append(node('b', name(x)), node('span', String(x.theirs), 'fr-them')); vs.append(you, them);
-      const status = x.mine === x.theirs ? 'Level so far' : x.mine > x.theirs ? 'You lead' : name(x) + ' leads';
-      const line = done ? ({ won: 'You won this battle.', lost: 'Good battle. ' + name(x) + ' won this one.', tie: 'It ended in a tie.' })[x.result] + (x.forfeited ? (x.forfeited === 'me' ? ' You ended it early.' : ' ' + name(x) + ' ended it early.') : '') : status + '. A rest day pauses the battle for both of you.';
-      box.append(top, bar, vs);
-      if (x.mineDays) box.append(dayStrip(x.mineDays, 'You'), dayStrip(x.theirsDays, name(x)));
-      box.append(node('p', line, 'fr-status'));
+      track.append(a, o); track.setAttribute('role', 'img'); track.setAttribute('aria-label', 'You ' + x.mine + ' days, ' + name(x) + ' ' + x.theirs + ' days'); const chest = node('span', '', 'fr-chest-art'); chest.append(chestArt(48)); bar.append(track, chest);
+      const days = (n) => n + (n === 1 ? ' clean day' : ' clean days');
+      const vs = node('div', '', 'fr-vs'); const you = node('div'); you.append(node('b', 'You'), node('span', days(x.mine), 'fr-you')); const them = node('div'); them.append(node('b', name(x)), node('span', days(x.theirs), 'fr-them')); vs.append(you, them);
+      const left = Math.max(0, x.lengthDays - Math.max(1, dayNumber(state, x.startedOn)));
+      const lead = x.mine === x.theirs ? 'You are level.' : x.mine > x.theirs ? 'You lead by ' + (x.mine - x.theirs) + ' clean ' + (x.mine - x.theirs === 1 ? 'day' : 'days') + '.' : name(x) + ' leads by ' + (x.theirs - x.mine) + ' clean ' + (x.theirs - x.mine === 1 ? 'day' : 'days') + '.';
+      const line = done ? ({ won: 'You won this battle.', lost: 'Good battle. ' + name(x) + ' won this one.', tie: 'It ended in a tie.' })[x.result] + (x.forfeited ? (x.forfeited === 'me' ? ' You ended it early.' : ' ' + name(x) + ' ended it early.') : '') : lead + ' ' + left + (left === 1 ? ' day' : ' days') + ' left.';
+      box.append(top, bar, vs, node('p', line, 'fr-status'));
       if (!done) {
         const acts = node('div', '', 'fr-btns');
         acts.append(button('Send a cheer', run(() => request('/api/streak/battles/cheer', 'POST', { id: x.id }), 'Cheer sent.')), button('Forfeit', () => { if (confirm('Forfeit this battle? ' + name(x) + ' will be marked the winner. This cannot be undone.')) void run(() => request('/api/streak/battles/forfeit', 'POST', { id: x.id }), 'Battle ended.')(); }));
@@ -230,15 +246,16 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
       const total = f.week.mine + f.week.theirs, target = 8;
       const scene = node('div', '', 'n-in fr-scene'); scene.append(pair(f));
       const bar = node('div', '', 'fr-bar'); const track = node('div', '', 'n-in fr-track'); const a = node('div', '', 'fr-a'), o = node('div', '', 'fr-b'); a.style.width = Math.min(100, f.week.mine / target * 100) + '%'; o.style.width = Math.min(100 - Math.min(100, f.week.mine / target * 100), f.week.theirs / target * 100) + '%'; track.append(a, o, node('span', Math.min(total, target) + ' / ' + target, 'fr-qn'));
-      const chest = node('button', '', 'fr-chest' + (total >= target ? ' open' : '')); chest.type = 'button'; chest.append(icon(CHEST, 22)); chest.setAttribute('aria-label', total >= target ? 'Quest complete' : 'Keep your rules on ' + (target - total) + ' more days to finish this quest');
+      const chest = node('button', '', 'fr-chest-art'); chest.type = 'button'; chest.append(chestArt(48)); chest.setAttribute('aria-label', total >= target ? 'Quest complete' : 'Keep your rules on ' + (target - total) + ' more days to finish this quest');
       chest.addEventListener('click', () => say(total >= target ? 'Quest complete. Nice week together.' : (target - total) + ' more clean days to go this week.'));
       bar.append(track, chest);
-      const legend = node('div', '', 'fr-legend'); legend.append(node('span', 'You: ' + f.week.mine + ' clean days'), node('span', name(f) + ': ' + f.week.theirs + ' clean days'));
-      questCard.append(head, scene, bar, node('p', 'Keep your rules on 8 days together this week. Both of you count toward the same bar.', 'fr-muted'), legend);
+      const legend = node('div', '', 'fr-legend');
+      for (const [cls, who, n] of [['me', 'You', f.week.mine], ['them', name(f), f.week.theirs]]) { const r = node('div', '', 'fr-lg'); r.append(node('i', '', cls), node('b', who), node('span', n + (n === 1 ? ' clean day' : ' clean days'))); legend.append(r); }
       const acts = node('div', '', 'fr-btns');
       const go = node('a', f.mineToday ? 'Kept for today' : 'Log your day', 'btn btn-primary'); go.href = '/dashboard'; if (f.mineToday) { go.removeAttribute('href'); go.setAttribute('aria-disabled', 'true'); } acts.append(go);
       if (!f.theirsToday) { const nudge = button(f.nudged ? 'Nudged' : 'Send a nudge', run(() => request('/api/streak/friends/nudge', 'POST', { id: f.id }), 'Nudge sent.')); nudge.disabled = f.nudged; acts.append(nudge); }
-      questCard.append(acts);
+      const wrap = node('div', '', 'fr-quest'); const l = node('div', '', 'fr-quest-l'), r = node('div', '', 'fr-quest-r'); l.append(scene, bar); r.append(node('p', 'Keep your rules on 8 days together this week. Both of you count toward the same bar.', 'fr-muted fr-quest-copy'), legend, acts); wrap.append(l, r);
+      questCard.append(head, wrap);
     }
     const m = data.month, total = Math.min(m.total, m.target), label = new Date(m.label + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long' });
     monthCard.replaceChildren();
@@ -258,7 +275,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
     const day = state.today;
     if (root.hidden) return;   // full-screen moments wait until the Friends tab is open
     let shownMoment = false;   // one full-screen moment at a time; the next one appears on the next refresh
-    for (const x of f.friends) if (x.status === 'active' && x.mineToday && x.theirsToday && x.shared > 0 && !seen.has('day:' + x.id + ':' + day)) { seen.add('day:' + x.id + ':' + day); overlay({ title: 'Day complete', count: x.shared, friend: x, note: 'You and ' + name(x) + ' both kept your rules today.', strip: weekStrip(x) }); shownMoment = true; break; }
+    for (const x of f.friends) if (x.status === 'active' && x.mineToday && x.theirsToday && x.shared > 0 && !seen.has('day:' + x.id + ':' + day)) { seen.add('day:' + x.id + ':' + day); overlay({ title: 'Day complete', count: x.shared, friend: x, note: 'You and ' + name(x) + ' both kept your rules today.', strip: weekStrip(x), more: ['Share this streak', () => { const t = 'We are on a ' + x.shared + '-day shared streak on Ledgerline.'; if (navigator.share) navigator.share({ text: t, url: link }).catch(() => {}); else navigator.clipboard?.writeText(t + ' ' + link).then(() => say('Copied.')).catch(() => {}); }] }); shownMoment = true; break; }
     if (!shownMoment) for (const x of battles) if (battleResult(x)) break;
   }
   if (params.has('invite')) panel = 'streak';
