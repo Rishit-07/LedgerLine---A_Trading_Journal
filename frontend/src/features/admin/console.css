@@ -9,7 +9,11 @@
 .ad-nav-link[aria-current=page] { background: var(--track); color: var(--ink); box-shadow: inset 3px 0 0 var(--acc); }
 .ad-who { margin-top: auto; display: grid; gap: 10px; font-size: 13px; color: var(--sub); }
 .ad-who span { overflow-wrap: anywhere; }
-.ad-main { min-width: 0; padding: clamp(18px, 3.4vw, 40px); display: grid; gap: 18px; align-content: start; }
+.ad-main { min-width: 0; width: 100%; max-width: 1600px; margin-inline: auto; padding: clamp(18px, 3.4vw, 44px); display: grid; gap: 22px; align-content: start; }
+.ad-main > .ws-card { min-width: 0; padding: clamp(20px, 2.5vw, 32px); border-radius: 24px; }
+.ad-main .ws-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.ad-main .ws-stat { min-width: 0; padding: 18px; border-radius: 16px; }
+.ad-pager button:disabled { opacity: .45; cursor: not-allowed; }
 .ad-head h1 { margin: 0 0 4px; font: 400 clamp(30px, 4vw, 42px)/1.1 'Instrument Serif', Georgia, serif; }
 .ad-head p { margin: 0; color: var(--sub); }
 .ad-status:empty { display: none; }
