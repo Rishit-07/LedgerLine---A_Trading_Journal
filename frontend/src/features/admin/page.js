@@ -55,7 +55,7 @@ export const adminPage = {
     const tools = cardList(data.tools, (tool) => link(tool.title, tool.detail, tool.href));
     root.append(tools);
 
-    root.append(node('h3', 'The platform'));
+    const platformTitle = node('h2', 'Platform overview');
     const s = data.stats;
     const grid = node('div', '', 'ws-stats');
     for (const [label, value, detail] of [
@@ -71,6 +71,6 @@ export const adminPage = {
       cell.append(node('span', label), node('strong', number.format(value)), node('small', detail));
       grid.append(cell);
     }
-    root.append(grid);
+    root.prepend(platformTitle, grid);
   },
 };

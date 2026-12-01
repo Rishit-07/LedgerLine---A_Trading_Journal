@@ -60,19 +60,29 @@ export async function renderAdminConsole(path, landing) {
     var failure = error.message || 'The admin console could not load.'; // eslint-disable-line no-var
   }
   document.title = screen.title + ' — Ledgerline admin';
-  const links = NAV.map(([href, label]) => `<a href="${href}" class="ad-nav-link"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('');
+  const groups = [['Workspace', NAV.slice(0, 3)], ['Operations', NAV.slice(3, 7)], ['Governance', NAV.slice(7)]];
+  const links = groups.map(([group, entries]) => `<div class="ad-nav-group"><strong>${group}</strong>${entries.map(([href, label]) => `<a href="${href}" class="ad-nav-link"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div>`).join('');
   const page = mountPage(landing, `<div class="n-root ad-shell" data-admin-shell>
     <aside class="ad-side">
       <a class="ad-brand" href="/admin">Ledgerline<small>Admin console</small></a>
-      <nav class="ad-nav" aria-label="Admin">${links}</nav>
-      <div class="ad-who"><span data-ad-email></span><button type="button" class="btn btn-secondary" data-page-theme>Dark mode</button><button type="button" class="btn btn-secondary" data-ad-signout>Sign out</button></div>
+      <button class="ad-menu-toggle btn btn-secondary" aria-expanded="false" aria-controls="admin-navigation" type="button">Menu</button>
+      <nav id="admin-navigation" class="ad-nav" aria-label="Admin">${links}</nav>
     </aside>
     <main class="ad-main">
+      <div class="ad-toolbar"><div class="ad-crumb"><a href="/admin">Console</a> / ${esc(screen.title)}</div><div class="ad-who"><span data-ad-email></span><button type="button" class="btn btn-secondary" data-page-theme>Dark mode</button><button type="button" class="btn btn-secondary" data-ad-signout>Sign out</button></div></div>
       <header class="ad-head"><h1>${esc(screen.title)}</h1><p>${esc(screen.description)}</p></header>
       <p class="ad-status" data-workspace-status role="status"></p>
       ${screen.content}
     </main></div>`);
   bindPageTheme(page);
+  const menu = page.querySelector('.ad-menu-toggle');
+  menu.addEventListener('click', () => menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true')));
+  page.querySelector('.ad-side').addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+      menu.setAttribute('aria-expanded', 'false');
+      menu.focus();
+    }
+  });
   page.querySelector('[data-ad-email]').textContent = user.email;
   page.querySelector('[data-ad-signout]').addEventListener('click', async () => { await auth.signOut(); location.replace('/auth'); });
   const status = page.querySelector('[data-workspace-status]');
