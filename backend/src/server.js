@@ -124,6 +124,7 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
     const blocked = await devices.check(claims, request).catch(() => null);   // a failing lookup must not lock people out
     if (blocked) { send(response, blocked.status, blocked.body); return; }
   }
+  chat?.touch?.(claims.uid);
   return claims;
 }
 

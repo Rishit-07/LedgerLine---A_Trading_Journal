@@ -80,6 +80,7 @@ const communityDestination=communityRedirect(new URL(location.href));
 if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
+  void fetch('/api/health').catch(() => {});
   openingReveal();
   animatePageEntry(landing);
   bindPublicAccount(landing);
@@ -135,6 +136,7 @@ if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else 
   landing.hidden = true;
   import('./pages/streak-invite-page.js').then(({ renderStreakInvite }) => renderStreakInvite(landing)).catch(renderLoadError);
 } else if (path === '/auth' || path === '/onboarding' || Object.hasOwn(appPages, path) || roomPath(path)) {
+  if (path === '/auth') void fetch('/api/health').catch(() => {});
   landing.hidden = true;
   import('./auth.js')
     .then(({ renderAccountPage }) => renderAccountPage(path, landing, { ...appPages, ...adminPages }))
@@ -146,14 +148,14 @@ if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else 
         : status ? (error.message || 'Try again in a moment.')
         : 'Could not reach the server. Check your connection, then try again.';
       renderPending(path === '/auth' ? 'Sign-in unavailable' : 'Account could not load', why + (status ? ' (code ' + status + ')' : ''), true);
-      if (status === 401 && path !== '/auth') {
+      if (path !== '/auth') {
         const again = document.createElement('button');
         again.type = 'button';
         again.className = 'btn btn-primary';
-        again.textContent = 'Sign in again';
+        again.textContent = status === 401 ? 'Sign in again' : 'Sign out';
         again.addEventListener('click', async () => {
           try { const { auth } = await import('./firebase-session.js'); await auth.signOut(); } catch { /* go on to the sign-in page */ }
-          location.replace('/auth?next=' + encodeURIComponent(path));
+          location.replace(status === 401 ? '/auth?next=' + encodeURIComponent(path) : '/auth');
         });
         document.querySelector('.n-root p:last-of-type')?.append(' ', again);
       }

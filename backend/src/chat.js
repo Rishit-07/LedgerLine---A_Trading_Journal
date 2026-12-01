@@ -57,6 +57,17 @@ const CONNECTED = (a, b) => `(
 export function createChat(pool, { authenticate, auth, notify = async () => null, now = () => Date.now() }) {
   const sendLog = new Map();           // uid -> recent send times, for the per-minute limit
   const startLog = new Map();          // uid -> recent chat starts, for the per-day limit
+  const activeAt = new Map();          // uid -> last authenticated activity ms, for live presence
+  const ONLINE_MS = 45_000;
+  const touch = (uid) => {
+    if (!uid) return;
+    if (activeAt.size > 5000) activeAt.clear();
+    activeAt.set(uid, now());
+  };
+  const isOnline = (uid) => {
+    const t = activeAt.get(uid);
+    return Boolean(t && now() - t < ONLINE_MS);
+  };
   const limited = (log, uid, max, windowMs) => {
     const t = now(), list = (log.get(uid) ?? []).filter((x) => t - x < windowMs);
     if (list.length >= max) { log.set(uid, list); return true; }
@@ -93,18 +104,19 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
         (SELECT count(*)::int FROM chat_members o WHERE o.conversation_id=c.id) AS members,
         (SELECT count(*)::int FROM chat_messages g WHERE g.conversation_id=c.id AND g.id>m.last_read_id AND g.sender_id IS DISTINCT FROM $1 AND g.deleted_at IS NULL AND g.kind<>'system') AS unread,
         (SELECT CASE WHEN g.deleted_at IS NOT NULL THEN 'Message deleted' WHEN g.kind='voice' THEN 'Voice message' WHEN g.kind='file' THEN 'File' ELSE left(g.body,80) END FROM chat_messages g WHERE g.conversation_id=c.id ORDER BY g.id DESC LIMIT 1) AS preview,
-        (SELECT o.user_id FROM chat_members o WHERE o.conversation_id=c.id AND o.user_id<>$1 AND c.kind='direct' LIMIT 1) AS other
+        (SELECT o.user_id FROM chat_members o WHERE o.conversation_id=c.id AND o.user_id<>$1 AND c.kind='direct' LIMIT 1) AS other,
+        CASE WHEN c.kind='direct' THEN (SELECT encode(p.profile_picture,'base64') FROM chat_members o LEFT JOIN user_profile p ON p.user_id=o.user_id WHERE o.conversation_id=c.id AND o.user_id<>$1 LIMIT 1) END AS avatar
       FROM chat_members m JOIN chat_conversations c ON c.id=m.conversation_id
       WHERE m.user_id=$1
       ORDER BY (m.pinned_at IS NOT NULL) DESC, m.pinned_at DESC NULLS LAST, c.last_message_at DESC LIMIT 200`, [uid]);
     const { rows: [total] } = await pool.query(`SELECT count(*)::int AS n FROM chat_messages g JOIN chat_members m ON m.conversation_id=g.conversation_id AND m.user_id=$1 AND m.status='active'
       WHERE g.id>m.last_read_id AND g.sender_id IS DISTINCT FROM $1 AND g.deleted_at IS NULL AND g.kind<>'system'`, [uid]);
-    return { chats: rows, unread: total.n };
+    return { chats: rows.map((r) => ({ ...r, active: r.kind === 'direct' ? isOnline(r.other) : false })), unread: total.n };
   }
 
   async function people(uid) {
     const { rows } = await pool.query(`
-      SELECT u.user_id AS uid, ${nameOf('p')} AS name FROM (
+      SELECT u.user_id AS uid, ${nameOf('p')} AS name, encode(p.profile_picture,'base64') AS avatar FROM (
         SELECT CASE WHEN user_id=$1 THEN friend_user_id ELSE user_id END AS user_id FROM streak_friends WHERE status='active' AND (user_id=$1 OR friend_user_id=$1)
         UNION SELECT y.user_id FROM club_members x JOIN club_members y ON y.club_id=x.club_id WHERE x.user_id=$1 AND y.user_id<>$1
         UNION SELECT y.user_id FROM space_members x JOIN space_members y ON y.space_id=x.space_id WHERE x.user_id=$1 AND y.user_id<>$1
@@ -126,10 +138,10 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       FROM chat_messages g LEFT JOIN user_profile p ON p.user_id=g.sender_id LEFT JOIN chat_files f ON f.message_id=g.id AND g.deleted_at IS NULL
       WHERE g.conversation_id=$1 AND g.id > $2 ORDER BY g.id DESC LIMIT 60`, [id, NUM.test(String(after ?? '')) ? after : 0]);
     messages.reverse();
-    const { rows: members } = await pool.query(`SELECT m.user_id AS uid, ${nameOf('p')} AS name, m.role, m.status FROM chat_members m LEFT JOIN user_profile p ON p.user_id=m.user_id WHERE m.conversation_id=$1 ORDER BY m.joined_at`, [id]);
+    const { rows: members } = await pool.query(`SELECT m.user_id AS uid, ${nameOf('p')} AS name, encode(p.profile_picture,'base64') AS avatar, m.role, m.status FROM chat_members m LEFT JOIN user_profile p ON p.user_id=m.user_id WHERE m.conversation_id=$1 ORDER BY m.joined_at`, [id]);
     if (me.status === 'active' && messages.length) await pool.query('UPDATE chat_members SET last_read_id=GREATEST(last_read_id,$3) WHERE conversation_id=$1 AND user_id=$2', [id, uid, messages[messages.length - 1].id]);
     const other = me.kind === 'direct' ? members.find((m) => m.uid !== uid) : null;
-    return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', members: members.map((m) => ({ ...m, you: m.uid === uid })), messages, requestLimit: REQUEST_TEXT_LIMIT };
+    return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', avatar: me.kind === 'group' ? null : other?.avatar ?? null, members: members.map((m) => ({ ...m, you: m.uid === uid, active: m.uid === uid ? true : isOnline(m.uid) })), messages, requestLimit: REQUEST_TEXT_LIMIT };
   }
 
   async function post(db, uid, id, { kind, body, file }) {
@@ -159,6 +171,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
 
   async function actions(request, response, claims, data) {
     const uid = claims.uid, action = String(data.action ?? '');
+    if (action === 'ping') return send(response, 200, { ok: true });
     const transaction = async (work) => {
       const db = await pool.connect();
       try { await db.query('BEGIN'); const out = await work(db); await db.query('COMMIT'); return out; }
@@ -316,6 +329,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
   async function handler(request, response) {
     const claims = await authenticate(request, response);
     if (!claims) return;
+    touch(claims.uid);
     try {
       sweep();
       const url = new URL(request.url, 'http://localhost');
@@ -365,5 +379,5 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     send(response, 200, { ok: true });
   }
 
-  return { handler, admin };
+  return { handler, admin, touch };
 }

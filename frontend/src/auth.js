@@ -291,7 +291,7 @@ const TERMS_VERSION = '2026-11';
 function rememberTerms() {
   try { localStorage.setItem('ledgerline-terms', TERMS_VERSION); } catch { /* storage unavailable */ }
 }
-function requestAccount(user) {
+function requestAccount(user, onWaking) {
   let terms = null;
   try { terms = localStorage.getItem('ledgerline-terms'); } catch { /* storage unavailable */ }
   const load = () => authenticatedRequest(user, '/api/account', 'PUT', terms ? { terms } : undefined)
@@ -300,8 +300,9 @@ function requestAccount(user) {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   return load().catch(async (first) => {
     let error = first;
-    for (const delay of [2500, 6000, 12000]) {
+    for (const delay of [2500, 5000, 7500, 10000, 12000, 15000]) {
       if (error.status && error.status < 500) throw error;
+      onWaking?.();
       await wait(delay);
       try { return await load(); } catch (next) { error = next; }
     }
@@ -345,7 +346,15 @@ export async function renderAccountPage(path, landing, appPages) {
     return;
   }
 
-  const account = await requestAccount(user);
+  let wakingNotice = null;
+  const account = await requestAccount(user, () => {
+    if (wakingNotice) return;
+    wakingNotice = document.createElement('div');
+    wakingNotice.className = 'n-root';
+    wakingNotice.setAttribute('role', 'status');
+    wakingNotice.innerHTML = '<main class="auth-shell"><div class="auth-card"><h1>Opening your journal</h1><p class="auth-lead">Waking up the server, just a moment…</p></div></main>';
+    document.body.append(wakingNotice);
+  }).finally(() => { wakingNotice?.remove(); });
   // The admin account lives in the admin console, not in the trading app.
   if (account.admin === true) {
     location.replace('/admin');
