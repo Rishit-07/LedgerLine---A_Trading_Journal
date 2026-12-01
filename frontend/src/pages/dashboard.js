@@ -6,6 +6,7 @@ import { badgeMarkup, bindBadgeUnlock, notifyStreak } from './streak-view.js';
 import { streakInviteCode } from '../streak-invite.js';
 import { bindTradingCalendar } from './trading-calendar.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
+import { bindWidgets } from '../features/dashboard/widgets.js';
 import { bindWorkspaceAccount, bindSocialPin } from './workspace-shell.js';
 import pageMarkup from './dashboard.html?raw';
 import { bindPageTheme, mountPage } from './shared.js';
@@ -173,14 +174,17 @@ export function renderDashboard(landing, { initial, load, name, photoUrl, save, 
   const recent = tradePager(page.querySelector('[data-recent-list]'), page.querySelector('[data-recent-pager]'), 'No recent trades logged.', true);
   const open = tradePager(page.querySelector('[data-open-list]'), page.querySelector('[data-open-pager]'), 'No open positions logged.', false);
   const calendar = bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loadCalendarDay, renderTrades: tradeList });
+  let paintWidgets = () => {};
   function renderData() {
     fillDashboard(page, data, name);
     paintPlan();
     recent(data.recentTrades ?? data.today, true);
     open(data.open);
     calendar(data);
+    paintWidgets();
   }
   renderData();
+  if (request) paintWidgets = bindWidgets(page, { request, getData: () => data });
   const breakdown = page.querySelector('[data-breakdown-list]');
   const breakdownTabs = [...page.querySelectorAll('[data-breakdown]')];
   let selectedBreakdown = 'setup';

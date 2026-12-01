@@ -148,3 +148,9 @@ Things built differently from the design boards, or not built. Each needs your d
 - The reference design shows a picture on the right of each row. Ledgerline notifications are about you, not other people, so there is no thumbnail or profile photo (nothing invented).
 - Notifications about a person (a message, friend invite or battle) show that person's profile photo, or their initials if they have none; billing ones show a card icon. This needed migration `061_notification_actor.sql` (run `npm run db:migrate`). Chat notifications now read "Name sent you a message" and never include the message text.
 - Messages in the sidebar shows the unread chat count and now updates straight away when you read a chat, every 15 seconds otherwise, and shows on the Menu button on phones while the menu is closed.
+
+## Dashboard widgets (streak widgets pack)
+- The dashboard cards are now widgets: **Customize** shows size (S/M/L), earlier/later arrows, drag, hide, an Add widgets panel, four presets and Reset. Laptop (4 columns) and phone (2 columns) keep separate layouts, saved to the account (`dashboard_layouts`, migration 062, `/api/dashboard-layout`). The server checks known widgets, allowed sizes, no repeats, and that the Pre-trade checklist stays.
+- The existing cards were kept and moved, not rebuilt: calendar, performance, risk and limits, recent trades, open positions, checklist. Four compact widgets were added from the same data: journal streak, today's plan, equity in R, rule adherence. The hero and metric row stay above the grid.
+- Left out because the dashboard has no data for them yet and a made-up number would be a false promise: **Ledger says** (needs an AI call per visit), **Coming up**, **Mistake lab** and **Next badge** widgets.
+- Dragging uses the browser's drag and drop, which does not work by touch; on a phone use the arrow buttons.
