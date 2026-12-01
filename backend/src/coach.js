@@ -59,7 +59,7 @@ export async function checkCoachScope(config, question, history, fetcher = fetch
   const input = [{role: 'user', content: JSON.stringify({ previousQuestions: history.map(turn => turn.question), question })}];
   let verdict = 'ALLOW';
   try {
-    const raw = await complete(config, scopeInstructions, input, fetcher, 16, usage);
+    const raw = await complete(config, scopeInstructions, input, fetcher, 16);
     // Only deny if the classifier explicitly starts with DENY — any ambiguity = ALLOW
     verdict = raw.trim().toUpperCase().startsWith('DENY') ? 'DENY' : 'ALLOW';
   } catch {
@@ -83,7 +83,7 @@ export function configuredCoach(env) {
 export async function askCoach(config, question, trades, history, fetcher=fetch, workspace={}, usage, attachments=[]) {
   const conversation=history.flatMap(turn=>[
     {role:'user',content:turn.question},
-    {role:'assistant',content:turn.answer.slice(0,1800).replace(/\[Trade (\d+)\]/gi,(_,ref)=>{
+    {role:'assistant',content:turn.answer.slice(0,700).replace(/\[Trade (\d+)\]/gi,(_,ref)=>{
       const trade=turn.sources?.find(source=>source.reference===Number(ref));
       return trade?'(trade opened '+trade.openedAt+')':'(past journal reference)';
     })},
@@ -138,7 +138,8 @@ export async function complete(config, instructions, input, fetcher, limit=1200,
       : { data_collection: 'deny' };
     body.max_tokens = body.max_completion_tokens;
     delete body.max_completion_tokens;
-  }
+    body.reasoning = { effort: 'low' };   // hidden reasoning is billed as tokens and slows the answer
+  } else if (config.provider === 'Groq') body.reasoning_effort = 'low';
   const endpoint = openRouter ? 'https://openrouter.ai/api/v1/chat/completions'
     : chatEndpoint ? 'https://api.groq.com/openai/v1/chat/completions'
     : 'https://api.openai.com/v1/responses';

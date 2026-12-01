@@ -73,7 +73,7 @@ export const coach = {
     const usageCard = usageBox.querySelector('#coach-usage-card');
     const fallbackThreeDayReset = () => new Date((Math.floor(Date.now() / (3 * 86_400_000)) + 1) * 3 * 86_400_000).toISOString();
     const fallbackIstReset = () => new Date((Math.floor((Date.now() + 330 * 60_000) / 86_400_000) + 1) * 86_400_000 - 330 * 60_000).toISOString();
-    const usageState = { ...(data.usage ?? {}), remaining: data.tokens?.remaining, tokenLimit: data.tokens?.limit, window: data.tokens?.window, tokenResetsAt: data.tokens?.resetsAt, month: data.tokens?.month, hour: data.tokens?.hour };
+    const usageState = { ...(data.usage ?? {}), remaining: data.tokens?.remaining, tokenLimit: data.tokens?.limit ?? data.tokens?.allowance, window: data.tokens?.window, tokenResetsAt: data.tokens?.resetsAt, month: data.tokens?.month, hour: data.tokens?.hour };
     let usagePinned = false;
     function renderUsageCard() {
       const rows = [];

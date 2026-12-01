@@ -114,10 +114,17 @@ function showRecoveryCodes(codes) {
     const dialog = document.createElement('dialog');
     dialog.className = 'n-out dash-dialog mfa-dialog';
     dialog.setAttribute('aria-label', 'Recovery codes');
-    dialog.innerHTML = '<h2>Save your recovery codes</h2><p>If you lose your phone, each of these codes signs you in once. They are shown only now. Keep them somewhere safe, like a password manager.</p><ul class="mfa-codes"></ul><div class="form-actions"><button type="button" class="btn btn-secondary" data-copy>Copy codes</button><button type="button" class="btn btn-primary" data-done>I saved them</button></div>';
+    dialog.innerHTML = '<h2>Save your recovery codes</h2><p>If you lose your phone, each of these codes signs you in once. They are shown only now. Keep them somewhere safe, like a password manager.</p><ul class="mfa-codes"></ul><div class="form-actions"><button type="button" class="btn btn-secondary" data-download>Download codes</button><button type="button" class="btn btn-primary" data-done>I saved them</button></div>';
     const list = dialog.querySelector('ul');
     for (const code of codes) list.append(Object.assign(document.createElement('li'), { textContent: code }));
-    dialog.querySelector('[data-copy]').onclick = (event) => { navigator.clipboard?.writeText(codes.join('\n')).then(() => { event.currentTarget.textContent = 'Copied'; }); };
+    dialog.querySelector('[data-download]').onclick = (event) => {
+      const text = 'Ledgerline recovery codes\nEach code signs you in once if you lose your authenticator app. Keep this file somewhere safe.\n\n' + codes.join('\n') + '\n';
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      const link = Object.assign(document.createElement('a'), { href: url, download: 'ledgerline-recovery-codes.txt' });
+      dialog.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      event.currentTarget.textContent = 'Downloaded';
+    };
     dialog.querySelector('[data-done]').onclick = () => dialog.close();
     dialog.addEventListener('cancel', (event) => event.preventDefault()); // Escape must not hide codes nobody saved
     dialog.addEventListener('close', () => { dialog.remove(); resolve(); });

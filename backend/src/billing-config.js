@@ -39,7 +39,7 @@ export const FEATURE_NAMES = { replay: 'Trade replay', mistake: 'Mistake lab', c
    Free: a small wallet that refills at midnight IST. Pro: enough for the month, spent at no more than `hour` tokens in any rolling hour (the cooldown).
    Mentor: a very large month and hour. Change the numbers here and nowhere else. */
 export const AI_TOKENS = {
-  free:   { day: 8000 },
+  free:   { day: 20_000 },
   pro:    { month: 600_000, hour: 40_000 },
   mentor: { month: 3_000_000, hour: 150_000 },
 };

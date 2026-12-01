@@ -138,3 +138,7 @@ Things built differently from the design boards, or not built. Each needs your d
 - Terms and Privacy were extended with clauses adapted from the CC0 General Legal templates (licence and restrictions, ownership, third parties, no-advice, disclaimers, liability cap, indemnity, governing law, general terms; legal basis, rights, transfers). The page credits them. Only statements that match what Ledgerline does were kept.
 - Left out on purpose: the US arbitration, class-action waiver and US state notices (they do not fit an India-based operator and would be false promises without a lawyer). Amounts, governing law, city and contact emails stay as bracketed placeholders.
 - `TERMS_VERSION` (frontend `auth.js` and backend `account-data.js`) was not bumped: both must change in the same deploy or sign-ups fail. Bump both together if you want everyone to accept again.
+
+## AI tokens and recovery codes
+- The usage bar never moved because the page read `tokens.limit` while the server sends `allowance`; fixed. Answers now ask the model for low reasoning effort (hidden reasoning was billed and slow), keep shorter chat history, and the safety check is no longer charged to the person. The Free daily wallet went from 8,000 to 20,000 tokens (`AI_TOKENS` in `billing-config.js`; Plans page and landing copy updated).
+- The recovery-codes dialog now downloads a text file instead of copying to the clipboard.

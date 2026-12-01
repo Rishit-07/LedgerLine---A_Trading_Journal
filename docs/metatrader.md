@@ -25,7 +25,7 @@ Monthly limits on the analysis tools (server side, `workspace.js` `spend()` and 
 | MetaTrader live sync | not included | included | included |
 
 AI token wallet (shared by Ask your journal, AI trade review and AI habit insight; `usage-limits.js` `tokenState()`):
-- Free: 8,000 tokens a day, refilling at midnight IST.
+- Free: 20,000 tokens a day, refilling at midnight IST.
 - Pro: 600,000 tokens a month, and no more than 40,000 in any rolling hour (the cooldown; the message says how many minutes until it frees up).
 - Mentor: 3,000,000 tokens a month, 150,000 an hour.
 
