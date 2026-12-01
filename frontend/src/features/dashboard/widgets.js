@@ -15,25 +15,33 @@ const ICONS = {
   trades: 'M4 7h16 M4 12h16 M4 17h10',
   positions: 'M4 5h16v14H4z M4 10h16',
   performance: 'M4 20V4 M4 20h16 M8 16l4-5 3 3 5-7',
+  mistakes: 'M12 8v5 M12 16.5v.1 M4 4l16 16 M20 8a9 9 0 0 1-12 12',
+  events: 'M12 7v5l3 2 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+  coach: 'M4 5h16v11H9l-5 4z',
+  badges: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8 9.5 8z',
 };
 export const DEFS = {
   rules: { title: 'Pre-trade checklist', desc: 'Your rules, the ones you tick before each trade.', sizes: ['M', 'L'], def: 'M', locked: true },
   streak: { title: 'Journal streak', desc: 'Days you kept your rules.', sizes: ['S', 'M'], def: 'S' },
   risk: { title: 'Risk and limits', desc: 'Your daily loss budget and trade limits.', sizes: ['M', 'L'], def: 'M' },
-  plan: { title: 'Today’s plan', desc: 'The pre-market plan and whether it is locked.', sizes: ['S', 'M'], def: 'S' },
+  plan: { title: 'Today’s plan', desc: 'The pre-market plan and whether it is locked.', sizes: ['S', 'M', 'L'], def: 'S' },
   curve: { title: 'Equity in R', desc: 'Your closed trades as a curve in R. Never money.', sizes: ['M', 'L'], def: 'M' },
-  adherence: { title: 'Rule adherence', desc: 'How often you followed your rules.', sizes: ['S', 'M'], def: 'S' },
+  adherence: { title: 'Rule adherence', desc: 'How often you followed your rules.', sizes: ['S', 'M', 'L'], def: 'S' },
   cal: { title: 'Trading calendar', desc: 'Each day of the month in R.', sizes: ['M', 'L'], def: 'L' },
   trades: { title: 'Recent trades', desc: 'What you logged lately.', sizes: ['M', 'L'], def: 'M' },
   positions: { title: 'Open positions', desc: 'Trades still open.', sizes: ['M', 'L'], def: 'M' },
   performance: { title: 'Performance breakdown', desc: 'Average R by setup, weekday or hour.', sizes: ['M', 'L'], def: 'M' },
+  mistakes: { title: 'Mistake lab', desc: 'The slips you logged most in the last 30 days.', sizes: ['S', 'M', 'L'], def: 'S' },
+  badges: { title: 'Next badge', desc: 'Your closest milestone.', sizes: ['S', 'M'], def: 'S' },
+  events: { title: 'Coming up', desc: 'Events and news in the next two weeks.', sizes: ['M', 'L'], def: 'M' },
+  coach: { title: 'Ledger says', desc: 'One note read from your own numbers.', sizes: ['M', 'L'], def: 'M' },
 };
 const ORDER = Object.keys(DEFS);
 const PRESETS = {
   default: [['streak', 'S'], ['adherence', 'S'], ['plan', 'S'], ['risk', 'M'], ['cal', 'L'], ['performance', 'M'], ['trades', 'M'], ['positions', 'M'], ['rules', 'M']],
-  calm: [['rules', 'M'], ['streak', 'S'], ['plan', 'S'], ['adherence', 'S']],
-  active: [['risk', 'M'], ['rules', 'M'], ['streak', 'S'], ['adherence', 'S'], ['positions', 'M'], ['trades', 'M'], ['curve', 'L']],
-  review: [['rules', 'M'], ['curve', 'M'], ['adherence', 'S'], ['streak', 'S'], ['cal', 'L'], ['performance', 'M']],
+  calm: [['rules', 'M'], ['streak', 'S'], ['badges', 'S'], ['plan', 'M'], ['coach', 'M']],
+  active: [['risk', 'M'], ['rules', 'M'], ['streak', 'S'], ['adherence', 'S'], ['positions', 'M'], ['trades', 'M'], ['curve', 'L'], ['events', 'M']],
+  review: [['rules', 'M'], ['curve', 'M'], ['mistakes', 'S'], ['adherence', 'S'], ['cal', 'L'], ['performance', 'M'], ['coach', 'L']],
 };
 const PRESET_NAMES = [['default', 'Default'], ['calm', 'Calm morning'], ['active', 'Active session'], ['review', 'Evening review']];
 const fromPreset = (name) => PRESETS[name].map(([id, size]) => ({ id, size }));
@@ -63,6 +71,42 @@ const COMPACT = {
       body.append(el('p', 'dw-line', data.traderScore?.value != null ? 'Trader Score ' + data.traderScore.value + ' of 100.' : 'Log a trade to see your Trader Score.'));
     }
   },
+  mistakes(body, data, size, extra) {
+    const list = extra.mistakes;
+    if (!list) { body.append(el('p', 'dw-line', 'Loading…')); return; }
+    if (!list.length) { body.append(figure('None', 'logged in the last 30 days', true)); if (size !== 'S') body.append(el('p', 'dw-line', 'Tag a mistake on a trade and the one that repeats shows up here.')); body.append(link('/mistake', 'Open Mistake lab')); return; }
+    body.append(figure(list[0][0], 'most common in the last 30 days', true));
+    if (size !== 'S') {
+      const rows = el('div', 'dw-meter');
+      for (const [kind, count] of list.slice(0, size === 'L' ? 5 : 3)) { const row = el('div', 'dw-meter-row'); const bar = el('div', 'dw-bar n-in'); const fill = el('i'); fill.style.width = Math.round((count / list[0][1]) * 100) + '%'; bar.append(fill); row.append(el('span', '', kind), el('b', '', String(count)), bar); rows.append(row); }
+      body.append(rows); body.append(link('/mistake', 'Open Mistake lab'));
+    }
+  },
+  events(body, data, size, extra) {
+    const list = extra.events;
+    if (!list) { body.append(el('p', 'dw-line', 'Loading…')); return; }
+    if (!list.length) { body.append(figure('Clear', 'nothing scheduled in the next 14 days', true)); body.append(link('/calendar', 'Open calendar')); return; }
+    const first = list[0];
+    body.append(figure(first.when, first.title, true));
+    const rows = el('dl', 'dw-rows');
+    for (const e of list.slice(1, size === 'L' ? 7 : 4)) rows.append(el('dt', '', `${e.when}  ${e.title}`), el('dd', '', e.impact ?? ''));
+    if (rows.childElementCount) body.append(rows);
+    body.append(link('/calendar', 'Open calendar'));
+  },
+  coach(body, data) {
+    const [headline, line] = note(data);
+    body.append(el('p', 'dw-note', headline)); body.append(el('p', 'dw-line', line));
+  },
+  badges(body, data, size, extra) {
+    const next = extra.badge;
+    if (next === undefined) { body.append(el('p', 'dw-line', 'Loading…')); return; }
+    if (!next) { body.append(figure('All earned', 'every badge with progress', true)); body.append(link('/badges', 'Open badges')); return; }
+    body.append(figure(`${next.progress} / ${next.target}`, 'to ' + next.name));
+    if (size !== 'S') {
+      const bar = el('div', 'dw-bar n-in'); const fill = el('i'); fill.style.width = Math.min(100, Math.round((next.progress / next.target) * 100)) + '%'; bar.append(fill); body.append(bar);
+      const left = next.target - next.progress; body.append(el('p', 'dw-line', `${left} more ${next.unit || 'to go'}.`)); body.append(link('/badges', 'Open badges'));
+    }
+  },
   curve(body, data, size) {
     const points = (data.curve ?? []).map((p) => p.equity);
     if (!points.length) { body.append(el('p', 'dw-line', 'Close a trade to see your curve in R.')); return; }
@@ -81,6 +125,16 @@ const COMPACT = {
     }
   },
 };
+/* "Ledger says" is read straight from the person's own dashboard numbers. It is a plain rule, not an AI call, so it costs no tokens. */
+function note(d) {
+  const limit = d.dailyLossLimit, used = d.dailyLoss ?? 0;
+  if (limit && used >= limit) return ['You are at your daily loss limit.', `${number.format(used)}R of ${number.format(limit)}R used. Your rules say stop for today.`];
+  if (limit && used >= limit * 0.7) return ['Most of your loss budget is used.', `${number.format(used)}R of ${number.format(limit)}R. One more loss could end your day, so size down or wait.`];
+  if (!d.plan || !d.plan.locked) return ['Your plan for today is not locked.', 'Write the plan and lock it before your first trade. That is the habit your streak rests on.'];
+  if (d.rulesFollowed != null && d.rulesFollowed < 70) return [`You followed ${number.format(d.rulesFollowed)}% of your rules.`, 'Pick the one you break most and tick it before every entry today.'];
+  if ((d.streak ?? 0) > 0) return [`${d.streak}-day streak, and today’s plan is locked.`, 'Keep the next trade the same as the last clean one. Nothing new today.'];
+  return ['Your plan is locked.', 'Log a trade and keep your rules to start a streak.'];
+}
 function figure(big, unit, small) { const f = el('div', 'dw-fig'); f.append(el('strong', small ? 'is-text' : '', big), el('span', '', unit)); return f; }
 function link(href, text) { const a = el('a', 'dash-card-link', text); a.href = href; return a; }
 
@@ -104,12 +158,46 @@ export function bindWidgets(page, { request, getData }) {
   let layout = fromPreset('default'), preset = 'default', edit = false, dirty = false, dragId = null;
   const say = (text) => { status.textContent = text; clearTimeout(say.t); say.t = setTimeout(() => { status.textContent = ''; }, 3000); };
 
+  /* Mistake lab and Next badge read their own data. It is fetched once, when the widget is first shown. */
+  const extra = { mistakes: null, badge: undefined, events: null }; const asked = new Set();
+  function loadExtra() {
+    const shown = new Set(layout.map((x) => x.id));
+    if (shown.has('mistakes') && !asked.has('mistakes')) {
+      asked.add('mistakes');
+      request('/api/workspace?page=mistake', 'GET').then((r) => {
+        const since = Date.now() - 30 * 864e5; const count = new Map();
+        for (const m of r?.mistakes ?? []) if (new Date(m.createdAt).getTime() >= since) count.set(m.kind, (count.get(m.kind) ?? 0) + 1);
+        extra.mistakes = [...count].sort((a, b) => b[1] - a[1]); paintCompact();
+      }).catch(() => { extra.mistakes = []; paintCompact(); });
+    }
+    if (shown.has('events') && !asked.has('events')) {
+      asked.add('events');
+      request('/api/calendar', 'GET').then((r) => {
+        const day = getData().day ?? new Date().toISOString().slice(0, 10);
+        const ist = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+        const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+        extra.events = (r?.events ?? []).map((e) => ({ ...e, key: e.date ?? new Date(e.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) }))
+          .filter((e) => e.key >= day && e.key <= new Date(Date.parse(day) + 14 * 864e5).toISOString().slice(0, 10) && e.title)
+          .sort((a, b) => (a.at ?? a.key).localeCompare(b.at ?? b.key)).slice(0, 8)
+          .map((e) => ({ title: e.title, impact: e.impact ? String(e.impact)[0].toUpperCase() + String(e.impact).slice(1) : '', when: e.at ? (e.key === day ? time.format(new Date(e.at)) : ist.format(new Date(e.at))) : ist.format(new Date(e.key + 'T00:00:00+05:30')) }));
+        paintCompact();
+      }).catch(() => { extra.events = []; paintCompact(); });
+    }
+    if (shown.has('badges') && !asked.has('badges')) {
+      asked.add('badges');
+      request('/api/streak/badges', 'GET').then((r) => {
+        const open = (r?.items ?? []).filter((b) => !b.earnedAt && b.target && b.progress != null);
+        open.sort((a, b) => b.progress / b.target - a.progress / a.target);
+        extra.badge = open[0] ?? null; paintCompact();
+      }).catch(() => { extra.badge = null; paintCompact(); });
+    }
+  }
   function paintCompact() {
     const data = getData();
     for (const { id, size } of layout) {
       if (!COMPACT[id]) continue;
       const body = cards.get(id).querySelector('.dw-body'); body.replaceChildren();
-      COMPACT[id](body, data, size);
+      COMPACT[id](body, data, size, extra);
     }
   }
   function decorate(id, size) {
@@ -141,7 +229,7 @@ export function bindWidgets(page, { request, getData }) {
     const shown = new Set(layout.map((x) => x.id));
     host.replaceChildren(...layout.map(({ id, size }) => decorate(id, size)));
     for (const id of ORDER) if (!shown.has(id)) { const c = cards.get(id); c.querySelector(':scope > .dw-edit')?.remove(); c.draggable = false; hold.append(c); }
-    paintCompact();
+    paintCompact(); loadExtra(); fit();
     host.classList.toggle('is-editing', edit);
     bar.hidden = rail.hidden = !edit;
     page.querySelector('.dash-wshell').classList.toggle('is-editing', edit);
@@ -176,6 +264,25 @@ export function bindWidgets(page, { request, getData }) {
     reset.addEventListener('click', () => { layout = fromPreset('default'); preset = 'default'; dirty = true; render(); say('Back to the default layout.'); });
     rail.append(reset);
   }
+  /* Keep the grid full. Columns follow the width the grid actually has (4 wide, 2 narrow). Each row that would end with empty
+     columns hands them to its last card, so there are no holes however the widgets are sized or hidden. */
+  function fit() {
+    const width = host.clientWidth;
+    const cols = width && width < 640 ? 2 : (matchMedia('(max-width: 760px)').matches ? 2 : width && width < 900 ? 2 : 4);
+    host.dataset.cols = String(cols);
+    const span = { S: 1, M: 2, L: 4 };
+    const rows = []; const place = [];
+    for (const { id, size } of layout) {
+      const n = Math.min(span[size], cols);
+      let row = rows.find((r) => r.free >= n);
+      if (!row) { row = { free: cols, items: [] }; rows.push(row); }
+      row.free -= n; row.items.push(id); place.push([id, n, row]);
+    }
+    const extraCols = new Map();
+    for (const row of rows) if (row.free > 0) extraCols.set(row.items[row.items.length - 1], row.free);
+    for (const [id, n] of place) { const card = cards.get(id); card.style.gridColumn = `span ${n + (extraCols.get(id) ?? 0)}`; }
+  }
+  new ResizeObserver(() => fit()).observe(host);
   function move(i, d) { const j = i + d; if (j < 0 || j >= layout.length) return; [layout[i], layout[j]] = [layout[j], layout[i]]; touch(); }
   function touch() { preset = 'custom'; dirty = true; render(); }
 

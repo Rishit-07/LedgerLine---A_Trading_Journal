@@ -5,11 +5,16 @@
 .dw-status { margin: 0; min-height: 1.2em; font-size: 12px; font-weight: 700; color: var(--mut); }
 .dash-wshell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
 .dash-wshell.is-editing { grid-template-columns: minmax(0, 1fr) 300px; }
-.dash-widgets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; grid-auto-flow: dense; align-items: start; }
+.dash-widgets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; grid-auto-flow: dense; align-items: stretch; }
 .dash-widgets > [data-widget] { margin: 0; min-width: 0; }
+/* Spans are set from the script (so a row never ends with an empty column); these are the fallback before it runs. */
 .dash-widgets > [data-size="S"] { grid-column: span 1; }
 .dash-widgets > [data-size="M"] { grid-column: span 2; }
 .dash-widgets > [data-size="L"] { grid-column: span 4; }
+.dash-widgets[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.dw-meter { display: grid; gap: 10px; margin-top: 14px; }
+.dw-meter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; font-size: 13px; font-weight: 600; color: var(--sub); }
+.dw-meter-row b { color: var(--ink); } .dw-meter-row .dw-bar { grid-column: 1 / -1; margin-top: 0; height: 8px; }
 .dash-widgets .dw-compact h2 { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--sub); letter-spacing: 0; }
 .dw-fig { display: flex; flex-direction: column; gap: 2px; }
 .dw-fig strong { font-size: clamp(30px, 4vw, 42px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
@@ -57,3 +62,5 @@
   .dash-widgets > [data-size="M"], .dash-widgets > [data-size="L"] { grid-column: span 2; }
 }
 @media (prefers-reduced-motion: reduce) { .dw-editing { cursor: default; } }
+
+.dw-note { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.35; }
