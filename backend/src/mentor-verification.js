@@ -2,6 +2,7 @@ import {clientAddress} from './guard.js';
 import {createHmac} from 'node:crypto';
 import {fields,sectionError,termsVersion} from '../../src/config/mentor-form.js';
 import {readJson,send} from './http.js';
+import {notify} from './notifications.js';
 import {prepareScreenshot,imageRequestLimit} from './trade-screenshots.js';
 import {encryptField,decryptField} from './field-crypto.js';
 
@@ -126,7 +127,12 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
     await db.query('INSERT INTO mentor_review_events(verification_id,actor_id,action,reason) VALUES($1,$2,$3,$4)',[r.id,user.uid,data.action,admin?data.reason:null]);
     if(r.email)await db.query('INSERT INTO mentor_mail(recipient,status) VALUES($1,$2)',[r.email,data.action]);
    }
-   await db.query('COMMIT');send(res,200,{saved:true});
+   await db.query('COMMIT');
+   if(admin&&r?.user_id){
+    const say={approved:['Your mentor verification was approved','You can now activate your mentor plan and create your space.'],rejected:['Your mentor verification was not approved','Open your application to read the reviewer note. You can reapply after 14 days.'],needs_info:['Your mentor application needs more information','Open your application to see what the reviewer asked for.'],revoked:['Your mentor verification was withdrawn','A reviewer withdrew your verified status. Open your application for the note.']}[data.action];
+    if(say)await notify(pool,r.user_id,'account',{title:say[0],body:say[1],target:'/mentor-verification',dedupe:'mentor:'+r.id+':'+data.action+':'+Date.now()}).catch(()=>{});
+   }
+   send(res,200,{saved:true});
   }catch(e){if(db)await db.query('ROLLBACK').catch(()=>{});send(res,e.status??503,{error:e.status?e.message:'Mentor verification is unavailable.'});}finally{db?.release();}
  };
 }

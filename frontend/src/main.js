@@ -14,6 +14,7 @@ import './styles/responsive.css';
 import './styles/controls.css';
 import './styles/skeleton.css';
 import { initControls } from './controls.js';
+import { initButtonIcons } from './button-icons.js';
 import { startErrorCapture } from './diagnostics.js';
 startErrorCapture();
 import { installTwoStep } from './mfa.js';
@@ -31,6 +32,7 @@ import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
 
 initControls();
+initButtonIcons();
 installTwoStep();
 installDeviceSession();
 if (import.meta.env.VITE_APPCHECK_SITE_KEY) void import('./app-check.js').then((module) => module.startAppCheck());

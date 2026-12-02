@@ -1,4 +1,5 @@
 // Small builders shared by the admin pages. Everything uses textContent, so nothing a customer typed can run as markup.
+import { paginate } from '../../pages/pagination.js';
 import { node, button } from '../../pages/workspace-ui.js';
 
 export const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -46,12 +47,13 @@ export function confirmAccountChange(message) {
 }
 export function input(attrs = {}) { const item = node('input', '', 'n-in'); Object.assign(item, attrs); return item; }
 export function select(options, value) { const item = node('select', '', 'n-in'); for (const [v, l] of options) item.append(new Option(l, v)); if (value !== undefined) item.value = value; return item; }
-export function table(headers, rows) {
+export function table(headers, rows, pageSize = 0) {
   const wrap = node('div', '', 'ad-table-wrap'), t = node('table', '', 'ad-table'), head = node('tr');
   for (const h of headers) head.append(node('th', h));
   const body = node('tbody');
   for (const cells of rows) { const tr = node('tr'); for (const cell of cells) { const td = node('td'); td.append(cell instanceof Node ? cell : document.createTextNode(cell ?? '—')); tr.append(td); } body.append(tr); }
   t.append(node('thead')); t.firstChild.append(head); t.append(body); wrap.append(t);
+  if (pageSize && rows.length > pageSize) { paginate(body, 'Table', pageSize); wrap.append(t.nextElementSibling ?? body.nextElementSibling); }
   return wrap;
 }
 export function cellWith(main, sub) { const f = document.createDocumentFragment(); f.append(main); if (sub) f.append(node('span', sub, 'ad-sub')); return f; }

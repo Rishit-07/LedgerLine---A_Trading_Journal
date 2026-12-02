@@ -1,4 +1,5 @@
 import { gsap } from 'gsap';
+import { shareBadge } from '../features/rewards/share.js';
 import './streak.css';
 import { mountInline, mountDeclared } from '../features/ledger-bot/index.js';
 
@@ -151,6 +152,9 @@ export function bindBadgeUnlock(page, request) {
   mountDeclared(dialog);
   const button = dialog.querySelector('button');
   const message = dialog.querySelector('[data-badge-message]');
+  const shareButton = document.createElement('button'); shareButton.type = 'button'; shareButton.className = 'btn btn-secondary btn-sm'; shareButton.textContent = 'Share badge';
+  shareButton.addEventListener('click', async () => { try { message.textContent = (await shareBadge({ name: current.title, earnedOn: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), category: 'Streaks' })) || ''; } catch (error) { message.textContent = error.message; } });
+  button.after(shareButton);
   const dismissed = new Set();
   let pending = [];
   let current;

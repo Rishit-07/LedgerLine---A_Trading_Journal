@@ -12,14 +12,14 @@ const createPanel = `<section class="n-out ws-card community-create" data-create
   <label>Space rules<textarea name="spaceRules" maxlength="1200" required>Keep discussions educational. Respect privacy and give constructive feedback.</textarea></label>
   <button class="btn btn-primary">Create space</button></form></section>`;
 export const spaces={
-  title:'Mentor spaces',
+  title:'Mentorship spaces',
   description:'Lead a space or join one.',
   endpoint:'/api/spaces',
   content:houseRules+`<section class="n-out ws-card community-hero"><div><small>Mentorship</small>
       <h2>Work on your process together.</h2><p>Set a goal, check in and discuss what you learned.</p></div>
       <div class="community-hero-actions"><button type="button" class="btn btn-primary" data-start>Create a space</button></div></section>`+roomMarkup('space')+createPanel+'<p role="status" data-club-status></p>',
   bind(page,context){
-    const start=page.querySelector('[data-start]');if(start){const go=document.createElement('a');go.className='btn btn-primary';go.href='/mentorship';go.textContent='Open Mentorship';start.replaceWith(go);}
+    const start=page.querySelector('[data-start]');if(start){const go=document.createElement('a');go.className='btn btn-primary';go.href='/mentorship';go.textContent='Back to Mentorship';start.replaceWith(go);}
     const manage=document.createElement('a');manage.className='btn btn-secondary';manage.href='/mentor-verification';manage.textContent='Mentor verification';page.querySelector('.community-hero-actions').append(manage);
     const joinNote=document.createElement('p');joinNote.textContent='Process stats are private. After joining, you can share them with this mentor and turn sharing off anytime.';page.querySelector('[data-code-form]').append(joinNote);
     bindRoom(page,context,{

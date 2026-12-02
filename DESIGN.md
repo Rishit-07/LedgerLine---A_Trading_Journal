@@ -28,7 +28,7 @@ Do: state loading, empty and error cases; keep focus rings (`outline: 3px solid 
 Don't: show currency in results, prices or broker names on public surfaces or certificates; add dead buttons; add a second accent; use scroll cues or decorative dots; put secrets or wallet keys in code.
 
 ## 8. Responsive behavior
-Under 1000px the interface is not zoomed down. Tracks and tables scroll horizontally inside their card. Touch targets at least 40px. The pendulum and ceremony work with touch and fall back to static text with reduced motion.
+Under 1000px the interface is not zoomed down. Tracks and tables scroll horizontally inside their card. Touch targets at least 40px. On a laptop or desktop with a mouse (1000px and up) `.btn` is compact (34px); `.btn-sm` is 32px. Common actions get a small icon from `button-icons.js`; add `data-no-icon` to opt out. The pendulum and ceremony work with touch and fall back to static text with reduced motion.
 
 ## 9. Agent prompt guide
 "Build this screen with Ledgerline's neumorphic tokens: `.n-out` cards on `--bg`, `.btn` classes, Schibsted Grotesk and IBM Plex Mono, one indigo accent, orange only for streaks. Use `node()` and `button()` from `pages/workspace-ui.js` with textContent only. Add loading, empty and error states, reduced-motion fallbacks, and dark mode. Do not invent features."

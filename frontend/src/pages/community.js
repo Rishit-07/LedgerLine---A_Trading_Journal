@@ -4,7 +4,7 @@ import { paginate } from './pagination.js';
 import './community.css';
 
 function heading(active) {
-  const links=[['people','People'],['spaces','Spaces'],['clubs','Clubs']];
+  const links=[['people','People'],['clubs','Clubs']];
   return `<div class="ws-notice"><strong>House rules</strong><p>Share how you plan, trade and review. Keep tips, trade calls and paid signals out of the discussion.</p></div>
     <nav class="community-nav n-out" aria-label="Community pages">${links.map(([key,text])=>`<a href="/${key}" ${active===key?'aria-current="page"':''}>${text}</a>`).join('')}</nav>`;
 }

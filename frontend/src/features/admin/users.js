@@ -91,7 +91,7 @@ export const usersPage = {
 
       const receipt = async (id) => { try { const r = await request(path + '?receipt=' + encodeURIComponent(id), 'GET'); const link = node('a'); link.download = 'Ledgerline-receipt-LL-' + String(id).padStart(6, '0') + '.pdf'; link.href = 'data:application/pdf;base64,' + r.pdf; link.click(); } catch (e) { status.textContent = e.message; } };
       const orders = node('div', '', 'ad-panel'); orders.append(node('h3', 'Payments and receipts'));
-      orders.append(d.orders.length ? table(['Date', 'Plan', 'Months', 'Price', 'State', 'Receipt'], d.orders.map((o) => [day(o.created_at), o.plan ?? '—', String(o.months ?? '—') + (o.discounted ? ' (30% off)' : ''), usd(o.price_usd_cents), o.payment_state, o.invoice_id ? Object.assign(node('button', 'LL-' + String(o.invoice_id).padStart(6, '0'), 'ad-open'), { type: 'button', onclick: () => receipt(o.invoice_id) }) : '—'])) : node('p', 'No orders.', 'ws-empty'));
+      orders.append(d.orders.length ? table(['Date', 'Plan', 'Months', 'Price', 'State', 'Receipt'], d.orders.map((o) => [day(o.created_at), o.plan ?? '—', String(o.months ?? '—') + (o.discounted ? ' (30% off)' : ''), usd(o.price_usd_cents), o.payment_state, o.invoice_id ? Object.assign(node('button', 'LL-' + String(o.invoice_id).padStart(6, '0'), 'ad-open'), { type: 'button', onclick: () => receipt(o.invoice_id) }) : '—']), 8) : node('p', 'No orders.', 'ws-empty'));
       const billing = node('a', 'Open Billing', 'btn btn-secondary'); billing.href = '/admin/billing'; orders.append(billing);
 
       const rewards = node('div', '', 'ad-panel'); rewards.append(node('h3', 'Reward vouchers'));

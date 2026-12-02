@@ -1,0 +1,18 @@
+.share-sheet{font-family:var(--font-sans)}
+.share-sheet{border:0;border-radius:24px;padding:18px;width:min(92vw,400px);max-height:92vh;overflow:auto;background:var(--bg);color:var(--ink,inherit);box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.share-sheet::backdrop{background:rgba(20,20,30,.55)}
+.share-sheet__title{margin:0 0 10px;font-weight:800;text-align:center}
+
+.share-sheet__stage{position:relative;display:flex;flex-direction:column;align-items:center;border-radius:20px;margin-bottom:14px;padding:10px 12px 14px;overflow:hidden;color:#fff;text-align:center}
+.share-sheet__medal{height:min(300px,70vw);display:flex;align-items:center;justify-content:center}
+.share-sheet__medal[hidden]{display:none}
+.share-sheet__words{display:grid;gap:4px;justify-items:center}
+.share-sheet__words small{letter-spacing:.14em;font-weight:800;opacity:.85}
+.share-sheet__words strong{font-size:1.5rem;line-height:1.15}
+.share-sheet__words span{font-size:.9rem;opacity:.9}
+.share-sheet__words em{margin-top:8px;padding:4px 16px;border-radius:99px;background:#fff;font-style:normal;font-weight:800;font-size:.8rem}
+.badge3d{display:block;max-width:100%}
+.share-sheet__grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.share-sheet__btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 6px;font-size:.85rem}
+.share-sheet__note{min-height:1.2em;margin:0 0 8px;font-size:.85rem;text-align:center;color:var(--mut,inherit)}
+.share-sheet>.btn:last-child{display:block;margin:0 auto}

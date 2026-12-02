@@ -61,7 +61,7 @@ export function celebrateMilestone({milestone,badge,reward,from,onClose}){
     actions.append(claim);
   }
   const shareBtn=node('button','Share badge','btn btn-secondary');shareBtn.type='button';
-  shareBtn.addEventListener('click',async()=>{shareBtn.disabled=true;try{status.textContent=(await shareBadge({name:badge?.name||milestone.days+'-day streak',earnedOn:badge?.earnedOn,category:'Streaks'}))||'';}catch(e){status.textContent=e.message||'Could not share this right now.';}finally{shareBtn.disabled=false;}});
+  shareBtn.addEventListener('click',async()=>{shareBtn.disabled=true;try{status.textContent=(await shareBadge(badge?.name?{name:badge.name,earnedOn:badge.earnedOn,category:'Streaks'}:{kind:'streak',days:milestone.days}))||'';}catch(e){status.textContent=e.message||'Could not share this right now.';}finally{shareBtn.disabled=false;}});
   actions.append(shareBtn,keep);
   card.append(medal,eyebrow,title,lines,status,actions);
   overlay.append(glow,canvas,flash,ring,shards,tile,card);

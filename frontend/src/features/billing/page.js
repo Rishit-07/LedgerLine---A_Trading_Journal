@@ -1,4 +1,5 @@
 import {showConfirmation} from '../../components/confirmation-motion.js';
+import {paginate} from '../../pages/pagination.js';
 import {node,button,formatDate,formatResetCountdown} from '../../pages/workspace-ui.js';
 import {playBillingIntro,processingCard} from '../../components/billing-ready.js';
 import {planReadyScreen} from './plan-ready.js';
@@ -128,9 +129,11 @@ export const billing={
   const save=node('button','Save details','btn btn-secondary');form.append(node('p','Invoices are sent to '+data.profile.email),save);el('profile').append(form);
   form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await request('/api/billing/profile','PUT',Object.fromEntries(new FormData(form)));note('Invoice details saved.');}catch(err){note(err.message);}finally{save.disabled=false;}};
   const statusText=r=>r.refunded?'Refunded':r.payment_state==='paid'?'Paid':({expired:'Expired',failed:'Failed',cancelled:'Cancelled',underpaid:'Underpaid',needs_review:'Under review',confirming:'Confirming'})[r.payment_state]||'Pending';
+  const invoiceList=node('div','','bill-invoice-list');el('invoices').append(invoiceList);
   for(const row of data.payments){const entry=node('div','','bill-invoice');const detail=node('span',formatDate(row.created_at)+' · '+labels[row.plan]+' '+row.months+(row.months===1?' month':' months')+(row.discounted?' · 30% off':''));entry.append(node('strong',row.invoice_id?receiptNumber(row.invoice_id):'Pending'),detail,node('span',cents(row.price_usd_cents,'USD')+' · '+statusText(row)));
    if(row.invoice_id){entry.append(button('View',()=>receiptSheet(row,{request,note})),button('PDF',()=>downloadReceipt(request,row,note)));}
-   el('invoices').append(entry);}
+   invoiceList.append(entry);}
+  paginate(invoiceList,'Payments',5);
   if(!data.payments.length)el('invoices').append(node('p','Your first receipt appears here after payment.'));
   const ended=data.orders.find(o=>Date.parse(o.paid_until)<Date.now());if(ended)note('Your '+labels[ended.plan]+' period ended. Extend within 3 days to keep access.');
   paint();const saved=JSON.parse(sessionStorage.getItem(orderKey)||'null');if(saved){busy=true;activeOrder=saved.id;paint();openPayment();note('Checking payment status…');poll();}

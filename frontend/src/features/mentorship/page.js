@@ -23,6 +23,7 @@ export const mentorshipPage = {
       const [title, sub] = HEADS(s);
       head.replaceChildren();
       const row = el('div', 'mt-head'); const left = el('div'); left.append(el('h2', '', title), el('p', '', sub)); row.append(left);
+      const browse = el('a', 'btn btn-secondary', 'Browse spaces'); browse.href = '/spaces'; row.append(browse);
       if (s.role !== 'none') {
         const rc = s.role_change ?? { state: 'free' };
         const label = rc.state === 'cooldown' ? `Change role in ${rc.days} days` : rc.state === 'cancel_plan' ? 'Cancel mentor plan' : 'Change role';

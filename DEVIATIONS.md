@@ -175,3 +175,10 @@ Things built differently from the design boards, or not built. Each needs your d
 
 ## Mentorship steps class clash
 The mentorship checklist reused `.mt-step`, which the streak track also styles (a connector bar). Mentorship now uses `.mnt-step`/`.mnt-steps`, so the stray bars and centred text are gone.
+
+## Share cards, admin notices, compact buttons
+- Share cards are drawn with a three.js medallion (loaded only when the share sheet opens) and fall back to a flat seal with the same icon when WebGL is missing. Badge cards carry only the badge name, date and "Ledgerline".
+- WhatsApp, Messages and X open with text only. The picture goes through Save image, Instagram or More (the device share sheet), because those apps cannot take an image from a web link.
+- Every admin action on an account (plan added or ended, suspend, restore, sign out everywhere, vouchers, mentor verification decisions) now sends the person a notification. The reason an admin typed is kept in the audit log and is not shown to the person. A plan added by an admin plays the same "You are on Pro" screen once.
+- Theme ink mask is measured in the page's zoomed units (0.92 and 0.86 on large screens).
+- Buttons are 34px on a mouse-driven screen of 1000px or more and 40px elsewhere; icons come from `button-icons.js`.

@@ -1,5 +1,6 @@
 // Admin: every account, filterable by plan, with the controls an operator needs. Reviewer only.
 // All changes run in one transaction with an append-only audit row, and each needs a written reason.
+import { notify } from './notifications.js';
 import { reviewer } from './mentor-verification.js';
 import { readJson, send } from './http.js';
 import { GRACE_DAYS, VOUCHER_CLAIM_DAYS } from './billing-config.js';
@@ -98,6 +99,9 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     });
   }
 
+  /** Tell the person what an admin did to their account. A failed notification never undoes the action. */
+  const tell = (uid, kind, title, body, target = '/notifications') => notify(pool, uid, kind, { title, body, target, dedupe: `admin:${kind}:${uid}:${Date.now()}` }).catch(() => {});
+
   async function act(admin, data, response) {
     const uid = clean(data.uid, 128);
     const reason = clean(data.reason, 300);
@@ -126,6 +130,8 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       await auth.updateUser(uid, { disabled: action === 'suspend' });
       if (action === 'suspend') await auth.revokeRefreshTokens(uid);
       await pool.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_' + action, uid, JSON.stringify({ reason })]);
+      if (action === 'suspend') await tell(uid, 'security', 'Your account was suspended', 'A Ledgerline admin suspended your account. You are signed out and cannot sign in until it is restored. To ask why, email support from the address on your account.');
+      else await tell(uid, 'security', 'Your account was restored', 'A Ledgerline admin restored your account. You can sign in again.');
       return send(response, 200, { saved: true });
     }
 
@@ -133,6 +139,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       if (!(await pool.query('SELECT 1 FROM ledgerline_accounts WHERE firebase_uid = $1', [uid])).rowCount) return send(response, 404, { error: 'No account with that id.' });
       await auth.revokeRefreshTokens(uid);
       await pool.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_revoke_sessions', uid, JSON.stringify({ reason })]);
+      await tell(uid, 'security', 'You were signed out everywhere', 'A Ledgerline admin ended all your open sessions. Sign in again to continue.');
       return send(response, 200, { saved: true });
     }
 
@@ -173,6 +180,11 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       }
       await db.query('COMMIT');
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
+    const planName = (value) => value === 'mentor' ? 'Mentor' : 'Pro';
+    if (action === 'grant') await tell(uid, 'billing', `A ${planName(data.plan)} plan was added to your account`, `A Ledgerline admin added ${Number(data.days)} days of ${planName(data.plan)}. It is active now.`, `/billing?unlock=${data.plan}`);
+    else if (action === 'end_plan' || action === 'end_pro' || action === 'end_mentor') await tell(uid, 'billing', 'Your plan was ended', `A Ledgerline admin ended your ${action === 'end_mentor' ? 'Mentor plan' : action === 'end_pro' ? 'Pro plan' : 'plan'}. You can see what is active on the Billing page.`, '/billing');
+    else if (action === 'grant_voucher') await tell(uid, 'rewards', 'A free Pro month voucher was added', 'A Ledgerline admin gave you a voucher for one month of Pro. Claim it from Rewards.', '/rewards');
+    else if (action === 'revoke_voucher') await tell(uid, 'rewards', 'A voucher was removed', 'A Ledgerline admin removed an unclaimed voucher from your account.', '/rewards');
     send(response, 200, { saved: true });
   }
 
