@@ -1,7 +1,6 @@
 /* Pendulum section: a glossy Ledgerline tile (Three.js) swings from a cord. The cord is a wiper:
    left of it shows an answer, right of it shows the next question. Drag the tile and let go to throw it.
    Three.js loads only when the section is near the screen. Without WebGL the same physics drives a CSS tile. */
-import { gsap } from 'gsap';
 
 const PAIRS = [
   { q: 'Only tracking wins?', a: 'Score the process.', href: '#score', hue: '#7fd1ae', text: 'How the score works' },
@@ -45,7 +44,7 @@ export function initPendulum() {
     w = stage.clientWidth; h = stage.clientHeight;
     S = clamp(w * 0.13, 84, 150);
     pivotX = w / 2;
-    rope = Math.min(h * 0.74, h - S * 0.9) - S / 2;
+    rope = Math.min(h * 0.74, h - S * 0.9, (w - S * Math.SQRT2) / 2) - S / 2;
   }
   const tileAt = (t) => ({ x: pivotX + (rope + S / 2) * Math.sin(t), y: (rope + S / 2) * Math.cos(t) });
   const local = (e) => {
@@ -118,19 +117,22 @@ export function initPendulum() {
     if (visible) { void loadThree(); start(); }
   }, { rootMargin: '300px 0px' }).observe(stage);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
-  gsap.from(stage, { opacity: 0, y: 36, duration: 0.9, ease: 'power3.out', scrollTrigger: { trigger: stage, start: 'top 85%', once: true } });
 
   let loading = false;
   async function loadThree() {
     if (loading) return;
     loading = true;
     try {
-      const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
-      if (!gl) throw new Error('no webgl');
       const mod = await import('./pendulum-3d.js');
       render = mod.createTile({ canvas, stage, getGeometry: () => ({ w, h, S, pivotX, rope }) });
+      render(theta, omega);
       root.classList.add('pd-3d');
+      canvas.addEventListener('webglcontextlost', () => {
+        render = null;
+        root.classList.remove('pd-3d');
+      }, { once: true });
     } catch {
+      render = null;
       root.classList.remove('pd-3d'); /* the CSS tile stays visible */
     }
   }
