@@ -1,8 +1,3 @@
-/* Which device is this, and is it allowed in?
-   - Every /api call carries a random device id. The server lists devices under Settings, and a person can end one.
-   - A device that was ended is signed out here. A new device on an account that asks for approval waits in a dialog
-     until a device that is already signed in approves it.
-   - Signing out ends this device's entry too, so the list stays honest. */
 import { auth } from './firebase-session.js';
 
 const KEY = 'ledgerline-device';
@@ -20,7 +15,7 @@ const pathOf = (input) => new URL(typeof input === 'string' ? input : input.url,
 
 export function installDeviceSession() {
   const base = window.fetch;          // the two-step wrapper installed before this one, so its header is added for us
-  let registered = false, waiting = null;
+  let registered = false;
 
   const call = async (init) => {
     const token = await auth.currentUser?.getIdToken();
@@ -36,81 +31,6 @@ export function installDeviceSession() {
     auth.signOut().catch(() => {}).finally(() => location.replace('/auth' + (message ? '?reason=' + message : '')));
   };
 
-  function waitForApproval() {
-    if (waiting) return waiting;
-    waiting = new Promise((resolve) => {
-      const dialog = document.createElement('dialog');
-      dialog.className = 'n-out dash-dialog mfa-dialog';
-      dialog.setAttribute('aria-label', 'Waiting for approval');
-      const title = Object.assign(document.createElement('h2'), { textContent: 'Approve this sign-in' });
-      const text = Object.assign(document.createElement('p'), { textContent: 'This device is new. Open Ledgerline on a device where you are already signed in and approve it under Settings, Devices. The request expires in 10 minutes.' });
-      const status = Object.assign(document.createElement('p'), { textContent: 'Waiting…' });
-      status.setAttribute('role', 'status');
-      const cancel = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-secondary', textContent: 'Cancel and sign out' });
-      dialog.append(title, text, status, cancel);
-      dialog.addEventListener('cancel', (event) => event.preventDefault());
-      document.body.append(dialog); dialog.showModal();
-      let stopped = false;
-      const finish = (ok) => { stopped = true; dialog.close(); dialog.remove(); waiting = null; resolve(ok); };
-      cancel.onclick = () => { stopped = true; endHere(); };
-      (async function poll() {
-        while (!stopped) {
-          await new Promise((r) => setTimeout(r, 3000));
-          try {
-            const { data } = await call({ method: 'GET' });
-            if (data.status === 'active') return finish(true);
-            if (data.status === 'denied' || data.status === 'revoked' || data.status === 'unknown') { status.textContent = 'This sign-in was not approved.'; setTimeout(() => endHere('device'), 1500); return; }
-          } catch { /* keep waiting */ }
-        }
-      })();
-    });
-    return waiting;
-  }
-
-
-  /* On a signed-in device: when another device is waiting for approval, ask right here, on whatever page is open. */
-  let watching = false;
-  function watchForApprovals() {
-    if (watching) return;
-    watching = true;
-    let open = false;
-    const ask = (device) => new Promise((resolve) => {
-      const dialog = document.createElement('dialog');
-      dialog.className = 'n-out dash-dialog mfa-dialog';
-      dialog.setAttribute('aria-label', 'Approve a new sign-in');
-      const text = Object.assign(document.createElement('p'), { textContent: device.label + (device.place ? ' near ' + device.place : '') + (device.ip ? ' (' + device.ip + ')' : '') + ' is trying to sign in to your account. Only approve it if this is you.' });
-      const status = Object.assign(document.createElement('p'), { textContent: '' });
-      status.setAttribute('role', 'status');
-      const row = document.createElement('div'); row.className = 'btn-row';
-      const send = (action) => async () => {
-        row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        const result = await call({ method: 'POST', body: JSON.stringify({ action, id: device.id }) }).catch(() => ({ ok: false, data: {} }));
-        if (!result.ok && result.status !== 404) { status.textContent = result.data.error ?? 'Could not save that. Try again.'; row.querySelectorAll('button').forEach((b) => { b.disabled = false; }); return; }
-        dialog.close();
-      };
-      const approve = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-primary', textContent: 'Approve' });
-      const deny = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-secondary', textContent: 'Deny' });
-      approve.onclick = send('approve'); deny.onclick = send('deny');
-      const later = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-ghost', textContent: 'Decide later' });
-      later.onclick = () => dialog.close();
-      row.append(approve, deny, later);
-      dialog.append(Object.assign(document.createElement('h2'), { textContent: 'Approve this sign-in?' }), text, row, status);
-      dialog.addEventListener('close', () => { dialog.remove(); resolve(); });
-      document.body.append(dialog); dialog.showModal();
-    });
-    const seen = new Set();
-    setInterval(async () => {
-      if (open || document.hidden || !auth.currentUser) return;
-      try {
-        const { data } = await call({ method: 'GET', url: '?pending=1' });
-        const next = (data.pending ?? []).find((d) => !seen.has(d.id));
-        if (!next) return;
-        seen.add(next.id); open = true;     // "Decide later" asks only once per page load; the Devices list keeps the request
-        await ask(next); open = false;
-      } catch { open = false; }
-    }, 10000);
-  }
-
   window.fetch = async (input, init = {}) => {
     if (!sameOriginApi(input)) return base(input, init);
     const path = pathOf(input);
@@ -122,9 +42,7 @@ export function installDeviceSession() {
       if (path === '/api/account' && !registered) {
         registered = true;
         const status = await register().catch(() => 'error');
-        if (status === 'pending') { await waitForApproval(); watchForApprovals(); }
-        else if (status === 'revoked' || status === 'denied') endHere('device');
-        else if (status === 'active') watchForApprovals();
+        if (status === 'revoked' || status === 'denied') endHere('device');
       }
       return response;
     }
@@ -134,12 +52,9 @@ export function installDeviceSession() {
     if (body.sessionRequired) {
       const status = await register().catch(() => 'error');
       if (status === 'revoked' || status === 'denied') { endHere('device'); return response; }
-      if (status === 'pending') { await waitForApproval(); watchForApprovals(); }
-      else if (status === 'error') return response;
-      else watchForApprovals();
+      if (status !== 'active') return response;
       return base(input, withId());
     }
-    if (body.approvalPending) { await waitForApproval(); return base(input, withId()); }
     return response;
   };
 

@@ -18,7 +18,7 @@ export async function nudgeTwoStep(host) {
   box.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;justify-content:space-between;padding:14px 18px;margin-bottom:16px';
   const text = document.createElement('div');
   const title = Object.assign(document.createElement('strong'), { textContent: 'Protect your journal with two-step sign-in' });
-  const body = Object.assign(document.createElement('p'), { textContent: 'It takes a minute: you add an authenticator app, and sign-ins then ask for a 6-digit code. Turning it on also lets you approve new devices.' });
+  const body = Object.assign(document.createElement('p'), { textContent: 'It takes a minute: you add an authenticator app, and sign-ins then ask for a 6-digit code.' });
   body.style.margin = '4px 0 0';
   text.append(title, body);
   const row = document.createElement('div'); row.className = 'btn-row';

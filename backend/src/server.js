@@ -90,7 +90,7 @@ const twoStepEnabled = async (uid) => {
   return enabled;
 };
 export const forgetTwoStep = (uid) => twoStepCache.delete(uid);
-const devices = createDeviceSessions(pool, { authenticate: (...args) => authenticateRequest(...args), notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null), twoStepEnabled });
+const devices = createDeviceSessions(pool, { authenticate: (...args) => authenticateRequest(...args), notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 
 async function authenticateRequest(request, response, { skipSecondStep = false, skipDevice = false } = {}) {
   const token = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];

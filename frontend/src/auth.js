@@ -3,6 +3,7 @@ import {
   createUserWithEmailAndPassword,
   getAdditionalUserInfo,
   GoogleAuthProvider,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -74,7 +75,8 @@ function renderSignIn(landing, next, startWithSignup = false) {
   const ticket = page.querySelector('.au-ticket');
   const ticketBody = ticket.querySelector('.au-ticket-body');
   const fields = [form.elements.email, password, displayName];
-  const actions = [form.querySelector('button[type="submit"]'), google, ...modes];
+  const resetPassword = form.querySelector('[data-reset-password]');
+  const actions = [resetPassword, form.querySelector('button[type="submit"]'), google, ...modes];
   const flipTicket = bindTicketMotion(ticket);
   const addCandle = animateSignInChart(page.querySelector('#hero-svg'));
   const meter = form.querySelector('[data-meter]');
@@ -163,6 +165,27 @@ function renderSignIn(landing, next, startWithSignup = false) {
     fields.forEach(clearField);
     updateMeter();
   }
+
+  resetPassword.addEventListener('click', async () => {
+    if (creating || submitting || accepted) return;
+    const email = form.elements.email;
+    if (!email.validity.valid) return showError('Enter your email address to receive a reset link.', ['email']);
+    submitting = true;
+    actions.forEach(control => { control.disabled = true; });
+    fields.forEach(clearField);
+    const confirmation = 'If this address can receive a password reset, check your inbox and spam folder for the link.';
+    try {
+      await sendPasswordResetEmail(auth, email.value.trim());
+      message.textContent = confirmation;
+    } catch (error) {
+      message.textContent = error.code === 'auth/user-not-found' ? confirmation
+        : errors[error.code] ?? 'Unable to send a reset link right now. Please try again.';
+    } finally {
+      message.hidden = false;
+      submitting = false;
+      actions.forEach(control => { control.disabled = false; });
+    }
+  });
 
   async function authenticate(action) {
     if (submitting || accepted) return;
