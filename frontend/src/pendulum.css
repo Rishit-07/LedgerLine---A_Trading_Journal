@@ -15,7 +15,7 @@
 .pd-tile svg{width:52%;height:52%}
 .pd-3d .pd-tile{background:none;box-shadow:none}.pd-3d .pd-tile svg{display:none}
 .pd-held{cursor:grabbing}
-.pd-still .pd-stage{height:auto;min-height:0;overflow:visible;padding:20px 24px}
-.pd-still .pd-layer{position:static;padding:0;display:block}.pd-still .pd-layer .pd-text{margin:0 auto;font-size:clamp(36px,7vw,84px)}
-.pd-still .pd-canvas,.pd-still .pd-tile{display:none}
+.pd-still .pd-stage{height:auto;min-height:0;overflow:visible;padding:48px 24px;display:flex;flex-direction:column;align-items:center;gap:26px}
+.pd-still .pd-layer{position:static;padding:0;display:flex;text-align:center;gap:10px}.pd-still .pd-layer .pd-text{margin:0 auto;font-size:clamp(36px,7vw,84px)}
+.pd-still .pd-canvas{display:none}.pd-still .pd-tile{position:relative;left:auto;top:auto;flex:none;cursor:default}
 @media (max-width:720px){.pd-stage{min-height:480px}}
