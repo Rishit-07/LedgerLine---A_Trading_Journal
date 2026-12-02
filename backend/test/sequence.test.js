@@ -66,3 +66,12 @@ test('zero Kelly edge still produces a Masenilo stake and inputs are bounded', (
   const largest=sequenceState({cash:100,trades:100,wins:100,odds:101});
   assert.equal(largest.stake,100);
 });
+
+test('reference plan with two units of reward per unit risked', () => {
+  const reward = 2;
+  const state = sequenceState({cash:10000,trades:10,wins:4,odds:1+reward});
+  assert.equal(state.stake.toFixed(2), '2065.71');
+  assert.equal((state.stake * reward).toFixed(2), '4131.41');
+  assert.equal((state.targetCash - state.start).toFixed(2), '12689.34');
+  assert.equal(((state.targetCash / state.start - 1) * 100).toFixed(2), '126.89');
+});
