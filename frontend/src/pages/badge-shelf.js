@@ -1,3 +1,4 @@
+import {shareBadge,shareCertificate,downloadCertificate} from '../features/rewards/share.js';
 import { node, button, stat, formatDate } from './workspace-ui.js';
 import './badge-shelf.css';
 
@@ -60,8 +61,14 @@ export async function paintBadges(page,request) {
       finally{toggle.disabled=!item.earnedAt;}
     });
     share.append(node('span','On my shared portfolio'),toggle);
+    const acts=node('div','','badge-share-acts');
+    if(item.earnedAt){
+      const run=(label,fn)=>{const b=button(label,async()=>{b.disabled=true;try{message.textContent=(await fn())||'';}catch(e){message.textContent=e.message;}finally{b.disabled=false;}});return b;};
+      acts.append(run('Share badge',()=>shareBadge({name:item.name,earnedOn:new Date(item.earnedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}),category:item.category})),
+        run('Download certificate',()=>downloadCertificate(request,item.key)),run('Share certificate',()=>shareCertificate(request,item.key,item.name)));
+    }
     const close=button('Close',()=>dialog.close());
-    dialog.replaceChildren(close,medal(item),node('small',item.category),title,node('p',item.description),progress,node('p',status(item)),node('h3','How to get there'),steps,share,message);
+    dialog.replaceChildren(close,medal(item),node('small',item.category),title,node('p',item.description),progress,node('p',status(item)),node('h3','How to get there'),steps,share,acts,message);
     dialog.showModal();
   }
 

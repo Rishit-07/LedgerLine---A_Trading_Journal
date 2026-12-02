@@ -9,7 +9,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { auth } from './firebase-session.js';
-import { clearTwoStepSession } from './mfa.js';
+import { signOutCleanly } from './mfa.js';
 import { streakInviteCode, streakInvitePath } from './streak-invite.js';
 import { mountPage, bindPageTheme } from './pages/shared.js';
 import { animatePageEntry } from './pages/navigation.js';
@@ -371,7 +371,7 @@ export async function renderAccountPage(path, landing, appPages) {
     else renderOnboarding(landing, {
       initial, user, auth, email: user.email, destination: dashboardDestination,
       save: (data) => authenticatedRequest(user, '/api/onboarding', 'PUT', data),
-      signOut: () => { clearTwoStepSession(); return signOut(auth); },
+      signOut: () => signOutCleanly(() => signOut(auth)),
     });
     return;
   }
@@ -398,14 +398,14 @@ export async function renderAccountPage(path, landing, appPages) {
   if (['/billing','/rewards','/streak','/messages','/history','/plan','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach','/calendar'].includes(path)) {
     const { renderWorkspace } = await import('./pages/workspace.js');
     await renderWorkspace(landing, { path, request, uid:user.uid, name:account.displayName || user.displayName,
-      photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut:() => signOut(auth) });
+      photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }
 
   if (['/journal', '/profile', '/badges', '/settings'].includes(path)) {
     const { renderStreakPage } = await import('./pages/streak-pages.js');
-    await renderStreakPage(landing, { path, request, name: account.displayName || user.displayName, photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => { clearTwoStepSession(); return signOut(auth); } });
+    await renderStreakPage(landing, { path, request, name: account.displayName || user.displayName, photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }
@@ -419,7 +419,7 @@ export async function renderAccountPage(path, landing, appPages) {
       loadCalendar: () => authenticatedRequest(user, '/api/calendar', 'GET'),
       loadCalendarMonth: (month) => authenticatedRequest(user, '/api/calendar/month?month=' + encodeURIComponent(month), 'GET'),
       loadCalendarDay: (day, market) => authenticatedRequest(user, '/api/calendar/day?date=' + encodeURIComponent(day) + (market ? '&view=market' : ''), 'GET'),
-      signOut: () => { clearTwoStepSession(); return signOut(auth); },
+      signOut: () => signOutCleanly(() => signOut(auth)),
     });
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
@@ -439,7 +439,7 @@ export async function renderAccountPage(path, landing, appPages) {
   button.addEventListener('click', async () => {
     button.disabled = true;
     try {
-      await signOut(auth);
+      await signOutCleanly(() => signOut(auth));
       location.replace('/');
     } catch {
       message.textContent = 'Unable to sign out. Please try again.';

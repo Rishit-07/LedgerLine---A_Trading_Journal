@@ -10,6 +10,12 @@ let pending = null;
 const readSession = () => { try { return sessionStorage.getItem(KEY); } catch { return null; } };
 const saveSession = (token) => { try { token ? sessionStorage.setItem(KEY, token) : sessionStorage.removeItem(KEY); } catch { /* storage unavailable */ } };
 export const clearTwoStepSession = () => saveSession(null);
+/* While signing out, calls that come back "second step needed" must not open the code dialog (and Cancel there sent people to the landing page). */
+let leaving = false;
+export async function signOutCleanly(signOut) {
+  leaving = true; clearTwoStepSession();
+  try { return await signOut(); } catch (error) { leaving = false; throw error; }
+}
 const sameOriginApi = (input) => { const url = new URL(typeof input === 'string' ? input : input.url, location.href); return url.origin === location.origin && url.pathname.startsWith('/api/'); };
 
 async function post(path, body) {
@@ -92,7 +98,7 @@ export function installTwoStep() {
       return { ...init, headers };
     };
     const response = await base(input, withSession());
-    if (response.status !== 401) return response;
+    if (response.status !== 401 || leaving) return response;
     const body = await response.clone().json().catch(() => ({}));
     if (!body.mfaRequired || String(typeof input === 'string' ? input : input.url).includes('/api/mfa/')) return response;
     // Wait for the code. Signing in again must ask again, so a cancelled dialog gives the original 401 back.

@@ -1,5 +1,6 @@
 import {gsap} from 'gsap';
 import {node,button} from '../../pages/workspace-ui.js';
+import {shareBadge} from '../rewards/share.js';
 import './celebrate.css';
 
 const NS='http://www.w3.org/2000/svg';
@@ -59,7 +60,9 @@ export function celebrateMilestone({milestone,badge,reward,from,onClose}){
     claim.addEventListener('click',async()=>{claim.disabled=true;status.textContent='Claiming...';try{const text=await reward.claim();status.textContent=text||'Claimed.';claim.remove();}catch(e){status.textContent=e.message||'Could not claim this right now.';claim.disabled=false;}});
     actions.append(claim);
   }
-  actions.append(keep);
+  const shareBtn=node('button','Share badge','btn btn-secondary');shareBtn.type='button';
+  shareBtn.addEventListener('click',async()=>{shareBtn.disabled=true;try{status.textContent=(await shareBadge({name:badge?.name||milestone.days+'-day streak',earnedOn:badge?.earnedOn,category:'Streaks'}))||'';}catch(e){status.textContent=e.message||'Could not share this right now.';}finally{shareBtn.disabled=false;}});
+  actions.append(shareBtn,keep);
   card.append(medal,eyebrow,title,lines,status,actions);
   overlay.append(glow,canvas,flash,ring,shards,tile,card);
   document.body.append(overlay);

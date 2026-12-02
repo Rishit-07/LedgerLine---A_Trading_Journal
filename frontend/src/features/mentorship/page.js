@@ -130,9 +130,9 @@ export const mentorshipPage = {
     }
     function checklist() {
       const c = s.checklist; const box = el('section', 'n-out ws-card mt-card mt-rise'); box.append(el('h3', '', 'Three steps'));
-      const steps = el('div', 'mt-steps');
+      const steps = el('div', 'mnt-steps');
       const step = (n, done, title, text, action) => {
-        const r = el('div', 'n-in mt-step'); r.dataset.done = String(done);
+        const r = el('div', 'n-in mnt-step'); r.dataset.done = String(done);
         const l = el('div'); l.style.display = 'flex'; l.style.gap = '12px'; l.style.alignItems = 'center';
         const t = el('div'); t.append(el('strong', '', title), el('p', 'mt-note', text)); l.append(el('span', 'mt-mark', done ? '✓' : String(n)), t); r.append(l);
         if (action && !done) r.append(action); steps.append(r); return r;

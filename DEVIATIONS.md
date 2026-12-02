@@ -172,3 +172,6 @@ Things built differently from the design boards, or not built. Each needs your d
 - MT5 live sync adds up every deal of a position (partial closes, scale-ins) into one trade and sends it when fully closed, converts broker time to UTC using the server's offset, and sends within seconds of a closing deal. Report import asks for the broker's time zone. See docs/metatrader.md for the limits (daylight-saving edge, reversals skipped, duplicate key without broker server).
 - The scripts could not be compiled or run here, because there is no MetaTrader in this environment. They must be compiled and tried on a demo account before being relied on.
 - The video in Settings > MetaTrader is an explainer drawn with generic windows, not a recording of MetaTrader. It has on-screen captions and no sound.
+
+## Mentorship steps class clash
+The mentorship checklist reused `.mt-step`, which the streak track also styles (a connector bar). Mentorship now uses `.mnt-step`/`.mnt-steps`, so the stray bars and centred text are gone.

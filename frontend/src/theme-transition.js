@@ -93,8 +93,10 @@ export function transitionTheme(event, apply) {
     return;
   }
 
-  const width = root.clientWidth;
-  const height = root.clientHeight;
+  // Viewport pixels, not root.clientWidth: the page is zoomed with CSS on large screens, which makes clientWidth smaller than the
+  // viewport and left a strip of the old theme uncovered along the right and bottom.
+  const width = window.innerWidth;
+  const height = window.innerHeight;
   const [x, y] = clickOrigin(event, width, height);
   const { svg, paint } = createInkMask(x, y, width, height);
   document.body.append(svg);

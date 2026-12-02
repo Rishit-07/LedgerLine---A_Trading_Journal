@@ -1,3 +1,4 @@
+import {shareBadge,shareCertificate,downloadCertificate} from './share.js';
 import {node,button,formatDate} from '../../pages/workspace-ui.js';
 import {milestoneTrack,rewardLabels,ceremonyReward} from '../streak/track.js';
 import {celebrateMilestone} from '../streak/celebrate.js';
@@ -40,7 +41,12 @@ export const rewardsPage={title:'Rewards',description:'Streak rewards, free Pro 
    for(const c of certificates){
     const earned=!!c.earnedAt,card=node('div','','rw-cert'+(earned?'':' rw-locked'));
     card.append(icon(c.iconPath),node('strong',c.name),node('span',earned?'Earned '+formatDate(c.earnedAt):c.description));
-    if(earned)card.append(button('Download certificate',async()=>{try{const f=await request('/api/rewards/certificate?badge='+encodeURIComponent(c.key),'GET');const a=node('a');a.download=f.filename;a.href='data:application/pdf;base64,'+f.pdf;a.click();}catch(e){say(e.message);}}));
+    if(earned){
+     const act=(label,fn)=>button(label,async()=>{try{say(await fn()||'');}catch(e){say(e.message);}});
+     const row=node('div','','rw-cert-acts');
+     row.append(act('Download certificate',()=>downloadCertificate(request,c.key)),act('Share certificate',()=>shareCertificate(request,c.key,c.name)),act('Share badge',()=>shareBadge({name:c.name,earnedOn:formatDate(c.earnedAt),category:c.category})));
+     card.append(row);
+    }
     grid.append(card);
    }
    cs.append(grid);root.append(cs);

@@ -6,9 +6,9 @@
 .mt-card p{margin:0;color:var(--mut,inherit)}
 .mt-list{margin:0;padding:0;list-style:none;display:grid;gap:8px}
 .mt-list li{display:flex;gap:8px;align-items:flex-start}
-.mt-steps{display:grid;gap:14px}
-.mt-step{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px;border-radius:16px}
-.mt-step[data-done=true] .mt-mark{background:var(--up,#1FA971);color:#fff}
+.mnt-steps{display:grid;gap:14px}
+.mnt-step{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px;border-radius:16px}
+.mnt-step[data-done=true] .mt-mark{background:var(--up,#1FA971);color:#fff}
 .mt-mark{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--track,#e2e0d6);font-weight:700;flex:none}
 .mt-tabs{display:flex;flex-wrap:wrap;gap:8px}
 .mt-tabs .btn[aria-selected=true]{outline:2px solid var(--acc,#4F5BD5);outline-offset:1px}
