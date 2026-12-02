@@ -1,59 +1,59 @@
 import { paginate } from './pagination.js';
+import { sequenceState, validSequence } from './sequence.js';
 import { select, node, stat, metric, rate, button, message, submit, formatDate, number } from './workspace-ui.js';
 
-/* Sequence: a series of trades worked out in your own cash, tracked win by win. The risk per trade is the Kelly fraction for
-   your expected wins and reward:risk, taken from your current cash each time, so it compounds. The numbers stay on this device.
-   Cash has no currency on purpose: use whatever you trade in. It is a planning aid, not a prediction. */
+/* Sequence follows the supplied Masenilo source. Settings and outcomes stay on this device.
+   The new storage version keeps older Kelly-based histories separate from matrix-based runs. */
 function bindTradePlan(host){
-  const KEY='ledgerline:trade-plan';
-  const blank={cash:10000,trades:10,wins:4,rr:2,fraction:.25};
-  let plan={...blank},run=null;   // run: { start, cash, history: ['W'|'L'] }
+  const KEY='ledgerline:sequence:v2';
+  const blank={cash:1000,trades:15,wins:5,odds:2,compounding:false};
+  let plan={...blank},run=null;   // Recompute cash from the recorded outcomes, including after Undo.
   try{const saved=JSON.parse(localStorage.getItem(KEY)??'null');if(saved?.plan)plan={...blank,...saved.plan};if(saved?.run)run=saved.run;}catch{/* private mode */}
   const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({plan,run}));}catch{/* private mode */}};
   const money=new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const valid=(v)=>Number.isFinite(v.cash)&&v.cash>0&&Number.isInteger(v.trades)&&v.trades>=1&&v.trades<=1000&&Number.isInteger(v.wins)&&v.wins>=0&&v.wins<=v.trades&&Number.isFinite(v.rr)&&v.rr>0&&v.rr<=100;
-  function fractionOf(v){const p=v.wins/v.trades;return Math.max(0,p-(1-p)/v.rr)*v.fraction;}
-  const fields=[['cash','Initial cash','number','any',.01],['trades','Total trades','number','1',1],['wins','Expected wins (k)','number','1',0],['rr','Reward : risk','number','any',.01]];
+  if (!validSequence(plan) || (run && (!Array.isArray(run.history) || run.history.some(h => !['W','L'].includes(h))))) { plan={...blank};run=null; }
+  const fields=[['cash','Initial cash','number','any',.01],['trades','Total trades (1–100)','number','1',1],['wins','Expected wins (k)','number','1',1],['odds','Average odds (including stake)','number','any',1.01]];
   const form=document.createElement('form');form.className='n-out ws-card sz-plan-form';form.noValidate=true;
   form.append(node('h2','Your plan'));
   const inputs={};
   for(const [key,label,type,step,min] of fields){const l=document.createElement('label');l.append(label);const i=document.createElement('input');i.className='n-in';i.type=type;i.step=step;i.min=min;i.value=plan[key];i.name=key;i.inputMode='decimal';inputs[key]=i;l.append(i);form.append(l);}
-  const fr=document.createElement('label');fr.append('Fraction of Kelly');const sel=document.createElement('select');sel.className='n-in';for(const [v,t] of [[1,'Full'],[.5,'Half'],[.25,'Quarter']]){const o=new Option(t,String(v));if(v===plan.fraction)o.selected=true;sel.append(o);}fr.append(sel);form.append(fr);
+  const fr=document.createElement('label');fr.append('Balance for the next sequence');const sel=document.createElement('select');sel.className='n-in';sel.append(new Option('Initial cash','initial'),new Option('Compound remaining cash','compound'));sel.value=plan.compounding?'compound':'initial';fr.append(sel);form.append(fr);
+  form.append(node('p','Odds of 2.0 return the stake plus a net win of 1× the stake.','ws-note'));
   const row=node('div','','sz-plan-actions');const calc=button('Calculate',()=>{});calc.type='submit';calc.classList.replace('btn-secondary','btn-primary');
-  const reset=button('Reset',()=>{run=null;plan={...blank};for(const [k,i] of Object.entries(inputs))i.value=plan[k];sel.value=String(plan.fraction);keep();paint();});row.append(calc,reset);form.append(row);
+  const reset=button('Reset',()=>{run=null;plan={...blank};for(const [k,i] of Object.entries(inputs))i.value=plan[k];sel.value='initial';keep();paint();});row.append(calc,reset);form.append(row);
   const note=node('p','','ws-note sz-plan-msg');note.setAttribute('role','status');form.append(note);
   const board=node('section','','n-out ws-card sz-plan-board');
   host.append(Object.assign(node('div','','ws-columns'),{}));host.firstChild.append(form,board);
-  function readForm(){return {cash:Number(inputs.cash.value),trades:Number(inputs.trades.value),wins:Number(inputs.wins.value),rr:Number(inputs.rr.value),fraction:Number(sel.value)};}
+  function readForm(){return {cash:Number(inputs.cash.value),trades:Number(inputs.trades.value),wins:Number(inputs.wins.value),odds:Number(inputs.odds.value),compounding:sel.value==='compound'};}
   form.addEventListener('submit',(event)=>{event.preventDefault();const next=readForm();
-    if(!valid(next)){note.textContent='Check your numbers: cash above 0, whole numbers of trades and wins (wins no more than trades), and a reward:risk above 0.';return;}
-    plan=next;run={start:plan.cash,cash:plan.cash,history:[]};note.textContent='';keep();paint();});
+    if(!validSequence(next)){note.textContent='Use cash above 0, 1–100 whole trades, 1 or more expected wins up to the number of trades, and odds above 1 up to 101.';return;}
+    plan=next;run={history:[]};note.textContent='';keep();paint();});
   const cell=(label,value,cls)=>{const c=node('div','','n-in sz-cell'+(cls?' '+cls:''));c.append(node('span',label),node('b',value));return c;};
   function paint(){
     board.replaceChildren();
     if(!run){board.append(node('h2','Your sequence'),node('p','Enter your numbers and press Calculate. Then tap Win or Loss after each trade and the plan updates the next risk from your cash.','ws-note'));return;}
-    const played=run.history.length,wins=run.history.filter((h)=>h==='W').length,losses=played-wins,done=played>=plan.trades;
-    const f=fractionOf(plan),risk=run.cash*f,tp=risk*plan.rr;
-    const left=plan.trades-played,rw=Math.min(left,Math.max(0,plan.wins-wins)),rl=left-rw;
-    const est=run.cash*Math.pow(1+plan.rr*f,rw)*Math.pow(1-f,rl),estPct=(est/run.start-1)*100;
+    const state=sequenceState(plan,run.history);
+    const {played,won:wins,stake:risk,cash}=state,losses=played-wins;
+    const tp=risk*(plan.odds-1);
+    const estPct=(state.targetCash/state.start-1)*100;
     const top=node('div','','sz-plan-top');for(const [l,v] of [['Events played',played+' / '+plan.trades],['Wins',String(wins)],['Losses',String(losses)]]){const d=node('div');d.append(node('span',l),node('b',v));top.append(d);}
     const bar=node('div','','n-in sz-plan-bar');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(plan.trades));bar.setAttribute('aria-valuenow',String(played));bar.setAttribute('aria-label','Trades played');const fill=document.createElement('i');fill.style.width=(played/plan.trades*100)+'%';bar.append(fill);
-    const grid=node('div','','sz-plan-grid');grid.append(cell('Current cash',money.format(run.cash)),cell('Next risk',done?'—':money.format(risk)),cell('Est. result',(estPct>=0?'+':'')+money.format(estPct)+'%',estPct>=0?'is-up':'is-down'));
-    const target=node('div','','n-in sz-plan-tp');target.append(node('span','Take profit (TP) distance'),node('b',done?'—':money.format(tp)));
+    const grid=node('div','','sz-plan-grid');grid.append(cell('Current cash',money.format(cash)),cell('Next risk',money.format(risk)),cell('Target result',money.format(estPct)+'%'));
+    const target=node('div','','n-in sz-plan-tp');target.append(node('span','Net profit on next win'),node('b',money.format(tp)));
     const acts=node('div','','sz-plan-actions');
-    const win=button('Win',()=>{run.cash+=risk*plan.rr;run.history.push('W');keep();paint();});win.classList.replace('btn-secondary','btn-primary');
-    const loss=button('Loss',()=>{run.cash-=risk;run.history.push('L');keep();paint();});loss.classList.add('is-loss');
-    win.disabled=loss.disabled=done||f===0;
-    const undo=button('Undo last',()=>{run.history.pop();run.cash=replay();keep();paint();});undo.disabled=!played;
+    const win=button('Win',()=>{run.history.push('W');keep();paint();});win.classList.replace('btn-secondary','btn-primary');
+    const loss=button('Loss',()=>{run.history.push('L');keep();paint();});loss.classList.add('is-loss');
+    win.disabled=loss.disabled=risk<=0;
+    const undo=button('Undo last',()=>{run.history.pop();keep();paint();});undo.disabled=!run.history.length;
     acts.append(win,loss,undo);
     board.append(node('h2','Sequence'),top,bar,grid,target,acts);
-    if(f===0)board.append(node('p','With '+plan.wins+' wins in '+plan.trades+' trades at '+plan.rr+' : 1 there is no edge, so the plan risks nothing. Raise the expected wins or the reward : risk.','ws-note'));
-    else board.append(node('p','Risk each trade is '+money.format(f*100)+'% of your current cash ('+(plan.fraction===1?'full':plan.fraction===.5?'half':'quarter')+' Kelly for '+plan.wins+' wins in '+plan.trades+').','ws-note'));
-    board.append(node('p','Status: '+(done?'Complete. Start again with Calculate.':'Active'),'ws-note'));
+    board.append(node('p','Masenilo matrix for '+plan.wins+' wins in '+plan.trades+' trades at '+plan.odds+' decimal odds.','ws-note'));
+    if (plan.trades-played===plan.wins-wins) board.append(node('p','Every remaining trade must win. The source risks all remaining cash at this stage.','ws-note'));
+    board.append(node('p','Sequence '+(state.completed+1)+' active.','ws-note'));
+    if(state.last)board.append(node('p','Last sequence '+(state.last.reached?'reached its win target':'ended below its win target')+' with '+state.last.won+' wins in '+state.last.played+' trades. Final cash '+money.format(state.last.cash)+'. '+(plan.compounding&&state.last.cash>0?'The next sequence uses that balance.':'The next sequence uses initial cash.'),'ws-note'));
+    board.append(node('p','Target assumes the required wins are reached using each calculated stake.','ws-note'));
     board.append(node('p','Kept on this device only. A planning aid that uses your own numbers, not a prediction.','ws-note'));
   }
-  // Cash after the recorded results, always taken from the plan so Undo cannot drift.
-  function replay(){let c=run.start;const f=fractionOf(plan);for(const h of run.history){const r=c*f;c+=h==='W'?r*plan.rr:-r;}return c;}
   paint();
 }
 export const sizing={
