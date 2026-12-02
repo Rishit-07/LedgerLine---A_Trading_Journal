@@ -40,8 +40,8 @@ function bindTradePlan(host){
     const grid=node('div','','sz-plan-grid');grid.append(cell('Current cash',money.format(cash)),cell('Next risk',money.format(risk)),cell('Estimated profit',money.format(state.targetCash-state.start)+' ('+money.format(estPct)+'%)'));
     const target=node('div','','n-in sz-plan-tp');target.append(node('span','Take profit (TP)'),node('b',money.format(tp)));
     const acts=node('div','','sz-plan-actions');
-    const win=button('Win',()=>{run.history.push('W');keep();paint();});win.classList.replace('btn-secondary','btn-primary');
-    const loss=button('Loss',()=>{run.history.push('L');keep();paint();});loss.classList.add('is-loss');
+    const win=button('T/P',()=>{run.history.push('W');keep();paint();});win.classList.replace('btn-secondary','btn-primary');
+    const loss=button('S/L',()=>{run.history.push('L');keep();paint();});loss.classList.add('is-loss');
     win.disabled=loss.disabled=risk<=0;
     const undo=button('Undo last',()=>{run.history.pop();keep();paint();});undo.disabled=!run.history.length;
     acts.append(win,loss,undo);
