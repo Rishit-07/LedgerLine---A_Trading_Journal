@@ -1,4 +1,4 @@
-# Billing: CoinPayments (crypto only)
+# Billing: NOWPayments (crypto only)
 
 Prices are in US dollars and live in `backend/src/billing-config.js`. The landing page copy is in `frontend/src/landing-pricing.js`; a test keeps the two equal.
 
@@ -12,15 +12,19 @@ Prices are in US dollars and live in `backend/src/billing-config.js`. The landin
 **When a plan ends:** a notification 7 days and 1 day before the end date; "plan has ended" when the date passes (3 grace days to extend); then "You are back on the Free plan" once the grace is over, if nothing else keeps the account on a paid plan. The Billing page and the plan-ready screen show "Active until <date>".
 
 ## How a payment works
-1. The user picks a plan and period. The server picks the price, reserves the order, then creates a hosted CoinPayments invoice in USD. The user chooses the coin on the CoinPayments page; the price is locked for about 15 minutes.
-2. CoinPayments calls `POST /api/billing/coinpayments/webhook`. The server checks the signature (HMAC-SHA256 over the raw body, the exact registered URL, the client id and a timestamp within 5 minutes). The webhook body is never trusted: the server then fetches the invoice from CoinPayments over its own signed request and credits access only when the state is `Completed` and the total equals the order.
-3. A missed webhook is caught by a sweep that re-checks open orders every few minutes.
-4. Anything unexpected (wrong total, overpaid, unknown state) is held as **needs review**. Nothing is credited. A reviewer sees the list at `GET /api/billing/needs-review` and can credit or dismiss, and the action is logged in `admin_audit_log`.
+1. The user picks a plan and period. The server picks the price, reserves the order, then opens a hosted NOWPayments invoice in USD (`POST /v1/invoice`, fixed rate, our order id as `order_id`, and our update address as `ipn_callback_url`). The user is sent to the invoice page to choose the coin.
+2. NOWPayments calls `POST /api/billing/nowpayments/webhook` (its IPN) as the payment moves along. The server checks `x-nowpayments-sig` (HMAC-SHA512 of the body with its keys sorted, keyed with your IPN secret). The body is only a nudge: it is never trusted for status or amount.
+3. The server then fetches the payment from NOWPayments (`GET /v1/payment/{payment_id}`) and credits access only if it is for this order, in USD, at the order's price, status `finished`, and `actually_paid` is not below `pay_amount`. The payment id is saved on the order (migration 065).
+4. `partially_paid` is flagged **needs review** (never credited). `confirming`, `confirmed` and `sending` show as confirming. `expired`, `failed` and `refunded` update the order; refunded goes to review. Anything unknown goes to review.
+5. A missed update is caught by a sweep every few minutes that re-checks open orders that already have a payment id. An order with no payment id yet has had no coin chosen, so there is nothing to check.
+6. Anything unexpected is held as **needs review**. Nothing is credited. A reviewer sees the list at `GET /api/billing/needs-review` and can credit or dismiss, and the action is logged in `admin_audit_log`.
+
+NOWPayments answers an IPN within 3 seconds or retries, so the handler is fast and safe to repeat: a repeated update never credits twice. Optional extra hardening: only accept the IPN from NOWPayments' published server addresses at your host. It never replaces the signature check.
 
 ## Database guarantees
-- **Atomic:** crediting (access, intro use, invoice, log row) is one transaction. A failure rolls everything back and the webhook returns 503 so CoinPayments retries. A delivery is marked handled only after it succeeded.
+- **Atomic:** crediting (access, intro use, invoice, log row) is one transaction. A failure rolls everything back and the webhook returns 503 so NOWPayments retries. A delivery is marked handled only after it succeeded.
 - **Consistent:** the database refuses unknown payment states and a paid order with no end date, allows one invoice per order, one webhook per provider and id, and one provider invoice per order.
-- **Isolated:** each order is locked `FOR UPDATE`; each account takes an advisory lock when it picks a price or credits, so two tabs cannot both get an intro price, and two deliveries cannot both credit. No database lock is held while calling CoinPayments.
+- **Isolated:** each order is locked `FOR UPDATE`; each account takes an advisory lock when it picks a price or credits, so two tabs cannot both get an intro price, and two deliveries cannot both credit. No database lock is held while calling NOWPayments.
 - **Durable:** state is in Postgres; `payment_events` records every change (checkout, webhook, sweep, reviewer).
 
 ## Plan lifecycle
@@ -29,12 +33,12 @@ Prices are in US dollars and live in `backend/src/billing-config.js`. The landin
 - Cancelling a mentor plan only stops reminders. Crypto payments are prepaid and cannot be reversed here, so there are no refunds.
 
 ## Owner steps
-1. Create a CoinPayments account and an API integration. Set `COINPAYMENTS_CLIENT_ID`, `COINPAYMENTS_CLIENT_SECRET` and `PUBLIC_APP_URL` (public https).
-2. In CoinPayments, register the webhook `<PUBLIC_APP_URL>/api/billing/coinpayments/webhook` and subscribe to the invoice events (Pending, Paid, Completed, Timed out, Cancelled).
-3. Point payouts at your Trust Wallet (see `docs/payout-setup.md`).
-4. **Run a sandbox test before launch.** The invoice request body follows CoinPayments' public docs as far as they could be read, but it has not been run against a real account. Make a test payment for each plan and confirm access, the invoice and the receipt email.
+1. Create a NOWPayments merchant account (nowpayments.io), verify it, and create an **API key** (Store settings). In the same area create an **IPN secret key**. Set `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET` and `PUBLIC_APP_URL` (public https) in Render, not in code. There is no address to register: each invoice carries its own update address.
+2. Choose which coins you accept and set the payout wallet for each (see `docs/payout-setup.md`).
+3. Run migration **065** (`npm run db:migrate`).
+4. **Run a test before launch.** NOWPayments has a sandbox with its own keys: set `NOWPAYMENTS_API_BASE=https://api-sandbox.nowpayments.io` and the sandbox keys, pay a test invoice for each plan, and confirm access, the invoice and the receipt. The request and signature code follow NOWPayments' public guides and are covered by tests with a pretend NOWPayments, but have not run against a real account. Then switch to your live keys and remove the base override.
 5. Confirm the prices, and have an accountant confirm how GST and invoices apply to USD crypto sales. Set `BILLING_*` variables only after that.
-6. Run migrations 031, 032, 040, 050, 051, 052, 053, 054, 055, 056 and 057 (in that order; rollbacks are in `database/rollback`).
+6. Run migrations 031, 032, 040, 050, 051, 052, 053, 054, 055, 056 and 057 if you have not (in that order; rollbacks are in `database/rollback`).
 7. Keep the API process running: expired and stuck checkouts are cleaned up by `sweep()` every 5 minutes inside the server. It is skipped when `STREAK_NEON_SCHEDULE=true`, so if you set that, run the maintenance from your own scheduler instead.
 8. Set `REVIEWER_EMAIL` in production so the built-in fallback is not used.
 9. After the first real payment, check the needs-review list and the webhook log before announcing the plans.
@@ -69,5 +73,5 @@ My tickets has a New ticket form (topic, priority, subject, message) that create
 - Certificates are PDFs for every earned badge (process wording only, no results or money).
 
 ## Cancelling and coins
-- While a checkout is waiting, the payment dialog has **Open secure payment** and **Cancel payment** (`POST /api/billing/cancel`). A payment the network has already seen can't be cancelled. If funds arrive for a cancelled order they are still checked against CoinPayments and credited.
-- The coins offered on the CoinPayments page are the ones enabled on your CoinPayments account. "Litecoin Test" (LTCT) is a worthless test coin. Enable real coins and add a receiving address for each in your CoinPayments dashboard (Settings → coins).
+- While a checkout is waiting, the payment dialog has **Open secure payment** and **Cancel payment** (`POST /api/billing/cancel`). A payment the network has already seen can't be cancelled. If funds arrive for a cancelled order they are still checked against NOWPayments and credited.
+- The coins offered on the NOWPayments page are the ones enabled on your NOWPayments account. Enable the coins you want in the dashboard, and use the sandbox for test coins.

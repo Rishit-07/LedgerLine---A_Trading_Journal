@@ -14,7 +14,7 @@ The root `Dockerfile` builds only the API (`docker build -t ledgerline-api .`). 
 
 Run **one instance only**. The AI run lock, rate-limit fallback and notification streams are held in memory. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to share rate limits if you ever add a second one.
 
-Required environment: `DATABASE_URL`, `FIREBASE_PROJECT_ID` (plus the Firebase admin credentials you already use locally), `APP_URL`, `PUBLIC_APP_URL`, `FIELD_ENCRYPTION_KEY`, `NEWSLETTER_SECRET`, `MENTOR_IP_HASH_KEY`, `REVIEWER_EMAIL`, an email sender (`RESEND_API_KEY` and `EMAIL_FROM` on your own domain), an AI key (`GROQ_API_KEY` or `OPENAI_API_KEY`), and the `COINPAYMENTS_*` values. Set `TRUST_PROXY=true` only when the API sits behind a proxy you control, and check that rate limits see real visitor addresses.
+Required environment: `DATABASE_URL`, `FIREBASE_PROJECT_ID` (plus the Firebase admin credentials you already use locally), `APP_URL`, `PUBLIC_APP_URL`, `FIELD_ENCRYPTION_KEY`, `NEWSLETTER_SECRET`, `MENTOR_IP_HASH_KEY`, `REVIEWER_EMAIL`, an email sender (`RESEND_API_KEY` and `EMAIL_FROM` on your own domain), an AI key (`GROQ_API_KEY` or `OPENAI_API_KEY`), and the `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET`. Set `TRUST_PROXY=true` only when the API sits behind a proxy you control, and check that rate limits see real visitor addresses.
 
 ## 3a. Frontend on Cloudflare Workers (what is deployed)
 `frontend/wrangler.jsonc` serves `dist/client` as static assets with `not_found_handling: "single-page-application"`, and `frontend/worker.js` forwards `/api/*` to the API (`API_ORIGIN`, `PROXY_KEY` as Worker variables). Do not add a `_redirects` file with `/page /index.html 200` rules: on Workers they turn into a 307 to `/` and every page link lands on the landing page. Unknown addresses show the app's own 404 page (with `noindex`), not a server 404. Set `REVIEWER_EMAIL=rishitsunku@gmail.com` on the API.
@@ -22,7 +22,7 @@ Required environment: `DATABASE_URL`, `FIREBASE_PROJECT_ID` (plus the Firebase a
 ## 3. Frontend: Cloudflare Pages
 Build `npm run build` with `SITE_URL=https://your-domain` (and `VITE_TURNSTILE_SITE_KEY` if you use Turnstile). Publish `frontend/dist`. It contains `_headers`, `_redirects` and `404.html`.
 
-**/api forwarding is built.** The browser, the MetaTrader script and the CoinPayments webhook all use the site's own address, so `functions/api/[[path]].js` (a Pages Function) passes `/api/*` to the API. In Pages set:
+**/api forwarding is built.** The browser, the MetaTrader script and the NOWPayments update address all use the site's own address, so `functions/api/[[path]].js` (a Pages Function) passes `/api/*` to the API. In Pages set:
 - Build command `npm ci && npm run build`, build output directory `frontend/dist`, root directory the repository root (so `functions/` is found).
 - Variables: `API_ORIGIN` (the Render service address, no trailing slash), `PROXY_KEY` (a secret, `openssl rand -hex 32`), `SITE_URL`, and `VITE_TURNSTILE_SITE_KEY` if used.
 - Put the same `PROXY_KEY` on the API. With it, the API trusts the visitor address the forwarder sends, so rate limits see real visitors.

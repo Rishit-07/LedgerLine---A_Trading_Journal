@@ -1,10 +1,10 @@
-/* Billing: crypto only, through CoinPayments. Prepaid periods, nothing renews by itself.
-   Access is granted only after CoinPayments says the invoice is Completed, checked by our own signed request. */
+/* Billing: crypto only, through NOWPayments. Prepaid periods, nothing renews by itself.
+   Access is granted only after our server fetches the payment from NOWPayments and finds it finished, for our order and our price. */
 import {createHash} from 'node:crypto';
 import {verified,overview,grant,invoice,invoicePdf} from './billing-ledger.js';
 import {PERIODS,GRACE_DAYS,QUOTE_MINUTES,REMIND_DAYS,priceFor,PRICES,REWARD_DISCOUNT_PERCENT} from './billing-config.js';
 import {usableDiscount} from './rewards.js';
-import {coinpaymentsReady,createInvoice,getInvoice,verifyWebhook,classify} from './coinpayments.js';
+import {nowpaymentsReady,createInvoice,getPayment,verifyIpn,classify} from './nowpayments.js';
 import {eligibleReviewer} from './mentor-verification.js';
 import {notify} from './notifications.js';
 import {activePlan} from './entitlements.js';
@@ -31,22 +31,27 @@ async function credit(db,order,transactionId,now,source){
 const paidNotice=(pool,order,until)=>notify(pool,order.user_id,'billing',{title:labelOf(order.plan)+' is active',body:'Your access runs until '+fmt(until)+'.',target:'/billing',dedupe:'paid:'+order.id}).catch(()=>{});
 
 export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetch,now=()=>new Date()}){
- /** Apply what CoinPayments says about one order. Never trusts a webhook body for amounts or state.
-  *  The provider is asked first, outside any transaction, so no database lock is held during a network call. */
- async function settle(orderId,source='webhook'){
-  const {rows:[peek]}=await pool.query("SELECT provider_ref,price_usd_cents,paid_until FROM report_checkouts WHERE id=$1 AND method='Crypto'",[orderId]);
-  if(!peek||peek.paid_until||!peek.provider_ref)return null;
-  const result=classify(await getInvoice(env,fetcher,peek.provider_ref),peek.price_usd_cents);
+ /** Apply what NOWPayments says about one order. The update that woke us is never trusted: the payment is fetched from NOWPayments
+  *  and must be for this order, at this price, finished. `paymentId` comes from the update, or from an earlier one for the sweep.
+  *  The provider is asked outside any transaction, so no database lock is held during a network call. */
+ async function settle(orderId,source='webhook',paymentId){
+  const {rows:[peek]}=await pool.query("SELECT provider_payment_id,price_usd_cents,paid_until FROM report_checkouts WHERE id=$1 AND method='Crypto'",[orderId]);
+  if(!peek||peek.paid_until)return null;
+  const pid=String(paymentId??peek.provider_payment_id??'');
+  if(!pid)return 'waiting';   // nothing has been paid yet, so there is nothing to check
+  const result=classify(await getPayment(env,fetcher,pid),orderId,peek.price_usd_cents);
+  if(result.state==='ignore')return null;
   const db=await pool.connect();let until=null,order;
   try{
    await db.query('BEGIN');
    ({rows:[order]}=await db.query("SELECT * FROM report_checkouts WHERE id=$1 FOR UPDATE",[orderId]));
    if(order.paid_until){await db.query('COMMIT');return 'paid';}   // another delivery got here first
-   if(result.state==='paid')until=await credit(db,order,'cp-'+order.provider_ref,now(),source);
+   if(order.provider_payment_id!==pid)await db.query('UPDATE report_checkouts SET provider_payment_id=$2 WHERE id=$1',[order.id,pid]);
+   if(result.state==='paid')until=await credit(db,order,'np-'+pid,now(),source);
    else{
     const flag=['needs_review','underpaid'].includes(result.state);
     if(order.payment_state!==result.state||order.needs_review!==flag){
-     await db.query('UPDATE report_checkouts SET payment_state=$2,needs_review=$3,review_note=$4 WHERE id=$1',[order.id,result.state==='needs_review'?'needs_review':result.state,flag,result.note??null]);
+     await db.query('UPDATE report_checkouts SET payment_state=$2,needs_review=$3,review_note=$4 WHERE id=$1',[order.id,result.state,flag,result.note??null]);
      await log(db,order.id,source,result.state,result.note);
     }
    }
@@ -60,20 +65,21 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
   const chunks=[];let size=0;
   for await(const chunk of req){size+=chunk.length;if(size>65536)return send(res,413,{error:'Event too large.'});chunks.push(chunk);}
   const raw=Buffer.concat(chunks);
-  if(!verifyWebhook(raw,req.headers,env,now().getTime()))return send(res,401,{error:'Invalid signature.'});
   let event;try{event=JSON.parse(raw);}catch{return send(res,400,{error:'Unreadable event.'});}
-  const id=String(event.invoice?.id??event.invoiceId??event.id??''),key=createHash('sha256').update(raw).digest('hex');
-  if(!id)return send(res,400,{error:'Missing invoice identifier.'});
-  if((await pool.query("SELECT 1 FROM webhook_events WHERE provider='coinpayments' AND event_id=$1",[key])).rowCount)return send(res,200,{received:true,duplicate:true});
-  const {rows:[order]}=await pool.query("SELECT id FROM report_checkouts WHERE provider_ref=$1 AND method='Crypto'",[id]);
-  if(!order)return send(res,404,{error:'Order not found.'});
-  await settle(order.id);   // throws on failure, so the caller gets a 503 and CoinPayments retries
-  await pool.query("INSERT INTO webhook_events(provider,event_id) VALUES('coinpayments',$1) ON CONFLICT DO NOTHING",[key]);   // only after it was handled
+  if(!verifyIpn(event,req.headers,env))return send(res,401,{error:'Invalid signature.'});
+  const orderId=String(event.order_id??''),paymentId=String(event.payment_id??'');
+  if(!orderId||!paymentId)return send(res,400,{error:'Missing payment details.'});
+  const key=createHash('sha256').update(raw).digest('hex');
+  if((await pool.query("SELECT 1 FROM webhook_events WHERE provider='nowpayments' AND event_id=$1",[key])).rowCount)return send(res,200,{received:true,duplicate:true});
+  const {rows:[order]}=await pool.query("SELECT id FROM report_checkouts WHERE id::text=$1 AND method='Crypto'",[orderId]);
+  if(!order)return send(res,200,{received:true,ignored:true});   // not one of ours; retrying would never help
+  await settle(order.id,'webhook',paymentId);   // throws on failure, so the caller gets a 503 and NOWPayments retries
+  await pool.query("INSERT INTO webhook_events(provider,event_id) VALUES('nowpayments',$1) ON CONFLICT DO NOTHING",[key]);   // only after it was handled
   send(res,200,{received:true});
  }
 
  async function checkout(req,res,claims){
-  if(!coinpaymentsReady(env))return send(res,503,{error:'Checkout is awaiting the payment provider.'});
+  if(!nowpaymentsReady(env))return send(res,503,{error:'Checkout is awaiting the payment provider.'});
   const {data}=await readJson(req,2048);
   const plan=data?.plan??'pro',months=Number(data?.months??1);
   if(!['pro','mentor'].includes(plan)||!PERIODS.includes(months))return send(res,400,{error:'Choose a plan and a period.'});
@@ -96,18 +102,18 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     const held=await usableDiscount(db,claims.uid,now(),true);
     if(held){const full=months===12?PRICES.pro.yearly:PRICES.pro.monthly*months;price={cents:Math.round(full*(100-REWARD_DISCOUNT_PERCENT)/100),intro:0,reward:held.id};}
    }
-   ({rows:[order]}=await db.query("INSERT INTO report_checkouts(user_id,term,plan,method,months,plan_ref,price_usd_cents,intro_months,recipient,expires_at) VALUES($1,$2,$3,'Crypto',$4,'coinpayments',$5,$6,$7,$8) RETURNING id",
+   ({rows:[order]}=await db.query("INSERT INTO report_checkouts(user_id,term,plan,method,months,plan_ref,price_usd_cents,intro_months,recipient,expires_at) VALUES($1,$2,$3,'Crypto',$4,'nowpayments',$5,$6,$7,$8) RETURNING id",
     [claims.uid,months===12?'yearly':'monthly',plan,months,price.cents,price.intro,claims.email,new Date(now().getTime()+QUOTE_MINUTES*60000)]));
    if(price.reward)await db.query('UPDATE reward_vouchers SET order_id=$2 WHERE id=$1',[price.reward,order.id]);
    await log(db,order.id,'checkout','waiting',`${months} month(s), ${price.cents} cents${price.intro?' (30% off, second payment)':''}${price.reward?' (30% off, streak reward)':''}`);
    await db.query('COMMIT');
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
   try{
-   const inv=await createInvoice(env,fetcher,{order:order.id,cents:price.cents,title:`Ledgerline ${labelOf(plan)} · ${months} month${months===1?'':'s'}`,email:claims.email});
+   const inv=await createInvoice(env,fetcher,{order:order.id,cents:price.cents,title:`Ledgerline ${labelOf(plan)} · ${months} month${months===1?'':'s'}`});
    await pool.query('UPDATE report_checkouts SET provider_ref=$2,hosted_url=$3 WHERE id=$1',[order.id,inv.id,inv.link]);
    send(res,201,{id:order.id,url:inv.link,cents:price.cents,intro:price.intro>0,reward:Boolean(price.reward)});
   }catch(e){
-   console.error('CoinPayments checkout failed:',e.status??'',e.message,e.detail??'');
+   console.error('NOWPayments checkout failed:',e.status??'',e.message,e.detail??'');
    await pool.query("UPDATE report_checkouts SET payment_state='failed' WHERE id=$1",[order.id]);await log(pool,order.id,'checkout','failed','Provider refused the invoice'+(e.status?' (HTTP '+e.status+')':'')).catch(()=>{});
    send(res,502,{error:'Could not open checkout. Please try again.'});
   }
@@ -118,7 +124,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    const url=new URL(req.url,'http://localhost');
    if(url.pathname.endsWith('/webhook'))return await webhook(req,res);
    const claims=await authenticate(req,res);if(!claims)return;
-   if(url.pathname.endsWith('/overview'))return send(res,200,{...await overview(pool,claims),ready:coinpaymentsReady(env)});
+   if(url.pathname.endsWith('/overview'))return send(res,200,{...await overview(pool,claims),ready:nowpaymentsReady(env)});
    if(url.pathname.endsWith('/invoice')){
     const {rows:[row]}=await pool.query('SELECT i.* FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE i.id::text=$1 AND o.user_id=$2',[url.searchParams.get('id'),claims.uid]);
     if(!row)return send(res,404,{error:'Invoice not found.'});
@@ -156,7 +162,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
    }
    if(req.method==='POST')return await checkout(req,res,claims);
-   send(res,200,{ready:coinpaymentsReady(env),periods:PERIODS});
+   send(res,200,{ready:nowpaymentsReady(env),periods:PERIODS});
   }catch{send(res,503,{error:'Billing is temporarily unavailable.'});}
  };
 
@@ -165,7 +171,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
   const t=now();
   const {rows:gone}=await pool.query("UPDATE report_checkouts SET payment_state='expired' WHERE method='Crypto' AND payment_state='waiting' AND expires_at<$1 AND paid_until IS NULL RETURNING id",[new Date(t.getTime()-30*60000)]);
   for(const g of gone)await log(pool,g.id,'sweep','expired','Checkout window closed');
-  const {rows:stuck}=await pool.query("SELECT id FROM report_checkouts WHERE method='Crypto' AND payment_state IN ('waiting','confirming') AND provider_ref IS NOT NULL AND paid_until IS NULL AND created_at>$1 LIMIT 20",[new Date(t.getTime()-24*36e5)]);
+  const {rows:stuck}=await pool.query("SELECT id FROM report_checkouts WHERE method='Crypto' AND payment_state IN ('waiting','confirming','underpaid') AND provider_payment_id IS NOT NULL AND paid_until IS NULL AND created_at>$1 LIMIT 20",[new Date(t.getTime()-24*36e5)]);
   for(const o of stuck)await settle(o.id,'sweep').catch(()=>{});
   // The latest paid order per account and plan decides whether to remind.
   const {rows:latest}=await pool.query("SELECT DISTINCT ON (user_id,plan) id,user_id,plan,paid_until,renewal_action FROM report_checkouts WHERE method='Crypto' AND paid_until IS NOT NULL ORDER BY user_id,plan,paid_until DESC");

@@ -226,7 +226,7 @@ const routes = new Map([
   ['/api/admin',{methods:['GET'],handler:adminHub.handler}],
   ['/api/admin-users',{methods:['GET','POST'],handler:adminUsers.handler}],
   ['/api/admin-audit',{methods:['GET'],handler:adminUsers.audit}],
-  ['/api/billing/coinpayments/webhook',{methods:['POST'],handler:billing}],
+  ['/api/billing/nowpayments/webhook',{methods:['POST'],handler:billing}],
   ['/api/reports',{methods:['GET'],handler:reports}],
   ['/api/ai/report',{methods:['POST','DELETE'],handler:reports}],
   ['/api/reports/preferences',{methods:['GET','PUT'],handler:reports}],

@@ -21,7 +21,7 @@ export function receiptSheet(payment,{request,onClose,note}={}){
   ['Paid on',stamp(payment.paid_at||payment.created_at)],
   ['Plan',(names[payment.plan]||payment.plan)+' · '+period(payment.months)],
   ['Active until',formatDate(payment.paid_until)],
-  ['Method','Crypto via CoinPayments'],
+  ['Method','Crypto via NOWPayments'],
   ['Transaction',payment.transaction_id||'—'],
   ['Status',payment.refunded?'Refunded':'Paid']
  ];

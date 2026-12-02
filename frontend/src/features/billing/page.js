@@ -75,7 +75,7 @@ export const billing={
    const crypto=el('crypto');crypto.replaceChildren();
    if(plan!=='free'){
     const box=node('section','','ws-card n-out bill-section');crypto.append(box);
-    box.append(node('p','Prepaid access paid in crypto. Nothing renews by itself, and periods add to what you already have. You choose the coin on the secure CoinPayments page; the price is locked for 15 minutes.'),node('h3','Period'));
+    box.append(node('p','Prepaid access paid in crypto. Nothing renews by itself, and periods add to what you already have. You choose the coin on the secure NOWPayments page. If a payment is not completed in time, start a new one.'),node('h3','Period'));
     const group=node('div','','bill-options');box.append(group);
     choices(group,[1,3,12].map(n=>{const p=price(plan,n);return [n,n+' month'+(n===1?'':'s')+' · '+money(p.total)+(p.intro?' · 30% off':'')];}),months,n=>{months=n;term=n===12?'yearly':'monthly';paint();});
    }
