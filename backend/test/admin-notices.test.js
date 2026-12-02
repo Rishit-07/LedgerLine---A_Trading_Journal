@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { createAdminUsersApi } from '../src/admin-users.js';
+
+/** Runs one admin action against a fake database and returns the notifications that were written. */
+async function run(body) {
+  const notices = [];
+  const answer = (sql, params = []) => {
+    if (/INSERT INTO notifications/.test(sql)) { notices.push({ kind: params[1], title: params[3], body: params[4], target: params[5] }); return { rows: [{ id: '1', kind: params[1], title: params[3], body: params[4], target_url: params[5], actor_id: null }], rowCount: 1 }; }
+    return { rows: [{ ok: 1 }], rowCount: 1 };
+  };
+  const client = { query: async (sql, params) => answer(sql, params), release() {} };
+  const pool = { query: async (sql, params) => answer(sql, params), connect: async () => client };
+  const auth = { updateUser: async () => {}, revokeRefreshTokens: async () => {} };
+  const api = createAdminUsersApi(pool, { authenticate: async () => ({ uid: 'admin1', admin: true, email_verified: true, email: (process.env.REVIEWER_EMAIL || 'rishitsunku@gmail.com') }), auth });
+  const request = Readable.from([Buffer.from(JSON.stringify(body))]);
+  Object.assign(request, { method: 'POST', url: '/api/admin/users', headers: { 'content-type': 'application/json' } });
+  let status = 0;
+  const response = { writeHead(code) { status = code; }, end() {} };
+  await api.handler(request, response);
+  return { status, notices };
+}
+
+const base = { uid: 'user1', reason: 'Checked by an admin' };
+
+test('granting Pro tells the person and carries the unlock marker', async () => {
+  const { status, notices } = await run({ ...base, action: 'grant', plan: 'pro', days: 30 });
+  assert.equal(status, 200);
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].kind, 'billing');
+  assert.equal(notices[0].target, '/billing?unlock=pro');
+  assert.match(notices[0].title, /Pro plan was added/);
+});
+test('suspending and restoring an account each send a security notice', async () => {
+  const off = await run({ ...base, action: 'suspend' });
+  const on = await run({ ...base, action: 'unsuspend' });
+  assert.equal(off.notices[0].kind, 'security');
+  assert.match(off.notices[0].title, /suspended/);
+  assert.match(on.notices[0].title, /restored/);
+});
+test('ending a plan, signing out everywhere and vouchers are all announced', async () => {
+  for (const [action, pattern] of [['end_plan', /plan was ended/], ['revoke_sessions', /signed out everywhere/], ['grant_voucher', /voucher was added/]]) {
+    const { status, notices } = await run({ ...base, action });
+    assert.equal(status, 200, action);
+    assert.equal(notices.length, 1, action);
+    assert.match(notices[0].title, pattern, action);
+  }
+});
+test('the admin reason is never put in the notice', async () => {
+  const { notices } = await run({ ...base, reason: 'Suspected chargeback fraud', action: 'suspend' });
+  assert.ok(!/fraud|chargeback/i.test(notices[0].title + notices[0].body));
+});
