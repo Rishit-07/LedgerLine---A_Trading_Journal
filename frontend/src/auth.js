@@ -1,3 +1,4 @@
+import { workspaceMorphPath } from './pages/workspace-soft-path.js';
 import { tourReplayDestination, tourRequestFor } from './tour-replay.js';
 import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
 import {clubInviteDestination,clubInvitePageHash} from './features/clubs/invite-route.js';
@@ -438,9 +439,15 @@ export async function renderAccountPage(path, landing, appPages) {
     path='/'+section;
   }
   if ([subscriptionsPath,'/rewards','/streak','/messages','/history','/plan','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach','/calendar'].includes(path)) {
-    const { renderWorkspace } = await import('./pages/workspace.js');
-    await renderWorkspace(landing, { path, request, uid:user.uid, name:account.displayName || user.displayName, email:user.email, plan:account.plan,
-      photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
+    const options = { path, request, uid:user.uid, name:account.displayName || user.displayName, email:user.email, plan:account.plan,
+      photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) };
+    if (workspaceMorphPath(new URL(location.href), location.origin)) {
+      const { startWorkspaceSoftNavigation } = await import('./pages/workspace-soft-nav.js');
+      await startWorkspaceSoftNavigation(landing, options);
+    } else {
+      const { renderWorkspace } = await import('./pages/workspace.js');
+      await renderWorkspace(landing, options);
+    }
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }

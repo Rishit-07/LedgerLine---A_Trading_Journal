@@ -18,7 +18,7 @@ export function prepareTradingShell(template) {
 }
 
 /** The sidebar's Streak link shows a small count while invites or battle challenges wait for an answer. */
-export function bindSocialPin(page, request) {
+export function bindSocialPin(page, request, signal) {
   const pin = page.querySelector('[data-social-pin]');
   if (!request) return;
   const refresh = () => !pin ? Promise.resolve() : request('/api/streak/social','GET')
@@ -45,10 +45,11 @@ export function bindSocialPin(page, request) {
   };
   const refreshChat = () => request('/api/chat?unread=1', 'GET').then(({ unread }) => paintChat(unread)).catch(() => {});
   const onChat = (event) => { if (!page.isConnected) removeEventListener('ledgerline:chat-unread', onChat); else paintChat(event.detail); };
-  addEventListener('ledgerline:chat-unread', onChat);
+  addEventListener('ledgerline:chat-unread', onChat, { signal });
   void refresh();
   void refreshChat();
   const timer = setInterval(() => { if (!page.isConnected) clearInterval(timer); else if (!document.hidden) { void refresh(); void refreshChat(); } }, 15000);
+  signal?.addEventListener('abort', () => clearInterval(timer), { once: true });
 }
 
 export function paintTradingShell(page, dashboard, streak = dashboard.streak) {
@@ -68,7 +69,7 @@ export const bindWorkspaceAccount = bindAccountMenu;
 
 const menuIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg>';
 
-export function bindWorkspaceMenu(page) {
+export function bindWorkspaceMenu(page, signal) {
   const menu = page.querySelector('[data-dash-menu]');
   const nav = page.querySelector('.dash-navigation');
   const sidebar = page.querySelector('.dash-sidebar');
@@ -131,14 +132,15 @@ export function bindWorkspaceMenu(page) {
     if (open) (nav.querySelector('a[aria-current="page"]') || nav.querySelector('a'))?.focus({ preventScroll: true });
     else if (restore) (phone.matches ? menu : trigger).focus({ preventScroll: true });
   };
-  phone.addEventListener('change', () => changeMenu(false));
+  phone.addEventListener('change', () => changeMenu(false), { signal });
   if (typeof ResizeObserver === 'function') {
     const drawerObserver = new ResizeObserver(() => {
       if (page.hasAttribute('data-menu-open')) positionDrawer();
     });
     drawerObserver.observe(trigger);
     drawerObserver.observe(document.documentElement);
-    addEventListener('pagehide', (event) => { if (!event.persisted) drawerObserver.disconnect(); });
+    addEventListener('pagehide', (event) => { if (!event.persisted) drawerObserver.disconnect(); }, { signal });
+    signal?.addEventListener('abort', () => drawerObserver.disconnect(), { once: true });
   }
   sync(false);
   menu.addEventListener('click', () => changeMenu(!page.hasAttribute('data-menu-open'), true));
@@ -178,7 +180,7 @@ export function bindWorkspaceMenu(page) {
   }
 }
 
-export function mountWorkspace(landing, { mode, title, description, content, action = '', name, email, plan, photoUrl, signOut }) {
+export function mountWorkspace(landing, { mode, title, description, content, action = '', name, email, plan, photoUrl, signOut, signal, morph = false }) {
   const template = document.createElement('template');
   template.innerHTML = dashboardMarkup.trim();
   const sidebar = template.content.querySelector('.dash-sidebar');
@@ -206,9 +208,9 @@ export function mountWorkspace(landing, { mode, title, description, content, act
       <p class="dash-status" data-workspace-status role="status"></p>
       ${content}
     </main>${searchDialog.outerHTML}
-  </div>`);
-  bindWorkspaceAccount(page, { name, email, plan, photoUrl, signOut, status: page.querySelector('[data-workspace-status]') });
-  bindWorkspaceMenu(page);
+  </div>`, { animate: !morph });
+  bindWorkspaceAccount(page, { name, email, plan, photoUrl, signOut, status: page.querySelector('[data-workspace-status]'), signal });
+  bindWorkspaceMenu(page, signal);
   bindWorkspaceSearch(page);
   return page;
 }

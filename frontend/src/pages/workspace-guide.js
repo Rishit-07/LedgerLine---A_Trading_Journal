@@ -4,7 +4,7 @@ import { mountTourSpotlight, visibleSpotlightTarget } from './tour-spotlight.js'
 import { workspaceGuideTargets } from './workspace-guide-targets.js';
 import './workspace-guide.css';
 
-export function bindWorkspaceGuide(page,path,request) {
+export function bindWorkspaceGuide(page,path,request,signal) {
   if (!Object.hasOwn(workspaceGuides,path)||!request) return;
   const head=page.querySelector('main > :is(.workspace-heading,.streak-page-header,.ad-head)');
   if (!head) return;
@@ -51,6 +51,6 @@ export function bindWorkspaceGuide(page,path,request) {
       }
     } catch {/* Optional guidance never prevents the page from working. */}
   }
-  if(document.hidden)document.addEventListener('visibilitychange',show);
+  if(document.hidden)document.addEventListener('visibilitychange',show,{signal});
   else void show();
 }

@@ -1,0 +1,16 @@
+/* Keep the toolbar stable and morph the old workspace heading into the new one. */
+:root[data-workspace-morph] .workspace-page > main > .dash-toolbar {
+  view-transition-name: ledgerline-workspace-toolbar;
+}
+:root[data-workspace-morph] .workspace-page > main > .workspace-heading {
+  view-transition-name: ledgerline-workspace-heading;
+}
+:root[data-workspace-morph]::view-transition-group(*) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(.2,.8,.2,1);
+}
+:root[data-workspace-morph]::view-transition-old(root) { animation: 150ms ease-out both workspace-morph-out; }
+:root[data-workspace-morph]::view-transition-new(root) { animation: 240ms cubic-bezier(.2,.8,.2,1) both workspace-morph-in; }
+:root[data-workspace-morph] .workspace-page > main > :not(dialog) { animation: none; }
+@keyframes workspace-morph-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes workspace-morph-in { from { opacity: 0; transform: translateY(8px); } }

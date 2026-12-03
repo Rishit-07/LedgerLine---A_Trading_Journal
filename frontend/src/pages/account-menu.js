@@ -26,7 +26,7 @@ const link = ([href,label,icon]) => '<a class="am-row" href="'+href+'">'+svg(ico
 const avatar = '<span class="dash-avatar am-avatar" aria-hidden="true"><span data-account-initials></span><img data-account-photo alt="" width="42" height="42" referrerpolicy="no-referrer" hidden></span>';
 
 // A disclosure rather than an ARIA application menu: linked pages and actions use their native semantics.
-export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, status, destination='/', compact=false }) {
+export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, status, destination='/', compact=false, signal }) {
   const slot = page.querySelector('[data-account-slot]');
   if (!slot) return;
   slot.innerHTML = `<div class="am" data-dash-account>
@@ -77,7 +77,7 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
     }
   }
   [...panel.querySelectorAll('a[href]')].find(a=>a.pathname===location.pathname)?.setAttribute('aria-current','page');
-  bindPageTheme(account);
+  bindPageTheme(account,signal);
   let open = false, animation;
   const shouldAnimate = () => typeof panel.animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   function fit() {
@@ -122,12 +122,12 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
   });
   account.addEventListener('focusout',event=>{if(!account.contains(event.relatedTarget))setOpen(false);});
   const outside=event=>{if(!account.contains(event.target))setOpen(false);};
-  document.addEventListener('pointerdown',outside);
-  window.addEventListener('scroll',fit,{passive:true});
-  window.addEventListener('resize',fit);
-  window.visualViewport?.addEventListener('resize',fit);
-  window.visualViewport?.addEventListener('scroll',fit,{passive:true});
-  window.addEventListener('pagehide',()=>setOpen(false));
+  document.addEventListener('pointerdown',outside,{signal});
+  window.addEventListener('scroll',fit,{passive:true,signal});
+  window.addEventListener('resize',fit,{signal});
+  window.visualViewport?.addEventListener('resize',fit,{signal});
+  window.visualViewport?.addEventListener('scroll',fit,{passive:true,signal});
+  window.addEventListener('pagehide',()=>setOpen(false),{signal});
   signOutButton.addEventListener('click',async()=>{
     signOutButton.disabled=true;
     try { await signOut();location.replace(destination); }

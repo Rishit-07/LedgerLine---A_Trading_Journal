@@ -7,6 +7,8 @@
 .nav-scrim { position: fixed; inset: 0; z-index: 99; background: color-mix(in srgb, var(--ink) 38%, transparent); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
 .dashboard-page[data-menu-open] .nav-scrim { opacity: 1; pointer-events: auto; }
 .nav-current { display: none; }
+.dashboard-page .dash-sidebar .dash-navigation { scrollbar-width: none; }
+.dashboard-page .dash-sidebar .dash-navigation::-webkit-scrollbar { display: none; }
 
 /* The menu button that sits in the page toolbar */
 .dash-toolbar .nav-trigger { gap: 10px; padding-inline: 16px; min-height: 48px; border-radius: 999px; font: 400 21px/1 'Instrument Serif', Georgia, serif; letter-spacing: .01em; }

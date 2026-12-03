@@ -94,7 +94,7 @@ export const calendar = {
         <div class="ws-stack" data-calendar-catalysts></div></section>
     </div></div>` + dialog;
   },
-  bind(page,{data,request}) {
+  bind(page,{data,request,signal}) {
     const loadCalendar = () => request('/api/calendar','GET');
     const panel=select(page,'[data-calendar-selected]');
     const economic=select(page,'[data-calendar-week-events]'),corporate=select(page,'[data-calendar-catalysts]');
@@ -265,6 +265,7 @@ export const calendar = {
     }
     void refreshFeeds();
     const refresh=setInterval(()=>{if(!page.isConnected)clearInterval(refresh);else if(!document.hidden)void refreshFeeds();},300000);
-    window.addEventListener('pagehide',()=>clearInterval(refresh),{once:true});
+    window.addEventListener('pagehide',()=>clearInterval(refresh),{once:true,signal});
+    signal?.addEventListener('abort',()=>clearInterval(refresh),{once:true});
   },
 };

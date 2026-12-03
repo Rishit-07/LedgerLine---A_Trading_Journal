@@ -36,7 +36,7 @@ export const plan={
       <div class="ws-actions plan-pagination"><button class="btn btn-secondary" type="button" data-plan-back>Back</button>
         <button class="btn btn-primary" type="button" data-plan-next>Next</button></div></section>
       <section class="n-out ws-card"><h2>Yesterday</h2><p>Closed trades only.</p><div class="ws-stack" data-yesterday></div></section></aside></div>`,
-  async bind(page,{ data,request }){
+  async bind(page,{ data,request,signal }){
     const form=select(page,'[data-full-plan]'), status=select(page,'[data-full-plan-status]');
     const steps=[...page.querySelectorAll('[data-plan-step]')];
     const panes=[...page.querySelectorAll('[data-plan-pane]')];
@@ -135,7 +135,7 @@ export const plan={
     const {plan:current}=await request(planEndpoint,'GET');
     render(current);form.hidden=false;
     void request('/api/calendar/day?'+new URLSearchParams({date:data.today,view:'market'}),'GET').then(({marketHours})=>{
-      if(!['published','live'].includes(marketHours?.status))return;
+      if(signal?.aborted||!['published','live'].includes(marketHours?.status))return;
       const clock=select(page,'[data-plan-market-clock]');
       const paint=()=>{
         const now=Date.now();
@@ -147,7 +147,8 @@ export const plan={
       };
       paint();
       const timer=setInterval(paint,30000);
-      addEventListener('pagehide',()=>clearInterval(timer),{once:true});
+      addEventListener('pagehide',()=>clearInterval(timer),{once:true,signal});
+      signal?.addEventListener('abort',()=>clearInterval(timer),{once:true});
     }).catch(()=>{});
     form.addEventListener('submit',(event)=>{
       const action=event.submitter?.value??'save';
