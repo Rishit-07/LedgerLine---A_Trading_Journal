@@ -12,7 +12,7 @@ export function bindTicketMotion(ticket) {
 
   stage.addEventListener('pointermove', (event) => {
     if (reduce.matches || !finePointer.matches || event.pointerType !== 'mouse') return;
-    if (stage.querySelector('input:focus, .au-consent a:focus')) return;
+    if (stage.querySelector('input:focus, .signup-disclosure a:focus')) return;
     const bounds = stage.getBoundingClientRect();
     const x = (event.clientX - bounds.left) / bounds.width - 0.5;
     const y = (event.clientY - bounds.top) / bounds.height - 0.5;
@@ -21,7 +21,7 @@ export function bindTicketMotion(ticket) {
   });
   stage.addEventListener('pointerleave', resetTilt);
   stage.addEventListener('focusin', (event) => {
-    if (!event.target.matches('input, .au-consent a')) return;
+    if (!event.target.matches('input, .signup-disclosure a')) return;
     resetTilt();
     flip?.cancel();
   });

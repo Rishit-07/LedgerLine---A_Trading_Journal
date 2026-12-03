@@ -30,7 +30,7 @@ export const legalDocuments = {
       ],
       [
         'Your rights',
-        'Depending on where you live you can ask us to confirm what we hold, give you a copy, correct it, delete it, limit or object to some uses, or withdraw consent you gave. Most of this is in Settings, Data and privacy; for anything else write to [privacy contact email]. We answer within [number] days. If we turn a request down we tell you why. You can also complain to your local data-protection authority.',
+        'In Settings, under Data and privacy, you can download account records, change optional settings, or request account deletion. You can correct profile details from your profile. For other requests about your data, use the Data request topic on the Support page or email ledgerline.team@gmail.com.',
       ],
       [
         'Transfers outside your country',
@@ -54,7 +54,7 @@ export const legalDocuments = {
       ],
       [
         'Consent, access and erasure',
-        'We process your data only for the purposes listed in the notice you saw at sign-up. You can withdraw consent, ask to see, correct or erase your data, and nominate someone to act for you if you cannot, from Settings, Data and privacy. Withdrawing consent may stop features that depend on it. Before we delete data we tell you at least 48 hours ahead.',
+        'New accounts must confirm they are 18 or older, accept the Terms and acknowledge this Privacy Policy. This does not opt you into optional uses. Turn off page counts in Cookie settings, change the AI review setting under Data and privacy, or unsubscribe from the newsletter using its unsubscribe link. Contact us about data rights that do not have an in-app control.',
       ],
       [
         'Grievance officer',
@@ -62,7 +62,7 @@ export const legalDocuments = {
       ],
       [
         'Adults only',
-        'Ledgerline is for people aged 18 or over. We do not knowingly collect data from anyone under 18 and we do not offer a way to give verifiable parental consent. If we learn an account belongs to someone under 18 we close it and delete its data.',
+        'Ledgerline is for people aged 18 or over. Before opening a new journal, we ask you to confirm that you are 18 or older. This is a self-declaration; we do not ask for a birth date or ID at signup and do not offer a parental-consent flow. If you believe a child is using Ledgerline, contact us through Support or ledgerline.team@gmail.com.',
       ],
       [
         'If something goes wrong',
@@ -90,6 +90,8 @@ export const legalDocuments = {
         'Payments and plan periods',
         'Paid plans are paid in cryptocurrency through NOWPayments. Prices are in US dollars, and the amount in your coin is shown on the NOWPayments page when you pay. You buy a period (one month, three months or a year) and it ends when the period ends. Nothing renews automatically and nothing is charged later without you. We remind you 7 days and 1 day before the end. After the end you have 3 days of grace, then the account returns to Free and you keep everything you logged. A Mentor space becomes read-only and its join links pause. An introductory price applies only where the Plans page says so. Prices exclude any tax unless shown, and we issue an invoice for each payment. [GST and invoice wording to be confirmed.]',
       ],
+      ['Digital delivery', 'There is no physical delivery. Your paid features unlock in Ledgerline after the payment is confirmed. You can check payment status in Subscriptions. If you have paid but your plan has not unlocked, contact support.'],
+      ['Cancelling a payment', 'You can cancel an unpaid checkout from Subscriptions. If you already sent funds, check the payment status or contact support before starting again. Paid plan periods do not renew automatically.'],
       [
         'Refunds',
         'Crypto payments cannot be reversed by us automatically, so purchases are not refundable by default. If you paid the wrong amount or were charged twice, contact support and we will review it; a payment we cannot match to an order is held for review and not credited until we do. If we agree to a refund, we send it in cryptocurrency to a wallet address you give us (never to a card or bank), record it against your order, and end the access that payment gave if the whole payment is refunded. [Confirm refund terms with a lawyer.]',
@@ -121,7 +123,7 @@ export const legalDocuments = {
       ['What this covers', 'Cookies and similar storage (local storage, session storage and IndexedDB) are small pieces of data a website keeps in your browser. This page lists everything Ledgerline keeps there, so the list matches what the code does.'],
       [
         'Essential storage (always on)',
-        'These are needed to sign you in and keep the service safe, so they do not ask for consent.\nSign-in session: Firebase Authentication keeps your signed-in session on this device, until you sign out.\nTwo-step sign-in: a short-lived token for the current browser tab, if you use two-step sign-in.\nTerms acceptance: records that you accepted these terms while creating your account, until sign-up finishes.\nPayment in progress: remembers the order you are paying for in this tab so the page can show its status.\nNotification device ID: a random ID that lets this browser receive your notifications, if you turn them on.\nInterface hints: small flags such as "this approval notice was already shown" and the Ledger bot timing in this tab, so a notice is not repeated.\nYour storage choice: remembers what you picked in the banner.',
+        'These are needed to sign you in and keep the service safe, so they do not ask for consent.\nSign-in session: Firebase Authentication keeps your signed-in session on this device, until you sign out.\nTwo-step sign-in: a short-lived token for the current browser tab, if you use two-step sign-in.\nSignup confirmation: temporarily remembers your confirmation in this tab while you finish setting up your account.\nPayment in progress: remembers the order you are paying for in this tab so the page can show its status.\nNotification device ID: a random ID that lets this browser receive your notifications, if you turn them on.\nInterface hints: small flags such as "this approval notice was already shown" and the Ledger bot timing in this tab, so a notice is not repeated.\nYour storage choice: remembers what you picked in the banner.',
       ],
       [
         'Preferences (only if you allow them)',

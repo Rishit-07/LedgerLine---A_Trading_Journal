@@ -107,6 +107,7 @@ export function settingsMarkup(notifications) {
       ${accountAction({ title:'Cookie settings', detail:'Manage optional preferences and analytics.', icon:'settings', attrs:'data-cookie-settings' })}
       ${accountAction({ title:'Portfolio visibility', detail:'Choose which sections visitors can see.', icon:'portfolio', href:'#portfolio' })}
       ${accountAction({ title:'Privacy policy', detail:'Learn how LedgerLine handles your data.', icon:'security', href:'/privacy' })}
+      ${accountAction({ title:'Data request or grievance', detail:'Get help with a privacy request you can’t complete here.', icon:'security', href:'/support#contact' })}
     </div><div class="account-panel-divider"><div class="lb-setting"><div><strong>Club activity status</strong><small>Show a green dot to members of the club you’re viewing. Off by default.</small></div><button type="button" class="n-switch n-in" role="switch" aria-checked="false" aria-label="Show my online status in Clubs" data-club-presence-preference disabled><span class="n-knob"></span></button></div><p role="status" data-club-presence-preference-status></p></div>
     <div class="account-panel-divider"><h3>AI preferences</h3><label><input type="checkbox" data-report-consent disabled> Allow AI reviews to use my aggregated trading records</label><p data-consent-status role="status"></p></div>
     <div class="account-panel-divider"><h3>Export your data</h3><div class="account-action-list">

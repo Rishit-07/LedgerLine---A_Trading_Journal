@@ -16,7 +16,8 @@ import { getAuth } from 'firebase-admin/auth';
 import pg from 'pg';
 import { databaseConnectionString } from './database-connection.js';
 import { isEmail, readJson, send } from './http.js';
-import { TERMS_VERSION, createAccountDataApi, recordTerms } from './account-data.js';
+import { createAccountDataApi } from './account-data.js';
+import { acceptsSignup, createNewAccount, hasAccount } from './signup.js';
 import { LIMITS, clientAddress, createRateLimiter, createSharedLimiter, limitClassFor, safely } from './guard.js';
 import { createDashboardHandler, createTradeHandler } from './dashboard.js';
 import { createLayoutApi } from './dashboard-layout.js';
@@ -98,7 +99,11 @@ const twoStepEnabled = async (uid) => {
 export const forgetTwoStep = (uid) => twoStepCache.delete(uid);
 const devices = createDeviceSessions(pool, { authenticate: (...args) => authenticateRequest(...args), notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 
-async function authenticateRequest(request, response, { skipSecondStep = false, skipDevice = false } = {}) {
+function signupRequired(response) {
+  send(response, 403, { error: 'Confirm you are 18 or older and accept the terms to create your Ledgerline account.', reason: 'signup_required' });
+}
+
+async function authenticateRequest(request, response, { skipSecondStep = false, skipDevice = false, allowUnenrolled = false } = {}) {
   const token = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) {
     send(response, 401, { error: 'Sign in to continue.' });
@@ -122,6 +127,10 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
     send(response, 403, { error: 'Verify your email address to continue.' });
     return;
   }
+  if (!allowUnenrolled && !(await hasAccount(pool, claims.uid))) {
+    signupRequired(response);
+    return;
+  }
   // Accounts that turned on two-step sign-in need the code entered for this sign-in before anything else.
   claims.mfa = false;
   if (await twoStepEnabled(claims.uid)) {
@@ -141,19 +150,15 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
     }));
     if (blocked) { send(response, blocked.status, blocked.body); return; }
   }
-  chat?.touch?.(claims.uid);
+  if (!allowUnenrolled) chat?.touch?.(claims.uid);
   return claims;
 }
 
 async function loadAccount(request, response) {
-  const claims = await authenticateRequest(request, response);
+  const claims = await authenticateRequest(request, response, { allowUnenrolled: true });
   if (!claims) return;
   const { uid } = claims;
-  // Sign-up sends which terms version was ticked; the server records it with its own clock.
-  if (request.headers['content-type']) {
-    const { data } = await readJson(request, 1024);
-    if (data?.terms === TERMS_VERSION) await recordTerms(pool, uid, data.terms).catch(() => console.error('Could not record the terms acceptance.'));
-  }
+  const signup = request.headers['content-type'] ? await readJson(request, 1024) : {};
   const find = `SELECT a.created_at AS "createdAt", p.display_name AS "displayName",
     p.onboarded_at IS NOT NULL AS "onboardingCompleted", encode(p.profile_picture,'base64') AS avatar FROM ledgerline_accounts a
     LEFT JOIN user_profile p ON p.user_id = a.firebase_uid WHERE a.firebase_uid = $1`;
@@ -170,17 +175,12 @@ async function loadAccount(request, response) {
       send(response, 200, await accountSummary(existing.rows[0]));
       return;
     }
+    if (!acceptsSignup(signup.data)) {
+      signupRequired(response);
+      return;
+    }
     const welcome = prepareWelcome(mailConfig, claims);
-    const created = await pool.query(`
-      WITH account AS (
-        INSERT INTO ledgerline_accounts (firebase_uid) VALUES ($1)
-        ON CONFLICT (firebase_uid) DO NOTHING RETURNING firebase_uid, created_at
-      ), welcome AS (
-        INSERT INTO ledgerline_welcome_emails (firebase_uid, payload)
-        SELECT firebase_uid, $2::jsonb FROM account WHERE $2::jsonb IS NOT NULL
-      )
-      SELECT created_at FROM account
-    `, [uid, welcome]);
+    const created = await createNewAccount(pool, uid, welcome);
     const result = created.rowCount
       ? { createdAt: created.rows[0].created_at, displayName: null, onboardingCompleted: false }
       : (await pool.query(find, [uid])).rows[0];
@@ -198,7 +198,7 @@ const identify = async (request) => {
   if (!token) return null;
   try {
     const claims = await auth.verifyIdToken(token);
-    return claims.email_verified === true && claims.email ? claims : null;
+    return claims.email_verified === true && claims.email && await hasAccount(pool, claims.uid) ? claims : null;
   } catch { return null; }
 };
 const chat = createChat(pool, { authenticate: authenticateRequest, auth, notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });

@@ -22,6 +22,7 @@ import { bindTicketMotion } from './pages/ticket-motion.js';
 import { animateSignInChart } from './pages/sign-in-chart.js';
 import { renderEmailVerification } from './pages/email-verification.js';
 import signInMarkup from './pages/sign-in.html?raw';
+import { clearSignup, pendingSignup, rememberSignup, signupAcceptance, signupDisclosure } from './pages/signup-disclosure.js';
 import { showWelcome } from './pages/welcome.js';
 import { roomPath } from './features/community/routes.js';
 import '@fontsource/instrument-serif/latin-400.css';
@@ -75,7 +76,8 @@ function renderSignIn(landing, next, startWithSignup = false) {
   const form = page.querySelector('form');
   const password = form.elements.password;
   const passwordToggle = form.querySelector('.au-password-toggle');
-  const consent = form.elements.consent;
+  form.querySelector('[data-signup-disclosure]').innerHTML = signupDisclosure;
+  const { adult, consent } = form.elements;
   const displayName = form.elements.displayName;
   const google = page.querySelector('[data-google]');
   const modes = [...page.querySelectorAll('[data-auth-mode]')];
@@ -165,7 +167,8 @@ function renderSignIn(landing, next, startWithSignup = false) {
     });
     password.autocomplete = creating ? 'new-password' : 'current-password';
     ticket.classList.toggle('is-signup', creating);
-    consent.required = creating;
+    adult.required = consent.required = creating;
+    if (!creating) adult.checked = consent.checked = false;
     displayName.required = creating;
     if (creating) password.minLength = 10;
     else password.removeAttribute('minlength');
@@ -199,6 +202,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
     if (submitting || accepted) return;
     submitting = true;
     const submittedVersion = editVersion;
+    const confirmedSignup = creating && adult.checked && consent.checked;
     message.hidden = true;
     fields.forEach(clearField);
     actions.forEach((control) => {
@@ -208,6 +212,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
     try {
       const credential = await action();
       const { user } = credential;
+      if (confirmedSignup) rememberSignup(user.uid);
       const isNewUser = getAdditionalUserInfo(credential)?.isNewUser === true;
       accepted = true;
       if (user.emailVerified !== true) {
@@ -278,6 +283,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
       void authenticate(() => signInWithEmailAndPassword(auth, email, secret));
       return;
     }
+    if (!adult.reportValidity() || !consent.reportValidity()) return;
     const name = displayName.value.trim();
     if (!name) {
       showError('Enter your name to create an account.', ['displayName']);
@@ -285,7 +291,6 @@ function renderSignIn(landing, next, startWithSignup = false) {
     }
     void authenticate(async () => {
       const result = await createUserWithEmailAndPassword(auth, email, secret);
-      rememberTerms();
       await updateProfile(result.user, { displayName: name }).catch(() => {
         // Profile naming is optional after account creation.
       });
@@ -293,11 +298,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
     });
   });
   google.addEventListener('click', () => {
-    if (creating && !consent.checked) {
-      consent.reportValidity();
-      return;
-    }
-    if (creating) rememberTerms();
+    if (creating && (!adult.reportValidity() || !consent.reportValidity())) return;
     void authenticate(() => signInWithPopup(auth, new GoogleAuthProvider()));
   });
   updateMode();
@@ -317,16 +318,9 @@ export async function authenticatedRequest(user, path, method, body) {
   return data;
 }
 
-// The terms version ticked at sign-up. Sent once with the first account load, so the server can record it.
-const TERMS_VERSION = '2026-11';
-function rememberTerms() {
-  try { localStorage.setItem('ledgerline-terms', TERMS_VERSION); } catch { /* storage unavailable */ }
-}
-function requestAccount(user, onWaking) {
-  let terms = null;
-  try { terms = localStorage.getItem('ledgerline-terms'); } catch { /* storage unavailable */ }
-  const load = () => authenticatedRequest(user, '/api/account', 'PUT', terms ? { terms } : undefined)
-    .then((account) => { try { localStorage.removeItem('ledgerline-terms'); } catch { /* ignore */ } return account; });
+function requestAccount(user, onWaking, acceptance = pendingSignup(user.uid)) {
+  const load = () => authenticatedRequest(user, '/api/account', 'PUT', acceptance)
+    .then((account) => { clearSignup(user.uid); return account; });
   // A sleeping free host needs up to a minute to wake: retry server errors and timeouts a few times.
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   return load().catch(async (first) => {
@@ -342,8 +336,67 @@ function requestAccount(user, onWaking) {
   });
 }
 
+function renderSignupConfirmation(previous, user, next) {
+  document.title = 'Finish setting up your account | Ledgerline';
+  const page = mountPage(previous, `
+    <main class="n-root auth-page pending-page verification-page">
+      <div class="n-out">
+        <a href="/">Ledgerline</a>
+        <h1 tabindex="-1">Finish setting up your account</h1>
+        <p>Ledgerline is for adults. Confirm the details below to open your journal.</p>
+        <form>
+          ${signupDisclosure}
+          <div class="verification-actions">
+            <button type="submit" class="btn btn-primary">Create my account</button>
+            <button type="button" class="btn btn-secondary" data-leave>Sign out</button>
+          </div>
+          <p class="verification-status" role="status"></p>
+        </form>
+      </div>
+    </main>`);
+  page.querySelector('h1').focus({ preventScroll: true });
+  const form = page.querySelector('form');
+  const status = form.querySelector('[role="status"]');
+  const buttons = [...form.querySelectorAll('button')];
+  const setBusy = (busy) => buttons.forEach((button) => { button.disabled = busy; });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (buttons[0].disabled || !form.elements.adult.checked || !form.elements.consent.checked) return;
+    setBusy(true);
+    status.textContent = 'Creating your account…';
+    try {
+      await requestAccount(user, () => { status.textContent = 'Waking up the server…'; }, signupAcceptance);
+      location.replace(next);
+    } catch (error) {
+      status.textContent = error.reason === 'signup_required'
+        ? 'Reload this page to get the latest signup notice, then try again.'
+        : 'We couldn’t create your account right now. Please try again.';
+      setBusy(false);
+    }
+  });
+  form.querySelector('[data-leave]').addEventListener('click', async () => {
+    setBusy(true);
+    try {
+      await signOutCleanly(() => signOut(auth));
+      clearSignup(user.uid);
+      location.replace('/auth');
+    } catch {
+      status.textContent = 'We couldn’t sign you out. Please try again.';
+      setBusy(false);
+    }
+  });
+}
+
 async function enterVerified(page, user, next) {
-  const account = await requestAccount(user).catch(() => null);
+  const account = await requestAccount(user).catch((error) => {
+    if (error.reason === 'signup_required') return error;
+    // Keep existing MFA/device recovery and network retry behavior on the destination.
+    return null;
+  });
+  if (account?.reason === 'signup_required') {
+    renderSignupConfirmation(page, user, next);
+    return;
+  }
   const invite = next.startsWith('/dashboard?') ? streakInviteCode(next.slice('/dashboard'.length)) : '';
   const subscription=subscriptionNext(next);
   const club=clubInviteDestination(next);
@@ -370,7 +423,8 @@ export async function renderAccountPage(path, landing, appPages) {
     const [nextPath, nextQuery] = (destination ?? '').split('?', 2);
     const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
       ? destination : streakInvitePath('/dashboard',invite));
-    if (user?.emailVerified === true) location.replace(next);
+    if (user?.emailVerified === true && parameters.get('complete') === '1') await enterVerified(landing, user, next);
+    else if (user?.emailVerified === true) location.replace(next);
     else if (user) verifyEmail(landing, user, next, false);
     else renderSignIn(landing, next, Boolean(invite && parameters.get('mode') === 'signup'));
     return;
@@ -396,7 +450,14 @@ export async function renderAccountPage(path, landing, appPages) {
     wakingNotice.setAttribute('role', 'status');
     wakingNotice.innerHTML = '<main class="auth-shell"><div class="auth-card"><h1>Opening your journal</h1><p class="auth-lead">Waking up the server, just a moment…</p></div></main>';
     document.body.append(wakingNotice);
+  }).catch((error) => {
+    if (error.reason === 'signup_required') return error;
+    throw error;
   }).finally(() => { wakingNotice?.remove(); });
+  if (account.reason === 'signup_required') {
+    renderSignupConfirmation(landing, user, location.pathname + location.search + location.hash);
+    return;
+  }
   // The admin account lives in the admin console, not in the trading app.
   if (account.admin === true) {
     location.replace(tourReplayDestination('/admin', location.search) ?? '/admin');

@@ -11,8 +11,7 @@ export function renderLegal(landing) {
   const article = page.querySelector('.legal-article');
   const links = [...tabs.querySelectorAll('a')];
   const titles = page.querySelectorAll('[data-legal-title]');
-  const notice =
-    'Questions about this document? Contact [legal contact email]. Operator: [company name and registered address]. Draft, not legal advice: have a lawyer review before relying on it. Adapted in part from the CC0 templates by General Legal, PC.';
+  const notice = 'Questions about this document? Email ledgerline.team@gmail.com or use the support form. Adapted in part from the CC0 templates by General Legal, PC.';
   let activeDocument;
 
   function setDocument() {
@@ -59,7 +58,11 @@ export function renderLegal(landing) {
     });
     const contact = document.createElement('p');
     contact.className = 'legal-contact n-in';
-    contact.textContent = notice;
+    contact.textContent = notice + ' ';
+    const help = document.createElement('a');
+    help.href = '/support#contact';
+    help.textContent = key === 'terms' ? 'Contact support about a subscription' : 'Submit a data request or grievance';
+    contact.append(help);
     toc.replaceChildren(...items);
     article.replaceChildren(...cards, contact);
   }

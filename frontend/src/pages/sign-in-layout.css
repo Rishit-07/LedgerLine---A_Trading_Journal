@@ -57,10 +57,6 @@
 .auth-page .is-signup .n-input {
   padding-block: 11px;
 }
-.auth-page .is-signup .au-consent {
-  padding-block: 8px;
-  margin-bottom: 9px;
-}
 .auth-page .is-signup :is([data-google], button[type='submit']) {
   min-height: 46px !important;
 }
@@ -121,25 +117,22 @@
 .auth-page .au-chart {
   width: min(590px, calc(100% - 88px));
 }
-.auth-page .au-consent {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  margin-bottom: 14px;
+.signup-disclosure {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 8px 12px 6px;
+  border: 0;
   border-radius: 16px;
   color: var(--sub);
-  font: 600 12px/1.6 var(--font-sans);
+  font: 600 13px/1.45 var(--font-sans);
 }
-.au-consent input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  accent-color: var(--acc);
-}
-.au-consent a {
-  color: var(--acc);
-}
+.signup-disclosure legend { padding: 0 4px; font-weight: 700; color: var(--ink); }
+.signup-disclosure p { margin: 0 0 5px; }
+.signup-disclosure label { display: flex; align-items: center; gap: 9px; min-height: 40px; }
+.signup-disclosure input { flex: none; width: 18px; height: 18px; accent-color: var(--acc); }
+.signup-disclosure input:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.signup-signin-note { margin: 0 0 10px; color: var(--sub); font: 600 12px/1.45 var(--font-sans); }
+.signup-disclosure a, .signup-signin-note a { color: var(--acc); text-decoration: underline; }
 .auth-page .n-field {
   transition: box-shadow 180ms ease;
 }

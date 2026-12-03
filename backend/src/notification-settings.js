@@ -84,8 +84,6 @@ export function createNotificationSettingsApi(pool, authenticate) {
       const { rows: [c] } = await pool.query('SELECT count(*)::int AS n FROM push_tokens WHERE user_id=$1 AND device_id<>$2', [claims.uid, data.deviceId]);
       if (c.n >= 10) return send(response, 409, { error: 'Too many devices. Remove one first.' });
       await pool.query(
-        `INSERT INTO ledgerline_accounts(firebase_uid) VALUES($1) ON CONFLICT DO NOTHING`, [claims.uid]);
-      await pool.query(
         `INSERT INTO push_tokens(user_id,device_id,token) VALUES($1,$2,$3)
          ON CONFLICT (user_id,device_id) DO UPDATE SET token=$3, last_seen=now()`, [claims.uid, data.deviceId, data.token]);
     }

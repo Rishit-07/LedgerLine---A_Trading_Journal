@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import { readJson, send } from './http.js';
 import { decryptField } from './field-crypto.js';
 
-export const TERMS_VERSION = '2026-11';
 const OWNER_COLUMNS = ['user_id', 'firebase_uid', 'owner_id', 'author_id'];
 const MAX_ROWS_PER_TABLE = 50_000;
 const SECRET_TABLES = new Set(['user_totp', 'totp_recovery_codes', 'admin_user_notes']);
@@ -88,15 +87,6 @@ export async function deleteAccount(pool, uid) {
   } finally {
     client.release();
   }
-}
-
-/** Record that this account accepted the current terms and privacy notice at sign-up. The time is the server's, never the client's. */
-export async function recordTerms(db, uid, version) {
-  if (version !== TERMS_VERSION) return;
-  await db.query(
-    `INSERT INTO terms_acceptances (user_id, document, version, method)
-     SELECT $1, d, $2, 'signup_checkbox' FROM unnest(ARRAY['terms','privacy']) d
-     ON CONFLICT (user_id, document, version) DO NOTHING`, [uid, version]);
 }
 
 export function createAccountDataApi(pool, authenticate, firebaseAuth) {

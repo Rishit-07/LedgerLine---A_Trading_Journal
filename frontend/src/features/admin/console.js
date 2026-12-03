@@ -65,6 +65,10 @@ export async function renderAdminConsole(path, landing) {
       data = await request(endpoint, 'GET');
     }
   } catch (error) {
+    if (error.reason === 'signup_required') {
+      location.replace('/auth?' + new URLSearchParams({ next: tourReplayDestination(path, location.search) ?? path, complete: '1' }));
+      return;
+    }
     if ([401, 403, 404].includes(error.status)) {
       const { renderNotFound } = await import('../screens/notfound.js');
       renderNotFound(landing);
