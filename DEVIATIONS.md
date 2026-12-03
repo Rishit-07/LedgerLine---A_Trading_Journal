@@ -95,7 +95,10 @@ Things built differently from the design boards, or not built. Each needs your d
 - The month calendar shows days journaled, rest days and market-closed days that protected the streak. It does not show freezes the user can buy, because the app has none.
 
 ## Clubs community feed
-- Joined clubs open to a LinkedIn-inspired Feed with a club identity, a post composer, recent discussions and challenges, and a member panel. Existing Discover, Forum, Challenges, and Members views remain. Likes are separate from challenge check-ins.
+- Clubs opens to a three-column joined-club feed with a compose card and separate text, photo, short video, and article controls. Each club has a cover, an avatar group ordered by role, a member count, and a members view. Owners control rules, roles, and delegated moderation. Existing Discover, Forum, Challenges, and Members views remain. Likes remain separate from challenge check-ins.
+
+## Profile and Settings
+- The account hub uses a profile preview and actionable settings rows inspired by the supplied references. LedgerLine tools and settings remain; profile-strength scoring cards are intentionally omitted.
 
 ## Messages
 - A Reddit-inspired chronological layout adds an Unread filter, mobile inbox and chat views, drafts while the Messages page remains open, history search and pagination, and quoted replies with a jump to the original.

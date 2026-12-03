@@ -1,3 +1,7 @@
+import { clubMediaQuota } from './club-uploads.js';
+import { clubGovernance } from './club-governance.js';
+
+const governanceActions = ['rules','role_save','role_delete','role_assign','member_remove','member_ban','member_unban'];
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 function requireField(ok, message, status = 400) {
   if (!ok) throw Object.assign(new Error(message), { status });
@@ -20,6 +24,7 @@ export function communityApi(query) {
 export function groupStore(query,kind){
   if(!['club','space'].includes(kind))throw Error('Invalid group type');
   const table=kind+'s',fk=kind+'_id';
+  const governance=kind==='club'?clubGovernance(query):null;
   const entitled = owner => `EXISTS(SELECT 1 FROM mentor_entitlements e JOIN mentor_verifications v USING(user_id)
     WHERE e.user_id=${owner} AND v.status='approved' AND e.active AND (e.expires_at IS NULL OR e.expires_at>now()))`;
   async function mentorState(uid){
@@ -37,18 +42,55 @@ export function groupStore(query,kind){
       FROM (SELECT to_regclass('club_post_likes') AS rel) target`,[]);
     return Boolean(row?.enabled);
   }
+  async function mediaReady() {
+    if(kind!=='club')return false;
+    const [row]=await query(`SELECT
+      has_table_privilege(banners,'SELECT') AND has_table_privilege(banners,'INSERT') AND
+      has_table_privilege(banners,'UPDATE') AND has_table_privilege(banners,'DELETE') AND
+      has_table_privilege(details,'SELECT') AND has_table_privilege(details,'INSERT') AS enabled
+      FROM (SELECT to_regclass('club_banners') AS banners, to_regclass('club_post_details') AS details) target`,[]);
+    return Boolean(row?.enabled);
+  }
+  async function checkMediaQuota(uid,added,replacing=null) {
+    if(!added)return;
+    await query("SELECT pg_advisory_xact_lock(hashtextextended('club-uploads:'||$1,0))",[uid]);
+    const [{ bytes }]=await query(`SELECT
+      coalesce((SELECT sum(octet_length(image)) FROM club_banners WHERE uploaded_by=$1 AND club_id IS DISTINCT FROM $2::uuid),0) +
+      coalesce((SELECT sum(octet_length(media_data)) FROM club_post_details WHERE uploaded_by=$1),0) AS bytes`,
+      [uid,replacing]);
+    requireField(Number(bytes)+added<=clubMediaQuota,'Your club media limit is 30 MB.',413);
+  }
+  async function getUpload(uid,{banner,media,id}) {
+    requireField(await mediaReady(),'This club file is unavailable.',404);
+    if(banner!==null){
+      requireField(uuid.test(banner),'Club banner not found.',404);
+      const [file]=await query(`SELECT 'image/jpeg' AS type, encode(b.image,'base64') AS data FROM club_banners b
+        JOIN clubs c ON c.id=b.club_id WHERE c.id=$1 AND (c.visibility='public' OR
+        EXISTS(SELECT 1 FROM club_members m WHERE m.club_id=c.id AND m.user_id=$2))`,[banner,uid]);
+      requireField(file,'Club banner not found.',404);
+      return file;
+    }
+    requireField(uuid.test(id)&&/^[1-9]\d{0,17}$/.test(media),'Club post media not found.',404);
+    const [file]=await query(`SELECT d.media_type AS type, encode(d.media_data,'base64') AS data
+      FROM club_post_details d JOIN club_posts p ON p.id=d.post_id
+      JOIN club_members m ON m.club_id=p.club_id AND m.user_id=$3
+      WHERE p.id=$1 AND p.club_id=$2 AND d.media_data IS NOT NULL`,[media,id,uid]);
+    requireField(file,'Club post media not found.',404);
+    return file;
+  }
   async function groups(uid,selectedId=null) {
-    const likesEnabled=await likesReady();
+    const likesEnabled=await likesReady(),mediaEnabled=await mediaReady();
     const clubs = await query(`SELECT ${kind==='space'?`c.topic,c.student_level,c.member_cap,c.cohort_start,c.cohort_end,c.space_rules,
       (SELECT json_build_object('display_name',v.display_name,'topics',v.topics,'bio',v.bio,'verified',true,'photo',(SELECT encode(profile_picture,'base64') FROM user_profile WHERE user_id=v.user_id)) FROM mentor_verifications v WHERE v.user_id=c.owner_id AND v.status='approved') AS mentor_profile,`:''} c.id::text,c.name,c.location,c.description,c.owner_id=$1 AS owner,
       c.join_mode AS "joinMode",c.visibility, ${kind==='space'?'NOT '+entitled('c.owner_id'):'false'} AS "readOnly", CASE WHEN c.owner_id=$1 THEN c.invite_code END AS code,
       EXISTS(SELECT 1 FROM ${kind}_requests r WHERE r.${fk}=c.id AND r.user_id=$1) AS pending,
       m.stats_opt_in AS "statsOptIn",m.user_id IS NOT NULL AS joined,(SELECT count(*)::int FROM ${kind}_members WHERE ${fk}=c.id) AS members
+      ${mediaEnabled ? ", (c.visibility='public' OR m.user_id IS NOT NULL) AND EXISTS(SELECT 1 FROM club_banners b WHERE b.club_id=c.id) AS banner" : ''}
       FROM ${table} c LEFT JOIN ${kind}_members m ON m.${fk}=c.id AND m.user_id=$1
       WHERE m.user_id IS NOT NULL OR ($2='club' AND (c.visibility='public' OR c.id=$3 OR EXISTS
         (SELECT 1 FROM club_requests pending WHERE pending.club_id=c.id AND pending.user_id=$1)))
       ORDER BY (c.id=$3) DESC NULLS LAST,(m.user_id IS NOT NULL) DESC,c.created_at DESC,c.id`,[uid,kind,uuid.test(selectedId??'')?selectedId:null]);
-    const topics = await query(`SELECT t.id::text,t.${fk}::text AS "groupId",t.kind,t.body,t.created_at AS "createdAt",p.display_name AS author, encode(p.profile_picture,'base64') AS avatar,
+    const topics = await query(`SELECT t.id::text,t.${fk}::text AS "groupId",t.kind,t.body,t.created_at AS "createdAt",${governance?'t.author_id AS "authorUid",':''}p.display_name AS author, encode(p.profile_picture,'base64') AS avatar,
       EXISTS(SELECT 1 FROM ${kind}_checkins WHERE topic_id=t.id AND user_id=$1) AS checked,
       (SELECT count(*)::int FROM ${kind}_checkins k JOIN ${kind}_members cm ON cm.${fk}=c.id AND cm.user_id=k.user_id WHERE k.topic_id=t.id) AS completions,
       coalesce((SELECT json_agg(json_build_object('author',rp.display_name,'avatar',encode(rp.profile_picture,'base64'),'body',r.body) ORDER BY r.id)
@@ -58,18 +100,35 @@ export function groupStore(query,kind){
           JOIN club_members cm ON cm.club_id=t.club_id AND cm.user_id=reaction.user_id WHERE reaction.topic_id=t.id)
         ELSE 0 END AS likes,
         EXISTS(SELECT 1 FROM club_post_likes reaction WHERE reaction.topic_id=t.id AND reaction.user_id=$1) AS liked` : ''}
+      ${mediaEnabled ? `, coalesce(details.format,'text') AS format, details.title, details.media_type AS "mediaType"` : ''}
       FROM ${kind}_posts t JOIN ${table} c ON c.id=t.${fk} JOIN ${kind}_members m ON m.${fk}=c.id AND m.user_id=$1
+      ${mediaEnabled ? 'LEFT JOIN club_post_details details ON details.post_id=t.id' : ''}
       JOIN user_profile p ON p.user_id=t.author_id ORDER BY t.id DESC`,[uid]);
-    const members=await query(`SELECT cm.${fk}::text AS "groupId",p.display_name AS name,encode(p.profile_picture,'base64') AS avatar,cm.joined_at AS "joinedAt",
+    const members=await query(`SELECT cm.${fk}::text AS "groupId",${kind==='club'?'cm.user_id AS uid,':''}p.display_name AS name,encode(p.profile_picture,'base64') AS avatar,cm.joined_at AS "joinedAt",
       CASE WHEN ${kind==='space'?'cm.stats_opt_in AND c.owner_id=$1':'false'} THEN
         (SELECT round(100.0*count(*) FILTER(WHERE kept)/nullif(count(*),0)) FROM trade_checks WHERE user_id=cm.user_id) END AS adherence,
       c.owner_id=cm.user_id AS host FROM ${kind}_members cm JOIN ${table} c ON c.id=cm.${fk}
       JOIN user_profile p ON p.user_id=cm.user_id WHERE EXISTS
       (SELECT 1 FROM ${kind}_members self WHERE self.${fk}=c.id AND self.user_id=$1)
       ORDER BY (c.owner_id=cm.user_id) DESC,cm.joined_at`,[uid]);
+    const tools=governance?await governance.snapshot(uid):null;
+    const delegated=Object.entries(tools?.governance??{}).filter(([,value])=>value.permissions.includes('requests')).map(([id])=>id);
     const requests=await query(`SELECT r.user_id AS member,r.${fk}::text AS "groupId",p.display_name AS name FROM ${kind}_requests r
-      JOIN ${table} g ON g.id=r.${fk} JOIN user_profile p ON p.user_id=r.user_id WHERE g.owner_id=$1`,[uid]);
-    return {groups:clubs,topics,members,requests,...(kind==='space'?{mentor:await mentorState(uid)}:{likesEnabled})};
+      JOIN ${table} g ON g.id=r.${fk} JOIN user_profile p ON p.user_id=r.user_id
+      WHERE g.owner_id=$1${governance?' OR g.id::text=ANY($2::text[])':''}`,governance?[uid,delegated]:[uid]);
+    if(governance){
+      const rank=new Map((tools?.rosterRoles??[]).map((role)=>[role.clubId+':'+role.uid,role]));
+      for(const person of members){
+        const role=rank.get(person.groupId+':'+person.uid);
+        Object.assign(person,{roleId:role?.roleId??null,roleName:role?.roleName??(person.host?'Owner':'Member'),priority:role?.priority??(person.host?101:0)});
+      }
+      members.sort((a,b)=>b.priority-a.priority||a.name?.localeCompare(b.name??'')||0);
+    }
+    const [viewer]=kind==='club'?await query(`SELECT user_id AS uid,display_name AS name,encode(profile_picture,'base64') AS avatar
+      FROM user_profile WHERE user_id=$1`,[uid]):[];
+    return {groups:clubs,topics,members,requests,...(kind==='space'?{mentor:await mentorState(uid)}:{
+      likesEnabled,mediaEnabled,viewer,governanceEnabled:tools.governanceEnabled,governance:tools.governance,
+    })};
   }
   async function change(uid, input) {
     const {action,body,topicId} = input;
@@ -102,8 +161,13 @@ export function groupStore(query,kind){
           INSERT INTO space_members(user_id,space_id) SELECT $1,id FROM created`,[uid,input.name.trim(),input.description.trim(),input.location.trim(),joinMode,input.topic??'General',input.studentLevel??'All levels',cap,start,end,input.spaceRules??'Keep discussions educational.']);
         return groups(uid);
       }
-      await query(`WITH created AS (INSERT INTO ${table}(owner_id,name,description,location,join_mode,visibility) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id)
-        INSERT INTO ${kind}_members(user_id,${fk}) SELECT $1,id FROM created`,[uid,input.name.trim(),input.description.trim(),input.location.trim(),joinMode,visibility]);
+      if(input.banner){
+        requireField(await mediaReady(),'Club banner uploads are not available yet.',409);
+        await checkMediaQuota(uid,input.banner.bytes.length);
+      }
+      const [created]=await query(`WITH created AS (INSERT INTO ${table}(owner_id,name,description,location,join_mode,visibility) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id)
+        INSERT INTO ${kind}_members(user_id,${fk}) SELECT $1,id FROM created RETURNING ${fk}::text AS id`,[uid,input.name.trim(),input.description.trim(),input.location.trim(),joinMode,visibility]);
+      if(input.banner)await query('INSERT INTO club_banners(club_id,uploaded_by,image) VALUES($1,$2,$3)',[created.id,uid,input.banner.bytes]);
     } else {
       if(action==='join' && input.code){
         requireField(uuid.test(input.code),'Enter a valid invite code.');
@@ -112,6 +176,11 @@ export function groupStore(query,kind){
       requireField(uuid.test(id),'Choose a '+label+'.');
       const [group]=await query(`SELECT owner_id,join_mode,invite_code, ${kind==='space'?'member_cap,':''} ${kind==='space'?entitled('owner_id'):'true'} AS writable FROM ${table} WHERE id=$1 FOR UPDATE`,[id]);
       requireField(group,'Group unavailable.',403);
+      if(governance&&governanceActions.includes(action)){
+        await governance.change(uid,{...input,id},group.owner_id);
+        return groups(uid,id);
+      }
+      if(governance&&action==='join')requireField(!await governance.banned(id,uid),'You cannot join this club.',403);
       if(kind==='space'&&action==='report'){
         requireField(validText(input.reason,600)&&uid!==group.owner_id,'Describe the issue.');
         const member=await query('SELECT 1 FROM space_members WHERE space_id=$1 AND user_id=$2',[id,uid]);requireField(member.length,'Join the space first.',403);
@@ -128,7 +197,9 @@ export function groupStore(query,kind){
         requireField(typeof input.enabled==='boolean','Choose a sharing preference.');
         rows=await query('UPDATE space_members SET stats_opt_in=$3 WHERE user_id=$1 AND space_id=$2 RETURNING space_id',[uid,id,input.enabled]);
       }else if(['approve','decline'].includes(action)){
-        requireField(group.owner_id===uid,'Only the host can manage requests.',403);
+        const canManage=group.owner_id===uid || (governance&&await governance.can(uid,id,'requests',group.owner_id));
+        requireField(canManage,'You don’t have access to manage join requests.',403);
+        if(governance&&action==='approve')requireField(!await governance.banned(id,input.member),'This person is banned from the club.',403);
         rows=await query(`DELETE FROM ${kind}_requests WHERE ${fk}=$1 AND user_id=$2 RETURNING user_id`,[id,input.member]);
         if(rows.length && action==='approve')await query(`INSERT INTO ${kind}_members(user_id,${fk}) VALUES($1,$2) ON CONFLICT DO NOTHING`,[input.member,id]);
       }else if(action==='join' && group.join_mode==='request' && (kind==='space'||input.code!==group.invite_code)){
@@ -141,6 +212,29 @@ export function groupStore(query,kind){
           ON CONFLICT(user_id,${fk}) DO UPDATE SET user_id=excluded.user_id RETURNING ${fk}`,[uid,id,kind]);
       } else if(action==='leave') {
         rows=await query(`DELETE FROM ${kind}_members m USING ${table} c WHERE m.user_id=$1 AND m.${fk}=c.id AND c.id=$2 AND $3='${kind}' AND c.owner_id<>$1 RETURNING c.id`,[uid,id,kind]);
+      } else if(kind==='club' && action==='post_remove'){
+        requireField(/^[1-9]\d{0,17}$/.test(topicId),'Choose a valid discussion post.');
+        const [post]=await query(`SELECT p.author_id FROM club_posts p
+          JOIN club_members m ON m.club_id=p.club_id AND m.user_id=$1
+          WHERE p.club_id=$2 AND p.id=$3 AND p.kind='discussion'`,[uid,id,topicId]);
+        requireField(post,'Discussion post not found.',404);
+        if(post.author_id!==uid&&group.owner_id!==uid){
+          const tools=await governance.snapshot(uid);
+          const actor=tools.governance[id];
+          const target=tools.rosterRoles.find((role)=>role.clubId===id&&role.uid===post.author_id);
+          requireField(post.author_id!==group.owner_id&&actor?.permissions.includes('remove')&&actor.viewerPriority>(target?.priority??0),
+            'Your role does not allow you to remove this post.',403);
+        }
+        rows=await query("DELETE FROM club_posts WHERE id=$1 AND club_id=$2 AND kind='discussion' RETURNING id",[topicId,id]);
+      } else if(kind==='club' && action==='banner') {
+        requireField(group.owner_id===uid,'Only the club host can change its banner.',403);
+        requireField(await mediaReady(),'Club banner uploads are not available yet.',409);
+        if(input.banner){
+          await checkMediaQuota(uid,input.banner.bytes.length,id);
+          await query(`INSERT INTO club_banners(club_id,uploaded_by,image) VALUES($1,$2,$3)
+            ON CONFLICT(club_id) DO UPDATE SET uploaded_by=excluded.uploaded_by,image=excluded.image`,[id,uid,input.banner.bytes]);
+        }else await query('DELETE FROM club_banners WHERE club_id=$1',[id]);
+        return groups(uid,id);
       } else if(kind==='club' && action==='reaction') {
         requireField(typeof input.liked==='boolean'&&/^[1-9]\d{0,17}$/.test(topicId),'Choose a valid discussion reaction.');
         requireField(await likesReady(),'Post likes are not available yet.',409);
@@ -155,9 +249,21 @@ export function groupStore(query,kind){
         requireField(['discussion','goal','reply','check','uncheck',...(kind==='space'?['announcement']:[])].includes(action),'Unknown community action.');
         const member=`FROM ${table} c JOIN ${kind}_members m ON m.${fk}=c.id AND m.user_id=$1 WHERE c.id=$2 AND $3='${kind}'`;
         if(['discussion','goal','announcement'].includes(action)) {
-          requireField(validText(body,600),'Enter up to 600 characters.');
+          const format=kind==='club'&&action==='discussion'?(input.format??'text'):'text';
+          requireField(['text','photo','video','article'].includes(format),'Choose a valid post format.');
+          if(format!=='text')requireField(await mediaReady(),'This post format is not available yet.',409);
+          const max=format==='article'?4000:600, media=format==='photo'||format==='video';
+          if(media){
+            requireField(typeof body==='string'&&body.length<=max,'Enter up to 600 characters for the caption.');
+            requireField(input.media?.bytes?.length,'Choose a file to share.');
+            await checkMediaQuota(uid,input.media.bytes.length);
+          } else requireField(validText(body,max),'Enter up to '+max+' characters.');
+          if(format==='article')requireField(validText(input.title,100),'Enter an article title of up to 100 characters.');
           rows=await query(`INSERT INTO ${kind}_posts(author_id,${fk},kind,body) SELECT $1,c.id,$4,$5 ${member}
             AND ($4='discussion' OR c.owner_id=$1) RETURNING id`,[uid,id,kind,action,body.trim()]);
+          if(rows.length&&format!=='text')await query(`INSERT INTO club_post_details(post_id,uploaded_by,format,title,media_type,media_data)
+            VALUES($1,$2,$3,$4,$5,$6)`,[rows[0].id,uid,format,format==='article'?input.title.trim():null,
+            media?input.media.type:null,media?input.media.bytes:null]);
           if(kind==='space' && rows.length && action!=='discussion')
             await query(`INSERT INTO ${action==='goal'?'space_assignments':'space_announcements'}(post_id) VALUES($1)`,[rows[0].id]);
         } else {
@@ -178,5 +284,5 @@ export function groupStore(query,kind){
     }
     return groups(uid);
   }
-  return {groups,change};
+  return {groups,change,getUpload};
 }

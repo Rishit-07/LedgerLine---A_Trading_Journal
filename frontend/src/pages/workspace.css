@@ -103,7 +103,7 @@
 [data-workspace-mode=calendar] .dash-calendar-day,[data-workspace-mode=calendar] .dash-calendar-week { min-height:76px; }
 .workspace-page .dash-sidebar-log { text-align:center; }
 .workspace-streak { display:inline-flex; align-items:center; gap:6px; color:var(--warn,#b45b25); text-decoration:none; }
-.workspace-profile { display:grid; place-items:center; text-decoration:none; border-radius:50%; }
+.workspace-profile.btn { display:grid; place-items:center; text-decoration:none; box-sizing:border-box; flex:none; width:50px; min-width:50px; height:50px; min-height:50px; padding:0; aspect-ratio:1; border-radius:50%; }
 .workspace-profile .dash-avatar { width:42px; height:42px; }
 .workspace-profile .dash-avatar img { width:100%; height:100%; }
 .journal-workspace { display:grid; gap:17px; }

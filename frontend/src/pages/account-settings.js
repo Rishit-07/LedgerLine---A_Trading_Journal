@@ -6,6 +6,9 @@ import { portfolioPath, portfolioVisibilityMarkup, fillPortfolioVisibility, read
 import { markets, submit, formValues } from './workspace-ui.js';
 import { savePop, localPop } from '../features/ledger-bot/index.js';
 import { metatraderMarkup, bindMetaTrader } from '../features/metatrader/panel.js';
+import { accountAction, accountAvatarMarkup, accountIcon, accountInitials, accountTags, animateAccountEntry, bindAccountSignOut } from './account-ui.js';
+import './account-pages.css';
+import { bindAccountDevices, devicesMarkup } from './account-devices.js';
 
 const sections = [
   ['account','Account','user'],['metatrader','MetaTrader','briefcase-business'],['rules','Trading rules','list-checks'],
@@ -22,36 +25,159 @@ const iconPaths = {
   'credit-card':'M3 7h18v14H3z M8 7V4h8v3 M3 12h18'
 };
 const saveButton = '<button class="btn btn-primary">Save changes</button><p role="status"></p>';
-const panel = (key,title,content) => `<section class="n-out account-panel" data-preference="${key}" hidden><h2>${title}</h2>${content}</section>`;
+const panel = (key,title,content) => `<section class="n-out account-panel account-preference-panel" id="account-setting-${key}" aria-labelledby="account-heading-${key}" data-preference="${key}" hidden><h2 id="account-heading-${key}">${title}</h2>${content}</section>`;
+const settingsGroups = [
+  { title:'Your account', ids:['account','portfolio','security','devices','billing'] },
+  { title:'Workspace', ids:['metatrader','rules','notifications','appearance'] },
+  { title:'Privacy', ids:['privacy'] },
+];
+const profileDetails = accountAction({ title:'Profile details', detail:'Update your display name and trading markets.', icon:'edit', attrs:'data-edit-profile aria-haspopup="dialog" aria-controls="account-edit-dialog"' });
+const profilePicture = accountAction({ title:'Profile picture', detail:'Upload a new picture or remove the current one.', icon:'image', attrs:'data-edit-picture aria-haspopup="dialog" aria-controls="account-edit-dialog"' });
+
+function settingsSection([id,label,icon]) {
+  return `<button type="button" class="btn btn-ghost" aria-controls="account-setting-${id}" aria-pressed="false" data-pref-tab="${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[icon]}"/></svg><span>${label}</span></button>`;
+}
+
+function editProfileDialog() {
+  return `<dialog class="n-out dash-dialog account-edit-dialog" id="account-edit-dialog" aria-labelledby="account-edit-title" aria-describedby="account-edit-description">
+    <header class="account-edit-heading">
+      <div><span class="account-eyebrow">Account settings</span><h2 id="account-edit-title" tabindex="-1">Edit profile</h2><p id="account-edit-description">Save your profile details or photo separately. Portfolio visibility settings stay the same.</p></div>
+      <button class="btn btn-secondary btn-icon" type="button" data-account-edit-close aria-label="Close edit profile">${accountIcon('close')}</button>
+    </header>
+    <div class="account-edit-layout">
+      <aside class="n-in account-draft-preview" aria-label="Profile preview">
+        <span class="account-eyebrow">Live preview</span>
+        ${accountAvatarMarkup('data-account-preview-image')}
+        <strong data-account-draft-name>Your account</strong>
+        <div class="account-tags" data-account-draft-markets></div>
+      </aside>
+      <div class="account-edit-fields">
+        <form class="ws-form" data-edit="account">
+          <label>Display name<input class="n-in" name="displayName" maxlength="100" autocomplete="name" required></label>
+          <fieldset class="account-market-choices"><legend>Your markets</legend>${Object.entries(markets).map(([key,label])=>`<label><input name="markets" type="checkbox" value="${key}"><span>${label}</span></label>`).join('')}</fieldset>
+          <div class="account-form-footer"><button type="submit" class="btn btn-primary" disabled>Save changes</button><p role="status"></p></div>
+        </form>
+        <form class="ws-form account-edit-photo" data-avatar-form>
+          <label>Profile picture<input name="picture" type="file" accept="image/jpeg,image/png,image/webp"></label>
+          <div class="btn-row account-form-footer"><button class="btn btn-primary">Save picture</button><button class="btn btn-danger" type="button" data-remove-avatar>Remove picture</button></div>
+          <p role="status" data-avatar-save-status></p>
+        </form>
+      </div>
+    </div>
+  </dialog>`;
+}
+
 export function settingsMarkup(notifications) {
-  return `<div class="account-settings-layout account-board">
-    <nav class="n-out account-panel account-nav" aria-label="Settings sections">${sections.map(([id,label,icon])=>`<button type="button" class="btn btn-ghost" data-pref-tab="${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[icon]}"/></svg>${label}</button>`).join('')}</nav>
+  return `<div class="account-settings-layout account-board account-center">
+    <aside class="account-center-rail">
+      <section class="n-out account-panel account-settings-identity" aria-labelledby="settings-identity-name">
+        ${accountAvatarMarkup()}
+        <div><span class="account-eyebrow">LedgerLine account</span><h2 id="settings-identity-name" data-account-settings-name>Your account</h2></div>
+        <div class="account-tags" data-account-settings-markets></div>
+        <a class="btn btn-secondary" href="/profile">Back to profile</a>
+      </section>
+      <nav class="n-out account-panel account-nav account-center-nav" aria-label="Settings sections">
+        ${settingsGroups.map(({ title, ids })=>`<div class="account-nav-group"><strong>${title}</strong>${ids.map(id=>settingsSection(sections.find(([key])=>key===id))).join('')}</div>`).join('')}
+      </nav>
+      <div class="account-center-mobile-nav"><label for="account-setting-topic">Settings section</label><select class="n-in" id="account-setting-topic" data-pref-mobile>${sections.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></div>
+    </aside>
     <div class="account-settings-panels">
-    ${panel('account','Account',`<form class="ws-form" data-avatar-form><label>Profile picture<input name="picture" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="account-actions"><button class="btn btn-primary">Save picture</button><button class="btn btn-danger" type="button" data-remove-avatar>Remove picture</button></div><p role="status"></p></form><form class="ws-form" data-edit="account"><label>Display name<input class="n-in" name="displayName" maxlength="100" required></label><fieldset><legend>Your markets</legend>${Object.entries(markets).map(([key,label])=>`<label><input name="markets" type="checkbox" value="${key}"> ${label}</label>`).join('')}</fieldset>${saveButton}</form>`)}
+    ${panel('account','Account',`<p>Your display name, picture, and market choices.</p><div class="account-action-list">${profileDetails}${profilePicture}</div><p class="account-inline-status" role="status" data-account-edit-state></p>
+      <div class="account-panel-divider"><h3>Account access</h3><div class="account-action-list">
+        ${accountAction({ title:'Sign-in and security', detail:'Review your two-step sign-in preferences.', icon:'security', href:'#security' })}
+        ${accountAction({ title:'Signed-in devices', detail:'See and manage your active sessions.', icon:'device', href:'#devices' })}
+        ${accountAction({ title:'Sign out', detail:'End this session on this device.', icon:'signout', attrs:'data-account-signout', danger:true })}
+      </div></div>`)}
     ${panel('metatrader','MetaTrader',metatraderMarkup)}
     ${panel('rules','Trading rules',`<form class="ws-form" data-edit="rules">${ruleDefinitions.map(([key,label,values,unit])=>`<div class="account-rule"><label>${label}<select name="${key}" class="n-in">${values.map(v=>`<option value="${v}">${v}${unit}</option>`).join('')}</select></label><label><input type="checkbox" name="hardRules" value="${key}"> Hard rule</label></div>`).join('')}${saveButton}</form><div class="lb-setting"><div><strong>Ledger bot pops in and out</strong><small>Appears for a few seconds every 5 minutes. Turn off to keep Ledger on screen, still, with no animation.</small></div><button type="button" class="n-switch n-in on" data-bot-pop aria-pressed="true" aria-label="Ledger bot pops in and out"><span class="n-knob"></span></button></div><p role="status" data-bot-pop-status></p>`)}
-    <div data-preference="notifications" hidden>${notifications}</div>
-    ${panel('appearance','Appearance','<p>Choose a light or dark workspace on this device.</p><button class="btn btn-secondary" data-change-theme>Switch theme</button>')}
+    <div id="account-setting-notifications" data-preference="notifications" hidden>${notifications}</div>
+    ${panel('appearance','Appearance',`<p>Choose how LedgerLine looks on this device.</p><div class="account-setting-line"><span class="account-action-icon">${accountIcon('theme')}</span><div><strong>Workspace theme</strong><small data-settings-theme>Light mode</small></div><button class="btn btn-secondary" type="button" data-change-theme>Switch theme</button></div>`)}
     ${panel('security','Two-step sign-in','<p>Ask for a 6-digit code from an authenticator app each time you sign in. This protects your journal even if your password leaks.</p><p data-mfa-state role="status"></p><div class="btn-row"><button type="button" class="btn btn-primary" data-mfa-on hidden>Turn on two-step sign-in</button><button type="button" class="btn btn-danger" data-mfa-off hidden>Turn off</button></div>')}
-    ${panel('devices','Devices and sign-in','<p>Where your account is signed in right now. End any device you do not recognise.</p><div data-device-list class="ws-stack"></div><p data-device-note role="status"></p><div class="btn-row"><button type="button" class="btn btn-secondary" data-devices-others>Sign out all other devices</button></div>')}
-    ${panel('privacy','Data and privacy','<label><input type="checkbox" data-report-consent disabled> Allow AI reviews to use my aggregated trading records</label><p data-consent-status role="status"></p><button class="btn btn-secondary" type="button" data-cookie-settings>Cookie settings</button><p>Choose what visitors can see on your portfolio or export your trades.</p><div class="account-actions"><a href="/settings#portfolio">Portfolio visibility</a><a href="/history#export">Export trades as CSV</a></div><h3>Your data</h3><p>Download a copy of everything Ledgerline holds about you, or delete your account. Deleting removes your journal, settings and community activity and cannot be undone.</p><div class="btn-row"><button type="button" class="btn btn-secondary" data-export-data>Download my data</button><button type="button" class="btn btn-danger" data-delete-account>Delete my account…</button></div><p data-data-status role="status"></p>')}
+    ${panel('devices','Devices and sign-in',devicesMarkup)}
+    ${panel('privacy','Data and privacy',`<p>Control optional data use, what you share, and access to your account records.</p><div class="account-action-list">
+      ${accountAction({ title:'Cookie settings', detail:'Manage optional preferences and analytics.', icon:'settings', attrs:'data-cookie-settings' })}
+      ${accountAction({ title:'Portfolio visibility', detail:'Choose which sections visitors can see.', icon:'portfolio', href:'#portfolio' })}
+      ${accountAction({ title:'Privacy policy', detail:'Learn how LedgerLine handles your data.', icon:'security', href:'/privacy' })}
+    </div><div class="account-panel-divider"><h3>AI preferences</h3><label><input type="checkbox" data-report-consent disabled> Allow AI reviews to use my aggregated trading records</label><p data-consent-status role="status"></p></div>
+    <div class="account-panel-divider"><h3>Export your data</h3><div class="account-action-list">
+      ${accountAction({ title:'Download my data', detail:'Get a copy of the records LedgerLine holds about you.', icon:'download', attrs:'data-export-data' })}
+      ${accountAction({ title:'Export trades as CSV', detail:'Open your trade history export.', icon:'download', href:'/history#export' })}
+    </div></div><div class="account-panel-divider"><h3>Delete your account</h3><p>Deleting removes your journal, settings, and community activity and cannot be undone.</p><button type="button" class="btn btn-danger" data-delete-account>Delete my account…</button></div><p data-data-status role="status"></p>`)}
     ${panel('portfolio','Portfolio',`<form class="ws-form" data-portfolio-settings>${portfolioVisibilityMarkup}<button class="btn btn-primary" disabled>Save portfolio settings</button><p role="status"></p></form><div class="account-actions"><a data-own-portfolio href="/portfolio">Open my portfolio</a></div>`)}
     ${panel('billing','Plans and billing','<p>Billing has its own page now: your plan, how long you have paid for, your monthly usage and invoices all live there. Payment is in crypto.</p><a class="btn btn-primary" href="/billing">Open billing</a>')}
-    </div></div>`;
+    </div>${editProfileDialog()}</div>`;
 }
 
 export async function bindAccountSettings(page,request) {
 
-  const selectSection = () => {
+  const editor=page.querySelector('#account-edit-dialog');
+  const details=editor.querySelector('[data-edit="account"]');
+  const avatarForm=editor.querySelector('[data-avatar-form]');
+  const initialName=page.querySelector('[data-account-name]')?.textContent.trim() || 'Your account';
+  const editorStatus=page.querySelector('[data-account-edit-state]');
+  const draftName=editor.querySelector('[data-account-draft-name]');
+  const draftMarkets=editor.querySelector('[data-account-draft-markets]');
+  const marketChecks=[...details.querySelectorAll('[name=markets]')];
+  const mobileNav=page.querySelector('[data-pref-mobile]');
+  let savedProfile=null;
+  let editTrigger=null;
+
+  function paintDraft() {
+    const name=details.elements.displayName.value.trim() || initialName;
+    draftName.textContent=name;
+    editor.querySelector('[data-account-initials]').textContent=accountInitials(name);
+    accountTags(draftMarkets, marketChecks.filter(item=>item.checked).map(item=>markets[item.value]));
+  }
+  function fillDetails(record) {
+    details.elements.displayName.value=record?.displayName ?? initialName;
+    for(const item of marketChecks) item.checked=record?.markets?.includes(item.value) ?? false;
+    paintDraft();
+  }
+  function paintSaved(record) {
+    const name=record?.displayName?.trim() || initialName;
+    for(const label of page.querySelectorAll('[data-account-name],[data-account-settings-name]')) label.textContent=name;
+    for(const label of page.querySelectorAll('[data-account-initials]')) label.textContent=accountInitials(name);
+    accountTags(page.querySelector('[data-account-settings-markets]'),(record?.markets ?? []).map(value=>markets[value] || value));
+  }
+  function openEditor(trigger, picture=false) {
+    if(editor.open)return;
+    editTrigger=trigger;
+    editor.showModal();
+    const focus=picture ? avatarForm.querySelector('.fu-browse-btn') || editor.querySelector('[data-account-edit-close]') :
+      savedProfile ? details.elements.displayName : editor.querySelector('#account-edit-title');
+    focus.focus();
+    animateAccountEntry([editor],{distance:5});
+  }
+  function selectSection() {
     const hash=location.hash.slice(1);
-    const id=sections.some(([key])=>key===hash)?hash:'metatrader';
+    const id=sections.some(([key])=>key===hash)?hash:'account';
     for(const button of page.querySelectorAll('[data-pref-tab]')) button.setAttribute('aria-pressed',String(button.dataset.prefTab===id));
     for(const item of page.querySelectorAll('[data-preference]')) item.hidden=item.dataset.preference!==id;
-  };
-  for(const button of page.querySelectorAll('[data-pref-tab]')) button.onclick=()=>{
-    history.replaceState(history.state,'','#'+button.dataset.prefTab);selectSection();
-  };
+    mobileNav.value=id;
+    if(hash==='account-edit') openEditor(page.querySelector('[data-edit-profile]'));
+  }
+  function navigateSection(key) {
+    history.replaceState(history.state,'','#'+key);selectSection();
+  }
+  for(const button of page.querySelectorAll('[data-pref-tab]')) button.onclick=()=>navigateSection(button.dataset.prefTab);
+  mobileNav.onchange=()=>navigateSection(mobileNav.value);
+  page.querySelector('[data-edit-profile]').onclick=event=>openEditor(event.currentTarget);
+  page.querySelector('[data-edit-picture]').onclick=event=>openEditor(event.currentTarget,true);
+  editor.querySelector('[data-account-edit-close]').onclick=()=>editor.close();
+  editor.addEventListener('close',()=>{
+    if(location.hash==='#account-edit') history.replaceState(history.state,'','#account');
+    fillDetails(savedProfile);
+    avatarUpload.clear();
+    avatarForm.querySelector('[data-avatar-save-status]').textContent='';
+    details.querySelector('[role=status]').textContent='';
+    if(editTrigger?.isConnected) editTrigger.focus({preventScroll:true});
+  });
+  details.addEventListener('input',paintDraft);
+  paintSaved(null);
+  fillDetails(null);
+  bindAccountSignOut(page);
   selectSection();
+  animateAccountEntry(page.querySelectorAll('.account-center-rail, .account-settings-panels'));
   bindMetaTrader(page,request);
   window.addEventListener('hashchange',selectSection);
   const botSwitch=page.querySelector('[data-bot-pop]'),botStatus=page.querySelector('[data-bot-pop-status]');
@@ -77,13 +203,22 @@ export async function bindAccountSettings(page,request) {
     setPortfolio(portfolio);
     return 'Portfolio settings saved.';
   });
-  page.querySelector('[data-change-theme]').onclick=()=>page.querySelector('[data-page-theme]').click();
+  const themeToggle=page.querySelector('[data-change-theme]');
+  const showTheme=()=>{
+    const dark=document.documentElement.classList.contains('dark');
+    page.querySelector('[data-settings-theme]').textContent=dark?'Dark mode':'Light mode';
+    themeToggle.textContent=dark?'Switch to light':'Switch to dark';
+  };
+  const themeObserver=new MutationObserver(showTheme);
+  themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
+  addEventListener('pagehide',()=>themeObserver.disconnect(),{once:true});
+  showTheme();
+  themeToggle.onclick=()=>page.querySelector('[data-page-theme]').click();
   const consent=page.querySelector('[data-report-consent]'),message=page.querySelector('[data-consent-status]');
-  try {
-    const prefs=await request('/api/reports/preferences','GET');
+  void request('/api/reports/preferences','GET').then(prefs=>{
     consent.checked=prefs.enabled;consent.disabled=false;
     consent.onchange=async()=>{consent.disabled=true;try{await request('/api/reports/preferences','PUT',{enabled:consent.checked});message.textContent='Preference saved.';}catch(e){consent.checked=!consent.checked;message.textContent=e.message;}finally{consent.disabled=false;}};
-  }catch(e){message.textContent=e.message;}
+  }).catch(e=>{message.textContent=e.message;});
   const mfaState=page.querySelector('[data-mfa-state]'),mfaOn=page.querySelector('[data-mfa-on]'),mfaOff=page.querySelector('[data-mfa-off]');
   const showMfa=async()=>{
     try{
@@ -96,26 +231,7 @@ export async function bindAccountSettings(page,request) {
   void showMfa();
   mfaOn.onclick=async()=>{try{if(await enrolTotp())await showMfa();}catch(error){mfaState.textContent=error.message;}};
   mfaOff.onclick=async()=>{try{if(await removeTotp())await showMfa();}catch(error){mfaState.textContent=error.message;}};
-  const deviceList=page.querySelector('[data-device-list]'),deviceNote=page.querySelector('[data-device-note]');
-  const ago=v=>{const m=Math.round((Date.now()-Date.parse(v))/60000);return m<2?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago';};
-  const showDevices=async()=>{
-    try{
-      const d=await request('/api/sessions','GET');
-      deviceList.replaceChildren();
-      if(!d.devices.length)deviceList.append(Object.assign(document.createElement('p'),{textContent:'No devices listed yet. Yours appears after the next page load.'}));
-      for(const dev of d.devices){
-        const row=document.createElement('div');row.className='n-in ws-stat';
-        const title=Object.assign(document.createElement('strong'),{textContent:dev.label+(dev.current?' (this device)':'')});
-        const meta=Object.assign(document.createElement('small'),{textContent:[dev.place,dev.ip,'active '+ago(dev.lastSeenAt)].filter(Boolean).join(' · ')});
-        const actions=document.createElement('div');actions.className='btn-row';
-        const act=(label,action,primary)=>{const b=Object.assign(document.createElement('button'),{type:'button',className:'btn '+(primary?'btn-primary':'btn-secondary'),textContent:label});b.onclick=async()=>{b.disabled=true;try{await request('/api/sessions','POST',{action,id:dev.id});if(action==='revoke'&&dev.current){location.replace('/auth');return;}await showDevices();}catch(e){deviceNote.textContent=e.message;b.disabled=false;}};actions.append(b);};
-        row.append(title,meta);if(!dev.current)act('Sign out','revoke');
-        row.append(actions);deviceList.append(row);
-      }
-    }catch(e){deviceNote.textContent=e.message;}
-  };
-  page.querySelector('[data-devices-others]').onclick=async()=>{if(!confirm('Sign out every other device? They sign in again to continue.'))return;try{const r=await request('/api/sessions','POST',{action:'revoke_others'});deviceNote.textContent=r.ended?r.ended+' device(s) signed out.':'No other devices were signed in.';await showDevices();}catch(e){deviceNote.textContent=e.message;}};
-  void showDevices();
+  bindAccountDevices(page,request);
   const dataStatus=page.querySelector('[data-data-status]');
   page.querySelector('[data-export-data]').onclick=async event=>{
     const button=event.currentTarget;button.setAttribute('aria-disabled','true');button.classList.add('is-loading');dataStatus.textContent='';
@@ -141,13 +257,29 @@ export async function bindAccountSettings(page,request) {
     };
     page.append(dialog);dialog.showModal();
   };
-  const avatarForm=page.querySelector('[data-avatar-form]');
   const avatarInput=avatarForm.elements.picture;
   const avatarLabel=avatarInput.closest('label');
-  const avatarUpload=createFileUpload({input:avatarInput,label:'Profile picture',accept:'image/jpeg,image/png,image/webp',maxSize:12*1024*1024,maxFiles:1});
+  const avatarPreview=editor.querySelector('[data-account-preview-image]');
+  let currentPhoto=avatarPreview.getAttribute('src') || '';
+  let previewUrl='';
+  function showPhoto(url) {
+    if(url){avatarPreview.src=url;avatarPreview.hidden=false;}
+    else{avatarPreview.removeAttribute('src');avatarPreview.hidden=true;}
+  }
+  function clearPreviewPhoto() {
+    if(previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl='';
+    showPhoto(currentPhoto);
+  }
+  const avatarUpload=createFileUpload({input:avatarInput,label:'Profile picture',accept:'image/jpeg,image/png,image/webp',maxSize:12*1024*1024,maxFiles:1,onFilesChange:files=>{
+    clearPreviewPhoto();
+    if(files[0]) { previewUrl=URL.createObjectURL(files[0]);showPhoto(previewUrl); }
+  }});
+  editor.addEventListener('close',clearPreviewPhoto);
+  window.addEventListener('pagehide',clearPreviewPhoto,{once:true});
   avatarLabel.before(avatarUpload.root);
   avatarLabel.remove();
-  const avatarStatus=avatarForm.querySelector('[role=status]');
+  const avatarStatus=avatarForm.querySelector('[data-avatar-save-status]');
   async function saveAvatar(remove){
     const file=avatarForm.elements.picture.files[0];
     if(!remove&&!file){avatarStatus.textContent='Choose a picture first.';return;}
@@ -155,35 +287,50 @@ export async function bindAccountSettings(page,request) {
     controls.forEach(control=>control.disabled=true);
     try{
       const {avatar}=await request('/api/profile-picture','PUT',{image:remove?null:await screenshotData(file)});
+      currentPhoto=avatarUrl(avatar);
       for(const photo of page.querySelectorAll('[data-account-photo]')){
-        if(avatar){photo.src=avatarUrl(avatar);photo.hidden=false;}else photo.hidden=true;
+        if(currentPhoto){photo.src=currentPhoto;photo.hidden=false;}
+        else{photo.removeAttribute('src');photo.hidden=true;}
       }
-      avatarForm.reset();
+      avatarUpload.clear();
       avatarStatus.textContent=remove?'Profile picture removed.':'Profile picture saved.';
     }catch(error){avatarStatus.textContent=error.message;}
     finally{controls.forEach(control=>control.disabled=false);}
   }
   avatarForm.onsubmit=event=>{event.preventDefault();void saveAvatar(false);};
   avatarForm.querySelector('[data-remove-avatar]').onclick=()=>saveAvatar(true);
-  const profile=await request('/api/onboarding','GET');
-  for(const form of page.querySelectorAll('[data-edit]')) {
-    const section=form.dataset.edit;
-    for(const field of form.elements) {
-      if(!field.name) continue;
-      if(field.type==='checkbox') field.checked=profile[field.name]?.includes(field.value) ?? false;
-      else if(field.type==='radio') field.checked=field.value===(profile[field.name] ?? 'manual');
-      else field.value=profile[field.name] ?? '';
-    }
-    const status=form.querySelector('[role=status]');
-    form.onsubmit=event=>submit(event,status,async()=>{
-      const data=new FormData(form);
-      let payload={section};
-      if(section==='account') {
-        payload={section,displayName:data.get('displayName').trim(),markets:data.getAll('markets')};
-        if(!payload.markets.length) throw new Error('Choose at least one market.');
-      } else if(section==='rules') payload={section,hardRules:data.getAll('hardRules'),risk:Number(data.get('risk')),loss:Number(data.get('loss')),trades:Number(data.get('trades'))};
-      await request('/api/onboarding','PUT',payload);
-      return 'Changes saved.';
-    });
+  editorStatus.textContent='Loading your profile details…';
+  try {
+    savedProfile=await request('/api/onboarding','GET');
+    paintSaved(savedProfile);
+    fillDetails(savedProfile);
+    details.querySelector('[type=submit]').disabled=false;
+    editorStatus.textContent='';
+  } catch(error) {
+    editorStatus.textContent=error.message || 'Could not load your profile details.';
+    throw error;
   }
+  const rules=page.querySelector('[data-edit="rules"]');
+  for(const field of rules.elements) {
+    if(!field.name) continue;
+    if(field.type==='checkbox') field.checked=savedProfile[field.name]?.includes(field.value) ?? false;
+    else if(field.type==='radio') field.checked=field.value===(savedProfile[field.name] ?? 'manual');
+    else field.value=savedProfile[field.name] ?? '';
+  }
+  details.onsubmit=event=>submit(event,details.querySelector('[role=status]'),async values=>{
+    const data=new FormData(details);
+    const payload={section:'account',displayName:values.displayName.trim(),markets:data.getAll('markets')};
+    if(!payload.markets.length) throw new Error('Choose at least one market.');
+    await request('/api/onboarding','PUT',payload);
+    savedProfile={...savedProfile,displayName:payload.displayName,markets:payload.markets};
+    paintSaved(savedProfile);
+    paintDraft();
+    return 'Changes saved.';
+  });
+  rules.onsubmit=event=>submit(event,rules.querySelector('[role=status]'),async()=>{
+    const data=new FormData(rules);
+    const payload={section:'rules',hardRules:data.getAll('hardRules'),risk:Number(data.get('risk')),loss:Number(data.get('loss')),trades:Number(data.get('trades'))};
+    await request('/api/onboarding','PUT',payload);
+    return 'Changes saved.';
+  });
 }

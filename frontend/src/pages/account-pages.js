@@ -1,8 +1,10 @@
 import { openPortfolioShare } from './portfolio-share-card.js';
 import { portfolioPath } from './portfolio-preferences.js';
 import { communityAvatar } from './profile-picture.js';
-import { node, stat, signedR, rate, formatDate } from './workspace-ui.js';
+import { node, stat, signedR, rate, formatDate, markets } from './workspace-ui.js';
+import { accountAction, accountInitials, accountTags, animateAccountEntry, bindAccountSignOut } from './account-ui.js';
 import './account-pages.css';
+import './portfolio-preview.css';
 
 const thresholds = [7, 14, 30, 60, 100];
 const catalog = thresholds.map(days => ({ key: 'streak-' + days, title: days + '-day streak', target: days, mark: String(days) }));
@@ -19,11 +21,45 @@ const shelfRows = state => catalog.map(item => ({
   progress: Math.min(item.target, item.key === 'process-cup' ? state.perfectBest ?? 0 : state.best)
 }));
 
-export const profileMarkup = `<div class="account-board"><article class="n-out account-card">
-  <div class="account-banner"><svg aria-hidden="true" viewBox="0 0 1100 176" preserveAspectRatio="xMaxYMid slice"><g fill="none" stroke="white" opacity=".16" stroke-width="2"><circle cx="930" cy="150" r="60"/><circle cx="930" cy="150" r="110"/><circle cx="930" cy="150" r="165"/><circle cx="930" cy="150" r="225"/></g><path d="M0 150 C120 140 180 96 270 112 S420 60 520 84 S690 128 780 70 S980 40 1100 24" fill="none" stroke="white" stroke-opacity=".38" stroke-width="3"/></svg><strong>Ledgerline trader card</strong><div data-card-chips></div></div>
-  <div class="account-identity"><div class="account-portrait" data-avatar></div><div class="account-person"><div class="account-name-line"><h2 data-person></h2><span class="n-out account-process-tag" data-process-tag hidden></span></div><small data-profile-meta></small><p data-bio></p><div class="account-tags" data-markets></div></div>
-  <div class="account-card-side"><div class="account-card-stats" data-card-stats></div><div class="account-actions"><button type="button" class="btn btn-primary" data-share-profile>Share card</button><a href="/settings#account">Edit</a><a data-visitor href="/portfolio">My portfolio</a></div></div></div></article>
-  <nav class="account-tabs" aria-label="Profile sections"></nav><div class="account-overview" data-profile-body></div></div>`;
+const profileActions = [
+  { title:'Edit profile', detail:'Update your display name, profile picture, and markets.', icon:'edit', href:'/settings#account-edit' },
+  { title:'Manage portfolio', detail:'Edit your trading card and choose what visitors can see.', icon:'portfolio', href:'/portfolio' },
+  { title:'View shared portfolio', detail:'Open the version that visitors with access see.', icon:'link', href:'/portfolio', attrs:'data-visitor hidden' },
+  { title:'Share card', detail:'Create and share a LedgerLine profile card.', icon:'share', attrs:'data-share-profile' },
+];
+const settingsActions = [
+  { title:'Settings', detail:'Appearance, notifications, trading rules, and privacy.', icon:'settings', href:'/settings' },
+  { title:'Sign-in and security', detail:'Manage two-step sign-in and your signed-in devices.', icon:'security', href:'/settings#security' },
+  { title:'Plans and billing', detail:'See your plan, usage, and payment receipts.', icon:'payment', href:'/billing' },
+  { title:'Sign out', detail:'End your LedgerLine session on this device.', icon:'signout', attrs:'data-account-signout', danger:true },
+];
+
+export const profileMarkup = `<div class="account-board trader-profile-board">
+  <div class="trader-profile-split">
+    <article class="n-out trader-profile-card" aria-labelledby="trader-card-name">
+      <div class="trader-profile-portrait">
+        <svg class="trader-profile-lines" aria-hidden="true" viewBox="0 0 360 300" preserveAspectRatio="xMidYMid slice"><g fill="none" stroke="currentColor"><circle cx="180" cy="153" r="60"/><circle cx="180" cy="153" r="91"/><circle cx="180" cy="153" r="123"/><circle cx="180" cy="153" r="155"/><path d="M0 153h360M180 0v300" stroke-dasharray="4 8"/></g></svg>
+        <span class="account-eyebrow trader-profile-label">LedgerLine trader card</span>
+        <div class="trader-profile-avatar" data-avatar aria-hidden="true"><span>L</span></div>
+        <div class="trader-profile-record account-tags" data-card-chips></div>
+      </div>
+      <div class="trader-profile-info">
+        <h2 id="trader-card-name" data-person>Trader</h2>
+        <small data-profile-meta></small>
+        <p data-bio hidden></p>
+        <div class="trader-profile-market account-tags" data-markets></div>
+        <div class="trader-profile-facts" data-card-stats></div>
+      </div>
+    </article>
+    <div class="trader-profile-actions">
+      <section aria-labelledby="profile-actions-title"><h2 id="profile-actions-title">Your profile</h2><div class="account-action-list">${profileActions.map(accountAction).join('')}</div></section>
+      <section aria-labelledby="account-actions-title"><h2 id="account-actions-title">Your account</h2><div class="account-action-list">${settingsActions.map(accountAction).join('')}</div></section>
+    </div>
+  </div>
+  <section class="trader-profile-details" aria-labelledby="trader-details-title">
+    <h2 id="trader-details-title">Trading activity</h2>
+    <nav class="account-tabs" aria-label="Profile sections"></nav><div class="account-overview" data-profile-body></div>
+  </section></div>`;
 
 function panel(title) {
   const section = node('section','','n-out account-panel');
@@ -41,24 +77,28 @@ export function paintProfile(page,state,dashboard,portfolio,name,photoUrl,friend
   page.querySelector('[data-person]').textContent=display;
   const memberSince=portfolio.memberSince?new Intl.DateTimeFormat('en-IN',{month:'short',year:'numeric'}).format(new Date(portfolio.memberSince)):'';
   page.querySelector('[data-profile-meta]').textContent=memberSince?'Member since '+memberSince:'';
-  const processTag=page.querySelector('[data-process-tag]');
-  processTag.hidden=dashboard.traderScore?.value==null;
-  processTag.textContent='Process score · '+(dashboard.traderScore?.value ?? '');
-  page.querySelector('[data-bio]').textContent=profile.about || profile.headline || '';
+  const bio=page.querySelector('[data-bio]');
+  bio.textContent=profile.about || profile.headline || '';
+  bio.hidden=!bio.textContent;
   const avatar=page.querySelector('[data-avatar]');
-  avatar.textContent=display[0].toUpperCase();
-  avatar.style.setProperty('--score',(dashboard.traderScore?.value ?? 0)+'%');
-  if(photoUrl) {
-    const img=document.createElement('img'); img.alt=''; img.src=photoUrl;
+  avatar.replaceChildren(node('span',accountInitials(display)));
+  if(typeof photoUrl==='string' && /^(https:\/\/|data:image\/jpeg;base64,)/i.test(photoUrl)) {
+    const img=document.createElement('img'); img.alt=''; img.referrerPolicy='no-referrer'; img.src=photoUrl;
     img.onerror=()=>img.remove(); avatar.append(img);
   }
-  avatar.append(node('small','Score '+(dashboard.traderScore?.value ?? '—')));
-  page.querySelector('[data-card-chips]').replaceChildren(node('span','Level '+state.level),node('span',state.current+' day streak'));
-  page.querySelector('[data-markets]').replaceChildren(...(dashboard.markets ?? []).map(m=>node('span',m)));
-  page.querySelector('[data-card-stats]').replaceChildren(stat('Followers','—'),stat('Following','—'),stat('Clubs',portfolio.clubCount ?? 0));
+  accountTags(page.querySelector('[data-card-chips]'),['Level '+state.level, state.current+'-day streak']);
+  accountTags(page.querySelector('[data-markets]'),(dashboard.markets ?? []).map(m=>markets[m] || m));
+  page.querySelector('[data-card-stats]').replaceChildren(stat('Trader Score',dashboard.traderScore?.value ?? '—'),stat('Clubs',portfolio.clubCount ?? 0));
   const visitor=page.querySelector('[data-visitor]');
-  visitor.href=profile.slug?portfolioPath(profile.slug):'/portfolio';
+  visitor.hidden=!(profile.slug && ['link','public'].includes(profile.visibility));
+  visitor.href=visitor.hidden?'/portfolio':portfolioPath(profile.slug)+'?view=visitor';
   page.querySelector('[data-share-profile]').onclick=()=>openPortfolioShare(profile,{...portfolio.stats,streak:state.current,avatar:portfolio.avatar},display);
+  bindAccountSignOut(page);
+  const intro=page.querySelector('.trader-profile-split');
+  if (intro.dataset.entered === undefined) {
+    intro.dataset.entered='';
+    animateAccountEntry(intro.children);
+  }
   const tabs=page.querySelector('.account-tabs');
   const current=tabs.querySelector('[aria-pressed=true]')?.textContent ?? 'Overview';
   const body=page.querySelector('[data-profile-body]');
@@ -133,7 +173,7 @@ export function paintProfile(page,state,dashboard,portfolio,name,photoUrl,friend
       activity.append(link('Trade history','/history')); body.append(activity);
     }
   }
-  tabs.replaceChildren(...['Overview','Performance','Activity'].map(tab=>{const button=node('button',tab,'btn btn-ghost');button.onclick=()=>view(tab);return button;}));
+  tabs.replaceChildren(...['Overview','Performance','Activity'].map(tab=>{const button=node('button',tab,'btn btn-ghost');button.type='button';button.onclick=()=>view(tab);return button;}));
   view(current);
 }
 

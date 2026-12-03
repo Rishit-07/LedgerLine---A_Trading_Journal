@@ -1,0 +1,51 @@
+/* Member identity preview and management are only mounted inside joined club rooms. */
+.club-member-stack { display:grid; justify-items:start; gap:.65rem; min-width:0; }
+.club-member-stack :is(h3,p) { margin:0; }
+.club-member-stack :is(p,.club-member-stack-label span) { color:var(--sub); font-size:.85rem; }
+.club-member-stack-link.btn { display:grid; gap:.45rem; text-align:left; justify-items:start; justify-content:start; padding:.55rem .7rem; max-width:100%; }
+.club-member-stack-label { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .6rem; }
+.club-stacked-avatars { display:flex; align-items:center; isolation:isolate; padding:3px 0; max-width:100%; }
+.club-stacked-avatars > :is(.community-initial,.club-avatar-more) {
+  position:relative; display:grid; place-items:center; flex:0 0 clamp(32px, 9.5vw, 40px); width:clamp(32px, 9.5vw, 40px); height:clamp(32px, 9.5vw, 40px); box-sizing:border-box;
+  border:2px solid var(--bg); border-radius:50%; overflow:hidden; font-size:.72rem; font-weight:750;
+}
+.club-stacked-avatars > * + * { margin-inline-start:-11px; }
+.club-stacked-avatars > .community-initial { background:var(--track); }
+.club-stacked-avatars > .club-avatar-more { color:var(--on-acc); background:var(--acc); }
+.club-governance { display:grid; gap:1rem; min-width:0; }
+.club-governance-card { min-width:0; padding:clamp(12px,3vw,20px); }
+.club-governance-card > h3 { margin:0 0 .4rem; }
+.club-governance-card > p { color:var(--sub); }
+.club-governance-card summary { color:var(--ink); font-weight:700; cursor:pointer; padding:.75rem 0; }
+.club-governance-card details + details { border-top:1px solid var(--track); }
+.club-governance-card summary:focus-visible { outline:3px solid var(--acc); outline-offset:4px; }
+.club-governance-note { margin:0 0 .75rem; font-size:.83rem; }
+.club-roster { padding:0; margin:0; list-style:none; display:grid; gap:.65rem; }
+.club-roster-row { min-width:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; padding:.75rem; border-radius:14px; }
+.club-roster-person { min-width:0; }
+.club-roster-copy { display:grid; min-width:0; gap:.2rem; overflow-wrap:anywhere; }
+.club-role-badge { color:var(--acc); font-size:.76rem; font-weight:700; }
+.club-roster-actions { align-items:center; }
+.club-roster-actions select { max-width:100%; min-width:0; }
+.club-rules-list { overflow-wrap:anywhere; padding-inline-start:1.3rem; }
+.club-rules-list li + li { margin-top:.4rem; }
+.club-governance-form { margin:.25rem 0 .75rem; }
+.club-governance-form > :is(button,.ws-actions) { justify-self:start; }
+.club-role-permissions { display:grid; gap:.4rem; border:1px solid var(--track); border-radius:12px; margin:0; padding:.65rem .85rem; }
+.club-role-permissions legend { padding-inline:.3rem; color:var(--sub); font-weight:700; }
+.club-role-permissions label { display:flex; align-items:center; gap:.45rem; min-height:32px; }
+.club-role-permissions input[type=checkbox] { width:1.15rem; height:1.15rem; min-height:0; flex:none; accent-color:var(--acc); padding:0; }
+.club-governance-status { font-size:.87rem; margin:0; color:var(--ink); }
+.club-governance-status:empty { display:none; }
+.club-governance-confirm {
+  color:var(--ink); background:var(--bg); border:1px solid var(--track);
+  box-sizing:border-box; width:min(calc(100% - 24px),460px); max-height:calc(100dvh - 24px); padding:clamp(16px,4vw,25px); border-radius:20px;
+}
+.club-governance-confirm::backdrop { background:color-mix(in srgb,var(--sd) 70%,transparent); }
+.club-governance-confirm h3 { margin-top:0; }
+.club-governance-confirm .ws-actions { margin-top:.8rem; }
+@media (max-width:720px) {
+  .club-roster-actions { width:100%; }
+  .club-roster-actions > select { flex:1 1 100%; }
+  .club-role-permissions label { min-height:40px; }
+}

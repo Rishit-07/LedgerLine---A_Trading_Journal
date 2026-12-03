@@ -11,6 +11,8 @@ Take a restorable backup and test the migration and backfill on an isolated data
 
 Chat quotes and club post likes use migrations 067 and 068. Test on an isolated database first, then apply with the normal direct-connection migration command. If the API uses a separate role, grant it SELECT, INSERT, and DELETE on `club_post_likes`. Existing chat and club functions remain available without these migrations; the new Reply and Like controls stay hidden until their database changes are available.
 
+Club cover uploads, post formats, and governance use migrations 069 and 070. The existing text feed and owner approvals continue working without them. With a separate API role, grant SELECT/INSERT/UPDATE/DELETE on `club_banners`, `club_roles` and `club_member_roles`; SELECT/INSERT on `club_post_details`; SELECT/INSERT/UPDATE on `club_governance_rules`; and SELECT/INSERT/DELETE on `club_bans`. Images are resized to JPEG and videos are limited to 3 MB, with 30 MB total media per uploader. Private club covers and all attachments require current membership.
+
 ## 2. API: a container or a Node host
 The root `Dockerfile` builds only the API (`docker build -t ledgerline-api .`). It runs as a non-root user, listens on `0.0.0.0:8787`, and has a health check on `/api/health`. It has not been built in this repo's CI yet, so run one build and one start before relying on it. Hosts that build Node directly (Render, Railway) can skip Docker: build command `npm ci --omit=dev -w @ledgerline/backend`, start command `node backend/src/server.js`.
 

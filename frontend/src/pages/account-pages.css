@@ -60,3 +60,222 @@
   .profile-totals { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .profile-challenges { grid-column:auto; }
 }
+
+/* The Profile and Settings account surfaces use the same LedgerLine action-row vocabulary. */
+.trader-profile-board,.account-center {
+  --account-edge: color-mix(in srgb, var(--ink) 13%, var(--bg));
+  --account-surface: color-mix(in srgb, var(--bg) 93%, var(--sl));
+  --account-accent-wash: color-mix(in srgb, var(--acc) 11%, var(--bg));
+  --account-muted: var(--sub);
+}
+.account-eyebrow {
+  display:block;color:var(--sub);font:650 10px/1.4 var(--font-mono);
+  letter-spacing:.1em;text-transform:uppercase;
+}
+.trader-profile-split {
+  display:grid;grid-template-columns:minmax(258px, 2fr) minmax(0, 3fr);
+  gap:clamp(20px,3.2vw,54px);align-items:start;
+}
+.trader-profile-card {
+  border-radius:28px;overflow:hidden;border:1px solid var(--account-edge);
+  min-width:0;
+}
+.trader-profile-portrait {
+  --portrait-ink:#eef0ff;
+  min-height:250px;aspect-ratio:1.46;position:relative;isolation:isolate;
+  display:grid;place-items:center;overflow:hidden;padding:46px 24px 62px;
+  color:var(--portrait-ink);
+  background:
+    radial-gradient(ellipse at 53% 45%,rgb(135 149 250 / .52),transparent 62%),
+    linear-gradient(148deg,#343d94,#202552 76%);
+}
+.trader-profile-lines {
+  position:absolute;inset:0;width:100%;height:100%;z-index:-1;opacity:.19;pointer-events:none;
+}
+.trader-profile-label {
+  position:absolute;top:18px;left:20px;color:var(--portrait-ink);
+  font-size:10px;padding:6px 9px;border-radius:8px;background:#191e4b80;
+}
+.trader-profile-avatar {
+  --portrait-size:clamp(110px,12vw,168px);
+  width:var(--portrait-size);height:var(--portrait-size);aspect-ratio:1 / 1;
+  display:grid;place-items:center;border-radius:50%;overflow:hidden;position:relative;
+  border:4px solid var(--portrait-ink);background:var(--bg);color:var(--acc);
+  box-shadow:0 0 0 8px rgb(232 236 255 / .15),0 18px 34px rgb(19 24 62 / .35);
+  font:650 clamp(34px,4vw,56px)/1 var(--font-sans);
+}
+.trader-profile-avatar img,.account-preview-avatar img {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+}
+.trader-profile-record {
+  position:absolute;bottom:14px;left:16px;right:16px;justify-content:center;gap:7px;
+}
+.trader-profile-record>span:not(.account-medal) {
+  border:1px solid #edf0ff38;box-shadow:none;background:#151940bb;color:#f1f2ff;
+  padding:5px 9px;text-transform:none;font-size:11px;
+}
+.trader-profile-info {padding:clamp(18px,2.2vw,30px);}
+.trader-profile-info [data-profile-meta]:empty {display:none;}
+.trader-profile-info h2 {
+  margin:0;color:var(--ink);font:400 clamp(30px,3.2vw,43px)/1.05 'Instrument Serif',Georgia,serif;
+  letter-spacing:-.015em;overflow-wrap:anywhere;
+}
+.trader-profile-info [data-bio] {
+  color:var(--sub);font-size:14px;line-height:1.55;margin:15px 0;padding-left:10px;
+  border-left:2px solid var(--acc);white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.trader-profile-market {margin-top:15px;row-gap:6px;}
+.trader-profile-market:empty {display:none;}
+.trader-profile-facts {
+  margin-top:20px;padding-top:16px;border-top:1px solid var(--account-edge);
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+}
+.trader-profile-facts .ws-stat {display:flex;flex-direction:column;gap:4px;min-width:0;text-align:left;}
+.trader-profile-facts .ws-stat strong {font:650 22px/1.1 var(--font-mono);}
+.trader-profile-facts .ws-stat span {color:var(--sub);font-size:12px;}
+.trader-profile-facts .ws-stat small:empty {display:none;}
+.trader-profile-actions {display:grid;gap:22px;}
+.trader-profile-actions section>h2,.trader-profile-details>h2 {
+  margin:0 0 9px;color:var(--ink);font-size:16px;letter-spacing:-.018em;
+}
+.trader-profile-details {display:grid;gap:15px;min-width:0;}
+.trader-profile-details>h2 {font-size:23px;margin-bottom:0;}
+.account-action-list {display:grid;gap:8px;}
+.account-action-list>.account-action-row {
+  min-height:62px;display:grid;grid-template-columns:38px minmax(0,1fr) 18px;
+  align-items:center;gap:12px;padding:9px 13px;text-align:left;justify-content:stretch;
+  color:var(--ink);background:var(--account-surface);border:1px solid var(--account-edge);
+  border-radius:15px;box-shadow:0 2px 6px color-mix(in srgb, var(--sd) 42%, transparent);
+  text-decoration:none;white-space:normal;
+}
+.account-action-list>.account-action-row:not(:disabled):hover {
+  border-color:color-mix(in srgb,var(--acc) 55%,var(--bg));background:var(--account-accent-wash);
+}
+.account-action-list>.account-action-row:focus-visible {outline:3px solid var(--acc);outline-offset:2px;}
+.account-action-list>.account-action-danger .account-action-copy strong {color:color-mix(in srgb,var(--neg) 60%,var(--ink));}
+.account-action-icon {
+  display:grid;place-items:center;width:36px;height:36px;border-radius:11px;color:var(--acc);
+  background:var(--account-accent-wash);flex:none;
+}
+.account-action-icon svg,.account-action-edge svg,.account-edit-heading button svg {
+  width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.account-action-edge {display:grid;place-items:center;color:var(--mut);}
+.account-action-copy {display:grid;gap:3px;min-width:0;}
+.account-action-copy strong {font-size:14px;font-weight:750;line-height:1.2;}
+.account-action-copy small,.account-setting-line small {
+  color:var(--account-muted);font-size:12px;line-height:1.35;font-weight:500;
+}
+.account-center {
+  grid-template-columns:minmax(205px, .36fr) minmax(0,1fr);gap:clamp(17px,2.5vw,34px);
+}
+.account-center-rail {display:grid;gap:14px;min-width:0;}
+.account-center .account-settings-identity {display:grid;gap:10px;padding:18px;border-radius:21px;align-items:start;}
+.account-settings-identity h2 {margin:2px 0 0;font-size:22px;overflow-wrap:anywhere;}
+.account-settings-identity .account-tags:empty {display:none;}
+.account-settings-identity .btn {justify-self:start;}
+.account-preview-avatar {
+  --preview-avatar-size:60px;
+  width:var(--preview-avatar-size);height:var(--preview-avatar-size);aspect-ratio:1 / 1;
+  border-radius:50%;overflow:hidden;position:relative;display:grid;
+  place-items:center;color:var(--acc);background:var(--account-accent-wash);font-weight:750;
+  font-size:23px;border:1px solid var(--account-edge);
+}
+.account-center .account-center-nav {display:grid;gap:10px;padding:11px;border-radius:21px;}
+.account-center-nav .account-nav-group {display:grid;gap:2px;min-width:0;}
+.account-center-nav .account-nav-group>strong {
+  padding:5px 8px 3px;color:var(--sub);font:650 10px/1.4 var(--font-mono);
+  text-transform:uppercase;letter-spacing:.06em;
+}
+.account-center-nav .account-nav-group+.account-nav-group {border-top:1px solid var(--account-edge);padding-top:5px;}
+.account-center .account-center-nav button {
+  width:100%;display:flex;justify-content:flex-start;min-height:39px;gap:8px;
+  padding:5px 8px;margin:0;box-shadow:none;border:1px solid transparent;
+  white-space:normal;text-align:left;font-size:13px;
+}
+.account-center .account-center-nav button span {color:inherit;font-size:inherit;width:auto;}
+.account-center .account-center-nav button svg {width:15px;height:15px;flex:none;}
+.account-center .account-center-nav button[aria-pressed=true] {
+  border-color:var(--account-edge);background:var(--account-accent-wash);
+}
+.account-center-mobile-nav {display:none;}
+.account-center .account-preference-panel {border-radius:22px;}
+.account-preference-panel>h2 {
+  margin:0 0 6px;font-size:clamp(23px,2.6vw,30px);letter-spacing:-.026em;
+}
+.account-panel-divider {
+  margin-top:22px;padding-top:18px;border-top:1px solid var(--account-edge);
+}
+.account-panel-divider h3 {margin:0 0 9px;font-size:16px;}
+.account-setting-line {
+  padding:11px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;
+  border-radius:15px;border:1px solid var(--account-edge);background:var(--account-surface);
+}
+.account-setting-line :is(strong,small) {display:block;}
+.account-inline-status:empty {margin:0;}
+.account-center .account-edit-dialog {
+  width:min(calc(100% - 28px),860px);border-radius:26px;background:var(--bg);
+  border:1px solid var(--account-edge);overflow:auto;min-width:0;
+}
+.account-edit-heading {
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding-bottom:13px;margin-bottom:17px;border-bottom:1px solid var(--account-edge);
+}
+.account-edit-heading h2 {margin:1px 0 4px;font-size:25px;}
+.account-edit-heading p,.account-edit-fields [role=status] {
+  color:var(--sub);font-size:13px;line-height:1.45;margin:4px 0 0;
+}
+.account-edit-heading button {min-width:40px;min-height:40px;}
+.account-edit-layout {
+  display:grid;grid-template-columns:minmax(135px,.53fr) minmax(0,1fr);gap:18px;align-items:start;
+}
+.account-draft-preview {display:grid;justify-items:start;gap:10px;padding:13px;border-radius:18px;min-width:0;}
+.account-draft-preview .account-preview-avatar {--preview-avatar-size:90px;font-size:30px;}
+.account-draft-preview strong {font-size:18px;overflow-wrap:anywhere;max-width:100%;}
+.account-draft-preview .account-tags {gap:5px;}
+.account-edit-fields {min-width:0;display:grid;gap:16px;}
+.account-edit-fields .ws-form {margin:0;}
+.account-edit-photo {padding-top:14px;border-top:1px solid var(--account-edge);}
+.account-edit-photo .fu-root {min-width:0;}
+.account-edit-photo .fu-drop-title {overflow-wrap:anywhere;}
+.account-edit-fields .account-market-choices {display:flex;flex-wrap:wrap;gap:6px;min-width:0;}
+.account-market-choices legend {font-weight:700;margin-bottom:4px;}
+.account-edit-fields .account-market-choices label {
+  display:inline-flex;align-items:center;gap:5px;border-radius:12px;min-height:40px;padding:4px 8px;
+  border:1px solid var(--account-edge);cursor:pointer;
+}
+.account-market-choices label:has(:checked) {background:var(--account-accent-wash);}
+.account-market-choices input {width:auto;accent-color:var(--acc);}
+.account-form-footer {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
+.account-edit-fields [role=status]:empty {margin:0;}
+@media(max-width:890px) {
+  .account-center {grid-template-columns:minmax(0,1fr);}
+  .account-center .account-center-rail {gap:10px;}
+  .account-center .account-center-nav {display:none;}
+  .account-center .account-settings-identity {grid-template-columns:auto minmax(0,1fr) auto;align-items:center;}
+  .account-center .account-settings-identity .account-tags {grid-column:2/-1;grid-row:2;}
+  .account-center .account-settings-identity .btn {grid-column:3;grid-row:1;}
+  .account-center-mobile-nav {display:grid;gap:4px;font-size:13px;font-weight:700;}
+}
+@media(max-width:720px) {
+  .trader-profile-split {grid-template-columns:minmax(0,1fr);gap:23px;}
+  .trader-profile-portrait {min-height:188px;max-height:285px;}
+  .trader-profile-label {top:12px;left:13px;}
+  .trader-profile-avatar {--portrait-size:108px;}
+  .trader-profile-actions {gap:18px;}
+  .trader-profile-details {gap:12px;}
+  .account-action-list>.account-action-row {min-height:60px;}
+}
+@media(max-width:500px) {
+  .account-center .account-settings-identity {grid-template-columns:auto minmax(0,1fr);}
+  .account-center .account-settings-identity .account-tags {grid-column:1/-1;grid-row:auto;}
+  .account-center .account-settings-identity .btn {grid-column:auto;grid-row:auto;}
+  .account-edit-layout {grid-template-columns:minmax(0,1fr);gap:12px;}
+  .account-draft-preview {grid-template-columns:auto minmax(0,1fr);gap:6px 9px;align-items:center;}
+  .account-draft-preview .account-preview-avatar {--preview-avatar-size:50px;grid-row:1/3;font-size:19px;}
+  .account-draft-preview .account-tags {grid-column:1/-1;}
+  .account-draft-preview .account-tags:empty {display:none;}
+  .account-setting-line {grid-template-columns:auto 1fr;}
+  .account-setting-line button {grid-column:2;justify-self:start;}
+}

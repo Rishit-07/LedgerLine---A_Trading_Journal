@@ -80,3 +80,81 @@
 }
 .club-topics .club-like{justify-self:start}
 .club-topics .club-like[aria-pressed=true]{color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent);border-color:var(--acc)}
+
+/* Clubs home and native compose dialogs. */
+.clubs-hub [data-club-home],.clubs-hub [data-room] { min-width:0; }
+.club-home { display:grid; grid-template-columns:minmax(156px,.72fr) minmax(300px,2fr) minmax(180px,.86fr); align-items:start; gap:clamp(10px,1.6vw,24px); }
+.club-home>*,.club-home-main>* { min-width:0; }
+.club-home-profile,.club-home-main,.club-home-aside { display:grid; gap:14px; }
+.club-profile-card { overflow:hidden; padding:0; margin:0; min-width:0; }
+.club-profile-card .club-cover { height:60px; }
+.club-profile-body { position:relative; display:grid; gap:7px; padding:0 14px 14px; }
+.club-profile-body [data-club-home-avatar] { margin:-20px 0 1px; }
+.club-profile-body [data-club-home-avatar] .community-initial { width:50px; height:50px; border:3px solid var(--bg); background:var(--bg); }
+.club-profile-card h2 { margin:0; font-size:18px; line-height:1.2; letter-spacing:-.02em; overflow-wrap:anywhere; }
+.club-profile-card p { margin:0; color:var(--sub); }
+.club-profile-body .btn { justify-self:start; }
+.club-home-shortcuts,.club-discover-list { margin:0; padding:0; display:grid; gap:7px; list-style:none; }
+.club-home-shortcuts:empty,.club-discover-list:empty { display:none; }
+.club-home-shortcuts .btn { justify-self:stretch; justify-content:flex-start; text-align:start; overflow-wrap:anywhere; }
+.club-discover-list li { display:flex; gap:8px; align-items:center; overflow-wrap:anywhere; min-width:0; }
+.club-discover-list li>div { min-width:0; display:grid; }
+.club-discover-list small { color:var(--sub); }
+.club-post-tools { display:grid; gap:10px; }
+.club-post-start { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:center; }
+.club-post-start .btn { width:100%; justify-self:stretch; justify-content:flex-start; border-radius:999px; padding-inline:16px; text-align:start; }
+.club-post-kinds { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.club-post-kinds .btn { justify-self:stretch; min-width:0; padding-inline:6px; }
+.club-post-kinds svg { width:17px; height:17px; flex:none; stroke:var(--acc); fill:none; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round; }
+.club-tools-note { margin:0; color:var(--sub); font-size:13px; }
+.club-tools-note:empty,.club-dialog-message:empty { margin:0; min-height:0; }
+.club-home-main .club-stream-head h2 { margin:0; font-size:19px; letter-spacing:-.02em; }
+.club-topic-meta .club-topic-club { justify-self:start; max-width:100%; padding:4px 9px; margin-top:3px; min-height:32px; color:var(--acc); box-shadow:none; overflow-wrap:anywhere; }
+.club-article-title { font-size:clamp(20px,3vw,28px); line-height:1.2; margin:0; }
+.club-attachment { display:grid; align-items:start; gap:7px; justify-items:start; }
+.club-attachment :is(img,video) { display:block; width:100%; max-height:min(64vh,490px); object-fit:contain; border-radius:14px; background:var(--track); }
+.club-cover { position:relative; overflow:hidden; }
+.club-cover>img { width:100%; height:100%; object-fit:cover; display:block; }
+.club-room-actions { display:flex; gap:10px; align-items:end; flex-wrap:wrap; }
+.club-dialog { padding:0; width:min(calc(100% - 2rem),540px); max-height:min(90dvh,740px); color:var(--ink); background:var(--bg); border:1px solid var(--track); border-radius:22px; overflow:auto; }
+.club-dialog::backdrop { background:color-mix(in srgb,var(--ink) 38%,transparent); }
+.club-dialog form { margin:0; gap:0; }
+.club-dialog-head,.club-dialog-foot { display:flex; align-items:center; gap:9px; padding:14px 18px; justify-content:space-between; background:var(--bg); }
+.club-dialog-head { border-bottom:1px solid var(--track); }
+.club-dialog-foot { justify-content:flex-end; border-top:1px solid var(--track); }
+.club-dialog-head h2 { margin:0; font-size:21px; letter-spacing:-.025em; }
+.club-dialog-body { display:grid; gap:12px; padding:16px 18px; }
+.club-dialog-body p { margin:0; }
+.club-dialog-body .club-dialog-message { color:var(--sub); overflow-wrap:anywhere; }
+.club-dialog-body textarea { min-width:0; resize:vertical; }
+.club-upload,.club-create-banner { display:grid; min-width:0; gap:6px; padding:12px; border:1px dashed var(--dn); border-radius:12px; }
+.club-upload-preview :is(img,video) { max-height:240px; width:100%; object-fit:contain; border-radius:9px; }
+.club-upload-preview.club-cover img { height:100%; object-fit:cover; }
+.club-upload-preview:empty:not(.club-cover) { display:none; }
+.club-create { overflow:hidden; border:1px solid var(--track); border-radius:22px; max-width:820px; padding:0; margin:0 auto; }
+.club-create .club-create-head { margin:0; padding:18px 22px; border-bottom:1px solid var(--track); }
+.club-create-head h2,.club-create-head p { margin:0; }
+.club-create-head div>p:last-child { color:var(--sub); }
+.club-create-form { padding:16px 22px 22px; }
+.club-create-form p,.club-access-summary h3 { margin:0; }
+.club-create-banner legend { font-weight:700; }
+.club-create-banner legend span { color:var(--sub); font-weight:500; }
+.club-access-summary { padding:12px 14px; border-radius:12px; }
+.club-access-summary h3 { font-size:15px; }
+.club-access-summary p { color:var(--sub); }
+.club-create-actions { display:flex; justify-content:flex-end; }
+@media(max-width:1160px) {
+  .club-home { grid-template-columns:minmax(145px,.72fr) minmax(0,2fr); }
+  .club-home-aside { grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:720px) {
+  .club-home { grid-template-columns:minmax(0,1fr); }
+  .club-home-main { grid-row:1; }
+  .club-home-profile,.club-home-aside { grid-template-columns:minmax(0,1fr); }
+  .club-topic-meta .club-topic-club { min-height:40px; }
+  .club-create:not([hidden]) { position:static; inset:auto; z-index:auto; max-height:none; box-shadow:var(--surface-raised); }
+  .club-dialog { width:calc(100% - 1rem); }
+  .club-dialog-head,.club-dialog-foot,.club-dialog-body { padding:12px; }
+}
+.club-room-rule-list { display:grid; gap:8px; margin:2px 0 0; padding-inline-start:20px; color:var(--sub); overflow-wrap:anywhere; }
+.club-topics .club-remove-post { justify-self:start; }
