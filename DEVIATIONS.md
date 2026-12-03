@@ -221,3 +221,5 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## First-visit page guides
 - Every signed-in workspace and reviewer page has a short, non-blocking, task-oriented guide below the page heading. The dedicated onboarding form and the existing three-step Dashboard tour are unchanged. A new account can see each guide once across devices; no new tracking events are sent.
+- The trading ticker below the overview uses private per-account metrics, with pause controls and a static scrollable strip for reduced-motion settings.
+- Main navigation is now a serif side drawer on laptops (opened from a Menu button in the page toolbar, Instrument Serif links, other links dim on hover) and a bottom pill that opens into a card on phones, copied in spirit from the "Serif side drawer" and "Bottom morphing navigation" patterns in the reference video. Routes, links, Log trade, the daily loss limit card and every page body are unchanged. The sidebar no longer takes a permanent column, so pages are full width. On phones the "Search all pages" button is hidden because the toolbar search is on screen, and Learn and Community links show as small chips.

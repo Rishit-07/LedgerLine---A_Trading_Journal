@@ -6,6 +6,7 @@ import { bindAccountMenu } from './account-menu.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
 import './workspace.css';
+import './nav.css';
 
 export function prepareTradingShell(template) {
   const toolbar = template.content.querySelector('.dash-toolbar');
@@ -33,7 +34,9 @@ export function bindSocialPin(page, request) {
       chatPin.hidden = !count;
       chatPin.parentElement?.setAttribute('aria-label', count ? 'Messages, ' + count + ' unread' : 'Messages');
     }
-    if (menuButton) { if (count) menuButton.dataset.unread = String(count); else delete menuButton.dataset.unread; }
+    for (const button of page.querySelectorAll('[data-dash-menu], [data-nav-trigger]')) {
+      if (count) button.dataset.unread = String(count); else delete button.dataset.unread;
+    }
     if (communityPin) {
       communityPin.textContent = count ? String(count) : '';
       communityPin.hidden = !count;
@@ -63,22 +66,70 @@ export function paintTradingShell(page, dashboard, streak = dashboard.streak) {
 
 export const bindWorkspaceAccount = bindAccountMenu;
 
+const menuIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg>';
+
 export function bindWorkspaceMenu(page) {
   const menu = page.querySelector('[data-dash-menu]');
   const nav = page.querySelector('.dash-navigation');
-  if (!menu || !nav) return;
+  const sidebar = page.querySelector('.dash-sidebar');
+  if (!menu || !nav || !sidebar) return;
 
-  const changeMenu = (open) => {
-    page.toggleAttribute('data-menu-open', open);
-    menu.setAttribute('aria-expanded', String(open));
+  sidebar.id ||= 'dash-sidebar-panel';
+  menu.setAttribute('aria-controls', sidebar.id);
+  const header = sidebar.querySelector('.dash-sidebar-header');
+  const here = nav.querySelector('a[aria-current="page"]');
+  const label = document.createElement('span');
+  label.className = 'nav-current';
+  label.textContent = here ? here.textContent.trim() : 'Menu';
+  menu.before(label);
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'btn btn-secondary nav-trigger';
+  trigger.dataset.navTrigger = '';
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.setAttribute('aria-controls', sidebar.id);
+  trigger.innerHTML = menuIcon + '<span>Menu</span>';
+  page.querySelector('.dash-toolbar')?.prepend(trigger);
+  const scrim = document.createElement('div');
+  scrim.className = 'nav-scrim';
+  scrim.setAttribute('aria-hidden', 'true');
+  page.append(scrim);
+  [...nav.querySelectorAll('a')].forEach((link, i) => link.style.setProperty('--i', i));
+
+  const phone = matchMedia('(max-width: 760px)');
+  const parts = [...sidebar.children].filter((el) => el !== header);
+  /* Closed, the drawer (or the pill's card) must not be reachable with the keyboard. */
+  const sync = (open) => {
+    const hidden = !open;
+    for (const el of parts) el.inert = hidden && phone.matches;
+    if (!phone.matches) { sidebar.inert = hidden; header.inert = false; } else sidebar.inert = false;
+    for (const b of [menu, trigger]) b.setAttribute('aria-expanded', String(open));
+    menu.textContent = open ? 'Close' : 'Menu';
+    menu.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
   };
-  menu.addEventListener('click', () => changeMenu(!page.hasAttribute('data-menu-open')));
+  const changeMenu = (open, restore = false) => {
+    page.toggleAttribute('data-menu-open', open);
+    sync(open);
+    if (open) (nav.querySelector('a[aria-current="page"]') || nav.querySelector('a'))?.focus({ preventScroll: true });
+    else if (restore) (phone.matches ? menu : trigger).focus({ preventScroll: true });
+  };
+  phone.addEventListener('change', () => changeMenu(false));
+  sync(false);
+  menu.addEventListener('click', () => changeMenu(!page.hasAttribute('data-menu-open'), true));
+  trigger.addEventListener('click', () => changeMenu(true));
+  scrim.addEventListener('click', () => changeMenu(false, true));
+  nav.addEventListener('click', (event) => { if (event.target.closest('a')) changeMenu(false); });
+  sidebar.querySelector('.dash-sidebar-log')?.addEventListener('click', () => changeMenu(false));
   page.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || event.key !== 'Escape' || !page.hasAttribute('data-menu-open') ||
-        !event.target.closest?.('.dash-sidebar') || page.querySelector('dialog[open]')) return;
-    event.preventDefault();
-    changeMenu(false);
-    menu.focus();
+    if (!page.hasAttribute('data-menu-open') || page.querySelector('dialog[open]')) return;
+    if (event.key === 'Escape') { event.preventDefault(); changeMenu(false, true); return; }
+    if (event.key !== 'Tab') return;
+    const items = [...sidebar.querySelectorAll('a[href], button:not([disabled])')].filter((el) => el.offsetParent !== null && !el.closest('[inert]'));
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (!sidebar.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   const find = nav.querySelector('[data-dash-find]');
   find?.addEventListener('click', () => {
