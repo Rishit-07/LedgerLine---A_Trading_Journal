@@ -1,11 +1,16 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import './styles/hero-parallax-preview.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const one = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
 const clamp = gsap.utils.clamp(0, 1);
+
+function paintHeroArtwork(hero, progress) {
+  hero.style.setProperty('--hero-reveal', clamp(progress).toFixed(4));
+}
 
 function followSection(selector, update) {
   ScrollTrigger.create({
@@ -89,69 +94,50 @@ export function initMotion() {
     return () => [track, bar, ...numbers].forEach((element) => element.removeAttribute('style'));
   });
 
-  motion.add('(min-width: 901px) and (pointer: fine) and (prefers-reduced-motion: no-preference)', () => {
+  // Desktop: separate the background and product cards as the page scrolls.
+  // The headline and its actions scroll normally, with no opacity, blur or position effects.
+  motion.add('(min-width: 901px) and (prefers-reduced-motion: no-preference)', () => {
     const hero = one('#lp-hero');
-    const heroText = one('#lp-herotxt');
-    const veil = one('#lp-veil');
     const layers = all('#lp-hero [data-par]');
-    const tilt = one('#lp-hero [data-tilt]');
-    const tiltX = gsap.quickTo(tilt, 'rotationX', { duration: 0.55, ease: 'power2.out' });
-    const tiltY = gsap.quickTo(tilt, 'rotationY', { duration: 0.55, ease: 'power2.out' });
-    let mouseX = 0.5;
-    let mouseY = 0.5;
-    let scroll = 0;
-
-    function paintHero() {
-      const fraction = clamp(scroll / hero.clientHeight);
+    function paint({ progress }) {
+      paintHeroArtwork(hero, progress * 2.3);
+      const distance = progress * Math.min(hero.clientHeight, 860);
       layers.forEach((layer) => {
-        const sway = Number(layer.dataset.mx || 0);
-        const x = (mouseX - 0.5) * sway;
-        const y = scroll * Number(layer.dataset.par) + (mouseY - 0.5) * sway * 0.4;
-        layer.style.transform =
-          'translate3d(' + x + 'px,' + y + 'px,0) scale(' + (1 + fraction * Number(layer.dataset.zoom || 0)) + ')';
+        const depth = layer.dataset.heroDepth;
+        const amount = Number(layer.dataset.par);
+        const x = depth === 'process' ? -30 * progress : depth === 'streak' ? 24 * progress : 0;
+        const scale = depth === 'dashboard' ? 1 + 0.075 * progress : 1;
+        layer.style.transform = 'translate3d(' + x + 'px,' + distance * amount + 'px,0) scale(' + scale + ')';
       });
-      heroText.style.opacity = clamp(1 - fraction * 1.5);
-      heroText.style.transform = 'translateY(' + -fraction * 90 + 'px)';
-      heroText.style.filter = 'blur(' + fraction * 10 + 'px)';
-      veil.style.opacity = clamp(fraction * 1.1);
     }
-
-    function trackPointer(event) {
-      if (event.pointerType !== 'mouse') return;
-      const { clientX, clientY } = event;
-      if (scroll < hero.clientHeight) {
-        mouseX = clientX / innerWidth;
-        mouseY = clientY / innerHeight;
-        paintHero();
-        const rect = tilt.getBoundingClientRect();
-        tiltX(gsap.utils.clamp(-7, 7, ((rect.top + rect.height / 2 - clientY) / 380) * 7));
-        tiltY(gsap.utils.clamp(-9, 9, ((clientX - rect.left - rect.width / 2) / 520) * 9));
-      }
-      const spot = event.target.closest('[data-spot]');
-      if (spot) {
-        const rect = spot.getBoundingClientRect();
-        spot.style.setProperty('--mx', clientX - rect.left + 'px');
-        spot.style.setProperty('--my', clientY - rect.top + 'px');
-      }
-    }
-
-    document.addEventListener('pointermove', trackPointer);
-    ScrollTrigger.create({
-      trigger: hero,
-      start: 'top top',
-      end: 'bottom top',
-      onUpdate: ({ progress }) => {
-        scroll = progress * hero.clientHeight;
-        paintHero();
-      },
-    });
-
+    ScrollTrigger.create({ trigger: hero, start: 'top top', end: 'bottom top', onUpdate: paint, onRefresh: paint });
     return () => {
-      document.removeEventListener('pointermove', trackPointer);
-      [heroText, veil, ...layers].forEach((element) => {
-        ['opacity', 'transform', 'filter'].forEach((property) => element.style.removeProperty(property));
-      });
+      hero.style.removeProperty('--hero-reveal');
+      layers.forEach((layer) => layer.style.removeProperty('transform'));
     };
+  });
+
+  // On touch layouts leave the artwork in the page flow and draw the chart as it enters.
+  motion.add('(max-width: 900px) and (prefers-reduced-motion: no-preference)', () => {
+    const hero = one('#lp-hero');
+    const artwork = one('#lp-hero .lp-hero-dashboard');
+    const paint = ({ progress }) => paintHeroArtwork(hero, progress);
+    ScrollTrigger.create({ trigger: artwork, start: 'top 90%', end: 'top 42%', onUpdate: paint, onRefresh: paint });
+    return () => hero.style.removeProperty('--hero-reveal');
+  });
+
+  // Keep the existing spot treatment on non-hero cards, with no pointer-driven hero movement.
+  motion.add('(min-width: 901px) and (pointer: fine) and (prefers-reduced-motion: no-preference)', () => {
+    function trackSpot(event) {
+      if (event.pointerType !== 'mouse') return;
+      const spot = event.target.closest('[data-spot]');
+      if (!spot) return;
+      const rect = spot.getBoundingClientRect();
+      spot.style.setProperty('--mx', event.clientX - rect.left + 'px');
+      spot.style.setProperty('--my', event.clientY - rect.top + 'px');
+    }
+    document.addEventListener('pointermove', trackSpot);
+    return () => document.removeEventListener('pointermove', trackSpot);
   });
 
   document.fonts.ready.then(() => ScrollTrigger.refresh());

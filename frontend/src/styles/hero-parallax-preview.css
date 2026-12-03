@@ -1,0 +1,38 @@
+/* Limora-inspired depth study. All artwork belongs to the existing landing page. */
+.lp-hero--parallax-preview {
+  --hero-reveal: 0;
+}
+.lp-hero--parallax-preview::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 75% 39%, color-mix(in srgb, var(--acc) 21%, transparent), transparent 56%);
+  transform: translateY(calc(72px * var(--hero-reveal)));
+}
+.lp-hero--parallax-preview .lp-hero-dashboard {
+  transform-origin: 78% 48%;
+}
+.lp-hero--parallax-preview .lp-eqd {
+  animation: none;
+  stroke-dasharray: 1;
+  /* Keep some line visible at rest, even if the visitor never scrolls. */
+  stroke-dashoffset: calc(.54px * (1 - var(--hero-reveal)));
+}
+.lp-hero--parallax-preview .lp-eqd + path {
+  opacity: calc(.055 + .065 * var(--hero-reveal));
+}
+@media (max-width: 900px) {
+  .lp-hero--parallax-preview::before {
+    background: radial-gradient(ellipse at 52% 72%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 54%);
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-hero--parallax-preview {
+    --hero-reveal: 1;
+  }
+  .lp-hero--parallax-preview::before {
+    transform: none;
+  }
+}
