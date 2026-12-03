@@ -1,3 +1,4 @@
+import { bindWorkspaceGuide } from './workspace-guide.js';
 import {billing} from '../features/billing/page.js';
 import { mountWorkspace, paintTradingShell, bindSocialPin } from './workspace-shell.js';
 import { formatResetCountdown } from './workspace-ui.js';
@@ -48,6 +49,7 @@ export async function renderWorkspace(landing, { path, request, uid, name, email
     await screen.bind(page,{data,request,save,reload,uid});
     hideSkeleton();
     status.textContent='';
+    bindWorkspaceGuide(page,path,request);
     if(data.usage){const chip=document.createElement('p'),link=document.createElement('a');chip.className='usage-chip';
       const resetText = formatResetCountdown(data.usage.resetsAt);
       const periodText = resetText ? ` (${resetText})` : data.usage.window === '3 days' ? ' (resets every 3 days)' : ' this month';

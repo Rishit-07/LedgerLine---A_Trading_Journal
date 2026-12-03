@@ -1,3 +1,4 @@
+import { bindWorkspaceGuide } from './workspace-guide.js';
 import { badgesMarkup, paintBadges } from './badge-shelf.js';
 import { showSkeleton } from '../skeleton.js';
 import { profileMarkup, paintProfile } from './account-pages.js';
@@ -172,6 +173,7 @@ export async function renderStreakPage(landing, { path, request, name, email, pl
       await displayProfile(state);
     }
     pageStatus.textContent = '';
+    bindWorkspaceGuide(page,path,request);
   } catch (error) { pageStatus.textContent = error.message; }
   finally { hideSkeleton(); }
 }

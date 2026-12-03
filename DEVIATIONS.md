@@ -218,3 +218,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Dashboard tour
 - Adopted a non-blocking, three-step first-run guide with a shortcut to the real trade form, based on the [Appcues tour-pattern guide](https://www.appcues.com/blog/product-tours-ui-patterns). It is claimed once per new account after onboarding, not replayed to existing accounts, and does not send new analytics.
+
+## First-visit page guides
+- Every signed-in workspace and reviewer page has a short, non-blocking, task-oriented guide below the page heading. The dedicated onboarding form and the existing three-step Dashboard tour are unchanged. A new account can see each guide once across devices; no new tracking events are sent.

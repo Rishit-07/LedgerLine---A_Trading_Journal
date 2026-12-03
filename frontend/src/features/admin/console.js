@@ -1,3 +1,4 @@
+import { bindWorkspaceGuide } from '../../pages/workspace-guide.js';
 // The admin console: its own entry, its own sidebar, none of the trading app around it.
 // Only the reviewer account gets in; anyone else sees the same "not found" page as any unknown address.
 import { mountPage } from '../../pages/shared.js';
@@ -110,6 +111,7 @@ export async function renderAdminConsole(path, landing) {
   }
   try {
     await screen.bind(page, { data, request, save: (details) => request(endpoint, 'POST', details), reload: () => request(endpoint, 'GET'), uid: user.uid });
+    bindWorkspaceGuide(page,path,request);
   } catch (error) {
     status.textContent = error.message || 'Something went wrong.';
   }
