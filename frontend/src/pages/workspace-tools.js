@@ -12,7 +12,7 @@ function bindTradePlan(host){
   const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({plan,run}));}catch{/* private mode */}};
   const money=new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
   if (!validSequence(plan) || (run && (!Array.isArray(run.history) || run.history.some(h => !['W','L'].includes(h))))) { plan={...blank};run=null; }
-  const fields=[['cash','Initial cash','number','any',.01],['trades','Total trades','number','1',1],['wins','Expected wins (k)','number','1',1],['reward','Risk reward','number','any',0]];
+  const fields=[['cash','Initial cash','number','any',.01],['trades','Total trades','number','1',1],['wins','Expected wins (k)','number','1',1],['reward','Reward per 1 unit risked','number','any',0]];
   const fieldValue=key=>key==='reward'?Number((plan.odds-1).toPrecision(15)):plan[key];
   const form=document.createElement('form');form.className='n-out ws-card sz-plan-form';form.noValidate=true;
   form.append(node('h2','Your plan'));
@@ -30,18 +30,18 @@ function bindTradePlan(host){
   const cell=(label,value,cls)=>{const c=node('div','','n-in sz-cell'+(cls?' '+cls:''));c.append(node('span',label),node('b',value));return c;};
   function paint(){
     board.replaceChildren();
-    if(!run){board.append(node('h2','Your sequence'),node('p','Enter your numbers and press Calculate. Then tap Win or Loss after each trade and the plan updates the next risk from your cash.','ws-note'));return;}
+    if(!run){board.append(node('h2','Your sequence'),node('p','Enter your numbers and press Calculate. Record Take profit or Stop loss after each trade to update the next risk amount.','ws-note'));return;}
     const state=sequenceState(plan,run.history);
     const {played,won:wins,stake:risk,cash}=state,losses=played-wins;
     const tp=risk*(plan.odds-1);
     const estPct=(state.targetCash/state.start-1)*100;
-    const top=node('div','','sz-plan-top');for(const [l,v] of [['Events played',played+' / '+plan.trades],['Wins',String(wins)],['Losses',String(losses)]]){const d=node('div');d.append(node('span',l),node('b',v));top.append(d);}
+    const top=node('div','','sz-plan-top');for(const [l,v] of [['Trades remaining',String(plan.trades-played)],['Wins',String(wins)],['Losses',String(losses)]]){const d=node('div');d.append(node('span',l),node('b',v));top.append(d);}
     const bar=node('div','','n-in sz-plan-bar');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(plan.trades));bar.setAttribute('aria-valuenow',String(played));bar.setAttribute('aria-label','Trades played');const fill=document.createElement('i');fill.style.width=(played/plan.trades*100)+'%';bar.append(fill);
     const grid=node('div','','sz-plan-grid');grid.append(cell('Current cash',money.format(cash)),cell('Next risk',money.format(risk)),cell('Estimated profit',money.format(state.targetCash-state.start)+' ('+money.format(estPct)+'%)'));
     const target=node('div','','n-in sz-plan-tp');target.append(node('span','Take profit (TP)'),node('b',money.format(tp)));
     const acts=node('div','','sz-plan-actions');
-    const win=button('T/P',()=>{run.history.push('W');keep();paint();});win.classList.replace('btn-secondary','btn-primary');
-    const loss=button('S/L',()=>{run.history.push('L');keep();paint();});loss.classList.add('is-loss');
+    const win=button('Take profit (T/P)',()=>{run.history.push('W');keep();paint();});win.classList.replace('btn-secondary','btn-primary');
+    const loss=button('Stop loss (S/L)',()=>{run.history.push('L');keep();paint();});loss.classList.add('is-loss');
     win.disabled=loss.disabled=risk<=0;
     const undo=button('Undo last',()=>{run.history.pop();keep();paint();});undo.disabled=!run.history.length;
     acts.append(win,loss,undo);
@@ -50,7 +50,7 @@ function bindTradePlan(host){
     if (plan.trades-played===plan.wins-wins) board.append(node('p','Every remaining trade must win. The source risks all remaining cash at this stage.','ws-note'));
     board.append(node('p','Sequence '+(state.completed+1)+' active.','ws-note'));
     if(state.last)board.append(node('p','Last sequence '+(state.last.reached?'reached its win target':'ended below its win target')+' with '+state.last.won+' wins in '+state.last.played+' trades. Final cash '+money.format(state.last.cash)+'. '+(plan.compounding&&state.last.cash>0?'The next sequence uses that balance.':'The next sequence uses initial cash.'),'ws-note'));
-    board.append(node('p','Target assumes the required wins are reached using each calculated stake.','ws-note'));
+    board.append(node('p','The estimate assumes the required wins are reached using each calculated stake. Cash and risk use the same unit as your initial input.','ws-note'));
     board.append(node('p','Kept on this device only. A planning aid that uses your own numbers, not a prediction.','ws-note'));
   }
   paint();
@@ -134,7 +134,7 @@ export const forecast={
   title:'Forecast ledger',description:'Write the call, state the odds, track the assumptions, get scored.',
   content:`<div class="ws-notice"><strong>Private notes</strong><p>Forecasts stay in your journal and can be resolved on or after their review date.</p></div>
   <div class="ws-metric-grid" data-forecast-metrics></div>
-  <div class="ws-columns ws-forecast-first"><section class="n-out ws-card"><h2>New forecast</h2><p>Write it down before you know.</p>
+  <div class="ws-columns ws-forecast-first"><section class="n-out ws-card"><h2>New forecast</h2><p>State what would count as the call coming true, and how confident you are.</p>
     <form class="ws-form" data-forecast-form>
       <label>Thesis and assumptions<textarea name="thesis" maxlength="1500" rows="4" required></textarea></label>
       <div class="ws-filter-grid">
@@ -151,7 +151,7 @@ export const forecast={
     </form><p role="status" data-forecast-status></p></section>
     <section class="n-out ws-card"><h2>Open theses</h2><div class="ws-stack" data-forecast-open></div></section></div>
   <div class="ws-columns"><section class="n-out ws-card"><h2>Resolved forecasts</h2><div class="ws-stack" data-forecast-resolved></div></section>
-    <section class="n-out ws-card"><h2>Calibration by bucket</h2><p>Said versus happened</p><div class="ws-stack" data-calibration></div></section></div>`,
+    <section class="n-out ws-card"><h2>Calibration by bucket</h2><p>Compare your stated confidence with how often forecasts came true.</p><div class="ws-stack" data-calibration></div></section></div>`,
   bind(page,{data,save,reload}){
     const form=select(page,'[data-forecast-form]');
     select(page,'#forecast-instruments').replaceChildren(...(data.instruments ?? []).map(item=>new Option(item.symbol)));
@@ -185,7 +185,8 @@ export const forecast={
         head.append(node('strong',item.symbol+' · '+item.direction),node('b',rate(item.probability),'n-in'));
         row.append(head,node('p',item.thesis),node('small',item.category+' · Review '+formatDate(item.dueOn)));
         const meter=node('progress');meter.max=100;meter.value=item.probability;meter.setAttribute('aria-label','Stated probability');row.append(meter);
-        if(item.resolvedAt)row.append(node('small',item.outcome?'Occurred':'Did not occur'));
+        if(item.resolvedAt)row.append(node('small',item.outcome?'Outcome: occurred':'Outcome: did not occur'));
+         else row.append(node('small',item.dueOn<=data.today?'Ready to resolve':'Waiting for review date'));
         if(!item.resolvedAt && item.dueOn<=data.today){
           const actions=node('div','','ws-actions');
           for(const outcome of [true,false])actions.append(button(outcome?'Occurred':'Did not occur',async()=>{
@@ -199,7 +200,7 @@ export const forecast={
       }
       paginate(open,'Open theses',4);
       paginate(closed,'Resolved forecasts',4);
-      if(!open.children.length)open.append(message('No open forecasts.'));
+      if(!open.children.length)open.append(message(records.length?'No forecasts are waiting for review.':'No forecasts yet. Write your first call and choose a review date.'));
       if(!closed.children.length)closed.append(message('Resolve a forecast to see its result here.'));
       const calibration=select(page,'[data-calibration]');
       const cards=[];

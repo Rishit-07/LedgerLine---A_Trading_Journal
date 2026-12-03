@@ -1,6 +1,6 @@
 // Every registered account: search, filter by plan, open one to see it and use the admin controls.
 import { node, button } from '../../pages/workspace-ui.js';
-import { when, day, pill, primary, field, input, select, table, cellWith, chips, pager, actionIcon, confirmAccountChange } from './ui.js';
+import { when, day, pill, primary, field, input, select, table, cellWith, chips, pager, actionIcon, confirmAccountChange, rememberListFocus, restoreListFocus, focusHeading } from './ui.js';
 
 const path = '/api/admin-users';
 const usd = (cents) => '$' + (Number(cents) / 100).toFixed(2);
@@ -14,16 +14,21 @@ export const usersPage = {
     const state = { q: new URLSearchParams(location.search).get('q') ?? '', plan: new URLSearchParams(location.search).get('plan') ?? '', page: 1 };
     const fail = (error) => { status.textContent = error.message || 'Something went wrong.'; };
 
+    let generation = 0;
     async function list(useInitial = false) {
-      if (!useInitial) data = await request(path + '?' + new URLSearchParams({ q: state.q, plan: state.plan, page: String(state.page) }), 'GET');
+      const run = ++generation;
+      const result = useInitial ? data : await request(path + '?' + new URLSearchParams({ q: state.q, plan: state.plan, page: String(state.page) }), 'GET');
+      if (run !== generation) return;
+      data = result;
+      const activeKey = rememberListFocus(root);
       const c = data.counts;
       const search = input({ type: 'search', placeholder: 'Name, email or account id', value: state.q, maxLength: 100 });
-      search.setAttribute('aria-label', 'Search users');
+      search.setAttribute('aria-label', 'Search users'); search.dataset.adFocus = 'search';
       const go = () => { state.q = search.value.trim(); state.page = 1; list().catch(fail); };
       search.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-      const bar = node('div', '', 'ad-bar'); bar.append(search, primary('Search', go));
+      const bar = node('div', '', 'ad-bar'); const searchButton = primary('Search', go); searchButton.dataset.adFocus = 'search-submit'; bar.append(search, searchButton);
       const rows = data.items.map((u) => [
-        cellWith(Object.assign(node('button', u.name || '(no name yet)', 'ad-open'), { type: 'button', onclick: () => open(u.uid).catch(fail) }), u.email ?? 'email unavailable'),
+        cellWith(Object.assign(node('button', u.name || '(no name yet)', 'ad-open'), { type: 'button', onclick: () => open(u.uid).catch(fail), id: 'admin-user-' + u.uid }), u.email ?? 'email unavailable'),
         pill(u.plan, u.plan), day(u.createdAt), u.lastSignIn ? day(u.lastSignIn) : '—',
         u.disabled ? pill('Suspended', 'bad') : u.onboarded ? pill('Active') : pill('Not set up'),
       ]);
@@ -31,10 +36,14 @@ export const usersPage = {
         chips([['', `All (${c.all})`], ['free', `Free (${c.free})`], ['pro', `Pro (${c.pro})`], ['mentor', `Mentor (${c.mentor})`]], state.plan, (v) => { state.plan = v; state.page = 1; list().catch(fail); }),
         bar, rows.length ? table(['Account', 'Plan', 'Joined', 'Last sign-in', 'Status'], rows) : node('p', 'No accounts match.', 'ws-empty'),
         pager(data, (n) => { state.page = n; list().catch(fail); }), status);
+      status.textContent = `${data.total} matching accounts. Page ${data.page} of ${data.pages}.`;
+      restoreListFocus(root, activeKey);
     }
 
     async function open(uid) {
+      const run = ++generation;
       const d = await request(path + '?uid=' + encodeURIComponent(uid), 'GET');
+      if (run !== generation) return;
       const a = d.account;
       let saving = false;
       const act = async (body, ask) => {
@@ -115,7 +124,8 @@ export const usersPage = {
       }
       form.append(endActions);
       const grid = node('div', '', 'ad-grid'); grid.append(account, plan, access, orders, use, rewards, notes);
-      root.replaceChildren(button('Back to users', () => list().catch(fail)), node('h2', a.name || a.email || a.uid), status, grid);
+      root.replaceChildren(button('Back to users', () => list().then(() => document.getElementById('admin-user-' + uid)?.focus()).catch(fail)), node('h2', a.name || a.email || a.uid), status, grid);
+      focusHeading(root);
     }
 
     list(!state.q && !state.plan).catch(fail);

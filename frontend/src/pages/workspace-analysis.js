@@ -29,7 +29,7 @@ export const history = {
   title:'Trade history', description:'Every trade you have logged. Filter it, chart it, and open any one to review.', action:log,
   content:`<div class="ws-metric-grid ws-history-metrics" data-history-metrics></div><div class="ws-columns ws-wide-left">
     <section class="n-out ws-card"><div class="ws-section-head"><h2>Equity curve in R</h2><strong class="n-in history-total" data-history-total hidden></strong></div>
-      <p>Cumulative R for trades matching your filters</p><canvas class="ws-chart history-chart" width="850" height="330" data-history-chart role="img" aria-label="Cumulative trading results in R"></canvas><p class="ws-empty" data-curve-empty></p></section>
+      <p>Cumulative R for trades matching your filters</p><canvas class="ws-chart history-chart" width="850" height="330" data-history-chart role="img" aria-label="Cumulative trading results in R" aria-describedby="history-curve-summary"></canvas><p id="history-curve-summary" class="ws-empty" data-curve-empty></p></section>
     <section class="n-out ws-card"><h2>Average R by setup</h2><p>Which of your setups actually pays</p><div class="ws-stack" data-history-setups></div></section>
   </div>
   <section class="n-out ws-card history-filter-bar" aria-label="Filter trades">
@@ -43,7 +43,7 @@ export const history = {
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
   <section class="n-out ws-card"><div class="ws-section-head"><h2>All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
-    <p class="ws-empty" data-trade-empty></p>
+    <p class="ws-empty" data-trade-empty role="status"></p>
     <div class="ws-table-wrap"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
   </section>
@@ -82,7 +82,8 @@ export const history = {
       const chartColumn=node('div','','history-review-chart');
       const heading=node('header','','ws-section-head');
       const caption=node('div');
-      caption.append(node('h2',trade.symbol),node('p',[markets[trade.market],trade.side,trade.setup,formatDate(trade.openedAt)].filter(Boolean).join(' · ')));
+      const title=node('h2',trade.symbol); title.tabIndex=-1;
+      caption.append(title,node('p',[markets[trade.market],trade.side,trade.setup,formatDate(trade.openedAt)].filter(Boolean).join(' · ')));
       heading.append(caption,node('strong',trade.result===null?'Open':signedR(trade.result),'n-in history-total '+(trade.result>0?'is-win':trade.result<0?'is-loss':'')));
       chartColumn.append(heading,tradeScreenshots(trade,request),tradeChart(trade,request));
       const rail=node('aside','','history-review-rail');
@@ -119,7 +120,9 @@ export const history = {
         ({ all:true,wins:trade.result>0,losses:trade.result<0,open:trade.result===null })[resultFilter]);
       filters.forEach((item)=>item.setAttribute('aria-pressed',String(item.dataset.historyResult===resultFilter)));
       table.hidden = !current.length;
-      empty.textContent = !current.length ? 'No trades match these filters.' : data.hasOlder ? 'Showing matches from your latest 500 trades.' : '';
+      empty.textContent = !data.trades.length ? 'No trades logged yet. Log a trade or import a CSV to get started.'
+        : !current.length ? 'No trades match these filters. Try changing the market, result, or search.'
+        : data.hasOlder ? 'Showing matches from your latest 500 trades.' : '';
       exportButton.disabled = !current.length;
       body.replaceChildren(...current.slice(position*10,position*10+10).map((trade) => {
         const row = node('tr');
@@ -135,7 +138,12 @@ export const history = {
         row.append(node('td',formatDate(trade.openedAt)),identity,node('td',trade.setup||'—'),
           node('td',trade.result===null?'Open':signedR(trade.result),trade.result>0?'is-win':trade.result<0?'is-loss':''),rules);
         const action=node('td');
-        const open=button('Review',() => {review(trade);reviewPanel.scrollIntoView({block:'nearest'});});
+        const open=button('Review',() => {
+          review(trade);
+          detail.querySelector('h2')?.focus({preventScroll:true});
+          reviewPanel.scrollIntoView({block:'nearest'});
+        });
+        open.setAttribute('aria-label','Review '+trade.symbol+' trade');
         open.dataset.reviewId=trade.id;open.setAttribute('aria-pressed',String(trade.id===selectedId));
         action.append(open);row.append(action);return row;
       }));
@@ -162,7 +170,9 @@ export const history = {
       let equity=0, peak=0, drawdown=0;
       const points=closed.map(({result}) => {equity+=result; peak=Math.max(peak,equity); drawdown=Math.min(drawdown,equity-peak); return equity;});
       drawLine(chart,points.length?[0,...points]:[],{dark:true});
-      curveEmpty.textContent=points.length?'Worst drawdown '+signedR(drawdown):'Close a trade to draw your equity curve.';
+      curveEmpty.textContent=points.length ? 'Starts at 0R; ends at '+signedR(points.at(-1))+' across '+closed.length+
+        (closed.length===1?' closed trade. ':' closed trades. ')+'Worst drawdown: '+signedR(drawdown)+'.'
+        : 'No closed trades match this view. Closed trades appear here.';
       const groups=groupSetups(closed), setupList=select(page,'[data-history-setups]');
       const max=Math.max(1,...groups.map(([,value])=>Math.abs(value.total/value.count)));
       setupList.replaceChildren(...groups.map(([label,value])=>{
@@ -289,7 +299,9 @@ export const mistake = {
         link.append(node('strong',trade.symbol+' · '+signedR(trade.result)),node('small',entry.note||formatDate(trade.closedAt)));return link;
       }));
       paginate(detail,'Tagged trades',4,selectedHabit);
-      if(!groups.size) list.append(message('No tagged trades in this window.'));
+      if(!groups.size) list.append(message(!closed.length ? 'No closed trades to review yet.'
+        : !recent.length ? 'No closed trades in the last 90 days.'
+        : 'No mistake tags in the last 90 days. Use Tag a trade to track a habit.'));
     }
     form.addEventListener('submit',(event)=>submit(event,select(page,'[data-mistake-status]'),async(values)=>{
       const saved=await save(values); entries=[saved,...entries.filter((item)=>item.tradeId!==saved.tradeId || item.kind!==saved.kind)];

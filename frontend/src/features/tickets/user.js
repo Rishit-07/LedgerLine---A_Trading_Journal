@@ -1,22 +1,32 @@
 import {node,button} from '../../pages/workspace-ui.js';
+import './user.css';
 import {filePicker,fileList} from './files.js';
 const path='/api/tickets';
 const when=(value)=>new Date(value).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 const labels={open:'Open',in_progress:'In progress',resolved:'Resolved'};
+const nextStep=(t,last)=>t.status==='resolved'?'Closed. Reply if you still need help.':last?.author==='admin'?'Support has replied. Check their message.':last?.author==='user'?'You sent the last reply.':'Open with Ledgerline Support.';
+const focusHeading=(root)=>{const h=root.querySelector('h2');h.tabIndex=-1;h.focus();};
 export const ticketsPage={title:'My tickets',description:'Follow your support requests and reply to the team.',endpoint:path,
  content:'<section class="n-out ws-card ws-stack" data-tickets></section>',
  bind(page,{data,request}){
   const root=page.querySelector('[data-tickets]'),msg=node('p');msg.setAttribute('role','status');
   const contact=()=>{const p=node('p','For further queries write to ');const a=node('a',data.inbox);a.href='mailto:'+data.inbox;p.append(a,' and quote your ticket reference.');return p;};
-  function list(items){
+  function list(items, restoreId){
    root.replaceChildren(node('h2','Your support tickets'));
    const actions=node('div','','btn-row');
    actions.append(button('New ticket',compose));
    const help=node('a','Help center','btn btn-secondary');help.href='/support';actions.append(help);
    root.append(actions);
    if(!items.length)root.append(node('p','You have no tickets yet.'));
-   for(const t of items)root.append(button(`${t.ref} · ${t.subject} · ${labels[t.status]} · ${when(t.updated_at)}`,()=>thread(t.id).catch(e=>{msg.textContent=e.message;})));
+   for(const t of items){
+    const record=button('',()=>thread(t.id).catch(e=>{msg.textContent=e.message;}));
+    record.id='support-ticket-'+t.id;
+    record.classList.add('ticket-list-record');
+    record.append(node('strong',t.subject),node('small',`${t.ref} · ${labels[t.status]??t.status} · Updated ${when(t.updated_at)}`));
+    root.append(record);
+   }
    root.append(contact(),msg);
+   if(restoreId){const target=document.getElementById('support-ticket-'+restoreId);if(target)target.focus();else focusHeading(root);}
   }
   function field(label,control){const wrap=node('label','','ws-stack');wrap.append(node('span',label),control);return wrap;}
   function compose(){
@@ -38,13 +48,15 @@ export const ticketsPage={title:'My tickets',description:'Follow your support re
   }
   async function thread(id){
    const {ticket:t,messages,files}=await request(path+'?id='+encodeURIComponent(id),'GET');
-   root.replaceChildren(button('Back to tickets',async()=>{data=await request(path,'GET');list(data.items);}),node('h2',`${t.ref} · ${t.subject}`),node('p',`${t.topic} · ${t.priority} priority · ${labels[t.status]}`));
+   root.replaceChildren(button('Back to tickets',async()=>{try{data=await request(path,'GET');list(data.items,id);}catch(err){msg.textContent=err.message;}}),node('h2',`${t.ref} · ${t.subject}`),node('p',`${t.topic} · ${t.priority} priority · ${labels[t.status]}`));
+   root.append(node('p',nextStep(t,messages.at(-1))));
    for(const m of messages){const item=node('div','','n-in ws-stat');item.append(node('strong',m.author==='admin'?'Ledgerline Support':'You'),node('small',when(m.created_at)),node('p',m.body));root.append(item);}
    root.append(fileList(files,request,{admin:'Ledgerline Support',user:'You'}));
    const form=node('form','','ws-stack'),box=node('textarea','','n-in'),picker=filePicker(request);box.maxLength=1200;box.required=true;box.placeholder=t.status==='resolved'?'Still need help? Reply to reopen this ticket':'Write a reply';box.setAttribute('aria-label','Reply');
-   const send=node('button','Send reply','btn btn-primary');send.type='submit';form.append(box,picker.el,send);
+   const send=node('button','Send reply','btn btn-primary');send.type='submit';form.append(field('Your reply',box),picker.el,send);
    form.addEventListener('submit',async e=>{e.preventDefault();if(!box.value.trim()&&!picker.has())return;send.disabled=true;try{let failed=[];if(box.value.trim())await request(path,'POST',{id,body:box.value});if(picker.has())failed=await picker.upload(id);await thread(id);if(failed.length)msg.textContent='Not attached: '+failed.join('; ');}catch(err){msg.textContent=err.message;send.disabled=false;}});
    root.append(form,contact(),msg);
+   focusHeading(root);
   }
   list(data.items);
  }};

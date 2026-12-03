@@ -1,7 +1,7 @@
 // Mentor verification: the queue, and for each applicant the live camera photo, the documents they uploaded, links and details.
 import { node, button } from '../../pages/workspace-ui.js';
 import { fields, validLink } from '../../../../src/config/mentor-form.js';
-import { when, day, pill, table, cellWith, chips } from './ui.js';
+import { when, day, pill, table, cellWith, chips, rememberListFocus, restoreListFocus, focusHeading } from './ui.js';
 
 const path = '/api/mentor-review';
 const FILTERS = [['pending', 'Pending'], ['needs_info', 'More info asked'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['revoked', 'Revoked']];
@@ -16,26 +16,35 @@ export const mentorsPage = {
     const fail = (e) => { msg.textContent = e.message || 'Something went wrong.'; };
     let filter = 'pending';
     const lightbox = node('dialog', '', 'ad-lightbox'); const big = node('img'); big.alt = 'Enlarged upload';
-    const closeBtn = button('Close', () => lightbox.close()); lightbox.append(big, closeBtn); page.append(lightbox);
+    lightbox.setAttribute('aria-label', 'Application upload'); const closeBtn = button('Close', () => lightbox.close()); lightbox.append(big, closeBtn); page.append(lightbox);
     const zoom = (src) => { big.src = src; lightbox.showModal(); };
 
+    let generation = 0;
     async function queue() {
-      data = await request(path + '?status=' + filter, 'GET');
+      const run = ++generation;
+      const result = await request(path + '?status=' + filter, 'GET');
+      if (run !== generation) return;
+      const activeKey = rememberListFocus(root);
+      data = result;
       const c = data.counts ?? {};
       const bar = chips(FILTERS.map(([v, l]) => [v, `${l} (${c[v] ?? 0})`]), filter, (v) => { filter = v; queue().catch(fail); });
       const rows = data.items.map((r) => [
-        cellWith(Object.assign(node('button', r.display_name || r.full_name || 'Mentor', 'ad-open'), { type: 'button', onclick: () => open(r.id).catch(fail) }), r.email),
+        cellWith(Object.assign(node('button', r.display_name || r.full_name || 'Mentor', 'ad-open'), { type: 'button', onclick: () => open(r.id).catch(fail), id: 'mentor-application-' + r.id }), r.email),
         pill(r.status.replace('_', ' '), r.status), day(r.submitted_at),
         `${r.has_live_photo ? 'Live photo' : 'No live photo'} · ${r.documents} document${r.documents === 1 ? '' : 's'}`,
         r.next_review_at && Date.parse(r.next_review_at) <= Date.now() ? pill('Review due', 'bad') : '—',
       ]);
       root.replaceChildren(bar, rows.length ? table(['Applicant', 'Status', 'Submitted', 'Proof', 'Renewal'], rows) : node('p', 'No applications here.', 'ws-empty'), msg);
+      msg.textContent = `${rows.length} applications shown.`;
+      restoreListFocus(root, activeKey);
     }
 
     async function open(id) {
+      const run = ++generation;
       const { record: r, events, reports } = await request(path + '?id=' + encodeURIComponent(id), 'GET');
+      if (run !== generation) return;
       const proof = node('div', '', 'ad-proof');
-      const shot = (b64, caption) => { const f = node('figure'), im = node('img'); im.src = 'data:image/jpeg;base64,' + b64; im.alt = caption; im.addEventListener('click', () => zoom(im.src)); f.append(im, node('figcaption', caption)); proof.append(f); };
+      const shot = (b64, caption) => { const f = node('figure'), im = node('img'); im.src = 'data:image/jpeg;base64,' + b64; im.alt = ''; const enlarge = button('', () => zoom(im.src)); enlarge.className = 'ad-proof-button'; enlarge.setAttribute('aria-label', 'Enlarge ' + caption); enlarge.append(im); f.append(enlarge, node('figcaption', caption)); proof.append(f); };
       if (r.live_photo) shot(r.live_photo, 'Live camera photo' + (r.live_photo_at ? ' · taken ' + when(r.live_photo_at) : '')); else proof.append(node('p', 'No live camera photo was submitted.', 'ws-empty'));
       if (r.photo) shot(r.photo, 'Profile photo (shown to students)');
       for (const d of r.documents ?? []) shot(d.image, `${kindLabel[d.kind] ?? 'Document'}${d.label ? ' · ' + d.label : ''} · ${when(d.created_at)}`);
@@ -75,8 +84,9 @@ export const mentorsPage = {
       const decide = node('div', '', 'ad-panel'); decide.append(node('h3', 'Decision'), choices.length ? reason : node('p', 'This application is ' + r.status.replace('_', ' ') + '. No decision is open.'), actions);
 
       const grid = node('div', '', 'ad-grid'); grid.append(details, history, decide);
-      root.replaceChildren(button('Back to queue', () => queue().catch(fail)), node('h2', r.display_name || 'Mentor application'), node('p', `${r.full_name ?? ''} · ${r.email ?? ''}`),
+      root.replaceChildren(button('Back to queue', () => queue().then(() => document.getElementById('mentor-application-' + id)?.focus()).catch(fail)), node('h2', r.display_name || 'Mentor application'), node('p', `${r.full_name ?? ''} · ${r.email ?? ''}`),
         node('h3', 'What they uploaded'), node('p', 'Opening this record is written to the audit log.'), proof, grid, msg);
+      focusHeading(root);
     }
     queue().catch(fail);
   },

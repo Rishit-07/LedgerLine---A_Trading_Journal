@@ -6,7 +6,7 @@ import { paginate } from './pagination.js';
 import { openCloseTrade } from './close-trade.js';
 import dashboardMarkup from './dashboard.html?raw';
 import { bindPageTheme, mountPage } from './shared.js';
-import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceSearch, prepareTradingShell, paintTradingShell } from './workspace-shell.js';
+import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceSearch, bindWorkspaceMenu, prepareTradingShell, paintTradingShell } from './workspace-shell.js';
 import { signedR, stat, metric, rate, closedSummary, number } from './workspace-ui.js';
 import { screenshotPicker, screenshotData, tradeScreenshots } from '../components/trade-screenshots.js';
 import { bindQuickTrade, showReceipt } from './quick-trade.js';
@@ -143,10 +143,7 @@ export async function renderStreakPage(landing, { path, request, name, photoUrl,
   bindPageTheme(page);
   bindWorkspaceSearch(page);
   bindSocialPin(page,request);
-  const menu = page.querySelector('[data-dash-menu]');
-  menu.addEventListener('click', () => {
-    menu.setAttribute('aria-expanded', String(page.toggleAttribute('data-menu-open')));
-  });
+  bindWorkspaceMenu(page);
   const pageStatus = page.querySelector('[data-streak-page-status]');
   bindWorkspaceAccount(page, { name, photoUrl, signOut, status:pageStatus });
   const showBadge = bindBadgeUnlock(page, request);
@@ -262,7 +259,10 @@ async function bindJournal(page, request, showBadge) {
       });
       return item;
     }));
-    if (!visible.length) tradeList.append(element('p',trades.length?'No trades match this filter.':'No trades logged yet.'));
+    if (!visible.length) {
+      tradeList.append(element('p',trades.length?'No trades match this filter. Try All to see the full log.':'No trades logged yet. Log a trade to start your journal.'));
+      if (!trades.length) { const log=element('a','Log a trade','btn btn-primary');log.href='#log';tradeList.append(log); }
+    }
     paginate(tradeList,'Trade log',7,filter,visible.findIndex((row)=>row.id===revealTrade));
     revealTrade=undefined;
     const trade=visible.find((row)=>row.id===selected);

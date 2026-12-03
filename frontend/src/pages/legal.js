@@ -73,6 +73,7 @@ export function renderLegal(landing) {
       if (link.getAttribute('aria-current') === 'page') return;
       history.pushState(null, '', link.pathname);
       setDocument();
+      page.querySelector('[data-legal-title]')?.focus({ preventScroll: true });
       scrollTo({ top: 0, behavior: 'instant' });
     }),
   );

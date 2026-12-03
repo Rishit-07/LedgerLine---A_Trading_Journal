@@ -17,7 +17,7 @@ export const plan={
           </fieldset>
           <p class="plan-field-label">Levels I am watching</p><div class="plan-chips" data-plan-level-chips></div>
           <details class="plan-edit-levels"><summary>Edit levels</summary><label>One level per line<textarea class="n-in" name="levels" maxlength="500" rows="2"></textarea></label></details>
-          <label class="plan-note"><span class="ws-visually-hidden">Plan notes</span><textarea class="n-in" name="notes" maxlength="1000" rows="2" placeholder="Write a short note for today’s session"></textarea></label></div>
+          <label class="plan-note"><span>Plan notes</span><textarea class="n-in" name="notes" maxlength="1000" rows="2" placeholder="Write a short note for today’s session"></textarea></label></div>
         <div data-plan-pane="1" hidden><h2>Which setups are allowed today?</h2>
           <label>Up to three setups, one per line<textarea name="setups" rows="3" maxlength="302"></textarea></label>
           <div class="ws-actions" data-plan-setup-chips></div></div>
@@ -84,7 +84,7 @@ export const plan={
       form.elements.maxTrades.value=current?.levels?.maxTrades ?? data.account.maxTrades;
       form.elements.mood.value=current?.levels?.mood ?? '';
       form.querySelector('fieldset').disabled=locked;
-      select(page,'[data-plan-state]').textContent=locked?'Locked':'Draft';
+      select(page,'[data-plan-state]').textContent=locked?'Locked':current?'Draft':'Not saved';
       select(page,'[data-plan-date]').textContent=(new URLSearchParams(location.search).get('day')==='tomorrow'?'Tomorrow':formatDate(data.today)+' · IST');
       renderStep();drawSummary();
     }
@@ -156,7 +156,7 @@ export const plan={
         const setups=values.setups?.split(/\n/).map((value)=>value.trim()).filter(Boolean);
         const details=action==='unlock'?{action}:{action,bias,levels,notes,options:{setups,maxLoss:Number(values.maxLoss),maxTrades:Number(values.maxTrades),mood}};
         const {plan:updated}=await request(planEndpoint,'PUT',details);render(updated);
-        return {save:'Plan saved.',lock:'Plan locked for today.',unlock:'Plan unlocked.'}[action];
+        return {save:'Draft saved. Commit it when you are ready.',lock:tomorrow?'Plan locked for tomorrow.':'Plan locked for today.',unlock:'Plan unlocked. You can edit the draft.'}[action];
       });
     });
   }

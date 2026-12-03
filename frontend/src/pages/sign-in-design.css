@@ -643,3 +643,7 @@
   opacity: 0;
   animation: in2Fade 0.6s ease 2.4s forwards;
 }
+
+.au-field-label { display:block; margin:0 0 6px; color:var(--ink); font-size:.86rem; font-weight:700; }
+.au-form [data-signup-only][hidden], .au-form [data-reset-password][hidden] { display:none !important; }
+.au-form [data-reset-password] { display:flex; width:max-content; margin:-9px 0 8px auto; }

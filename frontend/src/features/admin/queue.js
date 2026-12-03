@@ -21,10 +21,12 @@ export function queueGrid(items, render) {
   section.append(grid);
   if (items.length > size) section.append(nav);
   function draw(start) {
+    const active = document.activeElement;
     offset = start;
     grid.replaceChildren(...items.slice(start, start + size).map(render));
     previous.disabled = start === 0;
     next.disabled = start + size >= items.length;
+    if ((active === previous || active === next) && active.disabled) (active === previous ? next : previous).focus({ preventScroll: true });
     label.textContent = `${start + 1}–${Math.min(start + size, items.length)} of ${items.length}`;
   }
   draw(0);

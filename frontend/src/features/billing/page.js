@@ -18,11 +18,11 @@ const section=(key,title)=>'<section class="ws-card n-out bill-section"><h2>'+ti
 export const billing={
  title:'Billing',description:'Your plan, how you pay, and your receipts.',endpoint:'/api/billing/overview',
  content:'<div class="bill-board n-out"><div data-bill="notice" role="status"></div>'
-  + '<div class="bill-topbar"><div class="bill-summary" data-bill="summary"></div><nav class="bill-tabs n-in" aria-label="Billing sections" role="tablist"><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="plans" aria-selected="true">Plans</button><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="usage" aria-selected="false">Usage</button><button type="button" class="btn btn-ghost" role="tab" data-bill-tab="invoices" aria-selected="false">Payments &amp; receipts</button></nav></div>'
-  + '<div data-bill-panel="plans"><header class="bill-head"><div><h2>Choose your plan</h2><p class="bill-sample">Prices in US dollars. Prepaid in crypto, nothing renews by itself.</p></div><div class="bill-period n-in" data-bill="period"></div></header><div class="bill-plans" data-bill="plans"></div><footer class="bill-footer"><div data-bill="actions"></div><small>Prepaid. Nothing renews by itself. We remind you 7 days and 1 day before it ends.</small></footer><details class="bill-compare-wrap n-in"><summary>Compare all features and limits</summary><div class="bill-section" data-bill="compare"></div></details></div>'
-  + '<div data-bill-panel="usage" hidden>'+section('usage','Usage this month')+'</div>'
-  + '<div data-bill-panel="invoices" hidden><div class="bill-columns"><aside>'+section('profile','Billing details')+section('invoices','Payments and receipts')+'</aside></div><p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
-  + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title"><header><h2 id="bill-payment-title">Pay with crypto</h2><button class="btn btn-secondary" type="button" data-close-payment>Close</button></header><p data-bill="payment-plan"></p><div data-bill="crypto"></div><div data-bill="payment-status"><span data-bill="payment-message" role="status"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
+  + '<div class="bill-topbar"><div class="bill-summary" data-bill="summary"></div><nav class="bill-tabs n-in" aria-label="Billing sections" role="tablist"><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-plans" aria-controls="bill-panel-plans" data-bill-tab="plans" aria-selected="true">Plans</button><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-usage" aria-controls="bill-panel-usage" data-bill-tab="usage" aria-selected="false">Usage</button><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-invoices" aria-controls="bill-panel-invoices" data-bill-tab="invoices" aria-selected="false">Payments &amp; receipts</button></nav></div>'
+  + '<div id="bill-panel-plans" role="tabpanel" aria-labelledby="bill-tab-plans" tabindex="0" data-bill-panel="plans"><header class="bill-head"><div><h2>Choose your plan</h2><p class="bill-sample">Prices in US dollars. Prepaid in crypto, nothing renews by itself.</p></div><div class="bill-period n-in" data-bill="period"></div></header><div class="bill-plans" data-bill="plans"></div><footer class="bill-footer"><div data-bill="actions"></div><small id="bill-availability" data-bill="availability" hidden></small><small>Prepaid. Nothing renews by itself. We remind you 7 days and 1 day before it ends.</small></footer><details class="bill-compare-wrap n-in"><summary>Compare all features and limits</summary><div class="bill-section" data-bill="compare"></div></details></div>'
+  + '<div id="bill-panel-usage" role="tabpanel" aria-labelledby="bill-tab-usage" tabindex="0" data-bill-panel="usage" hidden>'+section('usage','Usage this month')+'</div>'
+  + '<div id="bill-panel-invoices" role="tabpanel" aria-labelledby="bill-tab-invoices" tabindex="0" data-bill-panel="invoices" hidden><div class="bill-columns"><aside>'+section('profile','Billing details')+section('invoices','Payments and receipts')+'</aside></div><p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
+  + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title"><header><h2 id="bill-payment-title">Pay with crypto</h2><button class="btn btn-secondary" type="button" data-close-payment>Close</button></header><p data-bill="payment-plan"></p><div data-bill="crypto"></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" role="status"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
  async bind(page,{data,request,uid}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
   const params=new URLSearchParams(location.search);
@@ -32,25 +32,36 @@ export const billing={
   if(!sessionStorage.getItem(orderKey)){const board=el('period').closest('.bill-board');board.hidden=true;await playBillingIntro();board.hidden=false;}
   const toolbar=page.querySelector('.dash-actions');if(toolbar){const notifications=node('a','Notifications','btn btn-secondary');notifications.href='/settings#notifications';toolbar.insertBefore(notifications,toolbar.lastElementChild);}
   const payment=page.querySelector('.bill-payment');
-  const validTabs=['plans','usage','invoices'];
+  const tabs=[...page.querySelectorAll('[data-bill-tab]')];
+  const validTabs=tabs.map(tab=>tab.dataset.billTab);
   const selectTab=(name)=>{
     const tab=validTabs.includes(name)?name:'plans';
-    for(const b of page.querySelectorAll('[data-bill-tab]')){const on=b.dataset.billTab===tab;b.setAttribute('aria-selected',String(on));b.setAttribute('aria-pressed',String(on));}
+    for(const b of tabs){const on=b.dataset.billTab===tab;b.setAttribute('aria-selected',String(on));b.setAttribute('aria-pressed',String(on));b.tabIndex=on?0:-1;}
     for(const p of page.querySelectorAll('[data-bill-panel]'))p.hidden=p.dataset.billPanel!==tab;
   };
-  for(const b of page.querySelectorAll('[data-bill-tab]'))b.addEventListener('click',()=>{
-    const tab=b.dataset.billTab;
+  function activateTab(button, focus=false) {
+    const tab=button.dataset.billTab;
     selectTab(tab);
     if(location.hash!=='#'+tab)history.replaceState(null,'',location.pathname+location.search+'#'+tab);
+    if(focus)button.focus();
+  }
+  tabs.forEach((button,index)=>{
+    button.addEventListener('click',()=>activateTab(button));
+    button.addEventListener('keydown',event=>{
+      const next={ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length,Home:0,End:tabs.length-1}[event.key];
+      if(!Number.isInteger(next)||event.altKey||event.ctrlKey||event.metaKey)return;
+      event.preventDefault();activateTab(tabs[next],true);
+    });
   });
   selectTab(location.hash.slice(1));
   el('summary').innerHTML='';
   el('summary').append(node('span','Current plan','bill-summary-label'),node('strong',labels[data.current]??'Free','bill-summary-plan'),...(data.current!=='free'&&data.activeUntil?[node('small','Active until '+formatDate(data.activeUntil)+' · then back to Free unless you extend')]:[]));
   const paymentStatus=el('payment-status');
-  const note=text=>{(payment.open?el('payment-message'):el('notice')).textContent=text;};
-  function openPayment(){el('notice').textContent='';payment.showModal();}
+  let latestNote = '';
+  const note=text=>{latestNote=text;const target=payment.open?el('payment-message'):el('notice');if(target.textContent!==text)target.textContent=text;};
+  function openPayment(){if(payment.open||(!busy&&(!data.ready||plan==='free')))return;el('notice').textContent='';payment.showModal();if(busy)note(latestNote);}
   payment.querySelector('[data-close-payment]').onclick=()=>payment.close();
-  payment.addEventListener('close',()=>{el('actions').querySelector('.bill-start')?.focus({preventScroll:true});});
+  payment.addEventListener('close',()=>{if(busy)note(latestNote);el('actions').querySelector('.bill-start')?.focus({preventScroll:true});});
   function choices(container,options,value,change){
    container.replaceChildren(...options.map(([key,label])=>{const b=button(label,()=>{const restore=document.activeElement===b;change(key);if(restore)Array.from(container.querySelectorAll('button')).find(next=>next.textContent===label)?.focus({preventScroll:true});});b.setAttribute('aria-pressed',String(key===value));return b;}));
   }
@@ -69,8 +80,10 @@ export const billing={
     card.append(node('strong',money(quote.total),'bill-price'),node('small','per '+per+next));
     const blurb={free:'Everything needed to journal and size trades safely.',pro:'Far higher limits on Trade replay, Mistake lab and Ask your journal, plus AI reports.',mentor:'Pro, plus private teaching spaces for your students.'};head.after(node('p',blurb[key]));
     const choose=button(key===data.current?'Current plan':key==='mentor'&&!data.verified?'Verify first':key===plan?'Selected':'Choose '+label,()=>{
-     if(key==='mentor'&&!data.verified){location.assign('/mentor-verification');return;}plan=key;paint();
-    });choose.disabled=key===data.current||busy;choose.setAttribute('aria-pressed',String(plan===key));card.append(choose);return card;
+     if(key==='mentor'&&!data.verified){location.assign('/mentor-verification');return;}
+     const restore=document.activeElement===choose;plan=key;paint();
+     if(restore)el('plans').querySelector('[data-bill-choice="'+key+'"]')?.focus({preventScroll:true});
+    });choose.dataset.billChoice=key;choose.disabled=key===data.current||busy;choose.setAttribute('aria-pressed',String(plan===key));card.append(choose);return card;
    });el('plans').replaceChildren(...cards);
    const crypto=el('crypto');crypto.replaceChildren();
    if(plan!=='free'){
@@ -80,27 +93,39 @@ export const billing={
     choices(group,[1,3,12].map(n=>{const p=price(plan,n);return [n,n+' month'+(n===1?'':'s')+' · '+money(p.total)+(p.intro?' · 30% off':'')];}),months,n=>{months=n;term=n===12?'yearly':'monthly';paint();});
    }
    el('payment-plan').textContent=plan==='free'?'':labels[plan]+' · '+months+' month'+(months===1?'':'s')+' · '+money(price(plan,months).total);
-   const confirm=button('Continue to secure payment',checkout);
+   const confirm=button('Create payment link',checkout);
    confirm.classList.replace('btn-secondary','btn-primary');confirm.disabled=busy||plan==='free'||!data.ready;
    el('confirm-payment').replaceChildren(...(busy?[]:[confirm]));
-   if(!data.ready)note('Checkout opens soon. Payments are not switched on yet.');
    const actions=el('actions');
    const start=button(busy?'View payment':labels[plan]===labels[data.current]?'Extend '+labels[plan]:'Start '+labels[plan],openPayment);
-   start.classList.replace('btn-secondary','btn-primary');start.classList.add('bill-start');start.disabled=plan==='free'&&!busy;
+   start.classList.replace('btn-secondary','btn-primary');start.classList.add('bill-start');start.disabled=!busy&&(plan==='free'||!data.ready);
+   const availability=el('availability');
+   availability.hidden=!start.disabled;
+   availability.textContent=!start.disabled?'':plan==='free'?'No payment is needed for the Free plan.':'Paid checkout isn’t available right now. You can still compare plans.';
+   if(start.disabled)start.setAttribute('aria-describedby',availability.id);
    start.setAttribute('aria-haspopup','dialog');
    actions.replaceChildren(start);
    if(busy)for(const b of el('crypto').querySelectorAll('button'))b.disabled=true;
   }
+  function showPaymentLink(url,label) {
+   const link=node('a',label,'btn btn-primary');
+   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+   link.setAttribute('aria-describedby','bill-payment-feedback');
+   payActions().replaceChildren(link,cancelButton());
+   return link;
+  }
   async function checkout(){
-   if(busy)return;busy=true;paint();note('Preparing checkout…');
+   if(busy||!data.ready||plan==='free')return;
+   const transferFocus=payment.contains(document.activeElement);
+   busy=true;paint();note('Preparing your payment link…');
    try{
     const order=await request('/api/billing/checkout','POST',{plan,months});activeOrder=order.id;
-    sessionStorage.setItem(orderKey,JSON.stringify({id:order.id,destination}));note('');
-    const link=node('a','Open secure payment','btn btn-primary');link.href=order.url;link.target='_blank';link.rel='noopener noreferrer';payActions().replaceChildren(link,cancelButton());
-    window.open(order.url,'_blank','noopener,noreferrer');
-    note('Waiting for payment. Your plan unlocks here as soon as the network confirms it.');
+    sessionStorage.setItem(orderKey,JSON.stringify({id:order.id,destination}));
+    const link=showPaymentLink(order.url,'Open secure payment');
+    note('Opens NOWPayments in a new tab. Return here to check your payment status.');
+    if(payment.open&&transferFocus)link.focus();
     poll();
-   }catch(e){busy=false;paint();note(e.message);}
+   }catch(e){busy=false;paint();note(e.message);if(payment.open&&transferFocus)el('confirm-payment').querySelector('button')?.focus();}
   }
   const payActions=()=>paymentStatus.querySelector('[data-bill=pay-actions]');
   function cancelButton(){return button('Cancel payment',async()=>{const id=activeOrder;if(!id)return;try{await request('/api/billing/cancel','POST',{id});reset();note('Payment cancelled. You can start again any time.');}catch(e){note(e.message);}});}
@@ -110,12 +135,20 @@ export const billing={
    try{
     const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder)return;
     if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await request('/api/billing/overview','GET').catch(()=>null);const go=()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/billing');const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
-    if(!payActions().children.length&&state.hosted_url){const link=node('a','Resume secure payment','btn btn-primary');link.href=state.hosted_url;link.target='_blank';link.rel='noopener noreferrer';payActions().replaceChildren(link,...(state.payment_state==='waiting'?[cancelButton()]:[]));}
+    if(state.payment_state==='waiting'&&!payActions().children.length&&state.hosted_url){
+     showPaymentLink(state.hosted_url,'Resume secure payment');
+     note('Payment not completed. Open NOWPayments in a new tab to continue.');
+    }
     if(['expired','failed','cancelled'].includes(state.payment_state)){reset();note('That payment '+state.payment_state+'. If you already sent funds, they are checked automatically. Otherwise start again.');return;}
-    if(state.payment_state==='underpaid')note('The amount sent was short. Our team reviews it, and nothing is lost.');
-    else if(state.payment_state==='needs_review')note('We are checking this payment by hand. You will be told when it is done.');
-    else if(state.payment_state==='confirming')note('Payment seen. Confirming on the network…');
-   }catch(e){note(e.message);}
+    const updates={underpaid:'The amount sent was short. The team will review it. Don’t send another payment while you wait.',
+     needs_review:'The team is reviewing this payment. You’ll get an update when the review is complete.',
+     confirming:'Payment detected. Waiting for the network to confirm it.'};
+    if(Object.hasOwn(updates,state.payment_state)){
+     const restore=payActions().contains(document.activeElement);payActions().replaceChildren();
+     note(updates[state.payment_state]);
+     if(restore&&payment.open)payment.querySelector('[data-close-payment]').focus();
+    }
+   }catch(e){note('Couldn’t check the payment status. Retrying automatically…');}
    pollTimer=setTimeout(poll,3500);
   }
   const table=node('table');table.innerHTML='<thead><tr><th>Feature</th><th>Free</th><th>Pro</th><th>Mentor</th></tr></thead>';

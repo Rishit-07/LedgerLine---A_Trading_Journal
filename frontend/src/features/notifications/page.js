@@ -31,34 +31,56 @@ export const notificationsPage = {
   bind(page, { data, request }) {
     const inbox = page.querySelector('[data-inbox]');
     const panels = { inbox: page.querySelector('[data-panel=inbox]'), settings: page.querySelector('[data-panel=settings]'), newsletter: page.querySelector('[data-panel=newsletter]') };
-    const loaded = new Set();
+    const loads = {};
     const builders = { settings: buildSettings, newsletter: buildNewsletter };
     const tabs = page.querySelector('[data-tabs]');
     const tabButtons = {};
     let current = 'inbox';
     panels.settings.hidden = true; panels.newsletter.hidden = true;
-    const show = async (name) => {
-      const other = current;
-      if (current === name) return;
-      if (builders[name] && !loaded.has(name)) {
-        loaded.add(name);
-        try { await builders[name](panels[name], { request }); } catch { loaded.delete(name); toast('Could not do that. Try again.'); return; }
+    const show = (name) => {
+      if (current !== name) {
+        const other = current;
+        current = name;
+        for (const [key, button] of Object.entries(tabButtons)) { button.setAttribute('aria-selected', String(key === name)); button.tabIndex = key === name ? 0 : -1; }
+        swapPanels(panels[other], panels[name]);
+        history.replaceState(null, '', name === 'inbox' ? location.pathname : '#' + name);
       }
-      current = name;
-      for (const [key, button] of Object.entries(tabButtons)) { button.setAttribute('aria-selected', String(key === name)); button.tabIndex = key === name ? 0 : -1; }
-      swapPanels(panels[other], panels[name]);
-      history.replaceState(null, '', name === 'inbox' ? location.pathname : '#' + name);
+      if (!builders[name] || loads[name]) return;
+      const loading = html('p', 'notif-load', 'Loading ' + name + '…');
+      loading.setAttribute('role', 'status');
+      panels[name].replaceChildren(loading);
+      panels[name].setAttribute('aria-busy', 'true');
+      loads[name] = builders[name](panels[name], { request }).then(() => loading.remove()).catch(() => {
+        delete loads[name];
+        loading.textContent = 'Could not load ' + name + '.';
+        const retry = html('button', 'btn btn-secondary', 'Try again'); retry.type = 'button';
+        retry.addEventListener('click', () => { show(name); tabButtons[name].focus(); });
+        panels[name].replaceChildren(loading, retry);
+      }).finally(() => panels[name].removeAttribute('aria-busy'));
     };
     for (const [key, label] of [['inbox', 'Inbox'], ['settings', 'Settings'], ['newsletter', 'Newsletter']]) {
       const button = html('button', 'btn btn-secondary', label); button.type = 'button'; button.setAttribute('role', 'tab');
+      button.id = 'notif-tab-' + key; panels[key].id = 'notif-panel-' + key;
+      button.setAttribute('aria-controls', panels[key].id);
+      panels[key].setAttribute('role', 'tabpanel'); panels[key].setAttribute('aria-labelledby', button.id);
+      panels[key].tabIndex = 0;
       button.addEventListener('click', () => show(key));
       tabButtons[key] = button; tabs.append(button);
     }
-    tabs.addEventListener('keydown', (event) => { if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { const keys = Object.keys(tabButtons); const at = keys.findIndex((k) => tabButtons[k] === document.activeElement); const next = keys[(at + (event.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length]; tabButtons[next].focus(); void show(next); } });
+    tabs.addEventListener('keydown', (event) => {
+      const keys = Object.keys(tabButtons);
+      const at = keys.findIndex((k) => tabButtons[k] === event.target);
+      if (at === -1 || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? keys.length - 1 : (at + (event.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length;
+      tabButtons[keys[index]].focus(); show(keys[index]);
+    });
     const side = page.querySelector('[data-kinds]');
     let filter = 'all';
     let next = null;
     let loading = false;
+    let requestId = 0;
+    let renderedFilter = 'all';
     let rows = [];
     const actors = new Map(Object.entries(data.actors ?? {}));
 
@@ -92,7 +114,10 @@ export const notificationsPage = {
     const empty = html('div', 'n-in notif-empty'); empty.hidden = true;
     empty.append('You are all caught up. Nothing new here.', html('small', '', 'Quiet days are normal. Log, review, rest.'));
     const sentinel = html('div', 'notif-sentinel'); sentinel.hidden = true;
-    inbox.append(head, bar, offline, chips, list, empty, sentinel);
+    const loadStatus = html('p', 'notif-load'); loadStatus.setAttribute('role', 'status'); loadStatus.hidden = true;
+    const retry = html('button', 'btn btn-secondary', 'Retry loading'); retry.type = 'button'; retry.hidden = true;
+    retry.addEventListener('click', () => { if (chips.hidden) filterBtn.focus(); else chips.querySelector('[aria-pressed=true]')?.focus(); void load(true); });
+    inbox.append(head, bar, offline, chips, loadStatus, retry, list, empty, sentinel);
 
     addEventListener('online', () => { offline.hidden = true; });
     addEventListener('offline', () => { offline.hidden = false; });
@@ -182,7 +207,12 @@ export const notificationsPage = {
     const checkEmpty = () => { empty.hidden = rows.length > 0; };
     /* Rebuilds the list from `rows`, grouped by day. Only rows that were not on screen before animate in. */
     function render(animate) {
-      const had = new Set([...list.querySelectorAll('.notif-row')].map((el) => el.dataset.id));
+      const active = document.activeElement;
+      const focusRow = list.contains(active) ? active.closest('.notif-row') : null;
+      const focusSelector = focusRow && ['.notif-open', '.notif-link', '.notif-del'].find((selector) => active.matches(selector));
+      const focusIndex = focusSelector ? [...focusRow.querySelectorAll(focusSelector)].indexOf(active) : -1;
+      const prior = [...list.querySelectorAll('.notif-row')];
+      const had = new Set(prior.map((el) => el.dataset.id));
       list.replaceChildren();
       const fresh = [];
       let group = null;
@@ -195,23 +225,47 @@ export const notificationsPage = {
       }
       enterRows(fresh);
       checkEmpty();
+      if (focusRow && focusSelector) {
+        const currentRows = [...list.querySelectorAll('.notif-row')];
+        const match = currentRows.find((row) => row.dataset.id === focusRow.dataset.id);
+        const restore = match?.querySelectorAll(focusSelector)[focusIndex]
+          ?? currentRows[Math.min(prior.indexOf(focusRow), currentRows.length - 1)]?.querySelector('.notif-open')
+          ?? filterBtn;
+        restore.focus({ preventScroll: true });
+      }
     }
 
     async function load(reset) {
-      if (loading) return;
+      if (!reset && (loading || !next || renderedFilter !== filter)) return;
+      const id = ++requestId;
+      const requestedFilter = filter;
       loading = true;
+      list.setAttribute('aria-busy', 'true');
+      if (reset) {
+        sentinel.hidden = true; retry.hidden = true;
+        if (renderedFilter !== requestedFilter) { list.hidden = true; empty.hidden = true; }
+        loadStatus.hidden = false; loadStatus.textContent = 'Loading notifications…';
+      }
       try {
-        const query = new URLSearchParams({ filter });
-        if (!reset && next) query.set('before', next);
+        const query = new URLSearchParams({ filter: requestedFilter });
+        if (!reset) query.set('before', next);
         const result = await request(path + '?' + query, 'GET');
-        rows = reset ? result.items.slice() : rows.concat(result.items);
+        if (id !== requestId || !page.isConnected) return;
+        rows = reset ? result.items.slice() : [...new Map([...rows, ...result.items].map((item) => [item.id, item])).values()];
         for (const [id, who] of Object.entries(result.actors ?? {})) actors.set(id, who);
+        renderedFilter = requestedFilter;
         next = result.next;
         sentinel.hidden = !next;
         setUnread(result.unread); paintHead(result.unread);
+        list.hidden = false; loadStatus.hidden = true;
         render(true);
-      } catch { fail(); }
-      finally { loading = false; }
+      } catch {
+        if (id !== requestId || !page.isConnected) return;
+        loadStatus.hidden = false; loadStatus.textContent = 'Could not load notifications.';
+        retry.hidden = false;
+      } finally {
+        if (id === requestId) { loading = false; list.removeAttribute('aria-busy'); }
+      }
     }
 
     const dotOn = filterBtn.querySelector('.notif-filter-on');
@@ -219,6 +273,7 @@ export const notificationsPage = {
       const chip = html('button', 'btn btn-secondary notif-chip', label); chip.type = 'button';
       chip.setAttribute('aria-pressed', String(value === filter)); chip.dataset.filter = value;
       chip.addEventListener('click', () => {
+        if (filter === value && retry.hidden) return;
         filter = value; next = null;
         dotOn.hidden = value === 'all';
         for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.filter === value));
@@ -255,7 +310,9 @@ export const notificationsPage = {
       if (event.type !== 'new') return;
       const row = event.row;
       if (row.actor_id && row.actor) actors.set(row.actor_id, row.actor);
+      if (filter !== renderedFilter || (list.hidden && loading)) return;
       if (filter !== 'all' && filter !== 'unread' && filter !== String(row.category)) return;
+      if (rows.some((item) => item.id === row.id)) return;
       rows.unshift(row);
       render(false);
       const built = list.querySelector(`.notif-row[data-id="${row.id}"]`);

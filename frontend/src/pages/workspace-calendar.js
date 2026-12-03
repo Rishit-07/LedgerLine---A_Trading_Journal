@@ -1,4 +1,5 @@
 import { paginate } from './pagination.js';
+import './audit-workspace.css';
 import dashboardMarkup from './dashboard.html?raw';
 import { bindTradingCalendar } from './trading-calendar.js';
 import { node, select, signedR, formatDate, markets } from './workspace-ui.js';
@@ -25,6 +26,7 @@ function eventCard(event) {
   const title = node(event.url ? 'a' : 'strong', event.title);
   if (event.url) { title.href=event.url; title.target='_blank'; title.rel='noopener noreferrer'; }
   card.append(head, title);
+  if(event.kind==='holiday')card.append(node('small','Market holiday'));
   if (event.impact || usd) {
     const impactText = event.impact ? ['','Low impact','Medium impact','High impact'][event.impact] : 'High impact · USD';
     card.append(node('small', impactText, (event.impact===3 || usd) ? 'is-loss' : ''));
@@ -63,7 +65,11 @@ function calendarMarkup() {
   const marketEvents = header.querySelector('[data-calendar-events]');
   const legend = node('p','','ws-calendar-legend');
   legend.innerHTML = '<span class="is-win">● Win day</span><span class="is-loss">● Loss day</span><span class="calendar-legend-mark">● Rule break</span><span class="calendar-legend-event">● Market event</span><span class="calendar-legend-usd">$ USD news</span><span class="calendar-legend-rest">● Rest day</span>';
-  calendar.querySelector('table').after(legend);
+  const table=calendar.querySelector('table');
+  const scroll=node('div','','calendar-grid-scroll');scroll.tabIndex=0;
+  scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Trading calendar grid');
+  const agenda=node('a','Jump to selected day','calendar-agenda-link');agenda.href='#calendar-day-agenda';
+  table.before(agenda,scroll);scroll.append(table);scroll.after(legend);
   calendar.append(marketEvents);
   return { metrics:metrics.outerHTML, calendar:calendar.outerHTML, dialog:template.content.querySelector('[data-calendar-dialog]').outerHTML };
 }
@@ -78,7 +84,7 @@ export const calendar = {
         <button type="button" class="btn btn-secondary" data-event-impact="all" aria-pressed="true">All impacts</button>
         <button type="button" class="btn btn-secondary" data-event-impact="high" aria-pressed="false">High only</button></div></div>
         <p>Scheduled releases · IST</p><div class="ws-stack" data-calendar-week-events></div></section>
-      </div><div class="calendar-column"><aside class="n-out ws-card calendar-day-review" data-calendar-selected aria-label="Selected trading day"></aside>
+      </div><div class="calendar-column"><aside id="calendar-day-agenda" class="n-out ws-card calendar-day-review" data-calendar-selected aria-label="Selected trading day" tabindex="-1"></aside>
       <section class="n-out ws-card"><h2>Market news</h2><p>Latest headlines from connected sources</p>
         <div class="ws-actions calendar-news-filters"><button type="button" class="btn btn-secondary" data-news-country="all" aria-pressed="true">All</button>
           <button type="button" class="btn btn-secondary" data-news-country="india" aria-pressed="false">India</button>
@@ -102,10 +108,11 @@ export const calendar = {
     const loadDay=(date,market)=>request('/api/calendar/day?'+query({date,...(market?{view:'market'}:{})}),'GET');
 
     function paintDay() {
+      if (!activeDay) return;
       const date = new Date(activeDay+'T00:00:00Z');
       const weekday = new Intl.DateTimeFormat('en-IN',{weekday:'long',timeZone:'UTC'}).format(date);
       const heading = new Intl.DateTimeFormat('en-US',{day:'numeric',month:'short',timeZone:'UTC'}).format(date);
-      panel.replaceChildren(node('small',weekday,'calendar-kicker'),node('h2',heading));
+      panel.replaceChildren(node('small',weekday+' · IST','calendar-kicker'),node('h2',heading+' agenda'));
       if (!dayData) {
         const status=node('p',dayError?'Could not load this day.':'Loading journal…','ws-empty');
         status.setAttribute('role','status');

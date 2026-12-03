@@ -215,3 +215,9 @@
 .support-diagnostics-list { font-size:12px; }
 .support-diagnostics-list pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:200px; overflow:auto; margin:8px 0; }
 .ts-box{min-height:0;margin:6px 0}
+
+.support-field-group { display:grid; gap:6px; }
+.support-field-group > label { color:var(--ink); font-size:.86rem; font-weight:700; }
+.support-field-error { color:var(--neg-text); font-size:.82rem; }
+.support-field-error:empty { display:none; }
+.support-field:has([aria-invalid=true]) { outline:2px solid var(--neg-text); outline-offset:2px; }

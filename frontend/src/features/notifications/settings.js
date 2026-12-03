@@ -26,12 +26,17 @@ export async function buildSettings(root, { request }) {
 
   root.append(el('h2', '', 'Notification settings'), el('p', 'notif-sub', 'Choose where each kind reaches you.'));
   const matrix = el('div', 'notif-matrix');
-  matrix.append(el('div'));
-  for (const [, label] of CHANNELS) matrix.append(el('div', 'notif-col', label));
+  const columns = el('div', 'notif-matrix-row notif-matrix-head'); columns.setAttribute('aria-hidden', 'true');
+  columns.append(el('div'));
+  for (const [, label] of CHANNELS) columns.append(el('div', 'notif-col', label));
+  matrix.append(columns);
   const switches = new Map();
   for (const [kind, title, text] of ROWS) {
-    const label = el('div', 'notif-label'); label.append(el('strong', '', title), el('span', '', text));
-    matrix.append(label);
+    const row = el('div', 'notif-matrix-row'); row.setAttribute('role', 'group');
+    const label = el('div', 'notif-label'); const name = el('strong', '', title);
+    name.id = 'notif-kind-' + kind; row.setAttribute('aria-labelledby', name.id);
+    label.append(name, el('span', '', text));
+    row.append(label); matrix.append(row);
     for (const [channel, channelLabel] of CHANNELS) {
       const cell = el('div', 'notif-cell');
       const button = el('button', 'notif-switch'); button.type = 'button';
@@ -56,7 +61,8 @@ export async function buildSettings(root, { request }) {
         } finally { paint(false); button.disabled = false; }
       });
       switches.set(kind + channel, button);
-      cell.append(button); matrix.append(cell);
+      const channelName = el('span', 'notif-channel-name', channelLabel); channelName.setAttribute('aria-hidden', 'true');
+      cell.append(button, channelName); row.append(cell);
     }
   }
   root.append(matrix, el('p', 'notif-push-note', 'Push asks your browser for permission the first time. If you block it, the switch stays off. Your phone app will use the same devices later.'));

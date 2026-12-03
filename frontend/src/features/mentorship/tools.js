@@ -1,4 +1,4 @@
-import { el, btn, field, fail } from './ui.js';
+import { el, btn, field, fail, connectTabs } from './ui.js';
 import { toast } from '../notifications/toast.js';
 
 const tp = '/api/mentor-tools';
@@ -19,14 +19,26 @@ const gcal = (s) => {
 /** Mentor side: Cohort, Students, Feedback, Admin. */
 export function mentorTools(root, { request, readOnly }) {
   const names = ['Cohort', 'Students', 'Feedback', 'Admin']; let cur = 'Cohort';
-  const tabs = el('div', 'mt-tabs'); tabs.setAttribute('role', 'tablist'); const body = el('div'); body.style.display = 'grid'; body.style.gap = '16px'; const bs = {};
+  const tabs = el('div', 'mt-tabs'); const body = el('div'); body.style.display = 'grid'; body.style.gap = '16px';
+  const bs = {}, panels = {}; let version = 0;
   const post = async (payload, msg) => { const r = await request(tp, 'POST', payload); if (msg) toast(msg); return r; };
   const show = async (k) => {
-    cur = k; for (const n of names) bs[n].setAttribute('aria-selected', String(n === k));
-    body.replaceChildren(el('p', 'mt-note', 'Loading...'));
-    try { body.replaceChildren(await ({ Cohort: cohort, Students: students, Feedback: feedback, Admin: admin })[k]()); } catch (e) { body.replaceChildren(el('p', 'mt-msg', e.message)); }
+    const current = ++version;
+    cur = k; selectTab(k);
+    const panel = panels[k];
+    for (const name of names) panels[name].hidden = name !== k;
+    const loading = el('p', 'mt-note', 'Loading…'); loading.setAttribute('role', 'status'); panel.replaceChildren(loading);
+    try {
+      const content = await ({ Cohort: cohort, Students: students, Feedback: feedback, Admin: admin })[k]();
+      if (current === version) panel.replaceChildren(content);
+    } catch (e) { if (current === version) panel.replaceChildren(el('p', 'mt-msg', e.message)); }
   };
-  for (const n of names) { const b = el('button', 'btn btn-secondary', n); b.type = 'button'; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { if (n !== cur) void show(n); }); bs[n] = b; tabs.append(b); }
+  for (const n of names) {
+    const b = el('button', 'btn btn-secondary', n); b.type = 'button'; b.addEventListener('click', () => { if (n !== cur) void show(n); });
+    bs[n] = b; tabs.append(b); panels[n] = el('div'); body.append(panels[n]);
+  }
+  const selectTab = connectTabs(tabs, bs, panels, 'tools', cur);
+  tabs.setAttribute('aria-label', 'Mentor tools sections');
   root.replaceChildren(el('h3', '', 'Mentor tools'), tabs, body);
   if (readOnly) root.insertBefore(el('p', 'mt-note', 'Your space is read-only, so you can look but not change anything.'), tabs);
   const again = () => show(cur);
@@ -137,7 +149,7 @@ export async function fromMentor(root, { request }) {
   const load = async () => {
     let d; try { d = await request(tp + '?view=feed', 'GET'); } catch { box.replaceChildren(el('p', 'mt-note', 'Mentor updates are unavailable right now.')); return; }
     box.replaceChildren();
-    if (d.read_only) box.append(el('p', 'n-in mt-row', 'This space is read-only right now. You can read, not register or submit.'));
+    if (d.read_only) box.append(el('p', 'n-in mt-row', 'This space is read-only. You can view updates and cancel existing registrations, but you cannot register for or join sessions or submit assignments.'));
     for (const a of d.announcements) box.append(el('p', 'mt-row', `${a.pinned ? 'Pinned: ' : ''}${a.body}`));
     if (d.agenda) box.append(section('This week', el('p', '', d.agenda.body)));
     const sess = section('Live sessions');
@@ -146,10 +158,12 @@ export async function fromMentor(root, { request }) {
       const row = el('div', 'mt-row'); row.append(el('strong', '', s.title), el('p', 'mt-note', `${dt(s.starts_at)}. ${s.registered}${s.capacity ? ` of ${s.capacity}` : ''} registered`));
       if (s.description) row.append(el('p', '', s.description));
       const bt = el('div', 'btn-row');
-      if (!s.is_registered) bt.append(btn(s.capacity && s.registered >= s.capacity ? 'Full' : 'Register', 'btn-primary', async (b) => { if (b.textContent === 'Full') { toast('All seats are taken.'); return; } await request(tp, 'POST', { action: 'register', session_id: s.id }); toast('You are registered. The link opens 15 minutes before the start.'); await load(); }));
+      if (!s.is_registered && d.read_only) bt.append(el('p', 'mt-note', 'Registration paused.'));
+      else if (!s.is_registered) bt.append(btn(s.capacity && s.registered >= s.capacity ? 'Full' : 'Register', 'btn-primary', async (b) => { if (b.textContent === 'Full') { toast('All seats are taken.'); return; } await request(tp, 'POST', { action: 'register', session_id: s.id }); toast('You are registered. The link opens 15 minutes before the start.'); await load(); }));
       else {
         const start = new Date(s.starts_at).getTime(), open = Date.now() >= start - 15 * 60000;
-        bt.append(btn(open ? 'Join on Google Meet' : 'Registered. Link opens 15 min before', open ? 'btn-primary' : 'btn-secondary', async () => {
+        if (d.read_only) bt.append(el('p', 'mt-note', 'Joining is paused.'));
+        else bt.append(btn(open ? 'Join on Google Meet' : 'Registered. Link opens 15 min before', open ? 'btn-primary' : 'btn-secondary', async () => {
           if (!open) { toast(`The link opens at ${new Date(start - 15 * 60000).toLocaleTimeString('en-IN', { timeStyle: 'short' })}.`); return; }
           const r = await request(tp, 'POST', { action: 'join_session', session_id: s.id }); window.open(r.link, '_blank', 'noopener,noreferrer');
         }));

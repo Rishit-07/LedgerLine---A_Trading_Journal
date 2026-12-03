@@ -114,3 +114,20 @@
   .ad-menu-toggle[aria-expanded=true] + .ad-nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); align-items: start; }
   .ad-shell[data-admin-shell] { grid-template-rows: auto 1fr; }
 }
+
+/* Keep the identifying column in view without hiding the rest of a wide record. */
+@media (max-width: 760px) {
+  .ad-table { border-collapse: separate; border-spacing: 0; }
+  .ad-table :is(th, td):first-child {
+    position: sticky; inset-inline-start: 0; z-index: 1;
+    min-width: 7rem; max-width: 10rem; white-space: normal; overflow-wrap: anywhere;
+    background: var(--ad-surface, var(--bg)); border-inline-end: 1px solid var(--track);
+  }
+  .ad-table th:first-child { z-index: 2; }
+  .ad-table .ad-open { min-height: 40px; }
+  .ad-pager { flex-wrap: wrap; }
+}
+.ad-table-wrap:focus-visible, .ad-open:focus-visible, .ad-proof-button:focus-visible {
+  outline: 3px solid var(--acc); outline-offset: 2px;
+}
+.ad-proof-button { display: block; width: 100%; border: 0; padding: 0; border-radius: 14px; background: transparent; cursor: zoom-in; }

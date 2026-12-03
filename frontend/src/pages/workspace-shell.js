@@ -33,6 +33,7 @@ export function bindSocialPin(page, request) {
   }).catch(() => {});
   const chatPin = page.querySelector('[data-chat-pin]');
   const menuButton = page.querySelector('[data-dash-menu]');
+  const communityPin = page.querySelector('[data-menu-chat-pin]');
   /* Shows how many chat messages wait: on the Messages link, and on the Menu button while the phone menu is closed. */
   const paintChat = (unread) => {
     const count = Number.isFinite(unread) && unread > 0 ? Math.min(unread, 99) : 0;
@@ -42,6 +43,11 @@ export function bindSocialPin(page, request) {
       chatPin.parentElement?.setAttribute('aria-label', count ? 'Messages, ' + count + ' unread' : 'Messages');
     }
     if (menuButton) { if (count) menuButton.dataset.unread = String(count); else delete menuButton.dataset.unread; }
+    if (communityPin) {
+      communityPin.textContent = count ? String(count) : '';
+      communityPin.hidden = !count;
+      communityPin.parentElement.setAttribute('aria-label', count ? 'Community, ' + count + ' unread messages' : 'Community');
+    }
   };
   const refreshChat = () => request('/api/chat?unread=1', 'GET').then(({ unread }) => paintChat(unread)).catch(() => {});
   const onChat = (event) => { if (!page.isConnected) removeEventListener('ledgerline:chat-unread', onChat); else paintChat(event.detail); };
@@ -99,6 +105,44 @@ export function bindWorkspaceAccount(page, { name, photoUrl, signOut, status }) 
   });
 }
 
+export function bindWorkspaceMenu(page) {
+  const menu = page.querySelector('[data-dash-menu]');
+  const nav = page.querySelector('.dash-navigation');
+  if (!menu || !nav) return;
+
+  const changeMenu = (open) => {
+    page.toggleAttribute('data-menu-open', open);
+    menu.setAttribute('aria-expanded', String(open));
+  };
+  menu.addEventListener('click', () => changeMenu(!page.hasAttribute('data-menu-open')));
+  page.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.key !== 'Escape' || !page.hasAttribute('data-menu-open') ||
+        !event.target.closest?.('.dash-sidebar') || page.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    changeMenu(false);
+    menu.focus();
+  });
+  const find = nav.querySelector('[data-dash-find]');
+  find?.addEventListener('click', () => {
+    // Focus the visible search trigger so closing the dialog never returns to a hidden button.
+    const jump = page.querySelector('[data-dash-jump]');
+    if (!jump) return;
+    changeMenu(false);
+    jump.focus({ preventScroll: true });
+    jump.click();
+  });
+  for (const toggle of nav.querySelectorAll('[data-dash-group]')) {
+    const group = document.getElementById(toggle.getAttribute('aria-controls'));
+    if (!group) continue;
+    const changeGroup = (open) => {
+      toggle.setAttribute('aria-expanded', String(open));
+      group.toggleAttribute('data-mobile-open', open);
+    };
+    changeGroup(Boolean(group.querySelector('[aria-current="page"]')));
+    toggle.addEventListener('click', () => changeGroup(!group.hasAttribute('data-mobile-open')));
+  }
+}
+
 export function mountWorkspace(landing, { mode, title, description, content, action = '', name, photoUrl, signOut }) {
   const template = document.createElement('template');
   template.innerHTML = dashboardMarkup.trim();
@@ -130,8 +174,7 @@ export function mountWorkspace(landing, { mode, title, description, content, act
   </div>`);
   bindPageTheme(page);
   bindWorkspaceAccount(page, { name, photoUrl, signOut, status: page.querySelector('[data-workspace-status]') });
-  const menu = page.querySelector('[data-dash-menu]');
-  menu.addEventListener('click', () => menu.setAttribute('aria-expanded', String(page.toggleAttribute('data-menu-open'))));
+  bindWorkspaceMenu(page);
   bindWorkspaceSearch(page);
   return page;
 }

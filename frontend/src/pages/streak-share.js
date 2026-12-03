@@ -184,8 +184,10 @@ export async function renderSharedStreak(landing) {
   const page = mountPage(landing, `
     <main class="n-root streak-shared-page">
       <header><a href="/">Ledgerline</a><button type="button" class="btn btn-secondary" data-page-theme>Dark mode</button></header>
+      <h1 data-share-title>Shared journal streak</h1>
       <canvas width="720" height="840" role="img" aria-label="A shared Ledgerline journal streak card" hidden></canvas>
       <p data-share-error role="status">Loading streak card…</p>
+      <a class="btn btn-secondary" href="/" data-share-home hidden>Back to Ledgerline</a>
     </main>`);
   bindPageTheme(page);
   bindPublicAccount(page);
@@ -203,6 +205,9 @@ export async function renderSharedStreak(landing) {
     drawCard(canvas, state, state.theme, await loadBrandIcon());
     status.hidden = true;
   } catch {
-    status.textContent = 'This streak link is unavailable.';
+    page.querySelector('[data-share-title]').textContent = 'Streak link unavailable';
+    page.querySelector('canvas').hidden = true;
+    page.querySelector('[data-share-home]').hidden = false;
+    status.textContent = 'Check that you opened the full link, or ask the person who shared it for a new one.';
   } finally { hideSkeleton(); }
 }

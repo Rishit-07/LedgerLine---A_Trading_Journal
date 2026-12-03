@@ -32,6 +32,7 @@ function iconBtn(icon,label,title,onClick,cls='ch-ibtn'){
  if(icon)b.append(svg(icon));
  if(label)b.append(node('span',label));
  const tip=title||label;if(tip){b.title=tip;b.setAttribute('aria-label',tip);}
+ if(icon)b.dataset.chatControl=icon;
  b.addEventListener('click',onClick);return b;
 }
 function statusDot(active){
@@ -49,7 +50,19 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   const msg=node('p','','ch-msg');msg.setAttribute('role','status');
   const shell=node('div','','n-out ws-card ch-shell');
   const side=node('aside','','ch-side'),main=node('section','','ch-main'),infoPane=node('aside','','ch-info');
+  infoPane.id='ch-details';
+  infoPane.setAttribute('aria-labelledby','ch-details-heading');
   infoPane.hidden=true;
+  const showDetails=(open,{focus=true}={})=>{
+   infoOpen=open;infoPane.hidden=!open;
+   const trigger=main.querySelector('[data-chat-control=dots]');
+   trigger?.setAttribute('aria-expanded',String(open));
+   trigger?.classList.toggle('is-active',open);
+   if(focus)(open?infoPane.querySelector('[data-chat-control=close]'):trigger)?.focus({preventScroll:true});
+  };
+  infoPane.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();showDetails(false);}
+  });
   shell.append(side,main,infoPane);
   root.append(msg,shell);
   const say=(t,err=false)=>{msg.textContent=t;msg.classList.toggle('is-error',Boolean(err&&t));};
@@ -166,6 +179,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
 
   /* ---------- thread ---------- */
   async function open(id){
+   if(current!==id)showDetails(false,{focus:false});
    current=id;threadSig='';paintList();
    history.replaceState(null,'','/messages?chat='+encodeURIComponent(id));
    await paintThread(true);
@@ -176,8 +190,12 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    infoPane.hidden=!infoOpen;
    infoPane.replaceChildren();
    const top=node('div','','ch-info-top');
+   const controls=node('div','','ch-info-controls');
+   const heading=node('h3','Chat details');heading.id='ch-details-heading';
+   controls.append(heading,iconBtn('','','Close chat details',()=>showDetails(false),'ch-ibtn ch-info-close'));
+   const close=controls.lastElementChild;close.textContent='×';close.dataset.chatControl='close';
    const titleRow=node('div','','ch-name-wrap');
-   titleRow.append(node('h3',t.title));
+   titleRow.append(node('strong',t.title));
    if(other)titleRow.append(statusDot(other.active));
    top.append(communityAvatar(t.title,t.avatar),titleRow,node('small',t.kind==='group'?t.members.filter(m=>m.status==='active').length+' members':(other?.active?'Active now':'Offline')));
    const meta=node('div','','ch-info-list');
@@ -194,7 +212,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    settings.append(iconBtn('flag','Report chat','',()=>openReport({id:current}),'ch-act-row'));
    if(other)settings.append(iconBtn('block','Block '+other.name,'',()=>{if(confirm('Block '+other.name+'? You will not be able to message each other.'))act('block',{uid:other.uid},'Blocked.').then(()=>{current=null;infoOpen=false;infoPane.hidden=true;main.replaceChildren(node('p','Select a conversation or start a new one.','ch-empty'));refreshList();});},'ch-act-row is-danger'));
    if(t.kind==='group')settings.append(iconBtn('leave','Leave group','',()=>{if(confirm('Leave this group?'))act('leave').then(()=>{current=null;infoOpen=false;infoPane.hidden=true;main.replaceChildren(node('p','Select a conversation or start a new one.','ch-empty'));refreshList();});},'ch-act-row is-danger'));
-   infoPane.append(top,meta,settings);
+   infoPane.append(controls,top,meta,settings);
    if(t.kind==='group'){
     const mem=node('div','','ch-info-acts');mem.append(node('h4','Members'));
     for(const m of t.members){
@@ -207,10 +225,16 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
   }
   async function paintThread(force){
-   let t;try{t=await request('/api/chat?id='+encodeURIComponent(current),'GET');}catch(e){main.replaceChildren(node('p',e.message,'ch-empty'));infoPane.hidden=true;current=null;paintList();return;}
+   const chatId=current;if(!chatId)return;
+   let t;try{t=await request('/api/chat?id='+encodeURIComponent(chatId),'GET');}catch(e){if(current!==chatId)return;main.replaceChildren(node('p',e.message,'ch-empty'));showDetails(false,{focus:false});current=null;paintList();return;}
+   if(current!==chatId)return;
    const sig=t.status+'|'+t.title+'|'+t.members.map(m=>m.uid+m.status+(m.active?'1':'0')).join()+'|'+t.messages.map(m=>m.id+(m.deleted?'x':'')).join();
    if(!force&&(sig===threadSig||recording))return;threadSig=sig;
    const stick=main.querySelector('.ch-log')?main.querySelector('.ch-log').scrollHeight-main.querySelector('.ch-log').scrollTop-main.querySelector('.ch-log').clientHeight<80:true;
+   const active=document.activeElement;
+   const focusWasInDetails=infoPane.contains(active);
+   const detailControl=focusWasInDetails?active.dataset.chatControl:null;
+   const focusWasOnTrigger=main.contains(active)&&active.dataset.chatControl==='dots';
    const draft=main.querySelector('.ch-input')?.value??'';
    main.replaceChildren();
    const head=node('div','','ch-head'),left=node('div','','ch-head-left'),info=node('div','','ch-head-text');
@@ -225,10 +249,16 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    menu.append(iconBtn('pin','','Pin or unpin',()=>act(mine.pinned_at?'unpin':'pin'),'ch-ibtn'+(mine.pinned_at?' is-active':'')));
    menu.append(iconBtn(mine.muted?'bellOff':'bell','','Mute or unmute',()=>act(mine.muted?'unmute':'mute'),'ch-ibtn'+(mine.muted?' is-active':'')));
    if(t.kind==='group'&&t.role==='owner')menu.append(iconBtn('group','','Add person',addPerson(t),'ch-ibtn'));
-   const more=iconBtn('dots','','Chat details & settings',()=>{infoOpen=!infoOpen;infoPane.hidden=!infoOpen;more.classList.toggle('is-active',infoOpen);},'ch-ibtn'+(infoOpen?' is-active':''));
+   const more=iconBtn('dots','','Chat details & settings',()=>showDetails(!infoOpen),'ch-ibtn'+(infoOpen?' is-active':''));
+   more.setAttribute('aria-expanded',String(infoOpen));more.setAttribute('aria-controls',infoPane.id);
+   more.addEventListener('keydown',event=>{if(event.key==='Escape'&&infoOpen){event.preventDefault();showDetails(false);}});
    menu.append(more);
    head.append(left,menu);main.append(head);
    paintInfo(t,mine,other);
+   if(focusWasInDetails&&infoOpen){
+    const buttons=[...infoPane.querySelectorAll('[data-chat-control]')];
+    (buttons.find(button=>button.dataset.chatControl===detailControl)||buttons[0])?.focus({preventScroll:true});
+   }else if(focusWasOnTrigger)more.focus({preventScroll:true});
 
    if(t.status==='request'){
     const b=node('div','','ch-request');b.append(node('p',t.kind==='group'?'You were invited to this group.':t.title+' wants to chat with you.'));

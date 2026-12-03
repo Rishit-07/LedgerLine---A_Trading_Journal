@@ -390,7 +390,7 @@
                   style="flex: 1; height: 2px; background: var(--track)"
                 ></div></div
               ><form class="au-form"
-                ><div
+                ><label class="au-field-label" for="auth-display-name" data-signup-only hidden>Your name</label><div
                   data-signup-only
                   hidden
                   class="n-in n-field"
@@ -414,13 +414,11 @@
                     <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c0-4 3.6-7 8-7s8 3 8 7"></path></svg
                   ><input
                     class="n-input"
-                    name="displayName"
+                    id="auth-display-name" name="displayName"
                     type="text"
                     autocomplete="name"
-                    placeholder="Your name"
-                    aria-label="Your name"
                     maxlength="100" /></div
-                ><div
+                ><label class="au-field-label" for="auth-email">Email address</label><div
                   class="n-in n-field"
                   style="
                     display: flex;
@@ -442,13 +440,11 @@
                     <path d="M3 6h18v12H3z M3 7l9 7 9-7"></path></svg
                   ><input
                     class="n-input"
-                    name="email"
+                    id="auth-email" name="email"
                     type="email"
                     autocomplete="username"
-                    placeholder="Email address"
-                    aria-label="Email address"
                     required /></div
-                ><div
+                ><label class="au-field-label" for="auth-password">Password</label><div
                   class="n-in n-field"
                   style="
                     display: flex;
@@ -474,8 +470,6 @@
                     name="password"
                     type="password"
                     autocomplete="current-password"
-                    placeholder="Password"
-                    aria-label="Password"
                     required />
                   <button type="button" class="au-password-toggle" aria-controls="auth-password" aria-label="Show password" title="Show password">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -484,7 +478,7 @@
                       <path data-password-slash d="m4 4 16 16" />
                     </svg>
                   </button></div
-                ><div style="display: flex; align-items: center; gap: 6px; margin: -2px 0 18px"
+                ><button type="button" class="btn btn-ghost" data-reset-password data-signin-copy>Forgot password?</button><div data-signup-only hidden style="display: flex; align-items: center; gap: 6px; margin: -2px 0 18px"
                   ><div class="au-seg2" aria-hidden="true" style="flex: 1"></div
                   ><div class="au-seg2" aria-hidden="true" style="flex: 1"></div
                   ><div class="au-seg2" aria-hidden="true" style="flex: 1"></div
@@ -499,7 +493,7 @@
                     "
                     ><span data-meter>STRENGTH</span></span
                   ></div
-                ><button type="button" class="btn btn-ghost" data-reset-password data-signin-copy>Forgot password?</button
+
                 ><label class="n-in au-consent" data-signup-only hidden
                   ><input type="checkbox" name="consent" /><span
                     >I am 18 or over. I accept the

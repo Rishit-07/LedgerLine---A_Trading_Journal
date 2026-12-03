@@ -1,0 +1,6 @@
+
+.calendar-agenda-link { display:inline-block; margin-block:7px; }
+.calendar-grid-scroll { overflow-x:auto; padding:3px; }
+.calendar-grid-scroll:focus-visible { outline:3px solid var(--acc); outline-offset:3px; border-radius:8px; }
+[data-workspace-mode=calendar] .calendar-grid-scroll .dash-calendar { margin-inline:0; width:100%; }
+@media(max-width:760px) { [data-workspace-mode=calendar] .calendar-grid-scroll .dash-calendar { min-width:410px; } }

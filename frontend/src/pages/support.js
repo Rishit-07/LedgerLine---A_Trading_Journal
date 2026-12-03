@@ -121,12 +121,31 @@ function bindContactForm(page) {
   const status = form.querySelector('[data-contact-status]');
   const send = form.querySelector('button[type="submit"]');
   let edits = 0;
+  const fieldMessages = { email: 'Enter your email address.', subject: 'Enter a subject for the ticket.', message: 'Describe what happened.' };
+  function fieldError(field, text) {
+    const detail = form.querySelector('#support-' + field.name + '-error');
+    if (!detail) return;
+    detail.textContent = text;
+    if (text) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
+  form.addEventListener('invalid', (event) => {
+    const field = event.target;
+    if (Object.hasOwn(fieldMessages, field.name)) fieldError(field,
+      field.validity.typeMismatch ? 'Enter a valid email address, like you@example.com.' : field.validationMessage && field.value.trim() ? field.validationMessage : fieldMessages[field.name]);
+  }, true);
+  form.addEventListener('reset', () => {
+    for (const name of Object.keys(fieldMessages)) {
+      form.elements[name].setCustomValidity('');
+      fieldError(form.elements[name], '');
+    }
+  });
 
   function readForm() {
     const { email, subject, message, topic, priority } = form.elements;
     for (const field of [email, subject, message]) {
       if (field.value.trim()) continue;
-      field.setCustomValidity('Enter a value for this field.');
+      field.setCustomValidity(fieldMessages[field.name]);
       field.reportValidity();
       return null;
     }
@@ -174,7 +193,10 @@ function bindContactForm(page) {
   form.querySelector('.support-diagnostics-list')?.addEventListener('toggle', () => { preview.textContent = describeDiagnostics(collectDiagnostics()); });
   form.addEventListener('input', (event) => {
     edits++;
-    event.target.setCustomValidity('');
+    if (Object.hasOwn(fieldMessages, event.target.name)) {
+      event.target.setCustomValidity('');
+      fieldError(event.target, '');
+    }
     if (!send.disabled) status.textContent = '';
   });
 }

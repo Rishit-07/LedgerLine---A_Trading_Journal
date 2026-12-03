@@ -171,7 +171,12 @@ export async function renderPublicPortfolio(landing, slug) {
     createRoot(host).render(createElement(MarginaliaPortfolioTemplate, marginaliaProps(data,{url,owner:!!owner})));
     status.remove();
     if (owner) addOwnerActions(page, slug, data);
-  } catch (error) { status.textContent = error.message; }
+  } catch (error) {
+    const title = node('h1', 'Portfolio unavailable');
+    const home = node('a', 'Back to Ledgerline', 'btn btn-secondary'); home.href = '/';
+    status.textContent = error.message;
+    status.before(title); status.after(home);
+  }
   finally { hideSkeleton(); }
 }
 

@@ -34,7 +34,7 @@ export const coach = {
           <textarea id="coach-question" name="question" rows="2" maxlength="600" placeholder="Message Ledger or drop a chart / file…"></textarea>
           <button type="submit" class="btn btn-primary" aria-label="Send message" title="Send message">↑</button>
         </div>
-        <div class="coach-composer-meta"><small>Enter to send · Shift+Enter for a new line</small><div class="coach-usage" data-coach-usage><button type="button" class="btn btn-ghost coach-usage-trigger" aria-expanded="false" aria-controls="coach-usage-card">Usage</button><div id="coach-usage-card" class="n-out coach-usage-card" role="dialog" aria-label="AI usage limits" hidden></div></div></div>
+        <div class="coach-composer-meta"><small>Enter to send · Shift+Enter for a new line <span data-coach-usage-summary></span></small><div class="coach-usage" data-coach-usage><button type="button" class="btn btn-ghost coach-usage-trigger" aria-expanded="false" aria-controls="coach-usage-card">Usage</button><div id="coach-usage-card" class="n-out coach-usage-card" role="dialog" aria-label="AI usage limits" hidden></div></div></div>
         <small data-coach-consent></small>
       </form>
       <p data-coach-status role="status"></p>
@@ -68,6 +68,7 @@ export const coach = {
       ? 'Ledger helps you review your process.'
       : 'AI chat is currently unavailable. Your past chats are still accessible.';
     get('[data-coach-consent]').textContent = 'Sending a message shares this conversation’s recent turns, up to 25 trades, rules, limits, recent plan summaries, mistake counts and your streak with ' + (data.provider || 'the AI provider') + '.';
+    const usageSummary = get('[data-coach-usage-summary]');
     const usageBox = get('[data-coach-usage]');
     const usageTrigger = usageBox.querySelector('.coach-usage-trigger');
     const usageCard = usageBox.querySelector('#coach-usage-card');
@@ -100,6 +101,7 @@ export const coach = {
       const link = node('a', 'View all limits & billing →'); link.href = '/billing#usage';
       foot.append(node('span', 'Plan: ' + (usageState.plan ? usageState.plan[0].toUpperCase() + usageState.plan.slice(1) : 'Free')), link);
       usageCard.replaceChildren(...rows, foot);
+      usageSummary.textContent=Number.isInteger(usageState.remaining) ? ' · '+usageState.remaining.toLocaleString()+' AI tokens left' : Number.isFinite(usageState.limit)?' · '+Math.max(0,usageState.limit-(usageState.used??0))+' messages left':'';
     }
     const setUsageOpen = (open) => {
       usageCard.hidden = !open;
@@ -493,7 +495,8 @@ export const coach = {
         messages.get(id).push(response);
         newReply = response;
       } catch (error) {
-        const fallbackText = error.message || 'I cannot help with this right now. Please try again.';
+        const fallbackText = error.status===429 ? 'AI usage limit reached. Open Usage to check when it resets.'
+          : error.message || 'No reply came back. Your existing chats are still here; try again.';
         const turns = messages.get(id);
         if (turns) {
           turns.push({ question: displayQuestion, answer: fallbackText, sources: [], isError: true });

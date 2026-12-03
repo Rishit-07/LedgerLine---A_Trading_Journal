@@ -1,6 +1,7 @@
 import {node,button} from '../../pages/workspace-ui.js';
 import {filePicker,fileList} from './files.js';
 import {queueCard,queueGrid} from '../admin/queue.js';
+import {chips, focusHeading, rememberListFocus, restoreListFocus} from '../admin/ui.js';
 const path='/api/ticket-admin';
 const when=(value)=>new Date(value).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 const labels={open:'Open',in_progress:'In progress',resolved:'Resolved'};
@@ -8,23 +9,34 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
  content:'<section class="n-out ws-card ws-stack" data-ticket-admin></section>',
  bind(page,{data,request}){
   const root=page.querySelector('[data-ticket-admin]'),msg=node('p');msg.setAttribute('role','status');
-  let filter='';
+  const params=new URLSearchParams(location.search);
+  let filter=['open','in_progress','resolved'].includes(params.get('status'))?params.get('status'):'';
+  let priority=params.get('priority')==='Urgent'?'urgent':params.get('routine')==='1'?'routine':'';
+  let generation=0;
   async function queue(){
-   data=await request(path+(filter?'?status='+filter:''),'GET');
+   const run=++generation, next=await request(path+(filter?'?status='+filter:''),'GET');
+   if(run!==generation)return;
+   const active=rememberListFocus(root);
+   data=next;
    root.replaceChildren(node('h2','Support tickets'));
-   const bar=node('div','','btn-row');
-   for(const [value,label] of [['','All'],['open','Open'],['in_progress','In progress'],['resolved','Resolved']]){
-    const b=button(label+(value?` (${data.counts[value]??0})`:''),()=>{filter=value;queue().catch(e=>{msg.textContent=e.message;});});
-    if(filter===value)b.setAttribute('aria-pressed','true');bar.append(b);
-   }
+   const bar=chips([['','All'],['open','Open'],['in_progress','In progress'],['resolved','Resolved']].map(([value,label])=>[value,label+(value?` (${data.counts[value]??0})`:'')]),filter,v=>{filter=v;priority='';queue().catch(e=>{msg.textContent=e.message;});});
    root.append(bar);
-   if(!data.items.length)root.append(node('p','No tickets here.'));
-   root.append(queueGrid(data.items,t=>queueCard(t.subject,`${labels[t.status]} · ${t.priority}`,`${t.ref} · ${t.topic} · ${t.email}${t.member?'':' (visitor)'}`,()=>open(t.id).catch(e=>{msg.textContent=e.message;}))));
+   if(priority){
+    const clear=button('Clear priority filter',()=>{priority='';queue().then(()=>root.querySelector('[aria-pressed="true"]')?.focus()).catch(e=>{msg.textContent=e.message;});});
+    root.append(node('p',priority==='urgent'?'Showing unresolved urgent tickets.':'Showing open tickets without urgent priority.'),clear);
+   }
+   const items=data.items.filter(t=>priority==='urgent'?t.status!=='resolved'&&t.priority==='Urgent':priority==='routine'?t.priority!=='Urgent':true);
+   if(!items.length)root.append(node('p','No tickets match these filters.'));
+   root.append(queueGrid(items,t=>{const card=queueCard(t.subject,`${labels[t.status]} · ${t.priority}`,`${t.ref} · ${t.topic} · ${t.email}${t.member?'':' (visitor)'} · ${when(t.updated_at??t.created_at)}`,()=>open(t.id).catch(e=>{msg.textContent=e.message;}));card.id='admin-ticket-'+t.id;return card;}));
    root.append(msg);
+   msg.textContent=`${items.length} tickets shown.`;
+   restoreListFocus(root,active);
   }
   async function open(id){
+   const run=++generation;
    const {ticket:t,messages,files}=await request(path+'?id='+encodeURIComponent(id),'GET');
-   root.replaceChildren(button('Back to queue',()=>queue().catch(e=>{msg.textContent=e.message;})),node('h2',`${t.ref} · ${t.subject}`),
+   if(run!==generation)return;
+   root.replaceChildren(button('Back to queue',()=>queue().then(()=>{const previous=document.getElementById('admin-ticket-'+id);if(previous)previous.focus();else focusHeading(root);}).catch(e=>{msg.textContent=e.message;})),node('h2',`${t.ref} · ${t.subject}`),
     node('p',`${t.email}${t.member?'':' (visitor, no account)'} · ${t.topic} · ${t.priority} priority · ${labels[t.status]} · opened ${when(t.created_at)}`));
    for(const m of messages){const item=node('div','','n-in ws-stat');item.append(node('strong',m.author==='admin'?'Support':'Customer'),node('small',when(m.created_at)),node('p',m.body));root.append(item);}
    const details=node('details'),entries=Object.entries(t.diagnostics??{});details.append(node('summary','System details ('+entries.length+')'));
@@ -39,6 +51,7 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    const solve=node('button','Reply and resolve','btn btn-secondary');solve.type='button';
    solve.addEventListener('click',()=>{if(!box.value.trim()){msg.textContent='Write a reply first.';return;}if(confirm('Send this reply and resolve '+t.ref+'?'))act({action:'reply',body:box.value,status:'resolved'});});
    actions.append(reply,solve);
+   focusHeading(root);
    if(t.status==='resolved')actions.append(button('Reopen',()=>act({action:'status',status:'open'})));
    else{actions.append(button('Mark resolved',()=>{if(confirm('Resolve '+t.ref+' without a reply?'))act({action:'status',status:'resolved'});}));if(t.status==='open')actions.append(button('Mark in progress',()=>act({action:'status',status:'in_progress'})));}
   }

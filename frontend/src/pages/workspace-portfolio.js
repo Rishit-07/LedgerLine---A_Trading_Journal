@@ -91,7 +91,7 @@ export const portfolio = {
           </div>
           <p class="pf-muted">Every design shows the same process-only facts, so switching never changes what you reveal.</p>
         </section>
-        <div class="pf-preview" data-portfolio-preview aria-label="Live portfolio preview"></div>
+        <p class="pf-muted" id="portfolio-preview-state" data-portfolio-preview-state></p><div class="pf-preview" data-portfolio-preview aria-label="Portfolio editor preview" aria-describedby="portfolio-preview-state"></div>
         <section class="n-out pf-panel">
           <div class="pf-panel-heading"><h2>Share cards</h2>
             <div class="n-in pf-segment" role="group" aria-label="Share card format">
@@ -179,6 +179,14 @@ export const portfolio = {
       const values = formValues(form);
       const name = values.displayName.trim() || data.account.displayName;
       const sections = readPortfolioVisibility(formValues(sectionForm)).sections;
+      const savedVisibility = saved?.visibility ?? 'private';
+      const pending = visibility !== savedVisibility || name !== (saved?.displayName || data.account.displayName) ||
+        values.headline.trim() !== (saved?.headline ?? '') || values.about.trim() !== (saved?.about ?? '') ||
+        values.design !== (saved?.design ?? 'marginalia') ||
+        Object.keys(portfolioSections).some(key => sections[key] !== (saved?.sections?.[key] === true));
+      find('[data-portfolio-preview-state]').textContent = pending
+        ? 'Editor preview with unsaved changes. Visitors only see the last saved version.'
+        : savedVisibility === 'private' ? 'Private preview. Only you can see this portfolio.' : 'This preview matches your last saved portfolio.';
       preview.dataset.design = values.design;
       preview.replaceChildren(...buildPortfolioSheets({
         displayName:name, headline:values.headline.trim(), about:values.about.trim(), sections,
@@ -205,8 +213,8 @@ export const portfolio = {
       if (shareable) find('[data-public-link]').href = url;
       const openProfile=find('[data-open-shared-profile]');
       openProfile.setAttribute('aria-disabled',String(!url));
-      openProfile.textContent=shareable?'Open shared profile':'Open portfolio preview';
-      if(url){openProfile.href=url;openProfile.target='_blank';openProfile.rel='noopener';}
+      openProfile.textContent=shareable?'Preview as visitor':'Open private preview';
+      if(url){openProfile.href=shareable ? url + '?view=visitor' : url;openProfile.target='_blank';openProfile.rel='noopener';}
       else openProfile.removeAttribute('href');
       find('[data-qr-caption]').textContent='Scan to view '+(saved?.displayName||data.account.displayName)+'’s portfolio';
       find('[data-qr-url]').textContent = shareable ? url : '';

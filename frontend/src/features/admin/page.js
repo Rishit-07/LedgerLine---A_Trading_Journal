@@ -12,17 +12,21 @@ function cardList(items, render, size = 6) {
   let current = 0;
   function draw() {
     grid.replaceChildren(...items.slice(current * size, (current + 1) * size).map(render));
+    const active = controls.contains(document.activeElement) ? document.activeElement.dataset.direction : undefined;
     controls.replaceChildren();
     if (items.length <= size) return;
     const previous = node('button', 'Previous', 'btn btn-secondary');
+    previous.dataset.direction = 'previous';
     previous.type = 'button'; previous.disabled = current === 0;
     previous.addEventListener('click', () => { current--; draw(); });
     const next = node('button', 'Next', 'btn btn-secondary');
+    next.dataset.direction = 'next';
     next.type = 'button'; next.disabled = (current + 1) * size >= items.length;
     next.addEventListener('click', () => { current++; draw(); });
     const count = node('span', `${current * size + 1}–${Math.min((current + 1) * size, items.length)} of ${items.length}`);
     count.setAttribute('aria-live', 'polite');
     controls.append(previous, count, next);
+    if (active) (active === 'previous' && !previous.disabled ? previous : !next.disabled ? next : previous).focus({ preventScroll: true });
   }
   draw(); wrapper.append(grid, controls); return wrapper;
 }
@@ -42,9 +46,16 @@ export const adminPage = {
   bind(page, { data, reload }) {
     const root = page.querySelector('[data-admin-home]');
     root.append(node('h2', 'Needs you now'));
-    if (!data.attention.length) root.append(node('p', 'Nothing needs you right now.', 'ws-empty'));
+    const snapshot = new Intl.DateTimeFormat('en-IN', {dateStyle: 'medium', timeStyle: 'short'}).format(new Date());
+    if (!data.attention.length) root.append(node('p', 'No payment, support, mentor or newsletter items need attention. Checked ' + snapshot + '.', 'ws-empty'));
     const list = cardList(data.attention, (item) => {
-      const row = link(item.title, item.detail, item.href);
+      const destination = {
+        'tickets-urgent': '/admin/tickets?priority=Urgent',
+        tickets: '/admin/tickets?status=open&routine=1',
+        mentors: '/admin/mentors?status=pending',
+        newsletter: '/admin/newsletter?status=scheduled',
+      }[item.key] ?? item.href;
+      const row = link(item.title, item.detail, destination);
       row.dataset.level = item.level;
       row.prepend(node('span', levelLabel[item.level] ?? '', 'ad-level'));
       return row;
@@ -71,7 +82,7 @@ export const adminPage = {
       cell.append(node('span', label), node('strong', number.format(value)), node('small', detail));
       grid.append(cell);
     }
-    root.prepend(platformTitle, grid);
+    root.append(platformTitle, grid);
     let checking = false;
     async function refresh() {
       if (document.hidden || checking || !page.isConnected) return;

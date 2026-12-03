@@ -32,7 +32,10 @@ export const reports={
       if(seq!==version)return;
       data=fresh;period=next;paint();
     }
-    function fail(err){review.append(node('p',err.message));}
+    function fail(err){
+      const status=node('p',err.status===429?'Usage limit reached. View Billing for current limits, or open a past review below.':err.message||'Could not load this review. Try again.');
+      status.setAttribute('role','status');review.append(status);
+    }
     async function generate(kind,regenerate=false,question='',mistake=''){
       if(busy)return;
       busy=true;paint();
@@ -73,6 +76,8 @@ export const reports={
       }else if(data.remaining===0)review.append(node('p','Monthly AI review limit reached. Your past reviews are available below.'));
       else if(n.trades<10||n.days<3)review.append(node('p','Not enough trades yet. Log 10 trades across at least 3 journal days.'));
       else{
+        if(Number.isFinite(data.remaining))review.append(node('p',data.remaining+' AI '+(data.remaining===1?'review':'reviews')+' left this month.','ws-note'));
+        review.append(node('p','Based on the trades and journal days in the period selected above.','ws-note'));
         const q=node('select');for(const question of ['How consistently did I follow my rules?','How many trades broke a rule?','How often did I journal?','What was my process score?'])q.append(new Option(question,question));q.setAttribute('aria-label','Question for your journal');
         if(tab==='ask')review.append(q);
         const habit=node('select');habit.setAttribute('aria-label','Recurring mistake to work on');

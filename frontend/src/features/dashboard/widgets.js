@@ -212,20 +212,32 @@ export function bindWidgets(page, { request, getData }) {
     tools.append(el('span', 'dw-grip', '⋮⋮'));
     const sizes = el('div', 'dw-sizes n-in'); sizes.setAttribute('role', 'group'); sizes.setAttribute('aria-label', 'Widget size');
     for (const z of DEFS[id].sizes) {
-      const b = el('button', 'dw-size', z); b.type = 'button'; b.setAttribute('aria-label', { S: 'Small', M: 'Medium', L: 'Large' }[z] + ' size'); b.setAttribute('aria-pressed', String(z === size));
+      const b = el('button', 'dw-size', z); b.type = 'button'; b.setAttribute('aria-label', { S: 'Small', M: 'Medium', L: 'Large' }[z] + ' size');
+      b.dataset.widgetFocus = id + '-size-' + z; b.setAttribute('aria-pressed', String(z === size));
       b.addEventListener('click', () => { layout[i] = { id, size: z }; touch(); });
       sizes.append(b);
     }
     tools.append(sizes);
     const left = iconButton('Move earlier', 'M15 5l-7 7 7 7', () => move(i, -1)); left.disabled = i === 0;
     const right = iconButton('Move later', 'M9 5l7 7-7 7', () => move(i, 1)); right.disabled = i === layout.length - 1;
+    left.dataset.widgetFocus = id + '-earlier'; right.dataset.widgetFocus = id + '-later';
     tools.append(left, right);
     if (DEFS[id].locked) { const lock = el('span', 'dw-lock', 'Core'); lock.title = 'Core widget. It stays so every day starts with your rules.'; tools.append(lock); }
-    else tools.append(iconButton('Hide ' + DEFS[id].title, 'M3 3l18 18 M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4.2 9.5 6a12 12 0 0 1-2.6 3.2 M6.3 7.7A12 12 0 0 0 2.5 12c1 1.8 4.5 6 9.5 6 1.5 0 2.8-.4 4-.9', () => { layout = layout.filter((x) => x.id !== id); touch(); say(DEFS[id].title + ' hidden. Find it under Add widgets.'); }));
+    else {
+      const hide = iconButton('Hide ' + DEFS[id].title, 'M3 3l18 18 M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4.2 9.5 6a12 12 0 0 1-2.6 3.2 M6.3 7.7A12 12 0 0 0 2.5 12c1 1.8 4.5 6 9.5 6 1.5 0 2.8-.4 4-.9', () => {
+        layout = layout.filter((x) => x.id !== id); touch();
+        say(DEFS[id].title + ' hidden. Find it under Add widgets.');
+      });
+      hide.dataset.widgetFocus = id + '-add';
+      tools.append(hide);
+    }
     card.prepend(tools);
     return card;
   }
   function render() {
+    const before = document.activeElement;
+    const focusKey = before?.dataset.widgetFocus;
+    const focusedWidget = before?.closest('[data-widget]')?.dataset.widget;
     const shown = new Set(layout.map((x) => x.id));
     host.replaceChildren(...layout.map(({ id, size }) => decorate(id, size)));
     for (const id of ORDER) if (!shown.has(id)) { const c = cards.get(id); c.querySelector(':scope > .dw-edit')?.remove(); c.draggable = false; hold.append(c); }
@@ -238,14 +250,21 @@ export function bindWidgets(page, { request, getData }) {
     editBtn.dataset.buttonIcon = edit ? 'check' : 'sliders';
     editBtn.classList.toggle('btn-primary', edit); editBtn.classList.toggle('btn-secondary', !edit);
     editBtn.setAttribute('aria-expanded', String(edit));
-    if (edit) paintEditor();
+    if (edit) {
+      paintEditor();
+      if (focusKey && !before.isConnected) {
+        const replacement = [...page.querySelectorAll('[data-widget-focus]')].find((btn) => btn.dataset.widgetFocus === focusKey && !btn.disabled);
+        const fallback = focusedWidget && cards.get(focusedWidget)?.querySelector('.dw-size[aria-pressed="true"]');
+        (replacement || fallback || editBtn).focus({ preventScroll: true });
+      }
+    }
   }
   function paintEditor() {
     bar.replaceChildren();
     const info = el('p', '', ''); info.append(el('b', '', `${layout.length} of ${ORDER.length} widgets shown.`), ' Drag a card, or use the arrows, to reorder. Choose S, M or L for how much it shows.');
     const chips = el('div', 'dw-presets'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Layout presets');
     for (const [key, name] of PRESET_NAMES) {
-      const b = el('button', 'btn btn-secondary dw-chip', name); b.type = 'button'; b.setAttribute('aria-pressed', String(preset === key));
+      const b = el('button', 'btn btn-secondary dw-chip', name); b.type = 'button'; b.setAttribute('aria-pressed', String(preset === key)); b.dataset.widgetFocus = 'preset-' + key;
       b.addEventListener('click', () => { layout = fromPreset(key); preset = key; dirty = true; render(); say(name + ' layout applied.'); });
       chips.append(b);
     }
@@ -256,13 +275,13 @@ export function bindWidgets(page, { request, getData }) {
     for (const id of hidden) {
       const row = el('div', 'dw-tile n-in'); const icon = el('span', 'dw-tile-ic n-out'); icon.append(svgIcon(ICONS[id], 18));
       const copy = el('div'); copy.append(el('b', '', DEFS[id].title), el('span', '', DEFS[id].desc));
-      const add = el('button', 'btn btn-secondary dw-add', 'Add'); add.type = 'button'; add.setAttribute('aria-label', 'Add ' + DEFS[id].title);
+      const add = el('button', 'btn btn-secondary dw-add', 'Add'); add.type = 'button'; add.setAttribute('aria-label', 'Add ' + DEFS[id].title); add.dataset.widgetFocus = id + '-add';
       add.addEventListener('click', () => { layout.push({ id, size: DEFS[id].def }); touch(); say(DEFS[id].title + ' added at the end.'); });
       row.append(icon, copy, add); rail.append(row);
     }
     if (!hidden.length) rail.append(el('div', 'dw-empty n-in', 'Every widget is on your dashboard. Hide one with the eye button and it will wait here.'));
     rail.append(el('p', 'dw-foot', 'Your layout syncs to your account. The phone and the laptop keep their own layouts, because the grids differ.'));
-    const reset = el('button', 'btn btn-secondary', 'Reset to default'); reset.type = 'button';
+    const reset = el('button', 'btn btn-secondary', 'Reset to default'); reset.type = 'button'; reset.dataset.widgetFocus = 'reset';
     reset.addEventListener('click', () => { layout = fromPreset('default'); preset = 'default'; dirty = true; render(); say('Back to the default layout.'); });
     rail.append(reset);
   }
@@ -285,7 +304,13 @@ export function bindWidgets(page, { request, getData }) {
     for (const [id, n] of place) { const card = cards.get(id); card.style.gridColumn = `span ${n + (extraCols.get(id) ?? 0)}`; }
   }
   new ResizeObserver(() => fit()).observe(host);
-  function move(i, d) { const j = i + d; if (j < 0 || j >= layout.length) return; [layout[i], layout[j]] = [layout[j], layout[i]]; touch(); }
+  function move(i, d) {
+    const j = i + d; if (j < 0 || j >= layout.length) return;
+    const name = DEFS[layout[i].id].title;
+    [layout[i], layout[j]] = [layout[j], layout[i]];
+    touch();
+    say(name + ' moved to position ' + (j + 1) + ' of ' + layout.length + '.');
+  }
   function touch() { preset = 'custom'; dirty = true; render(); }
 
   host.addEventListener('dragstart', (e) => { const card = e.target.closest?.('[data-widget]'); if (!edit || !card) return; dragId = card.dataset.widget; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch { /* ignored */ } });

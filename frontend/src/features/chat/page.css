@@ -57,6 +57,10 @@
 .ch-send:disabled{opacity:.45;cursor:default}
 
 .ch-info{width:240px;padding:.85rem;border-left:1px solid color-mix(in srgb,currentColor 10%,transparent);display:grid;gap:.85rem;align-content:start;overflow-y:auto;min-height:0}
+.ch-info[hidden]{display:none}
+.ch-info-controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ch-info-controls h3{margin:0;font-size:.9rem}
+.ch-info-close{font-size:1.2rem}
 .ch-info-top{display:grid;justify-items:center;text-align:center;gap:.3rem;padding-bottom:.65rem;border-bottom:1px solid color-mix(in srgb,currentColor 8%,transparent)}
 .ch-info-top small{font-size:.75rem;opacity:.65}
 .ch-info-list{display:grid;gap:.35rem}

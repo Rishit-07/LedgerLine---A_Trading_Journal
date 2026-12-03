@@ -1,5 +1,6 @@
 import {node,button} from '../../pages/workspace-ui.js';
 import {queueGrid} from '../admin/queue.js';
+import {chips, rememberListFocus, restoreListFocus} from '../admin/ui.js';
 const path='/api/chat-admin';
 const when=(v)=>new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 const reasons={spam:'Spam',harassment:'Harassment',unsafe:'Unsafe or off-limits content',other:'Other'};
@@ -8,10 +9,10 @@ export const chatAdminPage={title:'Message reports',description:'Review reported
  bind(page,{data,request}){
   const root=page.querySelector('[data-chat-admin]'),msg=node('p');msg.setAttribute('role','status');
   let filter='open';
-  const draw=()=>{
+  const draw=(outcome)=>{
+   const active=rememberListFocus(root);
    root.replaceChildren(node('h2','Reported chats'),node('p','Each report keeps a copy of the last messages in that chat. Only these copies are shown here.'));
-   const bar=node('div','','btn-row');
-   for(const [value,label] of [['open','Open'],['all','All']]){const b=button(label,()=>{filter=value;draw();});if(filter===value)b.setAttribute('aria-pressed','true');bar.append(b);}
+   const bar=chips([['open','Open'],['all','All']],filter,v=>{filter=v;draw();});
    root.append(bar);
    const items=data.reports.filter(r=>filter==='all'||r.status==='open');
    if(!items.length)root.append(node('p','No reports here.'));
@@ -23,16 +24,18 @@ export const chatAdminPage={title:'Message reports',description:'Review reported
     for(const m of (r.excerpt||[])){log.append(node('li',(m.kind&&m.kind!=='text'?'['+m.kind+'] ':'')+(m.body||'')+'  ('+when(m.created_at)+')'));}
     card.append(log);
     if(r.status==='open'){
-     const act=async(body,ask)=>{if(ask&&!confirm(ask))return;try{await request(path,'POST',{id:r.id,...body});data=await request(path,'GET');msg.textContent='Saved.';draw();}catch(e){msg.textContent=e.message;}};
+     const act=async(body,ask)=>{if(ask&&!confirm(ask))return;try{await request(path,'POST',{id:r.id,...body});data=await request(path,'GET');draw('Report updated.'); if(!root.contains(document.activeElement))root.querySelector('[aria-pressed="true"]')?.focus();}catch(e){msg.textContent=e.message;}};
      const row=node('div','','btn-row');
-     row.append(button('Dismiss',()=>act({status:'dismissed'})));
-     row.append(button('Action taken',()=>act({status:'actioned'})));
-     if(r.reported_id)row.append(button('Action taken and block',()=>act({status:'actioned',block:true},'Block this person for the reporter, and close the report?')));
+     row.append(button('Dismiss report',()=>act({status:'dismissed'})));
+     row.append(button('Record action taken',()=>act({status:'actioned'})));
+     if(r.reported_id)row.append(button('Block for reporter and close',()=>act({status:'actioned',block:true},'Block this person for the reporter, and close the report?')));
      card.append(row);
     }
     return card;
    }));
    root.append(msg);
+   msg.textContent=outcome??`${items.length} reports shown.`;
+   restoreListFocus(root,active);
   };
   draw();
  }};

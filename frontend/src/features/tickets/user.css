@@ -1,0 +1,9 @@
+[data-tickets] .ticket-list-record {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  text-align: start;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+[data-tickets] .ticket-list-record small { color: var(--sub); }

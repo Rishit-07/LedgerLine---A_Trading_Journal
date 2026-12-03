@@ -1,4 +1,4 @@
-import { el, btn, field, check, path, fail, copyText } from './ui.js';
+import { el, btn, field, check, path, fail, copyText, connectTabs } from './ui.js';
 import { consentFlow, tokenFrom } from './join.js';
 import { swapPanels, popIn } from '../notifications/motion.js';
 import { toast } from '../notifications/toast.js';
@@ -64,11 +64,11 @@ export const mentorshipPage = {
       const buttons = {};
       for (const [key, label] of names) {
         const b = el('button', 'btn btn-secondary', label); b.type = 'button'; b.setAttribute('role', 'tab');
-        b.addEventListener('click', () => { if (key === cur) return; buttons[cur].setAttribute('aria-selected', 'false'); swapPanels(panels[cur], panels[key]); cur = key; b.setAttribute('aria-selected', 'true'); });
+        b.addEventListener('click', () => { if (key === cur) return; swapPanels(panels[cur], panels[key]); cur = key; selectTab(cur); });
         buttons[key] = b; tabs.append(b);
         panels[key] = el('section', 'n-out ws-card mt-card'); panels[key].hidden = key !== cur;
       }
-      buttons[cur].setAttribute('aria-selected', 'true'); tabs.setAttribute('role', 'tablist');
+      const selectTab = connectTabs(tabs, buttons, panels, 'student', cur);
       wrap.append(tabs, ...Object.values(panels)); wrap.style.display = 'grid'; wrap.style.gap = '16px';
       // join panel
       const jp = panels.join; jp.append(el('h3', '', 'Join a mentor space'), el('p', '', 'Open the link your mentor gave you. You join at once, after you accept their rules and choose what they can see.'));
@@ -122,9 +122,10 @@ export const mentorshipPage = {
       const labels = { space: 'My space', members: 'Members', tools: 'Mentor tools' }; let cur = 'space'; const bs = {};
       for (const k of Object.keys(panels)) {
         const b = el('button', 'btn btn-secondary', labels[k]); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(k === cur));
-        b.addEventListener('click', async () => { if (k === cur) return; bs[cur].setAttribute('aria-selected', 'false'); b.setAttribute('aria-selected', 'true'); const out = panels[cur]; cur = k; if (k === 'members') await members(panels.members); if (k === 'tools') mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active' }); swapPanels(out, panels[k]); });
+        b.addEventListener('click', async () => { if (k === cur) return; const out = panels[cur]; cur = k; selectTab(cur); swapPanels(out, panels[k]); if (k === 'members') await members(panels.members); if (k === 'tools') mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active' }); });
         bs[k] = b; tabs.append(b); panels[k].hidden = k !== cur;
       }
+      const selectTab = connectTabs(tabs, bs, panels, 'mentor', cur);
       wrap.append(tabs, panels.space, panels.members, panels.tools);
       void space(panels.space);
       return wrap;
@@ -140,7 +141,7 @@ export const mentorshipPage = {
       };
       const link = (text, href, primary) => { const a = el('a', 'btn ' + (primary ? 'btn-primary' : 'btn-secondary'), text); a.href = href; return a; };
       const status = s.verification;
-      step(1, c.verified, 'Get verified', status === 'pending' ? 'Application in review. We read every application ourselves, usually within 2 working days.' : status === 'rejected' ? 'Your last application was not approved. You can read the reason and reapply after 14 days.' : 'We check this once, by hand, before you can create a space.', link(status === 'none' || status === 'draft' ? 'Start verification' : 'Open application', '/mentor-verification', !c.verified));
+      step(1, c.verified, 'Get verified', status === 'pending' ? 'Your application is in review. Check its status on the application page.' : status === 'rejected' ? 'Your last application was not approved. You can read the reason and reapply after 14 days.' : 'We check this once, by hand, before you can create a space.', link(status === 'none' || status === 'draft' ? 'Start verification' : 'Open application', '/mentor-verification', !c.verified));
       step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Your mentor plan unlocks your space and every mentor tool. Students never pay to join you.' : 'Unlocks after you are verified.', c.verified ? link('See plans', '/billing', true) : null);
       const third = step(3, c.space, 'Create your space', c.verified && c.plan ? 'You lead it, you approve how students join, and you see how each student grows.' : 'Unlocks after steps 1 and 2.');
       if (c.verified && c.plan) {

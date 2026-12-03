@@ -53,19 +53,19 @@ initConsent();
 const path = location.pathname.replace(/\/$/, '') || '/';
 bindPageNavigation();
 
-function renderPending(title, message, retry = false) {
+function renderPending(title, message, recovery) {
   const fragment = document.querySelector('#pending-page').content.cloneNode(true);
   const page = fragment.firstElementChild;
   page.querySelector('h1').textContent = title;
   const description = page.querySelector('p');
   if (message) description.textContent = message;
   else if (title === 'Page unavailable') description.hidden = true;
-  if (retry) {
+  if (recovery) {
     const button = document.createElement('button');
-    button.className = 'btn btn-secondary';
+    button.className = 'btn btn-primary';
     button.type = 'button';
-    button.textContent = 'Try again';
-    button.addEventListener('click', () => location.reload());
+    button.textContent = recovery.label;
+    button.addEventListener('click', recovery.run);
     const row = document.createElement('p');
     row.append(button);
     description.after(row);
@@ -73,9 +73,11 @@ function renderPending(title, message, retry = false) {
   document.title = title + ' — Ledgerline';
   (landing.isConnected ? landing : document.querySelector('body > .n-root')).replaceWith(fragment);
   animatePageEntry(page);
+  if (recovery) { const heading = page.querySelector('h1'); heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
 }
 
-const renderLoadError = () => renderPending('Page unavailable', 'Reload the page to try again.');
+const retryPage = { label: 'Try again', run: () => location.reload() };
+const renderLoadError = () => renderPending('Page unavailable', 'Reload the page to try again.', retryPage);
 
 applySeo(path);
 const communityDestination=communityRedirect(new URL(location.href));
@@ -149,18 +151,16 @@ if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else 
         : status >= 500 ? 'Our server had a problem and may be waking up. Try again in a minute.'
         : status ? (error.message || 'Try again in a moment.')
         : 'Could not reach the server. Check your connection, then try again.';
-      renderPending(path === '/auth' ? 'Sign-in unavailable' : 'Account could not load', why + (status ? ' (code ' + status + ')' : ''), true);
-      if (path !== '/auth') {
-        const again = document.createElement('button');
-        again.type = 'button';
-        again.className = 'btn btn-primary';
-        again.textContent = status === 401 ? 'Sign in again' : 'Sign out';
-        again.addEventListener('click', async () => {
+      const recovery = status === 401 && path !== '/auth' ? {
+        label: 'Sign in again',
+        run: async (event) => {
+          event.currentTarget.disabled = true;
+          const next = path + location.search + location.hash;
           try { const { auth } = await import('./firebase-session.js'); await auth.signOut(); } catch { /* go on to the sign-in page */ }
-          location.replace(status === 401 ? '/auth?next=' + encodeURIComponent(path) : '/auth');
-        });
-        document.querySelector('.n-root p:last-of-type')?.append(' ', again);
-      }
+          location.replace('/auth?' + new URLSearchParams({ next }));
+        },
+      } : retryPage;
+      renderPending(path === '/auth' ? 'Sign-in unavailable' : 'Account could not load', why + (status ? ' (code ' + status + ')' : ''), recovery);
     });
 } else {
   landing.hidden = true;

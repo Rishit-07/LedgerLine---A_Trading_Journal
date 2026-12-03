@@ -49,7 +49,14 @@ export function input(attrs = {}) { const item = node('input', '', 'n-in'); Obje
 export function select(options, value) { const item = node('select', '', 'n-in'); for (const [v, l] of options) item.append(new Option(l, v)); if (value !== undefined) item.value = value; return item; }
 export function table(headers, rows, pageSize = 0) {
   const wrap = node('div', '', 'ad-table-wrap'), t = node('table', '', 'ad-table'), head = node('tr');
-  for (const h of headers) head.append(node('th', h));
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', headers[0] ? headers[0] + ' table' : 'Results table');
+  for (const h of headers) {
+    const th = node('th', h);
+    th.scope = 'col';
+    head.append(th);
+  }
   const body = node('tbody');
   for (const cells of rows) { const tr = node('tr'); for (const cell of cells) { const td = node('td'); td.append(cell instanceof Node ? cell : document.createTextNode(cell ?? '—')); tr.append(td); } body.append(tr); }
   t.append(node('thead')); t.firstChild.append(head); t.append(body); wrap.append(t);
@@ -59,14 +66,33 @@ export function table(headers, rows, pageSize = 0) {
 export function cellWith(main, sub) { const f = document.createDocumentFragment(); f.append(main); if (sub) f.append(node('span', sub, 'ad-sub')); return f; }
 export function chips(options, current, onPick) {
   const bar = node('div', '', 'ad-bar');
-  for (const [value, label] of options) { const b = button(label, () => onPick(value)); if (value === current) b.setAttribute('aria-pressed', 'true'); bar.append(b); }
+  for (const [value, label] of options) { const b = button(label, () => onPick(value)); b.setAttribute('aria-pressed', String(value === current)); b.dataset.adFocus = 'filter:' + value; bar.append(b); }
   return bar;
 }
 export function pager(data, go) {
   const bar = node('div', '', 'ad-pager');
   bar.append(node('span', `Page ${data.page} of ${data.pages} · ${data.total} total`));
   const prev = button('Previous', () => go(data.page - 1)), next = button('Next', () => go(data.page + 1));
+  prev.dataset.adFocus = 'previous'; next.dataset.adFocus = 'next';
+  bar.firstElementChild.tabIndex = -1; bar.firstElementChild.dataset.adFocus = 'results';
   prev.disabled = data.page <= 1; next.disabled = data.page >= data.pages;
   bar.append(prev, next);
   return bar;
+}
+
+export function rememberListFocus(root) {
+  const active = document.activeElement;
+  return root.contains(active) ? active.dataset.adFocus : undefined;
+}
+export function restoreListFocus(root, key) {
+  if (!key) return;
+  const candidates = Array.from(root.querySelectorAll('[data-ad-focus]'));
+  const same = candidates.find(control => control.dataset.adFocus === key && !control.disabled);
+  const fallback = candidates.find(control => control.dataset.adFocus === 'results' || control.dataset.adFocus === key.replace(/-(previous|next)$/, '-results'));
+  const target = same ?? fallback ?? candidates.find(control => !control.disabled);
+  target?.focus({ preventScroll: true });
+}
+export function focusHeading(root) {
+  const heading = root.querySelector('h2');
+  if (heading) { heading.tabIndex = -1; heading.focus(); }
 }

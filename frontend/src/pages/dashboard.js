@@ -7,7 +7,7 @@ import { streakInviteCode } from '../streak-invite.js';
 import { bindTradingCalendar } from './trading-calendar.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
-import { bindWorkspaceAccount, bindSocialPin } from './workspace-shell.js';
+import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu } from './workspace-shell.js';
 import pageMarkup from './dashboard.html?raw';
 import { bindPageTheme, mountPage } from './shared.js';
 import '@fontsource/instrument-serif/latin-400.css';
@@ -161,12 +161,7 @@ export function renderDashboard(landing, { initial, load, name, photoUrl, save, 
   page.insertAdjacentHTML('beforeend', badgeMarkup);
   bindPageTheme(page);
   void nudgeTwoStep(page.querySelector('.dash-content'));
-  const menu = page.querySelector('[data-dash-menu]');
-  menu.addEventListener('click', () => {
-    const expanded = menu.getAttribute('aria-expanded') === 'true';
-    menu.setAttribute('aria-expanded', String(!expanded));
-    page.toggleAttribute('data-menu-open', !expanded);
-  });
+  bindWorkspaceMenu(page);
 
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   let data = initial;

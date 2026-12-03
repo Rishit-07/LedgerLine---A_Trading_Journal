@@ -19,7 +19,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
   if(!editing&&['pending','needs_info','rejected','approved','revoked'].includes(data.status)){
    if(data.status==='approved')root.append(confirmationCard('mentor','Your application has been approved.'));
    else root.append(node('h2',({pending:'Submitted for review',needs_info:'More information requested',rejected:'Application declined',revoked:'Verification revoked'})[data.status]));
-   root.append(node('p',data.reviewer_note||(data.status==='pending'?'Estimated review time: 3–5 business days. We’ll email you when your status changes.':'')),link('Return to Spaces','/spaces'));
+   root.append(node('p',data.reviewer_note||(data.status==='pending'?'Your application is in review. We’ll email you when your status changes.':'')),link('Return to Spaces','/spaces'));
    if(!['pending','approved'].includes(data.status))root.append(button('Reapply with changes',()=>{editing=true;step=0;draw();}));
   }else{
    const tracker=node('ol','','onboarding-progress mentor-progress');

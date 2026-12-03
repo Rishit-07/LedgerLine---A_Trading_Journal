@@ -28,7 +28,7 @@ export const rewardsPage={title:'Rewards',description:'Streak rewards, free Pro 
    for(const v of vouchers){
     const off=v.reward==='pro_discount',name=off?rule.discountPercent+'% off Pro':'1 month of Pro';
     const row=node('div','','rw-voucher rw-'+v.status);
-    const detail={available:'Claim by '+formatDate(v.expires_at)+' ('+days(Date.parse(v.expires_at)-Date.now())+' days left)',claimed:'Claimed '+formatDate(v.claimed_at)+' · Pro until '+formatDate(v.pro_until),ready:'Applied at your next Pro checkout until '+formatDate(v.use_until),used:'Used on a Pro payment',expired:'Expired '+formatDate(off&&v.use_until?v.use_until:v.expires_at)}[v.status];
+    const detail={available:'Ready to claim until '+formatDate(v.expires_at)+' ('+days(Date.parse(v.expires_at)-Date.now())+' days left)',claimed:'Claimed '+formatDate(v.claimed_at)+' · Pro until '+formatDate(v.pro_until),ready:'Applied at your next Pro checkout until '+formatDate(v.use_until),used:'Used on a Pro payment',expired:'Expired '+formatDate(off&&v.use_until?v.use_until:v.expires_at)}[v.status];
     const info=node('div');info.append(node('strong',name+' · '+v.badge_name),node('span',detail));
     row.append(info);
     if(v.status==='available')row.append(button(off?'Claim '+rule.discountPercent+'% off':'Claim free month',async()=>{try{const r=await request('/api/rewards','POST',{action:'claim',id:v.id});say(off?'Ready. It is applied to your next Pro payment until '+formatDate(r.useUntil)+'.':'Pro is active until '+formatDate(r.proUntil)+'.');data=await reload();paint();}catch(e){say(e.message);}}));
@@ -40,7 +40,7 @@ export const rewardsPage={title:'Rewards',description:'Streak rewards, free Pro 
    const grid=node('div','','rw-certs');
    for(const c of certificates){
     const earned=!!c.earnedAt,card=node('div','','rw-cert'+(earned?'':' rw-locked'));
-    card.append(icon(c.iconPath),node('strong',c.name),node('span',earned?'Earned '+formatDate(c.earnedAt):c.description));
+    card.append(icon(c.iconPath),node('strong',c.name),node('span',earned?'Earned '+formatDate(c.earnedAt):'Locked. '+(c.description??'Earn this badge to unlock its certificate.')));
     if(earned){
      const act=(label,fn)=>button(label,async()=>{try{say(await fn()||'');}catch(e){say(e.message);}});
      const row=node('div','','rw-cert-acts');

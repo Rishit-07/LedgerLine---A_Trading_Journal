@@ -14,6 +14,7 @@
 .dash-brand .n-out { display: grid; width: 43px; height: 43px; place-items: center; border-radius: 15px; color: var(--acc); }
 .dash-navigation { display: grid; gap: 13px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--dn) transparent; padding: 3px; margin: -3px; }
 .dash-navigation div { display: grid; gap: 2px; }
+.dash-navigation .dash-nav-find, .dash-navigation .dash-nav-group-toggle { display: none; }
 .dash-navigation p, .dash-label { margin: 0 0 5px; padding-inline: 14px; color: var(--mut); font-size: 12px; font-weight: 750; }
 .dash-label { letter-spacing: .05em; text-transform: uppercase; }
 .dash-navigation a { min-height: 35px; display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-radius: 15px; font-size: 14px; font-weight: 650; color: var(--sub); text-decoration: none; }
@@ -220,9 +221,14 @@
   .dash-account { margin-top: 0; }
   .dash-account-popover { top: calc(100% + 7px); bottom: auto; }
   .dashboard-page[data-menu-open] .dash-side-limit { display: block; }
-  .dashboard-page[data-menu-open] .dash-navigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dashboard-page[data-menu-open] .dash-navigation { display: grid; gap: 10px; }
+  .dash-navigation .dash-nav-find, .dash-navigation .dash-nav-group-toggle { display: inline-flex; justify-content: space-between; }
+  .dash-navigation .dash-nav-find { justify-content: center; }
+  .dash-navigation .dash-nav-secondary-label, .dash-navigation .dash-nav-collapsible:not([data-mobile-open]) { display: none; }
+  .dash-navigation .dash-nav-group-toggle[aria-expanded="true"] > span:first-child { transform: rotate(180deg); }
+  .dash-navigation .dash-nav-group-toggle > .nav-pin { margin-inline-start: auto; }
   .dash-navigation div { align-content: start; }
-  .dash-navigation a { padding-inline: 8px; gap: 7px; }
+  .dash-navigation a { min-height: 40px; padding-inline: 8px; gap: 7px; }
   .dash-content { padding: 12px 18px 44px; }
   .dash-toolbar, .dash-toolbar .dash-actions { flex-wrap: wrap; }
   .dash-jump { width: auto; flex: 1 1 126px; }.dash-jump kbd { display: none; }

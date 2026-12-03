@@ -6,6 +6,7 @@
     </div>
     <button class="btn btn-primary dash-sidebar-log" type="button" data-log-trade><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg> Log trade</button>
     <nav class="dash-navigation" id="dash-workspace-navigation" aria-label="Workspace">
+      <button class="btn btn-secondary dash-nav-find" type="button" data-dash-find>Search all pages</button>
       <div><p>Trade</p>
         <a href="/dashboard" class="n-in" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z"/></svg>Dashboard</a>
         <a href="/plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6z M9 8l1.5 1.5L13 7 M9 14l1.5 1.5L13 13 M15 9h0 M15 15h0"/></svg>Pre-market plan</a>
@@ -13,20 +14,26 @@
         <a href="/history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7 M3 4v5h5 M12 8v5l3 2"/></svg>Trade history</a>
         <a href="/calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4"/></svg>Calendar</a>
       </div>
-      <div><p>Learn</p>
+      <div><p class="dash-nav-secondary-label">Learn</p>
+        <button class="btn btn-secondary dash-nav-group-toggle" type="button" data-dash-group aria-expanded="false" aria-controls="dash-learn-links">Learn <span aria-hidden="true">⌄</span></button>
+        <div class="dash-nav-collapsible" id="dash-learn-links">
         <a href="/coach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z M8 9h8 M8 12h5"/></svg>AI Coach</a>
         <a href="/mistake"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z M12 10v5 M12 18h.01"/></svg>Mistake lab</a>
         <a href="/reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 13h7 M9 17h5"/></svg>AI Reports</a>
         <a href="/sizing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4 M4 20h16 M8 16l4-5 3 3 5-7"/></svg>Sizing lab</a>
         <a href="/forecast"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Forecasts</a>
+        </div>
       </div>
-      <div><p>Community</p>
+      <div><p class="dash-nav-secondary-label">Community</p>
+        <button class="btn btn-secondary dash-nav-group-toggle" type="button" data-dash-group aria-expanded="false" aria-controls="dash-community-links">Community <span aria-hidden="true">⌄</span><span class="nav-pin" data-menu-chat-pin hidden></span></button>
+        <div class="dash-nav-collapsible" id="dash-community-links">
         <a href="/streak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2c2 6 6 8 6 13a7 7 0 1 1-14 0c0-3 2-5 4-7 0 3 1 4 2 4 1-3 3-6 2-10Z"/></svg>Streak<span class="nav-pin" data-social-pin hidden></span></a>
         <a href="/messages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Messages<span class="nav-pin" data-chat-pin hidden></span></a>
         <a href="/people"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2 M16 5a3 3 0 0 1 0 6 M17 14c3 0 4 2 4 5"/></svg>People</a>
         <a href="/mentorship"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a4 4 0 1 0-4-4 4 4 0 0 0 4 4z M4 21v-1a6 6 0 0 1 8-5.66 M16 17l2 2 4-4"/></svg>Mentorship</a>
         <a href="/clubs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M16 12a2.5 2.5 0 1 0 0-5 M3 20c0-3 2-5 6-5s6 2 6 5 M17 15c3 0 4 2 4 5"/></svg>Clubs</a>
         <a href="/portfolio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4z M9 8V5h6v3 M4 13h16"/></svg>Portfolio</a>
+        </div>
       </div>
     </nav>
     <div class="dash-account" data-dash-account>

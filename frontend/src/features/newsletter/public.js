@@ -13,7 +13,7 @@ const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type'
 const FREQ = { weekly: 'weekly', weekdays: 'on weekdays', monthly: 'monthly' };
 
 export function renderNewsletterPublic(landing, path) {
-  const page = mountPage(landing, '<div class="n-root nl-public"><header><a href="/">Ledgerline</a><a href="/notifications">Newsletter settings</a></header><main data-main aria-live="polite"></main></div>');
+  const page = mountPage(landing, '<div class="n-root nl-public"><header><a href="/">Ledgerline</a><a href="/notifications#newsletter">Newsletter settings</a></header><main data-main aria-live="polite"></main></div>');
   const main = page.querySelector('[data-main]');
   const params = new URLSearchParams(location.search);
   const token = params.get('token') ?? '';
@@ -30,8 +30,13 @@ export function renderNewsletterPublic(landing, path) {
       const card = message('Newsletter preferences', sub.status === 'subscribed' ? `${sub.email} gets ${sub.topics.join(', ')} ${FREQ[sub.frequency] ?? ''}.` : `${sub.email} is ${sub.status}.`);
       if (sub.status === 'subscribed') {
         const row = el('div', 'btn-row'); const stop = el('button', 'btn btn-primary', 'Unsubscribe'); stop.type = 'button';
-        stop.addEventListener('click', () => post(url, { action: 'unsubscribe' }).then(() => home(message('You are unsubscribed', 'We will not email you again.'))).catch((e) => { stop.after(el('p', 'nl-status', e.message)); }));
-        row.append(stop); card.append(row);
+        const status = el('p', 'nl-status'); status.setAttribute('role', 'status');
+        stop.addEventListener('click', async () => {
+          stop.disabled = true; status.textContent = 'Unsubscribing…';
+          try { await post(url, { action: 'unsubscribe' }); home(message('You are unsubscribed', 'We will not email you again.')); }
+          catch (error) { status.textContent = error.message; stop.disabled = false; stop.focus({ preventScroll: true }); }
+        });
+        row.append(stop); card.append(row, status);
       } else home(card);
     };
     const run = params.get('unsubscribe') === '1' ? post(url, { action: 'unsubscribe' }).then((sub) => home(message('You are unsubscribed', 'We will not email you again.'))) : api(url).then(show);

@@ -21,7 +21,7 @@ export async function consentFlow(root, { token, request, onDone }) {
   root.append(el('h3', '', space.name), el('p', '', `Led by ${space.mentor}${space.focus ? ' · ' + space.focus : ''} · ${space.size} of ${space.cap} members`));
   if (space.welcome) root.append(el('p', '', space.welcome));
   root.append(el('strong', '', 'House rules'), el('p', '', space.rules));
-  root.append(el('strong', '', 'What your mentor will see'), el('p', 'mt-note', 'Level 1 is needed so a mentor can coach you. The rest is your choice. Change it any time.'));
+  root.append(el('strong', '', 'What your mentor will see'), el('p', 'mt-note', 'By joining, you share Level 1 so your mentor can coach you. Levels 2 and 3 are optional and off unless you choose them. You can change what you share later in Mentorship.'));
   const l1 = check('Level 1: your process. ' + shares.level1, true, true);
   const l2 = check('Level 2: results in R. ' + shares.level2, false);
   const l3 = check('Level 3: notes and trades. ' + shares.level3, false);

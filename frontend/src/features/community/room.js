@@ -48,7 +48,9 @@ export function bindRoom(page,{data,save},{label,plural,title,goals,hostLabel,vi
         node('small',[g.location||'Global',g.members+' member'+(g.members===1?'':'s'),g.owner?'Host':g.joined?'Member':''].filter(Boolean).join(' · ')));
       const actions=node('div','','ws-actions');
       if(g.joined) actions.append(button('Open '+label,()=>{roomId=g.id;window.history.pushState(null,'','/'+plural+'/'+g.id);activate(goals);}));
-      if(g.pending)actions.append(node('small','Request pending'));
+      if(g.pending)actions.append(node('small','Request pending. The host needs to approve it.'));
+      else if(!g.joined && g.readOnly) actions.append(node('small','This room is read-only.'));
+      else if(!g.joined && g.joinMode==='invite') actions.append(node('small','Invite only. Ask the host for an invite.'));
       else if(!g.owner && (g.joined || (!g.readOnly && g.joinMode!=='invite')))actions.append(action(g.joined?'Leave '+label:g.joinMode==='request'?'Request to join':'Join '+label,{action:g.joined?'leave':'join',id:g.id},g.joined?'Membership ended.':g.joinMode==='request'?'Request sent.':'You joined '+g.name+'.'));
       article.append(actions);return article;
     }));
@@ -138,7 +140,7 @@ export function bindRoom(page,{data,save},{label,plural,title,goals,hostLabel,vi
     const matched=records.find(g=>g.id===id);
     roomId=matched?.id;
     activate(matched?.joined?goals:views[0]);
-    if(id&&!matched?.joined)status.textContent='Join this '+label+' to open it.';
+    if(id&&!matched?.joined)status.textContent=matched?.pending ? 'Your request is pending. The host needs to approve it.' : matched?.readOnly ? 'This '+label+' is read-only.' : matched?.joinMode==='invite' ? 'This '+label+' is invite only. Ask the host for an invite.' : matched ? 'Join this '+label+' from Discover to open it.' : 'This '+label+' is private or unavailable. Check the link or ask the host for access.';
   }
   window.addEventListener('popstate',openPath);
   openPath();
