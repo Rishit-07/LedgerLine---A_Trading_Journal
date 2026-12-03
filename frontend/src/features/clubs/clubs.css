@@ -181,16 +181,18 @@
 .club-directory-title small { color:var(--sub); text-align:right; }
 .clubs-hub .club-directory-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,265px),1fr)); }
 .clubs-hub .club-directory-grid .club-discovery-card {
-  position:relative; isolation:isolate; overflow:hidden; padding:0 14px 14px; background:var(--club-card);
+  position:relative; isolation:isolate; padding:0 14px 14px; background:var(--club-card);
   border-radius:18px; gap:9px;
 }
+/* Keep the banner crop local so avatar names and keyboard rings aren't clipped. */
+.club-directory-grid .club-discovery-card:has(.club-avatar-item:not([data-avatar-tooltip-off]):is(:hover,:focus-within,[data-avatar-tooltip-open])) { z-index:2; }
 .club-discovery-card > :is(p,small,.ws-actions) { padding-inline:3px; }
 .club-discovery-card > p { margin:0; color:var(--sub); }
 .club-discovery-card header { min-width:0; flex-wrap:nowrap; gap:10px; }
 .club-discovery-card > header .community-initial { margin-top:-17px; border:3px solid var(--club-card); background:var(--club-card); border-radius:13px; width:46px; height:46px; z-index:1; }
 .club-discovery-card .ws-actions { padding-top:8px; border-top:1px solid var(--club-edge); }
 .club-card-banner {
-  position:relative; height:78px; margin:0 -14px; border-radius:18px 18px 0 0;
+  position:relative; overflow:hidden; height:78px; margin:0 -14px; border-radius:17px 17px 0 0;
   background:
     repeating-radial-gradient(ellipse at 107% -10%,transparent 0 12px,rgb(255 255 255 /.12) 13px 14px,transparent 15px 24px),
     linear-gradient(112deg,var(--club-strong),var(--acc-fill,var(--acc)));

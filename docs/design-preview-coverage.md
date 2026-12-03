@@ -25,3 +25,9 @@ The shared style applies across the other routes, but their live feature flows a
 - Messages: the selected filter has a clear edge, the search field uses the shared field border, and chat previews and empty states use the existing readable secondary text color. Keyboard focus on a conversation row stays inside the list.
 - Notifications: selected tabs and filters have a visible edge, checked switches use the existing accent fill for legibility, and the tab bar can wrap on narrow screens.
 - Browser fixtures at 1440 px in light mode and 390/320 px in dark mode covered chat search and filters, notification filtering, keyboard tab navigation, and a local settings-save request. The save did not touch live data.
+
+## Clubs and Discover polish
+
+- Discover: uploaded art still clips to the existing rounded banner, but the card no longer clips member name tooltips or keyboard focus rings.
+- Clubs home and club discussions: selected post actions have a visible indigo edge in addition to the existing tint. The general composer has a clearer launch control and selected Post, Blog, or Ask tab.
+- Local browser fixtures checked the general-feed filter, composer tabs, Discover search and reach filters, member portfolio link destinations, and keyboard-revealed member names. No club or post data was changed.

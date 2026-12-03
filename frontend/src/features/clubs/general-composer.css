@@ -6,7 +6,7 @@
 .gc-starter > span { display:grid; place-items:center; flex:none; }
 .gc-starter > .btn {
   flex:1; justify-content:flex-start; text-align:left; min-width:0; padding:.65rem .85rem; border-radius:999px; white-space:normal; box-shadow:none;
-  border:1px solid var(--club-edge,var(--track)); color:var(--sub); background:color-mix(in srgb,var(--acc) 4%,var(--bg));
+  border:1px solid var(--field-border,var(--track)); color:var(--sub); background:color-mix(in srgb,var(--acc) 4%,var(--bg));
 }
 .gc-shortcuts {
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.25rem; border-top:1px solid var(--club-edge,var(--track)); padding-top:.35rem;
@@ -31,7 +31,7 @@
   margin:.65rem clamp(13px,3vw,22px) 0; background:var(--track);
 }
 .gc-tabs .btn { min-width:0; padding-inline:.4rem; box-shadow:none; border-color:transparent; background:transparent; color:var(--sub); font-size:.82rem; }
-.gc-tabs .btn[aria-selected=true] { color:var(--acc); background:var(--bg); box-shadow:0 1px 4px color-mix(in srgb,var(--sd) 40%,transparent); }
+.gc-tabs .btn[aria-selected=true] { color:var(--acc); background:var(--bg); box-shadow:inset 0 0 0 1px var(--acc),0 1px 4px color-mix(in srgb,var(--sd) 40%,transparent); }
 .gc-author { margin-inline:clamp(13px,3vw,22px); padding-inline:0; border-bottom:1px solid var(--club-edge,var(--track)); }
 .gc-author > span { flex:none; }
 .gc-author strong { overflow-wrap:anywhere; }
