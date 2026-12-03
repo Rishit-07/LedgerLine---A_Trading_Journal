@@ -1221,3 +1221,44 @@
 @keyframes lp-glow { 0%, 100% { box-shadow: 0 28px 50px -18px color-mix(in srgb, var(--acc) 55%, transparent); } 50% { box-shadow: 0 34px 64px -14px color-mix(in srgb, var(--acc) 80%, transparent); } }
 @keyframes lp-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lp-plan-hot, .lp-plan-hot::after, .lp-plan-hot .lp-plan-tag { animation: none; } }
+
+/* The public landing controls need edges that don't rely on dark shadows. */
+:root.dark #landing {
+  --lp-control-edge: color-mix(in srgb, var(--ink) 46%, var(--raised-bg));
+}
+:root.dark #landing :is(.lp-top, .lp-terms, .lp-plan) .btn-secondary {
+  border-color: var(--lp-control-edge);
+}
+:root.dark #landing :is(.lp-btn.n-out, .ac-arrow, .ac-open) {
+  background: var(--raised-bg);
+  box-shadow: inset 0 0 0 1px var(--lp-control-edge), var(--surface-raised);
+}
+:root.dark #landing :is(.lp-top, .lp-hero) .btn-primary {
+  box-shadow: inset 0 0 0 1px var(--lp-control-edge), var(--btn-shadow-accent);
+}
+:root.dark #landing .lp-terms .btn[aria-pressed='true'] {
+  border-color: var(--acc);
+}
+:root.dark #landing .lp-plan-hot .btn-primary {
+  color: var(--acc2);
+}
+:root.dark #landing .ac-dot:not(.on) {
+  background: var(--mut);
+  opacity: 0.78;
+}
+#landing :is(.lp-btn, .lp-faq button, .lp-nav a):focus-visible {
+  outline: 3px solid var(--acc);
+  outline-offset: 3px;
+}
+#landing .lp-plan-hot .btn:focus-visible {
+  /* The featured card uses a brighter accent than the general page. */
+  outline: 2px solid var(--inset-bg, var(--ink));
+  outline-offset: -4px;
+}
+#landing .lp-rv:not(.in):focus-within,
+#landing .lp-in:focus-within {
+  opacity: 1;
+  transform: none;
+  animation: none;
+  transition: none;
+}
