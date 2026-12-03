@@ -353,11 +353,10 @@
 .journal-hold-column.is-loss .journal-hold-bar { background:var(--down); }
 
 @media(min-width:761px) {
-  .workspace-page:is([data-workspace-mode=plan],[data-workspace-mode=history],[data-workspace-mode=journal],[data-workspace-mode=calendar]) { grid-template-columns:clamp(154px,19.5vw,265px) minmax(0,1fr); }
   :is([data-workspace-mode=plan],[data-workspace-mode=history],[data-workspace-mode=journal],[data-workspace-mode=calendar]) .dash-navigation a { font-size:13px; min-height:34px; gap:9px; padding:6px 10px; }
   :is([data-workspace-mode=plan],[data-workspace-mode=history],[data-workspace-mode=journal],[data-workspace-mode=calendar]) .dash-navigation svg { width:17px; height:17px; }
   :is([data-workspace-mode=plan],[data-workspace-mode=history],[data-workspace-mode=journal],[data-workspace-mode=calendar]) .dash-navigation div { gap:2px; }
-  :is([data-workspace-mode=plan],[data-workspace-mode=history],[data-workspace-mode=calendar]) .workspace-content { padding:24px clamp(24px,3vw,42px) 44px 16px; gap:22px; }
+  :is([data-workspace-mode=plan],[data-workspace-mode=history],[data-workspace-mode=calendar]) .workspace-content { padding-block:24px 44px; gap:22px; }
   .workspace-page .ws-metric { padding:14px clamp(9px,1.3vw,19px); min-height:80px; border-radius:20px; }
   .workspace-page :is(.ws-calendar-metric-grid,.ws-history-metrics,.journal-metrics) { gap:12px; }
 }
@@ -428,10 +427,9 @@
 .forecast-thesis-head b { border-radius:12px; padding:5px 9px; font:600 13px var(--font-mono); }
 .learn-page .replay-chart-well { border-radius:16px; }
 @media (min-width:761px) {
-  .learn-page { grid-template-columns:clamp(154px,19.5vw,265px) minmax(0,1fr); }
   .learn-page .dash-navigation a { min-height:34px; padding:6px 10px; gap:9px; font-size:13px; }
   .learn-page .dash-navigation div { gap:2px; }
-  .learn-page .workspace-content { padding:24px clamp(20px,3vw,40px) 48px 16px; }
+  .learn-page .workspace-content { padding-block:24px 48px; }
   .learn-page .replay-layout { grid-template-columns:minmax(0,2fr) minmax(195px,1fr); gap:18px; }
 }
 @media(max-width:760px) {

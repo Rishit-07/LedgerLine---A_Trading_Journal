@@ -17,7 +17,7 @@ const steps=[
     title:'Review what you learned',
     copy:'Open your Journal to revisit your trades and spot habits worth repeating or changing.',
     target:'.dash-navigation a[href="/journal"]',
-    alternate:'[data-dash-menu]',
+    alternate:'[data-nav-trigger], [data-dash-menu]',
   },
 ];
 

@@ -97,6 +97,17 @@ export function bindWorkspaceMenu(page) {
   [...nav.querySelectorAll('a')].forEach((link, i) => link.style.setProperty('--i', i));
 
   const phone = matchMedia('(max-width: 760px)');
+  const positionDrawer = () => {
+    if (phone.matches) return;
+    const bounds = trigger.getBoundingClientRect();
+    const zoom = trigger.currentCSSZoom || parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
+    const viewportHeight = document.documentElement.clientHeight / zoom;
+    const px = (n) => n / zoom + 'px';
+    sidebar.style.setProperty('--nav-trigger-top', Math.max(8, Math.min(bounds.top / zoom, viewportHeight - 216)) + 'px');
+    sidebar.style.setProperty('--nav-trigger-left', px(bounds.left));
+    sidebar.style.setProperty('--nav-trigger-width', px(bounds.width));
+    sidebar.style.setProperty('--nav-trigger-height', px(bounds.height));
+  };
   const parts = [...sidebar.children].filter((el) => el !== header);
   /* Closed, the drawer (or the pill's card) must not be reachable with the keyboard. */
   const sync = (open) => {
@@ -108,12 +119,21 @@ export function bindWorkspaceMenu(page) {
     menu.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
   };
   const changeMenu = (open, restore = false) => {
+    if (open) positionDrawer();
     page.toggleAttribute('data-menu-open', open);
     sync(open);
     if (open) (nav.querySelector('a[aria-current="page"]') || nav.querySelector('a'))?.focus({ preventScroll: true });
     else if (restore) (phone.matches ? menu : trigger).focus({ preventScroll: true });
   };
   phone.addEventListener('change', () => changeMenu(false));
+  if (typeof ResizeObserver === 'function') {
+    const drawerObserver = new ResizeObserver(() => {
+      if (page.hasAttribute('data-menu-open')) positionDrawer();
+    });
+    drawerObserver.observe(trigger);
+    drawerObserver.observe(document.documentElement);
+    addEventListener('pagehide', (event) => { if (!event.persisted) drawerObserver.disconnect(); });
+  }
   sync(false);
   menu.addEventListener('click', () => changeMenu(!page.hasAttribute('data-menu-open'), true));
   trigger.addEventListener('click', () => changeMenu(true));

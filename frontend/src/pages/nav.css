@@ -16,16 +16,23 @@
 .nav-trigger { position: relative; }
 .nav-trigger[data-unread]::after { content: attr(data-unread); position: absolute; top: -5px; right: -5px; min-width: 1.2rem; height: 1.2rem; padding: 0 .35rem; border-radius: 99px; background: #e5484d; color: #fff; font: 700 .7rem var(--font-sans, sans-serif); display: grid; place-items: center; }
 
-/* Laptop: the drawer */
+/* Desktop: reveal the serif drawer from the toolbar button. */
 @media (min-width: 761px) {
   .dashboard-page .dash-sidebar {
-    position: fixed; z-index: 100; top: 0; left: 0; width: min(470px, 92vw); height: calc(100svh / var(--ui-zoom, 1));
-    padding: 30px 44px 30px; gap: 0; background: var(--bg); overflow: hidden;
-    box-shadow: 24px 0 60px #0c0d1030;
-    transform: translateX(-104%); visibility: hidden;
-    transition: transform .5s cubic-bezier(.22,.8,.2,1), visibility 0s linear .5s;
+    position: fixed; z-index: 100; top: var(--nav-trigger-top, 16px); left: var(--nav-trigger-left, 16px);
+    width: min(470px, calc(100vw / var(--ui-zoom, 1) - var(--nav-trigger-left, 16px) - 16px));
+    height: min(780px, calc(100dvh / var(--ui-zoom, 1) - var(--nav-trigger-top, 16px) - 16px));
+    padding: 24px clamp(24px, 3vw, 40px); gap: 0; background: var(--bg); overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+    border-radius: 28px;
+    clip-path: inset(0 calc(100% - var(--nav-trigger-width, 96px)) calc(100% - var(--nav-trigger-height, 48px)) 0 round 24px);
+    visibility: hidden;
+    opacity: 0;
+    transition: clip-path .52s cubic-bezier(.19,.85,.25,1), opacity .26s .16s ease, visibility 0s linear .52s;
   }
-  .dashboard-page[data-menu-open] .dash-sidebar { transform: none; visibility: visible; transition-delay: 0s; }
+  .dashboard-page[data-menu-open] .dash-sidebar {
+    clip-path: inset(0 round 28px); visibility: visible; opacity: 1; transition-delay: 0s;
+  }
   .dashboard-page .dash-sidebar-header { order: 1; margin-bottom: 30px; }
   .dashboard-page .dash-sidebar .dash-navigation { order: 2; flex: 1; gap: 26px; padding: 3px; margin: -3px; align-content: start; }
   .dashboard-page .dash-sidebar .dash-sidebar-log { order: 3; margin: 18px 0 0; min-height: 52px; font-size: 16px; }
@@ -46,6 +53,7 @@
   .dashboard-page .dash-sidebar .dash-navigation:has(a:is(:hover, :focus-visible)) a:not(:is(:hover, :focus-visible)) { opacity: .28; }
   .dashboard-page[data-menu-open] .dash-navigation a { animation: nav-rise .55s cubic-bezier(.22,.8,.2,1) backwards; animation-delay: calc(var(--i, 0) * 28ms + .12s); }
   .dashboard-page .dash-content { padding-left: clamp(20px, 3vw, 44px); }
+  .dashboard-page.workspace-page > .dash-content { padding-inline: clamp(20px, 3vw, 44px); }
 }
 
 /* Phone: the bottom pill that opens into a card */
