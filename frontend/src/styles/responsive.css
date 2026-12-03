@@ -163,16 +163,6 @@ button:focus-visible {
   .lp-cue {
     left: 24px;
   }
-  .lp-exp > div {
-    --score-title-inset: 116px;
-  }
-  #lp-expcap {
-    left: 24px;
-    right: 24px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
   .lp-hz,
   .lp-hz > div {
     height: auto;
@@ -294,36 +284,14 @@ button:focus-visible {
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
   }
-  .lp-exp,
   .lp-mf,
   .lp-hz,
   .lp-hz > div {
     height: auto;
   }
-  .lp-exp > div,
   .lp-mf > div,
   .lp-hz > div {
     position: relative;
-  }
-  .lp-exp > div {
-    display: grid;
-    justify-items: center;
-    gap: 32px;
-    height: auto;
-    padding: 64px 0;
-  }
-  .lp-score-heading h2.lp-eh {
-    margin-bottom: 0;
-  }
-  #lp-panel {
-    height: min(480px, calc(75vh / var(--ui-zoom, 1)));
-    width: min(900px, 90vw);
-  }
-  #lp-curve {
-    stroke-dashoffset: 0;
-  }
-  #lp-expcap {
-    opacity: 1;
   }
   .lp-mf > div {
     min-height: calc(50vh / var(--ui-zoom, 1));
