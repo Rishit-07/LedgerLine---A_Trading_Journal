@@ -9,6 +9,8 @@ Before rolling out private-field encryption, confirm that the API and the backfi
 
 Take a restorable backup and test the migration and backfill on an isolated database branch first. Confirm the API role has explicit privileges on the tables listed in migration 064, then apply the migration before starting the updated API. Once all API instances are updated, run `npm run encrypt-existing --workspace @ledgerline/backend` with the direct connection and the same key. It processes billing addresses and tax IDs, invoice copies of those fields, mentor proof images, private mentor notes and private admin notes in restartable transactions. Verify that each table completes and repeat the command to validate the encrypted values. Earlier backups retain the data as it existed when they were taken.
 
+Chat quotes and club post likes use migrations 067 and 068. Test on an isolated database first, then apply with the normal direct-connection migration command. If the API uses a separate role, grant it SELECT, INSERT, and DELETE on `club_post_likes`. Existing chat and club functions remain available without these migrations; the new Reply and Like controls stay hidden until their database changes are available.
+
 ## 2. API: a container or a Node host
 The root `Dockerfile` builds only the API (`docker build -t ledgerline-api .`). It runs as a non-root user, listens on `0.0.0.0:8787`, and has a health check on `/api/health`. It has not been built in this repo's CI yet, so run one build and one start before relying on it. Hosts that build Node directly (Render, Railway) can skip Docker: build command `npm ci --omit=dev -w @ledgerline/backend`, start command `node backend/src/server.js`.
 

@@ -94,7 +94,11 @@ Things built differently from the design boards, or not built. Each needs your d
 - Invites, accepted invites, battle challenges and accepted battles send in-app notifications. The sidebar Streak link and the Friends tab show a count of invites and challenges waiting for an answer, refreshed every 30 seconds while the page is open. This is polling, not instant.
 - The month calendar shows days journaled, rest days and market-closed days that protected the streak. It does not show freezes the user can buy, because the app has none.
 
+## Clubs community feed
+- Joined clubs open to a LinkedIn-inspired Feed with a club identity, a post composer, recent discussions and challenges, and a member panel. Existing Discover, Forum, Challenges, and Members views remain. Likes are separate from challenge check-ins.
+
 ## Messages
+- A Reddit-inspired chronological layout adds an Unread filter, mobile inbox and chat views, drafts while the Messages page remains open, history search and pagination, and quoted replies with a jump to the original.
 - One-to-one chats and groups (up to 20), pinning (up to 5), muting, files, images and voice notes, block and report. No voice or video calls (decided with the owner).
 - Only people who are connected (People) or share a club, space or mentor space can start a chat; the first chat is a request the other person accepts. Chats end when the connection ends.
 - Messages must not contain links or money amounts (process, not profit). Files are stored in Neon, small, and deleted after 30 days. Updates are by polling every 4 seconds. No end-to-end encryption.

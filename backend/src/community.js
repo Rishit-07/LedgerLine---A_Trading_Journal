@@ -30,7 +30,15 @@ export function groupStore(query,kind){
   function deny(reason){
     throw Object.assign(new Error(reason==='not_verified'?'Verify your mentor account first.':'Unlock the Mentor plan first.'),{status:403,reason});
   }
+  async function likesReady() {
+    if(kind!=='club')return false;
+    const [row]=await query(`SELECT has_table_privilege(rel,'SELECT') AND
+      has_table_privilege(rel,'INSERT') AND has_table_privilege(rel,'DELETE') AS enabled
+      FROM (SELECT to_regclass('club_post_likes') AS rel) target`,[]);
+    return Boolean(row?.enabled);
+  }
   async function groups(uid,selectedId=null) {
+    const likesEnabled=await likesReady();
     const clubs = await query(`SELECT ${kind==='space'?`c.topic,c.student_level,c.member_cap,c.cohort_start,c.cohort_end,c.space_rules,
       (SELECT json_build_object('display_name',v.display_name,'topics',v.topics,'bio',v.bio,'verified',true,'photo',(SELECT encode(profile_picture,'base64') FROM user_profile WHERE user_id=v.user_id)) FROM mentor_verifications v WHERE v.user_id=c.owner_id AND v.status='approved') AS mentor_profile,`:''} c.id::text,c.name,c.location,c.description,c.owner_id=$1 AS owner,
       c.join_mode AS "joinMode",c.visibility, ${kind==='space'?'NOT '+entitled('c.owner_id'):'false'} AS "readOnly", CASE WHEN c.owner_id=$1 THEN c.invite_code END AS code,
@@ -45,6 +53,11 @@ export function groupStore(query,kind){
       (SELECT count(*)::int FROM ${kind}_checkins k JOIN ${kind}_members cm ON cm.${fk}=c.id AND cm.user_id=k.user_id WHERE k.topic_id=t.id) AS completions,
       coalesce((SELECT json_agg(json_build_object('author',rp.display_name,'avatar',encode(rp.profile_picture,'base64'),'body',r.body) ORDER BY r.id)
         FROM ${kind}_replies r JOIN user_profile rp ON rp.user_id=r.user_id WHERE r.topic_id=t.id),'[]') AS replies
+      ${likesEnabled ? `, CASE WHEN t.kind='discussion' THEN
+        (SELECT count(*)::int FROM club_post_likes reaction
+          JOIN club_members cm ON cm.club_id=t.club_id AND cm.user_id=reaction.user_id WHERE reaction.topic_id=t.id)
+        ELSE 0 END AS likes,
+        EXISTS(SELECT 1 FROM club_post_likes reaction WHERE reaction.topic_id=t.id AND reaction.user_id=$1) AS liked` : ''}
       FROM ${kind}_posts t JOIN ${table} c ON c.id=t.${fk} JOIN ${kind}_members m ON m.${fk}=c.id AND m.user_id=$1
       JOIN user_profile p ON p.user_id=t.author_id ORDER BY t.id DESC`,[uid]);
     const members=await query(`SELECT cm.${fk}::text AS "groupId",p.display_name AS name,encode(p.profile_picture,'base64') AS avatar,cm.joined_at AS "joinedAt",
@@ -56,7 +69,7 @@ export function groupStore(query,kind){
       ORDER BY (c.owner_id=cm.user_id) DESC,cm.joined_at`,[uid]);
     const requests=await query(`SELECT r.user_id AS member,r.${fk}::text AS "groupId",p.display_name AS name FROM ${kind}_requests r
       JOIN ${table} g ON g.id=r.${fk} JOIN user_profile p ON p.user_id=r.user_id WHERE g.owner_id=$1`,[uid]);
-    return {groups:clubs,topics,members,requests,...(kind==='space'?{mentor:await mentorState(uid)}:{})};
+    return {groups:clubs,topics,members,requests,...(kind==='space'?{mentor:await mentorState(uid)}:{likesEnabled})};
   }
   async function change(uid, input) {
     const {action,body,topicId} = input;
@@ -128,6 +141,16 @@ export function groupStore(query,kind){
           ON CONFLICT(user_id,${fk}) DO UPDATE SET user_id=excluded.user_id RETURNING ${fk}`,[uid,id,kind]);
       } else if(action==='leave') {
         rows=await query(`DELETE FROM ${kind}_members m USING ${table} c WHERE m.user_id=$1 AND m.${fk}=c.id AND c.id=$2 AND $3='${kind}' AND c.owner_id<>$1 RETURNING c.id`,[uid,id,kind]);
+      } else if(kind==='club' && action==='reaction') {
+        requireField(typeof input.liked==='boolean'&&/^[1-9]\d{0,17}$/.test(topicId),'Choose a valid discussion reaction.');
+        requireField(await likesReady(),'Post likes are not available yet.',409);
+        const mutation=input.liked
+          ? 'INSERT INTO club_post_likes(topic_id,user_id) SELECT id,$1 FROM target ON CONFLICT DO NOTHING'
+          : 'DELETE FROM club_post_likes WHERE user_id=$1 AND topic_id IN (SELECT id FROM target)';
+        rows=await query(`WITH target AS (
+          SELECT p.id FROM club_posts p JOIN club_members m ON m.club_id=p.club_id AND m.user_id=$1
+          WHERE p.club_id=$2 AND p.id=$3 AND p.kind='discussion'
+        ), changed AS (${mutation} RETURNING topic_id) SELECT id FROM target`,[uid,id,topicId]);
       } else {
         requireField(['discussion','goal','reply','check','uncheck',...(kind==='space'?['announcement']:[])].includes(action),'Unknown community action.');
         const member=`FROM ${table} c JOIN ${kind}_members m ON m.${fk}=c.id AND m.user_id=$1 WHERE c.id=$2 AND $3='${kind}'`;

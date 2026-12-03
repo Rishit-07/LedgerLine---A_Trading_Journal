@@ -56,6 +56,7 @@ const CONNECTED = (a, b) => `(
 
 export function createChat(pool, { authenticate, auth, notify = async () => null, now = () => Date.now() }) {
   const sendLog = new Map();           // uid -> recent send times, for the per-minute limit
+  const searchLog = new Map();         // per-user history search rate
   const startLog = new Map();          // uid -> recent chat starts, for the per-day limit
   const activeAt = new Map();          // uid -> last authenticated activity ms, for live presence
   const ONLINE_MS = 45_000;
@@ -130,21 +131,73 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     return { people: rows };
   }
 
-  async function thread(uid, id, after) {
+  let repliesReady = false, nextReplyProbe = -Infinity;
+  async function canReply() {
+    if (repliesReady || now() < nextReplyProbe) return repliesReady;
+    const { rows: [result] } = await pool.query(`SELECT EXISTS (
+      SELECT 1 FROM pg_attribute WHERE attrelid='chat_messages'::regclass AND attname='reply_to' AND NOT attisdropped
+    ) AS enabled`);
+    repliesReady = result.enabled;
+    nextReplyProbe = now() + 60_000;
+    return repliesReady;
+  }
+
+  async function history(uid, id, mode, value) {
     const me = await membership(pool, id, uid);
-    const { rows: messages } = await pool.query(`
+    if (me.status !== 'active') fail(403, 'Accept this request to browse message history.');
+    if (me.kind === 'direct') {
+      const { rows: [other] } = await pool.query('SELECT user_id FROM chat_members WHERE conversation_id=$1 AND user_id<>$2', [id, uid]);
+      if (!other || await blockedBetween(pool, uid, other.user_id) || !await connected(pool, uid, other.user_id)) fail(404, 'Chat not found.');
+    }
+    if (mode === 'search') {
+      const term = clean(value, 120);
+      if (term.length < 2) fail(400, 'Enter at least two characters.');
+      if (limited(searchLog, uid, 24, 60_000)) fail(429, 'Wait a moment before searching again.');
+      const { rows } = await pool.query(`SELECT g.id::text, ${nameOf('p')} AS sender, g.body, g.created_at
+        FROM chat_messages g LEFT JOIN user_profile p ON p.user_id=g.sender_id
+        WHERE g.conversation_id=$1 AND g.deleted_at IS NULL AND g.kind<>'system'
+          AND strpos(lower(g.body), lower($2)) > 0 ORDER BY g.id DESC LIMIT 31`, [id, term]);
+      return { results: rows.slice(0, 30), more: rows.length > 30 };
+    }
+    if (!NUM.test(String(value ?? ''))) fail(400, 'Choose a valid message.');
+    if (mode === 'around') {
+      const { rowCount } = await pool.query("SELECT 1 FROM chat_messages WHERE id=$1 AND conversation_id=$2 AND deleted_at IS NULL AND kind<>'system'", [value, id]);
+      if (!rowCount) fail(404, 'Message no longer available.');
+    }
+    return messagePage(id, { [mode]: value }, await canReply());
+  }
+
+  async function messagePage(id, { after = '0', before, around }, repliesEnabled) {
+    const select = `
       SELECT g.id::text, g.kind, g.sender_id, ${nameOf('p')} AS sender, CASE WHEN g.deleted_at IS NULL THEN g.body END AS body, g.deleted_at IS NOT NULL AS deleted, g.created_at,
         f.id::text AS file_id, f.name AS file_name, f.mime AS file_mime, f.size AS file_size, f.seconds, (f.data IS NOT NULL) AS file_ready
+        ${repliesEnabled ? `, CASE WHEN g.deleted_at IS NULL AND q.id IS NOT NULL THEN
+          json_build_object('id',q.id::text,'deleted',q.deleted_at IS NOT NULL,
+            'sender',CASE WHEN q.deleted_at IS NULL THEN ${nameOf('qp')} END,
+            'body',CASE WHEN q.deleted_at IS NULL THEN left(q.body,160) END,
+            'kind',CASE WHEN q.deleted_at IS NULL THEN q.kind END) END AS reply` : ''}
       FROM chat_messages g LEFT JOIN user_profile p ON p.user_id=g.sender_id LEFT JOIN chat_files f ON f.message_id=g.id AND g.deleted_at IS NULL
-      WHERE g.conversation_id=$1 AND g.id > $2 ORDER BY g.id DESC LIMIT 60`, [id, NUM.test(String(after ?? '')) ? after : 0]);
-    messages.reverse();
+      ${repliesEnabled ? 'LEFT JOIN chat_messages q ON q.id=g.reply_to AND q.conversation_id=g.conversation_id LEFT JOIN user_profile qp ON qp.user_id=q.sender_id' : ''}`;
+    if (around) {
+      const older = await pool.query(select + ' WHERE g.conversation_id=$1 AND g.id<=$2 ORDER BY g.id DESC LIMIT 31', [id, around]);
+      const newer = await pool.query(select + ' WHERE g.conversation_id=$1 AND g.id>$2 ORDER BY g.id ASC LIMIT 31', [id, around]);
+      return { messages: [...older.rows.slice(0, 30).reverse(), ...newer.rows.slice(0, 30)], hasOlder: older.rows.length > 30 };
+    }
+    const { rows } = await pool.query(select + ` WHERE g.conversation_id=$1 AND g.id ${before ? '<' : '>'} $2 ORDER BY g.id DESC LIMIT 61`,
+      [id, before ?? (NUM.test(String(after)) ? after : '0')]);
+    return { messages: rows.slice(0, 60).reverse(), hasOlder: rows.length > 60 };
+  }
+
+  async function thread(uid, id, after) {
+    const me = await membership(pool, id, uid), repliesEnabled = me.status === 'active' && await canReply();
+    const { messages, hasOlder } = await messagePage(id, { after: after ?? '0' }, repliesEnabled);
     const { rows: members } = await pool.query(`SELECT m.user_id AS uid, ${nameOf('p')} AS name, encode(p.profile_picture,'base64') AS avatar, m.role, m.status FROM chat_members m LEFT JOIN user_profile p ON p.user_id=m.user_id WHERE m.conversation_id=$1 ORDER BY m.joined_at`, [id]);
     if (me.status === 'active' && messages.length) await pool.query('UPDATE chat_members SET last_read_id=GREATEST(last_read_id,$3) WHERE conversation_id=$1 AND user_id=$2', [id, uid, messages[messages.length - 1].id]);
     const other = me.kind === 'direct' ? members.find((m) => m.uid !== uid) : null;
-    return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', avatar: me.kind === 'group' ? null : other?.avatar ?? null, members: members.map((m) => ({ ...m, you: m.uid === uid, active: m.uid === uid ? true : isOnline(m.uid) })), messages, requestLimit: REQUEST_TEXT_LIMIT };
+    return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', avatar: me.kind === 'group' ? null : other?.avatar ?? null, members: members.map((m) => ({ ...m, you: m.uid === uid, active: m.uid === uid ? true : isOnline(m.uid) })), messages, hasOlder, repliesEnabled, requestLimit: REQUEST_TEXT_LIMIT };
   }
 
-  async function post(db, uid, id, { kind, body, file }) {
+  async function post(db, uid, id, { kind, body, file, replyTo }) {
     const me = await membership(db, id, uid);
     const { rows: [conv] } = await db.query('SELECT kind FROM chat_conversations WHERE id=$1 FOR UPDATE', [id]);
     const { rows: others } = await db.query('SELECT user_id, status, muted FROM chat_members WHERE conversation_id=$1 AND user_id<>$2', [id, uid]);
@@ -160,7 +213,13 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       if (n.n >= REQUEST_TEXT_LIMIT) fail(403, 'Wait for them to accept before sending more.');
     }
     if (limited(sendLog, uid, 30, 60_000)) fail(429, 'You are sending messages very quickly. Wait a moment.');
-    const { rows: [msg] } = await db.query(`INSERT INTO chat_messages(conversation_id,sender_id,kind,body) VALUES($1,$2,$3,$4) RETURNING id::text`, [id, uid, kind, body || null]);
+    if (replyTo) {
+      const { rowCount } = await db.query("SELECT 1 FROM chat_messages WHERE id=$1 AND conversation_id=$2 AND deleted_at IS NULL AND kind<>'system'", [replyTo, id]);
+      if (!rowCount) fail(404, 'The original message is no longer available.');
+    }
+    const { rows: [msg] } = replyTo
+      ? await db.query('INSERT INTO chat_messages(conversation_id,sender_id,kind,body,reply_to) VALUES($1,$2,$3,$4,$5) RETURNING id::text', [id, uid, kind, body || null, replyTo])
+      : await db.query('INSERT INTO chat_messages(conversation_id,sender_id,kind,body) VALUES($1,$2,$3,$4) RETURNING id::text', [id, uid, kind, body || null]);
     if (file) await db.query('INSERT INTO chat_files(message_id,name,mime,size,seconds,data) VALUES($1,$2,$3,$4,$5,$6)', [msg.id, file.name, file.mime, file.bytes.length, file.seconds ?? null, file.bytes]);
     await db.query('UPDATE chat_conversations SET last_message_at=now() WHERE id=$1', [id]);
     await db.query('UPDATE chat_members SET last_read_id=$3 WHERE conversation_id=$1 AND user_id=$2', [id, uid, msg.id]);
@@ -239,7 +298,12 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
         file = { name, mime, bytes, seconds };
       }
       if (body && rejectText(body)) fail(400, rejectText(body));
-      const out = await transaction((db) => post(db, uid, id, { kind, body, file }));
+      const replyTo = data.replyTo == null ? null : String(data.replyTo);
+      if (replyTo !== null) {
+        if (!NUM.test(replyTo)) fail(400, 'Choose a valid message to reply to.');
+        if (!await canReply()) fail(409, 'Replies are not available yet. You can still send a regular message.');
+      }
+      const out = await transaction((db) => post(db, uid, id, { kind, body, file, replyTo }));
       for (const other of out.recipients) tell(other, id, uid).catch(() => {});
       return send(response, 201, { id: out.id });
     }
@@ -349,6 +413,9 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
           return send(response, 200, { name: f.name, type: f.mime, data: Buffer.from(f.data).toString('base64') });
         }
         const id = url.searchParams.get('id');
+        if (id) for (const mode of ['search', 'before', 'around']) {
+          if (url.searchParams.has(mode)) return send(response, 200, await history(claims.uid, id, mode, url.searchParams.get(mode)));
+        }
         if (id) return send(response, 200, await thread(claims.uid, id, url.searchParams.get('after')));
         return send(response, 200, await list(claims.uid));
       }

@@ -82,3 +82,76 @@
   .ch :is(.ch-pill, .ch-tab, .ch-send, .ch-ibtn) { min-width: 40px; min-height: 40px; }
   .ch-del { opacity: 1; }
 }
+
+/* Inbox and chronological conversation: LedgerLine tokens, not Reddit branding. */
+.ch-shell{grid-template-columns:minmax(215px,270px) minmax(0,1fr) auto}
+.ch-side{background:color-mix(in srgb,var(--ink) 2%,var(--bg));min-width:0}
+.ch-side-head h2{font-size:1.2rem;letter-spacing:-.03em}
+.ch-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch}
+.ch-tab{height:auto;min-height:32px;padding:3px;line-height:1.1;opacity:1;color:var(--sub)}
+.ch-tab.is-on{color:var(--acc)}
+.ch-row{border-inline-start:3px solid transparent}
+.ch-row.ch-on{border-inline-start-color:var(--acc)}
+.ch-row-text .ch-draft{color:var(--acc);opacity:1;font-weight:600}
+.ch-badge{background:var(--acc);color:var(--on-acc)}
+.ch-dot.is-on{background:var(--up);border-color:var(--up);box-shadow:none}
+.ch-main{display:flex;flex-direction:column}
+.ch-head{background:color-mix(in srgb,var(--ink) 2%,var(--bg))}
+.ch-head-left{flex:1}
+.ch-head-acts{justify-content:flex-end}
+.ch-back{display:none;flex-shrink:0}
+.ch-log{display:block;flex:1 1 auto;overscroll-behavior:contain}
+.ch-day{margin:.65rem 0;display:flex;gap:.6rem;align-items:center;color:var(--sub);opacity:1;font:500 .72rem var(--font-mono)}
+.ch-day:before,.ch-day:after{content:"";border-top:1px solid var(--track);flex:1}
+.ch-system{text-align:center;color:var(--sub);opacity:1;margin:.6rem 0}
+.ch-msg-row{display:grid;grid-template-columns:2rem minmax(0,1fr);column-gap:.65rem;align-items:start;padding:.32rem .5rem;border-radius:10px}
+.ch-msg-row .ch-bubble{grid-column:2}
+.ch-msg-row > :first-child:not(.ch-bubble){grid-column:1;grid-row:1;width:2rem;height:2rem}
+.ch-msg-row:not(.ch-continuation){margin-top:.35rem}
+.ch-msg-row.ch-target,.ch-msg-row:focus{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.ch-bubble,.ch-mine .ch-bubble{padding:0;background:none;max-width:none;border-radius:0;min-width:0;gap:.2rem}
+.ch-from{display:flex;align-items:baseline;gap:.45rem;font-size:.8rem;color:var(--ink);opacity:1}
+.ch-mine .ch-from strong{color:var(--acc)}
+.ch-time{color:var(--sub);opacity:1;font:500 .7rem var(--font-mono)}
+.ch-continuation .ch-time{font-size:.66rem}
+.ch-body{margin:0;font-size:.9rem;white-space:pre-wrap}
+.ch-foot{justify-content:flex-start;gap:.55rem}
+.ch-msg-action{display:inline-flex;align-items:center;gap:.25rem;min-height:27px;padding:0 .3rem;background:none;border:0;border-radius:6px;color:var(--sub);font:600 .71rem var(--font-sans);cursor:pointer}
+.ch-msg-action:hover,.ch-msg-action:focus-visible{background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--acc)}
+.ch-compose{display:grid;padding:.5rem .6rem}
+.ch-compose-row{display:flex;align-items:flex-end;gap:.4rem;min-width:0}
+.ch-input{height:auto;min-height:2.5rem;max-height:9rem;resize:vertical;align-self:stretch}
+.ch-input:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.ch-reply-draft,.ch-quote{border:0;border-inline-start:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);padding:.4rem .6rem;border-radius:6px;color:var(--ink);font:inherit;min-width:0}
+.ch-reply-draft,.ch-history-bar,.ch-find{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.ch-reply-draft>span,.ch-quote{display:grid;gap:.15rem;min-width:0;text-align:start;margin:0}
+.ch-quote:is(button){cursor:pointer}
+.ch-reply-draft small,.ch-quote span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+.ch-history-bar,.ch-history-search{padding:.6rem 1rem;border-bottom:1px solid var(--track);font-size:.8rem}
+.ch-history-search{display:grid;gap:.4rem}
+.ch-results{max-height:min(24vh,13rem);overflow:auto;display:grid;gap:.25rem}
+.ch-result{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.12rem .5rem;text-align:left;padding:.42rem .58rem;border:0;border-radius:7px;background:color-mix(in srgb,var(--ink) 5%,transparent);cursor:pointer;color:inherit;font:inherit}
+.ch-result span{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-result:hover,.ch-result:focus-visible{background:color-mix(in srgb,var(--acc) 11%,transparent)}
+.ch-older{display:flex;margin:.1rem auto .55rem}
+.ch-error .ch-pill{margin:.2rem}
+.ch :is(.ch-tab,.ch-row,.ch-quote,.ch-msg-action,.ch-result,.ch-act-row,.ch-search):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.ch-info:not([hidden]){background:var(--bg);box-shadow:none}
+@media(max-width:760px){
+ .ch-shell{height:max(31rem,calc(100dvh - 10.5rem));min-height:0;grid-template-columns:minmax(0,1fr)}
+ .ch-side{border:0;max-height:none}
+ .ch-shell:not(.ch-reading) .ch-main,.ch-shell.ch-reading .ch-side{display:none}
+ .ch-back{display:grid}
+ .ch-head,.ch-log{padding-inline:.55rem}
+ .ch-head-acts{gap:.15rem}
+ .ch-compose{margin:.4rem .5rem .55rem}
+ .ch-info{width:min(100%,280px)}
+}
+@media(max-width:999px),(pointer:coarse){
+ .ch-msg-action{min-height:40px;padding-inline:.5rem}
+ .ch-quote:is(button),.ch-result{min-height:40px}
+}
+.ch-file>.ch-pill{justify-self:start}
+.ch-file .ch-head-acts{justify-content:flex-start}
+.ch-input{resize:none}
+@media(max-width:390px){.ch-head-left{gap:.25rem}.ch-head-acts{gap:.08rem}.ch-head{gap:.2rem}}
