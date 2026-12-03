@@ -1,16 +1,26 @@
-/* Keep the toolbar stable and morph the old workspace heading into the new one. */
-:root[data-workspace-morph] .workspace-page > main > .dash-toolbar {
-  view-transition-name: ledgerline-workspace-toolbar;
-}
-:root[data-workspace-morph] .workspace-page > main > .workspace-heading {
-  view-transition-name: ledgerline-workspace-heading;
-}
+/* Separate the body from the toolbar so only the content shape folds and grows. */
+:root[data-workspace-morph] .workspace-page > main { view-transition-name: ledgerline-workspace-surface; }
+:root[data-workspace-morph] .workspace-page > main > .dash-toolbar { view-transition-name: ledgerline-workspace-toolbar; }
 :root[data-workspace-morph]::view-transition-group(*) {
-  animation-duration: 240ms;
+  animation-duration: 540ms;
   animation-timing-function: cubic-bezier(.2,.8,.2,1);
 }
-:root[data-workspace-morph]::view-transition-old(root) { animation: 150ms ease-out both workspace-morph-out; }
-:root[data-workspace-morph]::view-transition-new(root) { animation: 240ms cubic-bezier(.2,.8,.2,1) both workspace-morph-in; }
+:root[data-workspace-morph]::view-transition-old(root) { animation: none; opacity: 0; }
+:root[data-workspace-morph]::view-transition-new(root) { animation: none; opacity: 1; }
+:root[data-workspace-morph]::view-transition-image-pair(ledgerline-workspace-surface) {
+  transform-origin: 50% 40px;
+  animation: 540ms cubic-bezier(.32,.03,.27,1) both ledgerline-workspace-shape;
+}
+:root[data-workspace-morph]::view-transition-old(ledgerline-workspace-surface) {
+  animation: 540ms linear both ledgerline-workspace-out;
+}
+:root[data-workspace-morph]::view-transition-new(ledgerline-workspace-surface) {
+  animation: 540ms linear both ledgerline-workspace-in;
+}
 :root[data-workspace-morph] .workspace-page > main > :not(dialog) { animation: none; }
-@keyframes workspace-morph-out { to { opacity: 0; transform: translateY(-4px); } }
-@keyframes workspace-morph-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ledgerline-workspace-shape {
+  0%, 100% { clip-path: inset(0px -64px -64px -64px round 0); transform: translateY(0) scale(1); }
+  40% { clip-path: inset(12px 18px 28px 18px round 28px); transform: translateY(14px) scale(.97); }
+}
+@keyframes ledgerline-workspace-out { 0%, 32% { opacity: 1; } 65%, 100% { opacity: 0; } }
+@keyframes ledgerline-workspace-in { 0%, 32% { opacity: 0; } 65%, 100% { opacity: 1; } }

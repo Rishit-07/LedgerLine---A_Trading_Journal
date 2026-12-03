@@ -1,3 +1,5 @@
+import { isWorkspaceMorphRoute, playWorkspaceMorph, workspaceMorphSurface } from './page-morph.js';
+
 const pages = new Set(['/', '/auth', '/about', '/privacy', '/terms', '/cookies', '/legal', '/support', '/onboarding', '/streak/invite', '/dashboard', '/admin', '/admin/users', '/admin/mentors', '/admin/tickets', '/admin/chat', '/admin/billing', '/admin/newsletter', '/admin/audit',
   '/journal','/history','/profile','/settings','/badges','/rewards','/streak','/messages','/calendar','/plan','/subscriptions','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach']);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -5,6 +7,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 export function animatePageEntry(page) {
   document.documentElement.removeAttribute('data-page-loading');
   if (reduceMotion.matches || typeof page.animate !== 'function') return;
+  if (isWorkspaceMorphRoute(location.pathname) && playWorkspaceMorph(workspaceMorphSurface(page), true)) return;
   page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 230, easing: 'ease-out' });
 }
 
@@ -39,18 +42,18 @@ export function bindPageNavigation() {
 
     const destination = new URL(anchor.href);
     const path = location.pathname;
+    const workspace = isWorkspaceMorphRoute(path) && isWorkspaceMorphRoute(destination.pathname);
     if (
       destination.origin !== location.origin ||
       destination.pathname === path ||
-      !pages.has(path) ||
-      !pages.has(destination.pathname)
+      (!workspace && (!pages.has(path) || !pages.has(destination.pathname)))
     )
       return;
     const page = document.querySelector('.n-root:not([hidden])');
     if (!page || typeof page.animate !== 'function') return;
     event.preventDefault();
     if (exit) return;
-    exit = animatePageExit(page);
+    exit = (workspace && playWorkspaceMorph(workspaceMorphSurface(page), false)) || animatePageExit(page);
     exit.finished.then(
       () => location.assign(destination.href),
       () => {},

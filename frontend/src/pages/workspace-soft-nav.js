@@ -1,5 +1,6 @@
-import { beginWorkspaceRoute } from './workspace.js';
+import { beginWorkspaceRoute, workspaceEndpoint } from './workspace.js';
 import { workspaceMorphPath } from './workspace-soft-path.js';
+import { playWorkspaceMorph, workspaceMorphSurface } from './page-morph.js';
 import './workspace-soft-nav.css';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -10,18 +11,23 @@ export function startWorkspaceSoftNavigation(landing, options) {
   const tag = 'ledgerlineWorkspaceEntry';
   const session = String(performance.timeOrigin);
   const scrolls = new Map();
-  let count = 0, revision = 0, effect, controller = new AbortController();
+  let count = 0, revision = 0, effect, fallback, controller = new AbortController();
   let displayedPath = options.path;
   let entry = session + ':' + count;
   history.replaceState({ ...history.state, [tag]: entry }, '');
   history.scrollRestoration = 'manual';
   let { page, ready } = beginWorkspaceRoute(landing, { ...options, signal: controller.signal });
 
-  const navigate = (url, restoredEntry = null) => {
+  const navigate = async (url, restoredEntry = null) => {
     const path = workspaceMorphPath(url, location.origin);
     const serial = ++revision;
     effect?.skipTransition();
+    fallback?.cancel();
     scrolls.set(entry, scrollY);
+    // Give the next screen a short head start so quick requests don't flash a skeleton.
+    const prefetched = Promise.resolve().then(() => options.request(workspaceEndpoint(path), 'GET'));
+    await Promise.race([prefetched.catch(() => {}), new Promise(resolve => setTimeout(resolve, 140))]);
+    if (revision !== serial) return;
     let mounted = false;
     let fresh, nextController;
     function mount() {
@@ -37,7 +43,7 @@ export function startWorkspaceSoftNavigation(landing, options) {
       displayedPath = path;
       controller.abort();
       nextController = controller = new AbortController();
-      fresh = beginWorkspaceRoute(page, { ...options, path, signal: controller.signal, morph: true });
+      fresh = beginWorkspaceRoute(page, { ...options, path, signal: controller.signal, morph: true, prefetched });
       page = fresh.page;
       window.scrollTo({ top: 0, behavior: 'instant' });
       if (restoredEntry === null) {
@@ -49,21 +55,32 @@ export function startWorkspaceSoftNavigation(landing, options) {
         window.scrollTo({ top: scrolls.get(restoredEntry) ?? 0, behavior: 'instant' });
       });
     }
+    const reflowFallback = () => {
+      delete root.dataset.workspaceMorph;
+      if (mounted) { playWorkspaceMorph(workspaceMorphSurface(page), true); return; }
+      fallback = playWorkspaceMorph(workspaceMorphSurface(page), false);
+      const finish = () => {
+        if (serial !== revision) return;
+        mount();
+        playWorkspaceMorph(workspaceMorphSurface(page), true);
+      };
+      if (fallback) void fallback.finished.then(finish, finish);
+      else finish();
+    };
     if (!reduced() && typeof document.startViewTransition === 'function') {
       root.dataset.workspaceMorph = '';
       try {
         const running = effect = document.startViewTransition(mount);
-        void running.updateCallbackDone.catch(mount);
+        void running.updateCallbackDone.catch(() => { if (revision === serial) mount(); });
+        void running.ready.catch(() => { if (revision === serial && mounted) reflowFallback(); });
         void running.finished.catch(() => {}).finally(() => {
           if (effect === running) { effect = null; delete root.dataset.workspaceMorph; }
         });
       } catch {
-        delete root.dataset.workspaceMorph;
-        mount();
+        reflowFallback();
       }
     } else {
-      delete root.dataset.workspaceMorph;
-      mount();
+      reflowFallback();
     }
   };
 

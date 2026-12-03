@@ -24,10 +24,15 @@ import { showSkeleton } from '../skeleton.js';
 
 const pages = { subscriptions:billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
 
-export function beginWorkspaceRoute(landing, { path, request, uid, name, email, plan, photoUrl, signOut, signal, morph }) {
+export function workspaceEndpoint(path) {
+  const mode = path.slice(1);
+  return pages[mode].endpoint ?? '/api/workspace?' + new URLSearchParams({ page: mode });
+}
+
+export function beginWorkspaceRoute(landing, { path, request, uid, name, email, plan, photoUrl, signOut, signal, morph, prefetched }) {
   const mode=path.slice(1);
   const screen=pages[mode];
-  const endpoint=screen.endpoint ?? '/api/workspace?' + new URLSearchParams({page:mode});
+  const endpoint=workspaceEndpoint(path);
   const page=mountWorkspace(landing,{...screen,mode,name,email,plan,photoUrl,signOut,signal,morph});
   page.classList.toggle('learn-page',['coach','mistake','reports','sizing','forecast'].includes(mode));
   bindSocialPin(page,request,signal);
@@ -41,7 +46,7 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
       const roomId=screen.endpoint && location.pathname.split('/')[2];
       const reload=()=>request(roomId?endpoint+'?'+new URLSearchParams({id:roomId}):endpoint,'GET');
       const save=(details)=>request(endpoint,'POST',details);
-      const data=await reload();
+      const data=await (prefetched ?? reload());
       if (signal?.aborted) return;
       if (page.querySelector('[data-workspace-streak]')) {
         paintTradingShell(page, {}, data.account?.streak);
