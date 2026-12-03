@@ -42,14 +42,11 @@ html[data-page-loading] #route-skeleton .skel-main { display: grid; gap: 20px; a
 html[data-page-loading] #route-skeleton .skel-article { width: min(760px, 100%); margin-inline: auto; display: grid; gap: 14px; }
 html[data-page-loading] #route-skeleton .skel-auth { width: min(420px, 100%); margin: calc(8vh / var(--ui-zoom, 1)) auto 0; display: grid; gap: 14px; }
 html[data-page-loading] #route-skeleton .skel-auth .skel-block { min-height: 44px; border-radius: 14px; }
-html[data-page-loading] #route-skeleton .skel-hero { width: min(960px, 100%); margin: calc(6vh / var(--ui-zoom, 1)) auto 0; display: grid; gap: 16px; justify-items: start; }
-html[data-page-loading] #route-skeleton .skel-hero .skel-block { min-height: 240px; width: 100%; }
 /* Each layout is shown only for its page kind (data-skel is set before first paint). */
 #route-skeleton > [data-skel-kind] { display: none; }
 html[data-skel="app"] #route-skeleton > [data-skel-kind="app"],
 html[data-skel="article"] #route-skeleton > [data-skel-kind="article"],
-html[data-skel="auth"] #route-skeleton > [data-skel-kind="auth"],
-html[data-skel="landing"] #route-skeleton > [data-skel-kind="landing"] { display: grid; gap: 20px; }
+html[data-skel="auth"] #route-skeleton > [data-skel-kind="auth"] { display: grid; gap: 20px; }
 @media (max-width: 767.98px) {
   html[data-page-loading] #route-skeleton .skel-app { grid-template-columns: minmax(0, 1fr); }
   html[data-page-loading] #route-skeleton .skel-nav { display: none; }

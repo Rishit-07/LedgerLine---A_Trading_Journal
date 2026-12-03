@@ -22,7 +22,8 @@
       html[data-page-loading] { background: #f3f2ec; color: #1f1f1c; }
       html.dark[data-page-loading] { background: #23252b; color: #eceef4; }
       html[data-page-loading] body > .n-root,
-      html:not([data-page-loading]) #startup-status { display: none; }
+      html:not([data-page-loading]) #startup-status,
+      html[data-page-loading][data-startup-failed] #route-skeleton { display: none; }
       .startup-message { margin: 2rem; font: 1rem/1.5 system-ui, sans-serif; }
     </style>
     <script>
@@ -33,15 +34,26 @@
           : /^\/(about|support|terms|privacy|cookies|legal|streak|p\/)/.test(p) ? 'article'
           : 'app';
         document.documentElement.setAttribute('data-skel', kind);
+        // The public homepage is already in this document. Never gate it on the JS bundle.
+        if (kind === 'landing') document.documentElement.removeAttribute('data-page-loading');
       })();
       try {
         document.documentElement.classList.toggle('dark', localStorage.getItem('ledgerline-theme') === 'dark');
       } catch {}
-      setTimeout(() => {
-        if (document.documentElement.hasAttribute('data-page-loading')) {
-          document.getElementById('startup-status').hidden = false;
-        }
-      }, 8000);
+      function showStartupRecovery() {
+        var root = document.documentElement;
+        var status = document.getElementById('startup-status');
+        if (!status || !root.hasAttribute('data-page-loading')) return;
+        root.setAttribute('data-startup-failed', '');
+        status.hidden = false;
+      }
+      setTimeout(showStartupRecovery, 8000);
+      window.addEventListener('error', function (event) {
+        if (event.target?.matches?.('script[type="module"][src]')) showStartupRecovery();
+      }, true);
+      document.addEventListener('click', function (event) {
+        if (event.target.closest?.('#startup-retry')) location.reload();
+      });
     </script>
     <script type="module" src="/src/main.js"></script>
   </head>
@@ -65,13 +77,12 @@
       <div data-skel-kind="auth">
         <div class="skel-auth"><span class="skel-line skel-line--title"></span><span class="skel-line skel-line--mid"></span><span class="skel-block"></span><span class="skel-block"></span><span class="skel-block"></span></div>
       </div>
-      <div data-skel-kind="landing">
-        <div class="skel-topbar"><span class="skel-line"></span><span class="skel-circle"></span></div>
-        <div class="skel-hero"><span class="skel-line skel-line--title"></span><span class="skel-line skel-line--mid"></span><span class="skel-block"></span></div>
-      </div>
       <span class="sr-only">Loading…</span>
     </div>
-    <p class="startup-message" id="startup-status" role="status" hidden>Ledgerline is taking longer to load. You can reload the page to try again.</p>
+    <div class="startup-message" id="startup-status" hidden>
+      <p role="status">Ledgerline didn’t finish loading. Try refreshing the page.</p>
+      <button class="btn btn-primary" id="startup-retry" type="button">Try again</button>
+    </div>
     <noscript><p class="startup-message">Enable JavaScript to open Ledgerline.</p></noscript>
     <div class="n-root" id="landing"
       ><nav class="si" aria-label="Sections"
