@@ -149,7 +149,9 @@ export function groupStore(query,kind){
         if(state.verification!=='approved')deny('not_verified');
         if(!state.entitled)deny('needs_plan');
       }
-      requireField(validText(input.name,60) && validText(input.description,400) && typeof input.location==='string' && input.location.length<=60,'Enter a name and description.');
+      requireField(validText(input.name,60) && validText(input.description,400),'Enter a name and description.');
+      // Existing Spaces and legacy freeform club values remain valid; a country + region can exceed 60 characters.
+      requireField(typeof input.location==='string' && input.location.length<=(kind==='club'?120:60),'Choose a shorter location.');
       const joinMode=kind==='space'?(input.joinMode??'invite'):input.joinMode??'open', visibility=kind==='space'?'private':input.visibility??'public';
       requireField(['open','invite','request'].includes(joinMode)&&['public','private'].includes(visibility),'Choose valid joining and visibility settings.');
       if(kind==='space'){

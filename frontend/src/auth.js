@@ -1,3 +1,4 @@
+import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
 import {avatarUrl} from './pages/profile-picture.js';
 import {
   createUserWithEmailAndPassword,
@@ -337,7 +338,9 @@ function requestAccount(user, onWaking) {
 async function enterVerified(page, user, next) {
   const account = await requestAccount(user).catch(() => null);
   const invite = next.startsWith('/dashboard?') ? streakInviteCode(next.slice('/dashboard'.length)) : '';
-  const destination = account?.admin === true ? '/admin' : account?.onboardingCompleted === false ? (next==='/billing'?'/onboarding?next=billing':streakInvitePath('/onboarding', invite)) : next;
+  const subscription=subscriptionNext(next);
+  const destination = account?.admin === true ? '/admin' : account?.onboardingCompleted === false
+    ? (subscription?'/onboarding?'+new URLSearchParams({next:subscription}):streakInvitePath('/onboarding',invite)) : (subscription??next);
   showWelcome(page, { displayName: account?.displayName || user.displayName }, destination);
 }
 
@@ -353,8 +356,8 @@ export async function renderAccountPage(path, landing, appPages) {
     const parameters = new URLSearchParams(location.search);
     const destination = parameters.get('next');
     const invite = destination?.startsWith('/dashboard?') ? streakInviteCode(destination.slice('/dashboard'.length)) : '';
-    const next = Object.hasOwn(appPages, destination) || roomPath(destination) || destination === '/dashboard#streak'
-      ? destination : streakInvitePath('/dashboard', invite);
+    const next = subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
+      ? destination : streakInvitePath('/dashboard',invite));
     if (user?.emailVerified === true) location.replace(next);
     else if (user) verifyEmail(landing, user, next, false);
     else renderSignIn(landing, next, Boolean(invite && parameters.get('mode') === 'signup'));
@@ -362,9 +365,11 @@ export async function renderAccountPage(path, landing, appPages) {
   }
 
   const invite = ['/dashboard', '/onboarding'].includes(path) ? streakInviteCode(location.search) : '';
-  const dashboardDestination = path==='/onboarding'&&new URLSearchParams(location.search).get('next')==='billing'?'/billing':streakInvitePath('/dashboard', invite);
+  const setupNext=path==='/onboarding'?new URLSearchParams(location.search).get('next'):null;
+  const dashboardDestination=subscriptionNext(setupNext)??(['billing','subscriptions'].includes(setupNext)?subscriptionsPath:streakInvitePath('/dashboard',invite));
+  const requestedSubscription=path===subscriptionsPath?subscriptionNext(path+location.search+location.hash):null;
   if (user?.emailVerified !== true) {
-    const next = invite ? dashboardDestination : path === '/dashboard' && location.hash === '#streak' ? '/dashboard#streak' : path;
+    const next = requestedSubscription ?? (invite ? dashboardDestination : path === '/dashboard' && location.hash === '#streak' ? '/dashboard#streak' : path);
     location.replace(signInPath(next));
     return;
   }
@@ -399,7 +404,7 @@ export async function renderAccountPage(path, landing, appPages) {
     return;
   }
   if (!account.onboardingCompleted) {
-    location.replace(path==='/billing'?'/onboarding?next=billing':streakInvitePath('/onboarding', invite));
+    location.replace(requestedSubscription?'/onboarding?'+new URLSearchParams({next:requestedSubscription}):streakInvitePath('/onboarding',invite));
     return;
   }
 
@@ -418,9 +423,9 @@ export async function renderAccountPage(path, landing, appPages) {
     }
     path='/'+section;
   }
-  if (['/billing','/rewards','/streak','/messages','/history','/plan','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach','/calendar'].includes(path)) {
+  if ([subscriptionsPath,'/rewards','/streak','/messages','/history','/plan','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach','/calendar'].includes(path)) {
     const { renderWorkspace } = await import('./pages/workspace.js');
-    await renderWorkspace(landing, { path, request, uid:user.uid, name:account.displayName || user.displayName, email:user.email,
+    await renderWorkspace(landing, { path, request, uid:user.uid, name:account.displayName || user.displayName, email:user.email, plan:account.plan,
       photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
@@ -428,7 +433,7 @@ export async function renderAccountPage(path, landing, appPages) {
 
   if (['/journal', '/profile', '/badges', '/settings'].includes(path)) {
     const { renderStreakPage } = await import('./pages/streak-pages.js');
-    await renderStreakPage(landing, { path, request, name: account.displayName || user.displayName, email:user.email, photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
+    await renderStreakPage(landing, { path, request, name: account.displayName || user.displayName, email:user.email, plan:account.plan, photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }
@@ -437,7 +442,7 @@ export async function renderAccountPage(path, landing, appPages) {
     const { renderDashboard } = await import('./pages/dashboard.js');
     const load = () => authenticatedRequest(user, '/api/dashboard', 'GET');
     renderDashboard(landing, {
-      initial: await load(), load, name: account.displayName || user.displayName, email:user.email, photoUrl: avatarUrl(account.avatar)||user.photoURL, request,
+      initial: await load(), load, name: account.displayName || user.displayName, email:user.email, plan:account.plan, photoUrl: avatarUrl(account.avatar)||user.photoURL, request,
       save: (trade) => authenticatedRequest(user, '/api/trades', 'POST', trade),
       loadCalendar: () => authenticatedRequest(user, '/api/calendar', 'GET'),
       loadCalendarMonth: (month) => authenticatedRequest(user, '/api/calendar/month?month=' + encodeURIComponent(month), 'GET'),

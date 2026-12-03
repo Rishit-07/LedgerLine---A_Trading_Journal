@@ -7,7 +7,7 @@ const TELEMETRY = new Set(['/api/admin/analytics', '/api/analytics/page-view']);
 const OVERFLOW = 'OTHER|/api/(other)';
 const PAGES = new Set([
   '/', '/about', '/support', '/terms', '/privacy', '/cookies', '/auth', '/onboarding', '/streak/share',
-  '/streak/invite', '/dashboard', '/billing', '/mentor-verification', '/tickets', '/notifications',
+  '/streak/invite', '/dashboard', '/billing', '/subscriptions', '/mentor-verification', '/tickets', '/notifications',
   '/mentorship', '/mentor/join', '/journal', '/history', '/forecast', '/calendar', '/sizing', '/clubs',
   '/coach', '/plan', '/mistake', '/reports', '/badges', '/rewards', '/streak', '/messages', '/portfolio',
   '/people', '/spaces', '/settings', '/profile', '/p/*', '/newsletter/*', '/clubs/*', '/spaces/*', '/community/*',

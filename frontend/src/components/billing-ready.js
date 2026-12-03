@@ -21,9 +21,10 @@ export function playBillingIntro() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const intro = document.createElement('dialog');
   intro.className = 'billing-intro';
-  intro.setAttribute('aria-label', 'Opening Billing');
+  intro.setAttribute('aria-labelledby', 'subscriptions-intro-title');
   const title = document.createElement('h2');
-  title.textContent = 'Your billing workspace';
+  title.id = 'subscriptions-intro-title';
+  title.textContent = 'Your subscriptions workspace';
   const skip = document.createElement('button');
   skip.type = 'button';
   skip.className = 'btn btn-ghost';
@@ -31,7 +32,7 @@ export function playBillingIntro() {
   skip.onclick = () => intro.close();
   const proceed = document.createElement('button');
   proceed.type = 'button';
-  proceed.className = 'btn btn-primary br-continue';
+  proceed.className = 'btn btn-primary br-continue subscription-cta';
   proceed.textContent = 'Continue →';
   proceed.hidden = true;
   proceed.onclick = () => intro.close();

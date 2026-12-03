@@ -253,3 +253,8 @@
 }
 .club-card-raster,.club-card-raster>img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .club-card-tags { position:relative; }
+.club-create-location { display:grid; min-width:0; gap:8px; padding:12px; margin:0; border:1px solid var(--club-edge,var(--track)); border-radius:12px; }
+.club-create-location legend { padding-inline:4px; color:var(--ink); font-weight:700; }
+.club-create-location legend span { color:var(--sub); font-weight:500; }
+.club-create-location select { box-sizing:border-box; width:100%; max-width:100%; }
+.club-create-location [data-club-location-retry] { justify-self:start; }

@@ -47,7 +47,7 @@ export function bindMetaTrader(root,request){
     });
     card.append(zoneLabel,uploader.root,go,out);return card;
   }
-  const upgrade=(text)=>{const box=el('div',undefined,'mt-lock');const a=el('a','See plans','btn btn-primary');a.href='/billing?from=reports';box.append(el('p',text),a);return box;};
+  const upgrade=(text)=>{const box=el('div',undefined,'mt-lock');const a=el('a','See plans','btn btn-primary');a.href='/subscriptions?from=reports';box.append(el('p',text),a);return box;};
 
   /* A short video and a written guide, so the setup is clear before anything is installed. */
   function guideCard(){

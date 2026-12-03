@@ -30,7 +30,7 @@ const profileActions = [
 const settingsActions = [
   { title:'Settings', detail:'Appearance, notifications, trading rules, and privacy.', icon:'settings', href:'/settings' },
   { title:'Sign-in and security', detail:'Manage two-step sign-in and your signed-in devices.', icon:'security', href:'/settings#security' },
-  { title:'Plans and billing', detail:'See your plan, usage, and payment receipts.', icon:'payment', href:'/billing' },
+  { title:'Subscriptions', detail:'See your plan, usage, and payment receipts.', icon:'payment', href:'/subscriptions' },
   { title:'Sign out', detail:'End your LedgerLine session on this device.', icon:'signout', attrs:'data-account-signout', danger:true },
 ];
 

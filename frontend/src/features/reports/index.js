@@ -33,7 +33,7 @@ export const reports={
       data=fresh;period=next;paint();
     }
     function fail(err){
-      const status=node('p',err.status===429?'Usage limit reached. View Billing for current limits, or open a past review below.':err.message||'Could not load this review. Try again.');
+      const status=node('p',err.status===429?'Usage limit reached. View Subscriptions for current limits, or open a past review below.':err.message||'Could not load this review. Try again.');
       status.setAttribute('role','status');review.append(status);
     }
     async function generate(kind,regenerate=false,question='',mistake=''){

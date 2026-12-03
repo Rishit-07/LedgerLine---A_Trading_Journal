@@ -142,7 +142,7 @@ export const mentorshipPage = {
       const link = (text, href, primary) => { const a = el('a', 'btn ' + (primary ? 'btn-primary' : 'btn-secondary'), text); a.href = href; return a; };
       const status = s.verification;
       step(1, c.verified, 'Get verified', status === 'pending' ? 'Your application is in review. Check its status on the application page.' : status === 'rejected' ? 'Your last application was not approved. You can read the reason and reapply after 14 days.' : 'We check this once, by hand, before you can create a space.', link(status === 'none' || status === 'draft' ? 'Start verification' : 'Open application', '/mentor-verification', !c.verified));
-      step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Your mentor plan unlocks your space and every mentor tool. Students never pay to join you.' : 'Unlocks after you are verified.', c.verified ? link('See plans', '/billing', true) : null);
+      step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Your mentor plan unlocks your space and every mentor tool. Students never pay to join you.' : 'Unlocks after you are verified.', c.verified ? link('See plans', '/subscriptions', true) : null);
       const third = step(3, c.space, 'Create your space', c.verified && c.plan ? 'You lead it, you approve how students join, and you see how each student grows.' : 'Unlocks after steps 1 and 2.');
       if (c.verified && c.plan) {
         const form = el('form', 'ws-form'); form.noValidate = true; form.style.width = '100%'; form.style.display = 'grid'; form.style.gap = '12px';

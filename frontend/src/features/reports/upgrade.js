@@ -59,5 +59,5 @@ export async function checkoutDrawer(term,request) {
 
 export function upgradeGate(feature,request) {
   if(feature!=='aiReview')return;
-  location.assign('/billing?from=reports');
+  location.assign('/subscriptions?from=reports');
 }

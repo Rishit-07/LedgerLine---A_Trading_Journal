@@ -13,7 +13,7 @@ import { bindAccountDevices, devicesMarkup } from './account-devices.js';
 
 const sections = [
   ['account','Account','user'],['metatrader','MetaTrader','briefcase-business'],['rules','Trading rules','list-checks'],
-  ['notifications','Notifications','bell'],['appearance','Appearance','sun'],['portfolio','Portfolio','user'],['security','Two-step sign-in','shield'],['devices','Devices','shield'],['privacy','Data and privacy','shield'],['billing','Plans and billing','credit-card']
+  ['notifications','Notifications','bell'],['appearance','Appearance','sun'],['portfolio','Portfolio','user'],['security','Two-step sign-in','shield'],['devices','Devices','shield'],['privacy','Data and privacy','shield'],['billing','Subscriptions','credit-card']
 ];
 const ruleDefinitions = [['risk','Risk per trade',[0.25,0.5,1,1.5,2],'%'],['loss','Daily loss limit',[1,2,3,4],'R'],['trades','Max trades per day',[2,3,5,8,10],'']];
 const iconPaths = {
@@ -105,7 +105,7 @@ export function settingsMarkup(notifications) {
       ${accountAction({ title:'Export trades as CSV', detail:'Open your trade history export.', icon:'download', href:'/history#export' })}
     </div></div><div class="account-panel-divider"><h3>Delete your account</h3><p>Deleting removes your journal, settings, and community activity and cannot be undone.</p><button type="button" class="btn btn-danger" data-delete-account>Delete my account…</button></div><p data-data-status role="status"></p>`)}
     ${panel('portfolio','Portfolio',`<form class="ws-form" data-portfolio-settings>${portfolioVisibilityMarkup}<button class="btn btn-primary" disabled>Save portfolio settings</button><p role="status"></p></form><div class="account-actions"><a data-own-portfolio href="/portfolio">Open my portfolio</a></div>`)}
-    ${panel('billing','Plans and billing','<p>Billing has its own page now: your plan, how long you have paid for, your monthly usage and invoices all live there. Payment is in crypto.</p><a class="btn btn-primary" href="/billing">Open billing</a>')}
+    ${panel('billing','Subscriptions','<p>See your current plan, access dates, monthly usage and invoices. Payment is in crypto.</p><a class="btn btn-primary" href="/subscriptions">Open subscriptions</a>')}
     </div>${editProfileDialog()}</div>`;
 }
 

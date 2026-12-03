@@ -27,7 +27,7 @@ export function planReadyScreen(plan,features,done,until=null){
   }
  }
  stage.append(...waves,card,confetti);
- const proceed=node('button','Continue','btn btn-primary');proceed.type='button';proceed.onclick=()=>dialog.close();
+ const proceed=node('button','Continue','btn btn-primary subscription-cta');proceed.type='button';proceed.onclick=()=>dialog.close();
  actions.append(proceed);dialog.append(glow,wipe,stage,title,caption,chips,actions);
  document.body.append(dialog);dialog.showModal();
  let timeline,start,deadline;

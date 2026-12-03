@@ -98,7 +98,7 @@ export const coach = {
         rows.push(r);
       }
       const foot = node('div', '', 'coach-usage-foot');
-      const link = node('a', 'View all limits & billing →'); link.href = '/billing#usage';
+      const link = node('a', 'View plans and limits →'); link.href = '/subscriptions#usage';
       foot.append(node('span', 'Plan: ' + (usageState.plan ? usageState.plan[0].toUpperCase() + usageState.plan.slice(1) : 'Free')), link);
       usageCard.replaceChildren(...rows, foot);
       usageSummary.textContent=Number.isInteger(usageState.remaining) ? ' · '+usageState.remaining.toLocaleString()+' AI tokens left' : Number.isFinite(usageState.limit)?' · '+Math.max(0,usageState.limit-(usageState.used??0))+' messages left':'';

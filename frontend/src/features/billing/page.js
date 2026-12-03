@@ -1,7 +1,7 @@
 import {showConfirmation} from '../../components/confirmation-motion.js';
 import {paginate} from '../../pages/pagination.js';
 import {node,button,formatDate,formatResetCountdown} from '../../pages/workspace-ui.js';
-import {playBillingIntro,processingCard} from '../../components/billing-ready.js';
+import {playBillingIntro} from '../../components/billing-ready.js';
 import {planReadyScreen} from './plan-ready.js';
 import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
 import './page.css';
@@ -16,17 +16,19 @@ const money=v=>'$'+(Number.isInteger(Number(v))?Number(v):Number(v).toFixed(2));
 const cents=(v,cur)=>(cur==='USD'?'$':'₹')+(v/100).toFixed(2);
 const section=(key,title)=>'<section class="ws-card n-out bill-section"><h2>'+title+'</h2><div data-bill="'+key+'"></div></section>';
 export const billing={
- title:'Billing',description:'Your plan, how you pay, and your receipts.',endpoint:'/api/billing/overview',
+ title:'Subscriptions',description:'Your plan, how you pay, and your receipts.',endpoint:'/api/billing/overview',
  content:'<div class="bill-board n-out"><div data-bill="notice" role="status"></div>'
-  + '<div class="bill-topbar"><div class="bill-summary" data-bill="summary"></div><nav class="bill-tabs n-in" aria-label="Billing sections" role="tablist"><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-plans" aria-controls="bill-panel-plans" data-bill-tab="plans" aria-selected="true">Plans</button><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-usage" aria-controls="bill-panel-usage" data-bill-tab="usage" aria-selected="false">Usage</button><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-invoices" aria-controls="bill-panel-invoices" data-bill-tab="invoices" aria-selected="false">Payments &amp; receipts</button></nav></div>'
+  + '<div class="bill-topbar"><div class="bill-summary" data-bill="summary"></div><nav class="bill-tabs n-in" aria-label="Subscription sections" role="tablist"><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-plans" aria-controls="bill-panel-plans" data-bill-tab="plans" aria-selected="true">Plans</button><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-usage" aria-controls="bill-panel-usage" data-bill-tab="usage" aria-selected="false">Usage</button><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-invoices" aria-controls="bill-panel-invoices" data-bill-tab="invoices" aria-selected="false">Payments &amp; receipts</button></nav></div>'
   + '<div id="bill-panel-plans" role="tabpanel" aria-labelledby="bill-tab-plans" tabindex="0" data-bill-panel="plans"><header class="bill-head"><div><h2>Choose your plan</h2><p class="bill-sample">Prices in US dollars. Prepaid in crypto, nothing renews by itself.</p></div><div class="bill-period n-in" data-bill="period"></div></header><div class="bill-plans" data-bill="plans"></div><footer class="bill-footer"><div data-bill="actions"></div><small id="bill-availability" data-bill="availability" hidden></small><small>Prepaid. Nothing renews by itself. We remind you 7 days and 1 day before it ends.</small></footer><details class="bill-compare-wrap n-in"><summary>Compare all features and limits</summary><div class="bill-section" data-bill="compare"></div></details></div>'
   + '<div id="bill-panel-usage" role="tabpanel" aria-labelledby="bill-tab-usage" tabindex="0" data-bill-panel="usage" hidden>'+section('usage','Usage this month')+'</div>'
   + '<div id="bill-panel-invoices" role="tabpanel" aria-labelledby="bill-tab-invoices" tabindex="0" data-bill-panel="invoices" hidden><div class="bill-columns"><aside>'+section('profile','Billing details')+section('invoices','Payments and receipts')+'</aside></div><p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
   + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title"><header><h2 id="bill-payment-title">Pay with crypto</h2><button class="btn btn-secondary" type="button" data-close-payment>Close</button></header><p data-bill="payment-plan"></p><div data-bill="crypto"></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" role="status"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
  async bind(page,{data,request,uid}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
+  const announcePlan=plan=>{if(Object.hasOwn(labels,plan))page.dispatchEvent(new CustomEvent('ledgerline:plan-changed',{detail:plan,bubbles:true}));};
+  announcePlan(data.current);
   const params=new URLSearchParams(location.search);
-  const origin=params.get('from'),destination=origin==='reports'?'/reports':origin==='spaces'?'/spaces':'/billing';
+  const origin=params.get('from'),destination=origin==='reports'?'/reports':origin==='spaces'?'/spaces':'/subscriptions';
   const orderKey='ledgerline.billing.'+uid;
   let plan=params.get('plan')==='mentor'?'mentor':'pro',term='monthly',months=1,busy=false,activeOrder=null,pollTimer;
   if(!sessionStorage.getItem(orderKey)){const board=el('period').closest('.bill-board');board.hidden=true;await playBillingIntro();board.hidden=false;}
@@ -94,11 +96,11 @@ export const billing={
    }
    el('payment-plan').textContent=plan==='free'?'':labels[plan]+' · '+months+' month'+(months===1?'':'s')+' · '+money(price(plan,months).total);
    const confirm=button('Create payment link',checkout);
-   confirm.classList.replace('btn-secondary','btn-primary');confirm.disabled=busy||plan==='free'||!data.ready;
+   confirm.classList.replace('btn-secondary','btn-primary');confirm.classList.add('subscription-cta');confirm.disabled=busy||plan==='free'||!data.ready;
    el('confirm-payment').replaceChildren(...(busy?[]:[confirm]));
    const actions=el('actions');
    const start=button(busy?'View payment':labels[plan]===labels[data.current]?'Extend '+labels[plan]:'Start '+labels[plan],openPayment);
-   start.classList.replace('btn-secondary','btn-primary');start.classList.add('bill-start');start.disabled=!busy&&(plan==='free'||!data.ready);
+   start.classList.replace('btn-secondary','btn-primary');start.classList.add('bill-start','subscription-cta');start.disabled=!busy&&(plan==='free'||!data.ready);
    const availability=el('availability');
    availability.hidden=!start.disabled;
    availability.textContent=!start.disabled?'':plan==='free'?'No payment is needed for the Free plan.':'Paid checkout isn’t available right now. You can still compare plans.';
@@ -108,7 +110,7 @@ export const billing={
    if(busy)for(const b of el('crypto').querySelectorAll('button'))b.disabled=true;
   }
   function showPaymentLink(url,label) {
-   const link=node('a',label,'btn btn-primary');
+   const link=node('a',label,'btn btn-primary subscription-cta');
    link.href=url;link.target='_blank';link.rel='noopener noreferrer';
    link.setAttribute('aria-describedby','bill-payment-feedback');
    payActions().replaceChildren(link,cancelButton());
@@ -134,7 +136,7 @@ export const billing={
    const id=activeOrder;if(!id||!page.isConnected)return;
    try{
     const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder)return;
-    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await request('/api/billing/overview','GET').catch(()=>null);const go=()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/billing');const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
+    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current));showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await overview;const go=()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/subscriptions');const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
     if(state.payment_state==='waiting'&&!payActions().children.length&&state.hosted_url){
      showPaymentLink(state.hosted_url,'Resume secure payment');
      note('Payment not completed. Open NOWPayments in a new tab to continue.');
@@ -176,7 +178,10 @@ export const billing={
     checking = true;
     try {
       const latest = await request('/api/billing/overview', 'GET');
-      if (!busy && !payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) location.reload();
+      if (!busy && !payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) {
+        announcePlan(latest.current);
+        location.reload();
+      }
     } catch { /* A later visit to the tab retries. */ }
     finally { checking = false; }
   }

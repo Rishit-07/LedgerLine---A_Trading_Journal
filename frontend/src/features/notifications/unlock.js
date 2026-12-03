@@ -3,7 +3,7 @@
    the plan already exists on the server and this only tells the person. */
 import { onNotifications } from './store.js';
 
-const MARK = '/billing?unlock=';
+const unlockedPlan = url => /^\/(?:billing|subscriptions)\?unlock=(pro|mentor)$/.exec(url ?? '')?.[1];
 // Only what the plans really include (the Billing page table).
 const PRO = ['Trade replay chart', 'Mistake lab tags', 'AI reports and monthly reviews', 'MetaTrader live sync'];
 const FEATURES = { pro: PRO, mentor: [...PRO, 'Private mentor spaces', 'Announcements and cohort view'] };
@@ -14,7 +14,7 @@ export function watchPlanUnlocks(user) {
   const remember = (id) => { try { localStorage.setItem(key, JSON.stringify([...seen(), id].slice(-40))); } catch { /* storage blocked */ } };
   let showing = false;
   async function play(row) {
-    const plan = row.target_url?.startsWith(MARK) ? row.target_url.slice(MARK.length) : '';
+    const plan = unlockedPlan(row.target_url);
     if (!['pro', 'mentor'].includes(plan) || seen().has(row.id) || showing) return;
     showing = true; remember(row.id);
     try {
@@ -28,7 +28,7 @@ export function watchPlanUnlocks(user) {
       const response = await fetch('/api/notifications?filter=unread', { headers: { Authorization: 'Bearer ' + await user.getIdToken() } });
       if (!response.ok) return;
       const { items } = await response.json();
-      const row = items.find((item) => item.target_url?.startsWith(MARK) && !seen().has(item.id));
+      const row = items.find((item) => unlockedPlan(item.target_url) && !seen().has(item.id));
       if (row) await play(row);
     } catch { /* the bell still shows the notification */ }
   })();

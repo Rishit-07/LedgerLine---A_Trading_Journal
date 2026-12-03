@@ -54,8 +54,8 @@ await writeFile(new URL('_headers', dist), rules);
 // Real 404 status. Known pages are rewritten to index.html with a 200; there is deliberately NO catch-all rule, so any other address gets
 // 404.html (a copy of the app shell that draws the "not in the book" page) with a genuine 404 status. Netlify and Cloudflare Pages both work this way.
 // On Cloudflare Workers Static Assets (dist/client), _redirects rewriting to /index.html triggers html_handling 307 -> /, so Workers rely on not_found_handling: "single-page-application" instead.
-import { appPages, adminPages, publicPages, prefixPages } from '../src/routes.js';
-const known = [...new Set([...Object.keys(appPages), ...Object.keys(adminPages), ...publicPages.filter((p) => p !== '/'), ...prefixPages])];
+import { appPages, adminPages, publicPages, prefixPages, legacyPages } from '../src/routes.js';
+const known = [...new Set([...Object.keys(appPages), ...Object.keys(adminPages), ...legacyPages, ...publicPages.filter((p) => p !== '/'), ...prefixPages])];
 if (dist === rootDist) {
   const redirectPages = known.filter((p) => !p.endsWith('/*'));
   await writeFile(new URL('_redirects', dist), redirectPages.map((p) => `${p} /index.html 200`).join('\n') + '\n');

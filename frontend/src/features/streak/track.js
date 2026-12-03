@@ -52,7 +52,7 @@ export function ceremonyReward({days,rule,vouchers=[],request,refresh}){
   if(v.status==='available'){
     return {text:name+'. Claim it by '+when(v.expires_at)+'.',claimLabel:off?'Claim '+rule.discountPercent+'% off':'Claim free month',claim:async()=>{
       const r=await request('/api/rewards','POST',{action:'claim',id:v.id});await refresh?.();
-      return off?'Ready. It is applied to your next Pro payment in Billing until '+when(r.useUntil)+'.':'Pro is active until '+when(r.proUntil)+'.';}};
+      return off?'Ready. It is applied to your next Pro payment in Subscriptions until '+when(r.useUntil)+'.':'Pro is active until '+when(r.proUntil)+'.';}};
   }
   if(v.status==='ready')return {text:name+' is ready. It applies at checkout until '+when(v.use_until)+'.'};
   if(v.status==='claimed')return {text:name+' claimed. Pro until '+when(v.pro_until)+'.'};

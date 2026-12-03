@@ -9,7 +9,7 @@ export function aiPanel({title, intro, label, usage, last, run}) {
   const go = node('button', label, 'btn btn-secondary'); go.type = 'button';
   const paint = (u) => {
     meter.textContent = `${u.used} of ${u.limit} used this month. `;
-    if (u.plan === 'free') { const a = node('a', 'Get more with Pro', 'ai-more'); a.href = '/billing?from=reports'; meter.append(a); }
+    if (u.plan === 'free') { const a = node('a', 'Get more with Pro', 'ai-more'); a.href = '/subscriptions?from=reports'; meter.append(a); }
   };
   paint(usage);
   go.onclick = async () => {

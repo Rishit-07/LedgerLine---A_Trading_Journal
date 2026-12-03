@@ -1,3 +1,4 @@
+import {activePlan} from './entitlements.js';
 import {createProfilePictureHandler} from './profile-picture.js';
 import {startBillingMail} from './billing-mail.js';
 import {createBillingApi} from './report-billing.js';
@@ -152,10 +153,17 @@ async function loadAccount(request, response) {
   const find = `SELECT a.created_at AS "createdAt", p.display_name AS "displayName",
     p.onboarded_at IS NOT NULL AS "onboardingCompleted", encode(p.profile_picture,'base64') AS avatar FROM ledgerline_accounts a
     LEFT JOIN user_profile p ON p.user_id = a.firebase_uid WHERE a.firebase_uid = $1`;
+  // The menu reports the same effective plan used for access. An unavailable plan must not block sign-in.
+  async function accountSummary(record) {
+    const admin=eligibleReviewer(claims);
+    const entitlement=!admin&&record?.onboardingCompleted
+      ? await activePlan(pool,uid).catch(()=>null) : null;
+    return {...record,admin,plan:entitlement?.plan??null};
+  }
   try {
     const existing = await pool.query(find, [uid]);
     if (existing.rowCount) {
-      send(response, 200, { ...existing.rows[0], admin: eligibleReviewer(claims) });
+      send(response, 200, await accountSummary(existing.rows[0]));
       return;
     }
     const welcome = prepareWelcome(mailConfig, claims);
@@ -172,7 +180,7 @@ async function loadAccount(request, response) {
     const result = created.rowCount
       ? { createdAt: created.rows[0].created_at, displayName: null, onboardingCompleted: false }
       : (await pool.query(find, [uid])).rows[0];
-    send(response, 200, { ...result, admin: eligibleReviewer(claims) });
+    send(response, 200, await accountSummary(result));
     if (created.rowCount && welcome) deliverWelcome();
   } catch (error) {
     console.error('Could not prepare the Ledgerline account in Postgres (' + (error.code ?? 'unknown error') + ').');

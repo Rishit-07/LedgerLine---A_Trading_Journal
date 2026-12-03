@@ -6,8 +6,9 @@
   --field-border: color-mix(in srgb, var(--ink) 45%, var(--bg));
   --on-acc: #ffffff;
   --neg-text: #b0402a;
-  --btn-shadow: 5px 5px 11px var(--sd), -5px -5px 11px var(--sl);
-  --btn-shadow-accent: 6px 6px 14px var(--sd), -4px -4px 10px var(--sl);
+  --btn-shadow: inset 0 1px 0 var(--btn-neutral-rim, #fffd), 0 2px 3px #201d3014, 0 5px 10px #201d301a;
+  --btn-shadow-accent: inset 0 1px 0 #fff6, inset 0 -1px 1px #1f174866, 0 2px 3px #24205c33, 0 5px 10px #24205c36;
+  --btn-shadow-accent-press: inset 0 1px 0 #fff5, inset 0 2px 5px #1f174870, 0 2px 4px #24205c33;
   --btn-shadow-press: inset 4px 4px 9px var(--sd), inset -4px -4px 9px var(--sl);
   /* One z-index scale for everything that floats. */
   --z-content: 0;
@@ -21,6 +22,10 @@
   --on-acc: #14161a;
   --btn-secondary-edge: color-mix(in srgb, var(--ink) 42%, var(--bg));
   --neg-text: var(--neg);
+  --btn-neutral-rim: #ffffff20;
+  --btn-shadow: inset 0 1px 0 var(--btn-neutral-rim), 0 2px 3px #08091480, 0 5px 10px #08091466;
+  --btn-shadow-accent: inset 0 1px 0 #fff6, inset 0 -1px 1px #1c134a8c, 0 2px 3px #08091480, 0 5px 10px #08091466;
+  --btn-shadow-accent-press: inset 0 1px 0 #fff5, inset 0 2px 5px #1c134a80, 0 2px 4px #08091480;
 }
 
 .sr-only {
@@ -41,7 +46,10 @@
   cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: box-shadow .18s ease, transform .15s ease, background-color .18s ease, opacity .18s ease;
 }
-.btn-primary { background: var(--acc-fill, var(--acc)); color: var(--on-acc-fill, var(--on-acc)); box-shadow: var(--btn-shadow-accent); }
+.btn-primary {
+  background: var(--acc-fill, var(--acc)) linear-gradient(180deg, transparent 8%, #1e164826);
+  color: var(--on-acc-fill, var(--on-acc)); box-shadow: var(--btn-shadow-accent);
+}
 .btn-secondary { background: var(--bg); color: var(--ink); border: 1px solid var(--btn-secondary-edge, transparent); box-shadow: var(--btn-shadow); }
 .btn-ghost { background: transparent; color: var(--acc); box-shadow: none; padding-inline: 14px; }
 html:root body .btn.btn-danger {
@@ -82,27 +90,30 @@ html:root.dark body .btn.btn-danger:not(:disabled, [aria-disabled="true"]):hover
   .btn-ghost:not(:disabled, [aria-disabled="true"]):hover { background: var(--glow); text-decoration: underline; text-underline-offset: .2em; }
 }
 .btn:not(:disabled, [aria-disabled="true"], .is-loading):active { transform: none; }
-.btn-primary:not(:disabled, [aria-disabled="true"]):active,
 .btn-secondary:not(:disabled, [aria-disabled="true"]):active,
 .btn-danger:not(:disabled, [aria-disabled="true"]):active { box-shadow: var(--btn-shadow-press); }
+.btn-primary:not(:disabled, [aria-disabled="true"]):active { box-shadow: var(--btn-shadow-accent-press); }
 .btn-ghost:not(:disabled, [aria-disabled="true"]):active { background: var(--track); }
 
 /* Shared button motion: a soft sheen crosses a primary button on hover, and every button presses in slightly. Off for reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   .btn-primary { overflow: hidden; }
   .btn-primary::before { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
-    background: linear-gradient(105deg, transparent 35%, var(--btn-sheen, rgb(255 255 255 / .28)) 50%, transparent 65%); }
+    background: linear-gradient(105deg, transparent 35%, var(--btn-sheen, rgb(255 255 255 / .07)) 50%, transparent 65%); }
   @media (hover: hover) { .btn-primary:not(:disabled, [aria-disabled="true"], .is-loading):hover::before { transform: translateX(120%); transition: transform .65s ease; } }
   .btn:not(:disabled, [aria-disabled="true"], .is-loading):active { transform: scale(.97); transition-duration: .08s; }
 }
 
 /* A selected toggle, tab or filter chip. */
 .btn[aria-pressed="true"], .btn[aria-current="true"], .btn.on { color: var(--acc); box-shadow: var(--btn-shadow-press); }
-.btn-primary:is([aria-pressed="true"], [aria-current="true"], .on) { color: var(--on-acc-fill, var(--on-acc)); }
+.btn-primary:is([aria-pressed="true"], [aria-current="true"], .on) { color: var(--on-acc-fill, var(--on-acc)); box-shadow: var(--btn-shadow-accent-press); }
 
 /* Disabled: not available right now. Say why in a title or helper line. */
 .btn:disabled, .btn[aria-disabled="true"] {
   opacity: .45; box-shadow: none; cursor: not-allowed; transform: none;
+}
+.btn-primary:is(:disabled, [aria-disabled="true"]) {
+  background-image: none;
 }
 /* Loading: request in flight. Label stays, spinner appears, not clickable. */
 .btn.is-loading, .btn[aria-busy="true"] { pointer-events: none; cursor: progress; opacity: 1; }

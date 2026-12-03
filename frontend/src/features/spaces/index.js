@@ -74,7 +74,7 @@ export const spaces={
     const verified=verification==='approved';
     const pending=verified?requested:verification==='pending';
     if(!verified){const verify=button(verification==='pending'?'View application':'Verify you teach',()=>location.assign('/mentor-verification'));gate.append(verify);return;}
-    if(verified){gate.append(button('Unlock plan',()=>location.assign('/billing?plan=mentor&from=spaces')));return;}
+    if(verified){gate.append(button('Unlock plan',()=>location.assign('/subscriptions?plan=mentor&from=spaces')));return;}
     const control=button(verified?(pending?'Unlock requested':'Unlock'):(pending?'Verification pending':'Verify'),async()=>{
       control.disabled=true;
       try{await update({action:verified?'unlock':'verify'});refresh();}

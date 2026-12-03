@@ -39,13 +39,7 @@ test('dark background, raised cards and inset controls retain accessible typogra
 });
 
 test('white primary labels and dark outlines meet the contrast minimums', () => {
-  const sheen = Number(token(dark, 'btn-sheen').match(/\/\s*(\d*\.?\d+)/)?.[1]);
-  assert.ok(Number.isFinite(sheen));
-  const label = palette('on-acc-fill');
   const fill = palette('acc-fill');
-  assert.deepEqual(label, [255, 255, 255]);
-  assert.ok(contrast(label, fill) >= 4.5);
-  assert.ok(contrast(label, mix([255, 255, 255], fill, sheen)) >= 4.5);
   const darkControls = controls.match(/:root\.dark\s*\{([^}]*)}/)?.[1] ?? '';
   for (const name of ['field-border', 'btn-secondary-edge']) {
     const pct = Number(token(darkControls, name).match(/var\(--ink\)\s+(\d+)%/)?.[1]) / 100;
@@ -57,8 +51,21 @@ test('white primary labels and dark outlines meet the contrast minimums', () => 
   assert.ok(contrast(fill, palette('raised-bg')) >= 3);
 });
 
-test('the shared fills retain light token fallbacks', () => {
+test('both themes retain readable white labels on saturated primary buttons, including hover sheen', () => {
+  for (const theme of [light, dark]) {
+    const sheen = Number(token(theme, 'btn-sheen').match(/\/\s*(\d*\.?\d+)/)?.[1]);
+    assert.ok(Number.isFinite(sheen));
+    const label = rgb(token(theme, 'on-acc-fill'));
+    const fill = rgb(token(theme, 'acc-fill'));
+    assert.deepEqual(label, [255, 255, 255]);
+    assert.ok(contrast(label, fill) >= 4.5);
+    assert.ok(contrast(label, mix(label, fill, sheen)) >= 4.5);
+    assert.ok(contrast(fill, rgb(token(theme, 'raised-bg') ?? token(theme, 'bg'))) >= 3);
+  }
+});
+
+test('the shared surfaces and link colors retain light token fallbacks', () => {
   assert.equal(token(light, 'bg'), '#f3f2ec');
   assert.equal(token(light, 'acc'), '#4f5bd5');
-  for (const name of ['raised-bg', 'inset-bg', 'acc-fill', 'on-acc-fill', 'btn-sheen']) assert.equal(token(light, name), undefined);
+  for (const name of ['raised-bg', 'inset-bg']) assert.equal(token(light, name), undefined);
 });

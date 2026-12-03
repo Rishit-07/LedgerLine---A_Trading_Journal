@@ -1,7 +1,7 @@
 /* Every page the app serves. main.js routes with it and the build uses it to write the host's rewrite rules, so a page can never be missing from one of them. */
 export const appPages = {
   '/dashboard': 'Dashboard',
-  '/billing':'Plans and billing',
+  '/subscriptions':'Subscriptions',
   '/mentor-verification':'Verify you teach',
   '/tickets':'My tickets',
   '/notifications':'Notifications',
@@ -43,3 +43,5 @@ export const adminPages = {
 
 export const publicPages = ['/', '/about', '/support', '/terms', '/privacy', '/cookies', '/legal', '/auth', '/onboarding', '/streak/share', '/streak/invite'];
 export const prefixPages = ['/p/*', '/newsletter/*', '/clubs/*', '/spaces/*', '/community/*'];
+
+export const legacyPages = ['/billing','/settings/billing'];

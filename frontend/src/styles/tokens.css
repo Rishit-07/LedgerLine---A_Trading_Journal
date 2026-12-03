@@ -6,6 +6,9 @@
   --mut: #6e6d66;
   --sub: #5a5953;
   --acc: #4f5bd5;
+  --acc-fill: #493cc7;
+  --on-acc-fill: #fff;
+  --btn-sheen: rgb(255 255 255 / .07);
   --acc2: #3a45b8;
   --acc3: #6b76ea;
   --track: #e2e0d6;
@@ -36,7 +39,7 @@
   --sub: #aeb3c6;
   /* One indigo family; readable accent ink and white-labelled fills need different tones. */
   --acc: #928df7;
-  --acc-fill: #695bde;
+  --acc-fill: #5c5de7;
   --on-acc-fill: #fff;
   --acc2: #554acc;
   --acc3: #7b72e7;

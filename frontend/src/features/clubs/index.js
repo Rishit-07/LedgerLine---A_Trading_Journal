@@ -1,4 +1,5 @@
 import { watchClubViews } from './motion.js';
+import { clubLocationPicker } from './location-picker.js';
 import { clubLeaderboard } from './leaderboard.js';
 import { bindRoom } from '../community/room.js';
 import { dialogs, postTools, bindClubPanels } from './panels.js';
@@ -19,7 +20,15 @@ const createPanel = `<section class="n-out ws-card community-create club-create"
       <h3 id="club-identity-step" tabindex="-1">Name and describe your club</h3>
       <label>Club name<input name="name" required maxlength="60" placeholder="e.g. Disciplined Traders"></label>
       <label>About<textarea name="description" required maxlength="400" rows="3" placeholder="What habits or ideas will members work on together?"></textarea></label>
-      <label>City or region (optional)<input name="location" maxlength="60" placeholder="Leave blank for a global club"></label>
+      <fieldset class="club-create-location" aria-describedby="club-location-note">
+        <legend>Club location <span>(optional)</span></legend>
+        <div class="club-create-access">
+          <div><label for="club-country">Country or territory</label><select id="club-country" data-club-country disabled><option value="">Global</option></select></div>
+          <div><label for="club-region">Region, state or province</label><select id="club-region" data-club-region disabled><option value="">Select a country or territory</option></select></div>
+        </div>
+        <p class="club-tools-note" id="club-location-note" data-club-location-note role="status">Global is the default.</p>
+        <button class="btn btn-secondary" type="button" data-club-location-retry hidden>Retry loading countries</button>
+      </fieldset>
     </section>
     <section class="club-create-step" data-create-step="1" aria-labelledby="club-access-title" hidden>
       <h3 id="club-access-title" tabindex="-1">Choose who can find and join</h3>
@@ -140,6 +149,7 @@ export const clubs = {
       label:'club',plural:'clubs',title:'Clubs',hostLabel:'Host',goals:'Challenges',clubFeed:true,clubUI:panels,
       views:['Home','Discover','My clubs','Create','Feed','Forum','Challenges','Leaderboard','Members'],
       bindCreate({form,status,data,update,created}) {
+        const location=clubLocationPicker(form);
         const banner=form.querySelector('[data-create-banner-file]'),option=form.querySelector('[data-create-banner-option]');
         filePreview(banner,page.querySelector('[data-create-banner-preview]'),form.querySelector('[data-create-banner-status]'),'photo','Selected club banner preview');
         const steps=[...form.querySelectorAll('[data-create-step]')];
@@ -153,6 +163,7 @@ export const clubs = {
           if(focus)steps[step].querySelector('h3').focus();
         };
         const sync=()=>{
+          void location.ensure();
           const publicClub=form.elements.visibility.value==='public';
           const joins={open:'Anyone who finds the club can join.',request:'New join requests need host approval.',invite:'Only people with an invite code can join.'};
           form.querySelector('[data-club-access-summary]').textContent=(publicClub?'Listed in Discover. ':'Not listed in Discover. ')+joins[form.elements.joinMode.value];
@@ -169,7 +180,7 @@ export const clubs = {
           if(invalid){invalid.reportValidity();return;}
           if(step<steps.length-1){go(step+1,true);return;}
           return submit(e,status,async values=>{
-            const payload={...values,action:'create'};
+            const payload={...values,location:location.value(),action:'create'};
             if(data.mediaEnabled&&banner.files[0])payload.banner=await encodeUpload(banner.files[0],'photo');
             await update(payload);created();return 'Created '+values.name+'.';
           });

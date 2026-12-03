@@ -143,7 +143,7 @@ export const notificationsPage = {
       const dot = html('span', 'notif-unread-dot'); dot.setAttribute('aria-hidden', 'true');
       const tile = html('span', 'notif-avatar'); tile.setAttribute('aria-hidden', 'true');
       const who = item.actor_id ? actors.get(item.actor_id) : null;
-      const billing = item.kind === 'billing' || item.target_url.startsWith('/billing');
+      const billing = item.kind === 'billing' || /^\/(?:billing|subscriptions)(?:[?#]|$)/.test(item.target_url);
       if (who) {
         const photo = communityAvatar(who.name, who.avatar); photo.classList.add('notif-photo'); tile.classList.add('has-photo'); tile.append(photo);
       } else tile.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (billing ? CARD : GLYPH[item.category] ?? GLYPH[4]) + '</svg>';

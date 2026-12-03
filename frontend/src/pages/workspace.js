@@ -21,13 +21,13 @@ import { calendar } from './workspace-calendar.js';
 import { button } from './workspace-ui.js';
 import { showSkeleton } from '../skeleton.js';
 
-const pages = { billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
+const pages = { subscriptions:billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
 
-export async function renderWorkspace(landing, { path, request, uid, name, email, photoUrl, signOut }) {
+export async function renderWorkspace(landing, { path, request, uid, name, email, plan, photoUrl, signOut }) {
   const mode=path.slice(1);
   const screen=pages[mode];
   const endpoint=screen.endpoint ?? '/api/workspace?' + new URLSearchParams({page:mode});
-  const page=mountWorkspace(landing,{...screen,mode,name,email,photoUrl,signOut});
+  const page=mountWorkspace(landing,{...screen,mode,name,email,plan,photoUrl,signOut});
   page.classList.toggle('learn-page',['coach','mistake','reports','sizing','forecast'].includes(mode));
   bindSocialPin(page,request);
   const status=page.querySelector('[data-workspace-status]');
@@ -52,7 +52,7 @@ export async function renderWorkspace(landing, { path, request, uid, name, email
       const resetText = formatResetCountdown(data.usage.resetsAt);
       const periodText = resetText ? ` (${resetText})` : data.usage.window === '3 days' ? ' (resets every 3 days)' : ' this month';
       chip.textContent=`${data.usage.feature}${periodText}: ${data.usage.used} of ${data.usage.limit} used. `;
-      if(data.usage.plan==='free'){link.href='/billing?from=reports';link.textContent='Get more with Pro';chip.append(link);}
+      if(data.usage.plan==='free'){link.href='/subscriptions?from=reports';link.textContent='Get more with Pro';chip.append(link);}
       status.after(chip);}
   } catch (error) {
     hideSkeleton();

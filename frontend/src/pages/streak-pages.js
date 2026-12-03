@@ -110,7 +110,7 @@ const settings = `
     </form>
   </section>`;
 
-export async function renderStreakPage(landing, { path, request, name, email, photoUrl, signOut }) {
+export async function renderStreakPage(landing, { path, request, name, email, plan, photoUrl, signOut }) {
   const mode = path.slice(1);
   document.title = captions[mode] + ' — Ledgerline';
   const shell = document.createElement('template');
@@ -144,7 +144,7 @@ export async function renderStreakPage(landing, { path, request, name, email, ph
   bindSocialPin(page,request);
   bindWorkspaceMenu(page);
   const pageStatus = page.querySelector('[data-streak-page-status]');
-  bindWorkspaceAccount(page, { name, email, photoUrl, signOut, status:pageStatus });
+  bindWorkspaceAccount(page, { name, email, plan, photoUrl, signOut, status:pageStatus });
   const showBadge = bindBadgeUnlock(page, request);
   if (mode !== 'journal') {
     page.querySelector('[data-log-trade]').addEventListener('click', () => location.assign('/journal#log'));

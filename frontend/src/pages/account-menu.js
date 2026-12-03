@@ -17,15 +17,16 @@ const icons = {
 };
 const svg = key => '<svg class="am-icon am-icon-'+key+'" viewBox="0 0 24 24" aria-hidden="true">'+icons[key]+'</svg>';
 const items = [
-  ['/profile','Profile','profile'], ['/clubs','Community','clubs'], ['/billing','Billing','billing'],
+  ['/profile','Profile','profile'], ['/clubs','Community','clubs'], ['/subscriptions','Subscriptions','billing'],
   ['/badges','Badges','badges'], ['/rewards','Rewards','rewards'], ['/notifications','Notifications','alerts'],
   ['/tickets','My tickets','tickets'], ['/settings','Settings','settings'],
 ];
-const link = ([href,label,icon]) => '<a class="am-row" href="'+href+'">'+svg(icon)+'<span>'+label+'</span></a>';
+const link = ([href,label,icon]) => '<a class="am-row" href="'+href+'">'+svg(icon)+'<span>'+label+'</span>'+
+  (icon==='billing'?'<small class="am-plan" data-account-plan hidden></small>':'')+'</a>';
 const avatar = '<span class="dash-avatar am-avatar" aria-hidden="true"><span data-account-initials></span><img data-account-photo alt="" width="42" height="42" referrerpolicy="no-referrer" hidden></span>';
 
 // A disclosure rather than an ARIA application menu: linked pages and actions use their native semantics.
-export function bindAccountMenu(page, { name, email, photoUrl, signOut, status, destination='/', compact=false }) {
+export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, status, destination='/', compact=false }) {
   const slot = page.querySelector('[data-account-slot]');
   if (!slot) return;
   slot.innerHTML = `<div class="am" data-dash-account>
@@ -48,6 +49,18 @@ export function bindAccountMenu(page, { name, email, photoUrl, signOut, status, 
   const trigger = account.querySelector('[data-account-trigger]');
   const panel = account.querySelector('nav');
   const signOutButton = account.querySelector('[data-sign-out]');
+  const chip=account.querySelector('[data-account-plan]');
+  const plans={free:'Free',pro:'Pro',mentor:'Mentor'};
+  const paintPlan=value=>{
+    if(!chip)return;
+    const label=typeof value==='string'&&Object.hasOwn(plans,value)?plans[value]:'';
+    chip.textContent=label;
+    chip.hidden=!label;
+    if(label)chip.dataset.plan=value;else delete chip.dataset.plan;
+    chip.parentElement.setAttribute('aria-label',label?'Subscriptions, current plan: '+label:'Subscriptions');
+  };
+  paintPlan(plan);
+  page.addEventListener('ledgerline:plan-changed',event=>paintPlan(event.detail));
   const displayName = name?.trim() || 'Your account';
   account.querySelector('[data-account-name]').textContent = displayName;
   const emailLine = account.querySelector('[data-account-email]');

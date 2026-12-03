@@ -32,7 +32,7 @@ export const rewardsPage={title:'Rewards',description:'Streak rewards, free Pro 
     const info=node('div');info.append(node('strong',name+' · '+v.badge_name),node('span',detail));
     row.append(info);
     if(v.status==='available')row.append(button(off?'Claim '+rule.discountPercent+'% off':'Claim free month',async()=>{try{const r=await request('/api/rewards','POST',{action:'claim',id:v.id});say(off?'Ready. It is applied to your next Pro payment until '+formatDate(r.useUntil)+'.':'Pro is active until '+formatDate(r.proUntil)+'.');data=await reload();paint();}catch(e){say(e.message);}}));
-    if(v.status==='ready'){const go=node('a','Go to Billing','btn btn-secondary');go.href='/billing';row.append(go);}
+    if(v.status==='ready'){const go=node('a','Go to Subscriptions','btn btn-secondary');go.href='/subscriptions';row.append(go);}
     vs.append(row);
    }
    root.append(vs);

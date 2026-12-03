@@ -41,8 +41,8 @@ export async function consentFlow(root, { token, request, onDone }) {
     } catch (error) {
       if (error.reason === 'needs_pro') {
         const box = el('div'); box.append(el('h3', '', 'Joining a mentor needs Pro'), el('p', '', 'No data is shared until you have Pro. You can leave your mentor any time.'));
-        const a = el('a', 'btn btn-primary', 'Get Pro'); a.href = '/billing';
-        const b = el('a', 'btn btn-secondary', 'See plans'); b.href = '/billing';
+        const a = el('a', 'btn btn-primary', 'Get Pro'); a.href = '/subscriptions';
+        const b = el('a', 'btn btn-secondary', 'See plans'); b.href = '/subscriptions';
         const r = el('div', 'btn-row'); r.append(a, b); box.append(r);
         root.replaceChildren(box);
       } else msg.textContent = error.message;

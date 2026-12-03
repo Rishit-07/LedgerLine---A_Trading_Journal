@@ -1,5 +1,5 @@
 import { applySeo } from './seo.js';
-import {legacyBillingRoute} from './features/billing/route.js';
+import {subscriptionRedirect} from './features/billing/route.js';
 import {initConsent,remember} from './consent.js';
 import {openingReveal} from './components/file-actions.js';
 import {communityRedirect,roomPath} from './features/community/routes.js';
@@ -83,12 +83,19 @@ const renderLoadError = () => renderPending('Page unavailable', 'Reload the page
 
 applySeo(path);
 const communityDestination=communityRedirect(new URL(location.href));
-if (!communityDestination && !legacyBillingRoute(path, location.search) && !['/replay','/ai-reports','/legal'].includes(path)) {
+const subscriptionDestination=subscriptionRedirect(path,location.search,location.hash);
+if (!communityDestination && !subscriptionDestination && !['/replay','/ai-reports','/legal'].includes(path)) {
   void appCheckReady.then(() => startSiteAnalytics());
 }
-if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
+if(subscriptionDestination){location.replace(subscriptionDestination);}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
+  for(const link of landing.querySelectorAll('a[href^="/billing"]')){
+    const target=new URL(link.href);
+    const subscription=subscriptionRedirect(target.pathname,target.search,target.hash);
+    if(subscription)link.href=subscription;
+    if(link.textContent.trim()==='Open Billing')link.textContent='Open Subscriptions';
+  }
   void fetch('/api/health').catch(() => {});
   openingReveal();
   animatePageEntry(landing);

@@ -45,3 +45,44 @@
 }
 @keyframes billing-wait{50%{transform:translateY(-13px) rotateX(6deg) rotateY(28deg) rotateZ(-16deg)}}
 @keyframes billing-orbit{0%{transform:scale(.76);opacity:0}35%{opacity:.56}100%{transform:scale(1.16);opacity:0}}
+
+/* The glossy outline responds to intent without moving, swivelling or looping. */
+.billing-intro .br-continue {
+  inset-inline:0;
+  bottom:max(5%,env(safe-area-inset-bottom));
+  margin-inline:auto;
+  width:min(280px,76vw);
+  min-height:46px;
+}
+.billing-intro button[hidden] { display:none; }
+.btn.btn-primary.subscription-cta {
+  --subscription-edge:#a7acff;
+  --subscription-fill:#4949ae;
+  --subscription-low:#373780;
+  --subscription-highlight:#7779d8;
+  --subscription-ambient:rgb(89 89 215 / .28);
+  isolation:isolate;
+  border:1px solid var(--subscription-edge);
+  color:#fff;
+  background:linear-gradient(150deg,var(--subscription-highlight) 0%,var(--subscription-fill) 28%,var(--subscription-low) 100%);
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .28),inset 0 -1px 0 rgb(255 255 255 / .12),
+    0 0 0 2px color-mix(in srgb,var(--subscription-edge) 19%,transparent),0 5px 14px var(--subscription-ambient);
+  transition:box-shadow .17s ease,border-color .17s ease;
+}
+:is(.billing-intro,.bill-board,.plan-ready) .btn.subscription-cta:is(:hover,:active),
+:is(.billing-intro,.bill-board,.plan-ready) .btn.subscription-cta { transform:none; }
+.btn.btn-primary.subscription-cta::before { content:none; }
+@media (hover:hover) {
+  .btn.btn-primary.subscription-cta:not(:disabled,[aria-disabled="true"]):hover {
+    --subscription-ambient:rgb(127 126 255 / .44);
+    --subscription-highlight:#8183e5;
+    border-color:#c6c9ff;
+  }
+}
+.btn.btn-primary.subscription-cta:not(:disabled,[aria-disabled="true"]):active {
+  --subscription-highlight:#6264cc;
+  box-shadow:inset 0 2px 5px #15163570,0 0 0 2px color-mix(in srgb,var(--subscription-edge) 30%,transparent);
+}
+.btn.btn-primary.subscription-cta:focus-visible { outline:3px solid var(--acc); outline-offset:4px; }
+:is(.billing-intro,.plan-ready) .btn.subscription-cta:focus-visible { outline-color:#c6c9ff; }
+@media (prefers-reduced-motion:reduce) { .btn.btn-primary.subscription-cta { transition:none; } }

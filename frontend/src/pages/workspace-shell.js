@@ -101,7 +101,7 @@ export function bindWorkspaceMenu(page) {
   }
 }
 
-export function mountWorkspace(landing, { mode, title, description, content, action = '', name, email, photoUrl, signOut }) {
+export function mountWorkspace(landing, { mode, title, description, content, action = '', name, email, plan, photoUrl, signOut }) {
   const template = document.createElement('template');
   template.innerHTML = dashboardMarkup.trim();
   const sidebar = template.content.querySelector('.dash-sidebar');
@@ -130,7 +130,7 @@ export function mountWorkspace(landing, { mode, title, description, content, act
       ${content}
     </main>${searchDialog.outerHTML}
   </div>`);
-  bindWorkspaceAccount(page, { name, email, photoUrl, signOut, status: page.querySelector('[data-workspace-status]') });
+  bindWorkspaceAccount(page, { name, email, plan, photoUrl, signOut, status: page.querySelector('[data-workspace-status]') });
   bindWorkspaceMenu(page);
   bindWorkspaceSearch(page);
   return page;

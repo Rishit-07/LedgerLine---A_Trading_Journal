@@ -155,7 +155,7 @@ function fillDashboard(page, data, name) {
 }
 
 import { nudgeTwoStep } from '../two-step-nudge.js';
-export function renderDashboard(landing, { initial, load, name, email, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay }) {
+export function renderDashboard(landing, { initial, load, name, email, plan, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay }) {
   document.title = 'Dashboard — Ledgerline';
   const page = mountPage(landing, pageMarkup);
   page.insertAdjacentHTML('beforeend', badgeMarkup);
@@ -207,7 +207,7 @@ export function renderDashboard(landing, { initial, load, name, email, photoUrl,
     data=await load(); renderData(); fillBreakdown(); status.textContent='Trade closed.';
     page.querySelector('[data-calendar-dialog]')?.close();
   }));
-  bindWorkspaceAccount(page, { name:initial.displayName || name, email, photoUrl, signOut, status });
+  bindWorkspaceAccount(page, { name:initial.displayName || name, email, plan, photoUrl, signOut, status });
   page.querySelector('.dash-toolbar .dash-actions').insertAdjacentHTML('afterbegin',streakChip);
   paintStreakChip(page,initial.streak);
   const badge = page.querySelector('[data-open-streak]');
