@@ -9,9 +9,9 @@ const ist = new Intl.DateTimeFormat('en-IN', { timeZone:zone, dateStyle:'medium'
 const istTime = new Intl.DateTimeFormat('en-IN', { timeZone:zone, timeStyle:'short' });
 const istDate = new Intl.DateTimeFormat('en-CA', { timeZone:zone, dateStyle:'short' });
 const dayOf = (event) => event.date ?? istDate.format(new Date(event.at));
-const isDollarNews = (event) => event?.currency === 'USD'
-  || event?.country === 'United States'
-  || /\b(usd|u\.s\.|dollar|fed|fomc|powell|cpi|nfp|nonfarm|payroll|pce|treasury|gdp)\b/i.test(event?.title || '');
+const isDollarNews = (event) => /^(?:USD|US\$|\$)$/i.test(event?.currency ?? '')
+  || /^(?:United States(?: of America)?|US|USA|U\.S\.)$/i.test(event?.country ?? '');
+const isCalendarEvent = (event) => ['economic','earnings','dividend','holiday','expiry'].includes(event.kind) || isDollarNews(event);
 
 function eventCard(event) {
   const usd = isDollarNews(event);
@@ -19,7 +19,7 @@ function eventCard(event) {
   const head = node('div', '', 'calendar-event-head');
   if (usd) {
     const badge = node('span', '$ USD', 'calendar-usd-badge');
-    badge.title = 'USD high-impact news';
+    badge.title = event.impact===3?'High-impact USD release':'United States / USD';
     head.append(badge);
   }
   head.append(node('small',(event.at ? ist.format(new Date(event.at)) : formatDate(event.date))+' · '+event.source));
@@ -27,12 +27,13 @@ function eventCard(event) {
   if (event.url) { title.href=event.url; title.target='_blank'; title.rel='noopener noreferrer'; }
   card.append(head, title);
   if(event.kind==='holiday')card.append(node('small','Market holiday'));
-  if (event.impact || usd) {
-    const impactText = event.impact ? ['','Low impact','Medium impact','High impact'][event.impact] : 'High impact · USD';
-    card.append(node('small', impactText, (event.impact===3 || usd) ? 'is-loss' : ''));
+  if ([1,2,3].includes(event.impact)) {
+    const impactText = ['','Low impact','Medium impact','High impact'][event.impact];
+    card.append(node('small', impactText, event.impact===3?'is-loss':''));
   }
   if (event.forecast != null || event.actual != null) {
-    card.append(node('small','Expected '+(event.forecast??'—')+' · Actual '+(event.actual??'—')));
+    card.append(node('small','Expected '+(event.forecast??'—')+' · Actual '+(event.actual??'—')+
+      (event.resultsSource?' · '+event.resultsSource:'')));
   }
   return card;
 }
@@ -83,6 +84,7 @@ export const calendar = {
       <section class="n-out ws-card"><div class="ws-section-head"><h2>Economic events, this week</h2><div class="ws-actions">
         <button type="button" class="btn btn-secondary" data-event-impact="all" aria-pressed="true">All impacts</button>
         <button type="button" class="btn btn-secondary" data-event-impact="high" aria-pressed="false">High only</button></div></div>
+        <div class="ws-actions"><button type="button" class="btn btn-secondary" data-event-currency="usd" aria-pressed="false">USD only</button></div>
         <p>Scheduled releases · IST</p><div class="ws-stack" data-calendar-week-events></div></section>
       </div><div class="calendar-column"><aside id="calendar-day-agenda" class="n-out ws-card calendar-day-review" data-calendar-selected aria-label="Selected trading day" tabindex="-1"></aside>
       <section class="n-out ws-card"><h2>Market news</h2><p>Latest headlines from connected sources</p>
@@ -96,7 +98,7 @@ export const calendar = {
     const loadCalendar = () => request('/api/calendar','GET');
     const panel=select(page,'[data-calendar-selected]');
     const economic=select(page,'[data-calendar-week-events]'),corporate=select(page,'[data-calendar-catalysts]');
-    let activeDay, dayData, dayError, marketHours, feed, feedFailed, selectedImpact='all', selectedCountry='all';
+    let activeDay, dayData, dayError, marketHours, feed, feedFailed, selectedImpact='all', selectedCountry='all', usdOnly=false;
     let dayVersion=0;
     const filter=select(page,'[data-calendar-market]');
     function query(params) {
@@ -122,16 +124,16 @@ export const calendar = {
           retry.onclick=()=>selectDay(activeDay);
           panel.append(retry);
         }
-        return;
       }
-      const closed=dayData.trades.filter((trade)=>trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay);
+      const journal=dayData??{trades:[],notes:[]};
+      const closed=journal.trades.filter((trade)=>trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay);
       const net=closed.length?closed.reduce((total,trade)=>total+trade.result,0):null;
       const breaks=closed.reduce((total,trade)=>total+(trade.breaks??0),0);
-      if(activeDay<=data.today) panel.append(node('strong',signedR(net),'calendar-day-net '+(net>0?'is-win':net<0?'is-loss':'')),
+      if(dayData&&activeDay<=data.today) panel.append(node('strong',signedR(net),'calendar-day-net '+(net>0?'is-win':net<0?'is-loss':'')),
         node('p',closed.length+' closed · '+breaks+' rule '+(breaks===1?'break':'breaks')));
       const trades=node('div','','calendar-day-list');
       panel.append(trades);
-      for (const trade of dayData.trades) {
+      for (const trade of journal.trades) {
         const closedHere=closed.includes(trade);
         const action=node('a','','n-in calendar-day-trade');
         action.href='/history?'+new URLSearchParams({tradeId:trade.id});
@@ -141,21 +143,22 @@ export const calendar = {
         trades.append(action);
       }
       paginate(trades,'Daily trades');
-      if (!dayData.trades.length && activeDay<=data.today) panel.append(node('p','No trades recorded for this day.','ws-empty'));
+      if (dayData&&!journal.trades.length && activeDay<=data.today) panel.append(node('p','No trades recorded for this day.','ws-empty'));
       if (['live','published'].includes(marketHours?.status)) {
         for (const {exchange,opensAt,closesAt} of marketHours.data) {
           if (!opensAt||!closesAt) continue;
           panel.append(node('p',exchange+' · '+istTime.format(new Date(opensAt))+' – '+istTime.format(new Date(closesAt))+' IST','n-in ws-list-card'));
         }
       }
-      const events=feed?.events.filter((event)=>dayOf(event)===activeDay && (['economic','earnings','dividend','holiday','expiry'].includes(event.kind) || isDollarNews(event)))??[];
+      const events=(feed?.events.filter(event=>dayOf(event)===activeDay&&isCalendarEvent(event))??[])
+        .sort((a,b)=>(b.impact??0)-(a.impact??0)||(a.at??'').localeCompare(b.at??''));
       panel.append(node('h3','Events this day'));
       if(events.length) {
         const list=node('div','','ws-stack');panel.append(list);list.append(...events.map(eventCard));paginate(list,'Daily events');
       }
       else panel.append(node('p',feed?'No events listed in the connected feeds.':feedFailed?'Event feeds could not load.':'Loading events…','ws-empty'));
-      const notes=dayData.notes.filter(({note})=>note);
-      if (dayData.notes.some(({isRestDay})=>isRestDay)) panel.append(node('p','Rest day logged','n-in ws-list-card'));
+      const notes=journal.notes.filter(({note})=>note);
+      if (journal.notes.some(({isRestDay})=>isRestDay)) panel.append(node('p','Rest day logged','n-in ws-list-card'));
       if(notes.length) {
         const list=node('div','','ws-stack');panel.append(node('h3','Journal notes'),list);
         list.append(...notes.map(({symbol,note})=>node('p',(symbol?symbol+' · ':'')+note,'n-in ws-list-card')));
@@ -188,7 +191,7 @@ export const calendar = {
       paintDay();
     }
     function paintEventMarkers() {
-      const dates=new Set(feed?.events.filter((event)=>['economic','earnings','dividend','holiday','expiry'].includes(event.kind) || isDollarNews(event)).map(dayOf));
+      const dates=new Set(feed?.events.filter(isCalendarEvent).map(dayOf));
       const usdDates=new Set(feed?.events.filter(isDollarNews).map(dayOf));
       for(const button of page.querySelectorAll('[data-day]')) {
         const hasEvent=dates.has(button.dataset.day);
@@ -198,7 +201,7 @@ export const calendar = {
         button.querySelector('.calendar-usd-marker')?.remove();
         if (hasUsd) {
           const icon = node('span', '$', 'calendar-usd-marker');
-          icon.title = 'USD high-impact news';
+          icon.title = 'USD events';
           icon.setAttribute('aria-hidden', 'true');
           button.append(icon);
         }
@@ -233,15 +236,15 @@ export const calendar = {
       if (!feed) return;
       const {events,sources}=feed;
       const releases=events.filter((event)=>event.kind==='economic' && dayOf(event)>=first && dayOf(event)<=end &&
-        (selectedImpact==='all'||event.impact===3)).sort((a,b)=>(a.at??a.date).localeCompare(b.at??b.date));
+        (!usdOnly||isDollarNews(event))&&(selectedImpact==='all'||event.impact===3)).sort((a,b)=>(a.at??a.date).localeCompare(b.at??b.date));
       const headlines=events.filter((event)=>['news','catalyst','earnings','dividend'].includes(event.kind) && dayOf(event)<=data.today &&
         (selectedCountry==='all'||(selectedCountry==='india'?event.country==='India':event.country&&event.country!=='India')))
         .sort((a,b)=>(b.at??b.date).localeCompare(a.at??a.date));
       economic.replaceChildren(...releases.map(eventCard));
       corporate.replaceChildren(...headlines.map(eventCard));
-      paginate(economic,'Weekly releases',5,selectedImpact);
+      paginate(economic,'Weekly releases',5,selectedImpact+String(usdOnly));
       paginate(corporate,'Market news',5,selectedCountry);
-      if(!releases.length) economic.textContent=['bea','economic'].some((key)=>sources[key]?.status==='live')
+      if(!releases.length) economic.textContent=['bea','economic','usa'].some((key)=>['live','partial'].includes(sources[key]?.status))
         ? 'No matching releases in the connected feeds this week.' : 'Economic releases are temporarily unavailable.';
       if(!headlines.length) corporate.textContent='No matching headlines from the connected feeds.';
     }
@@ -253,6 +256,8 @@ export const calendar = {
         paintFeeds();
       });
     }
+    const currency=page.querySelector('[data-event-currency]');
+    currency.onclick=()=>{usdOnly=!usdOnly;currency.setAttribute('aria-pressed',String(usdOnly));paintFeeds();};
     async function refreshFeeds() {
       try { feed=await loadCalendar();feedFailed=false;paintFeeds();paintEventMarkers(); }
       catch { feedFailed=true;if(!feed)economic.textContent=corporate.textContent='Market feeds could not load.'; }

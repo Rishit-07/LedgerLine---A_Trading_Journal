@@ -18,6 +18,8 @@ Run **one instance only**. The AI run lock, rate-limit fallback and notification
 
 Required environment: `DATABASE_URL`, `FIREBASE_PROJECT_ID` (plus the Firebase admin credentials you already use locally), `APP_URL`, `PUBLIC_APP_URL`, `FIELD_ENCRYPTION_KEY`, `NEWSLETTER_SECRET`, `MENTOR_IP_HASH_KEY`, `REVIEWER_EMAIL`, an email sender (`RESEND_API_KEY` and `EMAIL_FROM` on your own domain), an AI key (`GROQ_API_KEY` or `OPENAI_API_KEY`), and the `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET`. Set `TRUST_PROXY=true` only when the API sits behind a proxy you control, and check that rate limits see real visitor addresses.
 
+The market calendar supplements Trading Economics (optional `TRADING_ECONOMICS_KEY`) with the New York Fed monthly U.S. release calendar and the BEA schedule. The Fed calendar needs no key, provides scheduled releases rather than results or breaking news, and is grouped by IST after converting published Eastern times. Keep outbound access to `www.newyorkfed.org` and `apps.bea.gov` enabled on the API host.
+
 ## 3a. Frontend on Cloudflare Workers (what is deployed)
 `frontend/wrangler.jsonc` serves `dist/client` as static assets with `not_found_handling: "single-page-application"`, and `frontend/worker.js` forwards `/api/*` to the API (`API_ORIGIN`, `PROXY_KEY` as Worker variables). Do not add a `_redirects` file with `/page /index.html 200` rules: on Workers they turn into a 307 to `/` and every page link lands on the landing page. Unknown addresses show the app's own 404 page (with `noindex`), not a server 404. Set `REVIEWER_EMAIL=rishitsunku@gmail.com` on the API.
 

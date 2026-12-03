@@ -23,7 +23,7 @@ Things built differently from the design boards, or not built. Each needs your d
 - The bot replaces Tally in the streak panel, badge dialog, streak toast, invite page and coach header. These in-card bots look at the cursor, idle and react to clicks, but do not pop in and out (only the bottom-right bot does).
 - The bottom-right bot appears on Dashboard, Journal, Badges and the sign-in page, on screens 760px wide and up. On phones only the in-card bots show.
 - The setting sits in Settings > Trading rules, as the design places it under Trading.
-- Notes come from a fixed set of process-only sentences with the user's own numbers.
+- The first peek keeps the existing process note or sign-in welcome. Later peeks rotate text-only humor, general trading facts and process prompts without consecutive repeats.
 
 ## MetaTrader and Pro locks
 - Settings > Brokers (Zerodha, Upstox, Angel One, Dhan, Fyers, CSV radios) is replaced by a MetaTrader panel (report import and optional live sync). The design pack has no MetaTrader screen, so the panel reuses the neomorphic cards and standard buttons.

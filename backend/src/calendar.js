@@ -1,11 +1,11 @@
 import { send } from './http.js';
+import { mergeEconomicSchedules, nyFedCalendarUrl, parseNyFedCalendar } from './us-economic-schedule.js';
 
 const minute = 60_000;
 const dateKey = /^\d{4}-\d{2}-\d{2}$/;
 const ist = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', dateStyle: 'short' });
 const shift = (day, count) => new Date(Date.parse(day) + count * 86_400_000).toISOString().slice(0, 10);
 const validDay = (day) => dateKey.test(day) && Number.isFinite(Date.parse(day)) && shift(day, 0) === day;
-const today = () => ist.format(new Date());
 
 async function getJson(url, headers) {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(6_000), redirect: 'error' });
@@ -56,11 +56,29 @@ const bea = cachedSource(async () => {
       const at = time(value);
       if (!at) continue;
       const impact = /^(Gross Domestic Product|Personal Income and Outlays)$/.test(title) ? 3 : null;
-      events.set(title + at, { title, at, country: 'United States', impact, source: 'U.S. BEA', kind: 'economic' });
+      events.set(title + at, { title, at, country: 'United States', impact, currency: 'USD', source: 'U.S. BEA', kind: 'economic' });
     }
   }
   return [...events.values()];
 }, 30 * minute);
+
+const nyFedMonth = cachedSource(async (month) => {
+  const response = await fetch(nyFedCalendarUrl(month), { signal: AbortSignal.timeout(6_000), redirect: 'error' });
+  if (!response.ok) throw new Error('New York Fed schedule unavailable');
+  return parseNyFedCalendar(await response.text(), month);
+}, 30 * minute);
+
+async function usSchedule(first, last) {
+  const months = new Set();
+  for (let day = first; day <= last; day = shift(day, 1)) months.add(day.slice(0, 7));
+  const fetched = await Promise.all([...months].map((month) => nyFedMonth(month)));
+  const valid = fetched.filter((feed) => feed.status === 'live');
+  return {
+    status: valid.length === fetched.length ? 'live' : valid.length ? 'partial' : 'unavailable',
+    updatedAt: valid.map((feed) => feed.updatedAt).sort().at(-1),
+    data: valid.flatMap((feed) => feed.data),
+  };
+}
 
 function officialNews(url, source, country) {
   const host = new URL(url).hostname.replace(/^www\./, '');
@@ -131,7 +149,8 @@ function selectedMarkets(query) {
   return markets.length ? markets : null;
 }
 
-export function createCalendarHandlers(pool, authenticate) {
+export function createCalendarHandlers(pool, authenticate, { now = () => new Date() } = {}) {
+  const today = () => ist.format(now());
   const economicKey = process.env.TRADING_ECONOMICS_KEY;
   const corporateKey = process.env.FMP_CALENDAR_KEY;
   const catalystSymbols = (process.env.FMP_CATALYST_SYMBOLS ?? '').split(',').map((value) => value.trim())
@@ -149,11 +168,17 @@ export function createCalendarHandlers(pool, authenticate) {
     return rows(payload).flatMap((event) => {
       const at = time(typeof event.Date === 'string' && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(event.Date) ? event.Date + 'Z' : event.Date);
       return at && event.Event ? [{
-        kind: 'economic', title: event.Event, at, country: event.Country, impact: Number(event.Importance),
+        kind: 'economic', title: event.Event, at, country: event.Country, currency: String(event.Currency ?? '').trim().toUpperCase() || null,
+        impact: [1, 2, 3].includes(Number(event.Importance)) ? Number(event.Importance) : null,
         forecast: event.Forecast, actual: event.Actual, source: 'Trading Economics',
       }] : [];
     });
   });
+  async function economicReleases(day) {
+    const [primary, fallback, usa] = await Promise.all([economic(day), bea(), usSchedule(shift(day, -34), shift(day, 14))]);
+    const events = mergeEconomicSchedules(primary.data, fallback.data, usa.data);
+    return { primary, fallback, usa, events };
+  }
   const corporate = (endpoint, kind) => !corporateKey ? notConfigured : cachedSource(async (day) => {
     const query = new URLSearchParams({ apikey: corporateKey, from: shift(day, -34), to: shift(day, 14) });
     return rows(await getJson('https://financialmodelingprep.com/stable/' + endpoint + '?' + query))
@@ -252,8 +277,7 @@ export function createCalendarHandlers(pool, authenticate) {
           FROM closed
         `, [claims.uid, first, selectedMarkets(query)]);
         if (query.get('includeNews') === '1' && summary.tradeCount && month === today().slice(0, 7)) {
-          const economicFeed = await economic(today());
-          const releases = (economicFeed.status === 'live' ? economicFeed : await bea()).data;
+          const { events: releases } = await economicReleases(today());
           const times = releases.filter((event)=>event.impact===3 && event.at).map(({at})=>at);
           if (times.length) {
             const { rows: [news] } = await pool.query(`
@@ -277,10 +301,9 @@ export function createCalendarHandlers(pool, authenticate) {
     calendar: async (request, response) => {
       if (!await authenticate(request, response)) return;
       const day = today();
-      const [primary, earningsFeed, dividendFeed, catalystFeed, holidayFeed, expiryFeed, fallback, rbi, fed] = await Promise.all([
-        economic(day), earnings(day), dividends(day), catalysts(day), holidays(), expiries(), bea(), rbiNews(), fedNews(),
+      const [{ primary, fallback, usa, events: releases }, earningsFeed, dividendFeed, catalystFeed, holidayFeed, expiryFeed, rbi, fed] = await Promise.all([
+        economicReleases(day), earnings(day), dividends(day), catalysts(day), holidays(), expiries(), rbiNews(), fedNews(),
       ]);
-      const publicFeed = primary.status === 'live' ? { status: 'standby', data: [] } : fallback;
       const first = shift(day, -34);
       const last = shift(day, 14);
       const exchangeFeed = holidayFeed.status === 'live' ? holidayFeed : await publishedHolidays(pool, first, last)
@@ -289,8 +312,9 @@ export function createCalendarHandlers(pool, authenticate) {
           source: record.exchange + ' published calendar',
           sessions: !record.closed && record.opens && record.closes ? [publishedSession(record.date, record)] : [],
         })) } : holidayFeed).catch(() => holidayFeed);
-      const feeds = { economic: primary, bea: publicFeed, earnings: earningsFeed, dividends: dividendFeed, catalysts: catalystFeed, holidays: exchangeFeed, expiries: expiryFeed, rbi, fed };
-      const events = Object.values(feeds).flatMap((feed) => feed.data).filter((event) => {
+      const other = { earnings: earningsFeed, dividends: dividendFeed, catalysts: catalystFeed, holidays: exchangeFeed, expiries: expiryFeed, rbi, fed };
+      const feeds = { economic: primary, bea: fallback, usa, ...other };
+      const events = [...releases, ...Object.values(other).flatMap((feed) => feed.data)].filter((event) => {
         const key = event.date ?? ist.format(new Date(event.at));
         return key >= first && key <= last;
       });
@@ -300,16 +324,15 @@ export function createCalendarHandlers(pool, authenticate) {
     },
     getMarketNews: async () => {
       const day = today();
-      const [primary, catalystFeed, fallback, rbi, fed] = await Promise.all([
-        economic(day).catch(() => ({ data: [] })),
+      const [{ events: econ }, catalystFeed, rbi, fed] = await Promise.all([
+        economicReleases(day),
         catalysts(day).catch(() => ({ data: [] })),
-        bea().catch(() => ({ data: [] })),
         rbiNews().catch(() => ({ data: [] })),
         fedNews().catch(() => ({ data: [] })),
       ]);
-      const econ = primary.data?.length ? primary.data : (fallback.data ?? []);
       return [...econ, ...(fed.data ?? []), ...(rbi.data ?? []), ...(catalystFeed.data ?? [])]
-        .filter((e) => (e.date ?? ist.format(new Date(e.at))) >= shift(day, -3))
+        .filter((e) => { const date=e.date ?? ist.format(new Date(e.at)); return date>=shift(day,-3)&&date<=shift(day,3); })
+        .sort((a,b) => (b.at ?? b.date).localeCompare(a.at ?? a.date))
         .slice(0, 15)
         .map(({ kind, title, country, impact, at, date, source, forecast, actual }) => ({ kind, title, country, impact, at, date, source, forecast, actual }));
     },

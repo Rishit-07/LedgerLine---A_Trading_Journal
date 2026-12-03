@@ -327,20 +327,20 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     const list = element('ul', '', 'dash-agenda-list');
     list.append(...events.map((event) => eventRow(event, formatTime)));
     const { rbi, fed, ...agendaSources } = feed.sources;
-    const live = Object.values(agendaSources).some(({ status }) => ['live', 'published'].includes(status));
-    const limited = Object.values(feed.sources).some(({ status }) => ['not-configured', 'unavailable'].includes(status));
+    const live = Object.values(agendaSources).some(({ status }) => ['live', 'published','partial'].includes(status));
+    const limited = Object.values(feed.sources).some(({ status }) => ['not-configured', 'unavailable','partial'].includes(status));
     const empty = !live ? 'No market event feeds are available right now.'
       : limited ? 'No matching events in the available feeds. Coverage is limited.'
         : 'No matching events for this selection.';
     agenda.append(events.length ? list : element('p', empty, 'dash-muted'));
     if(events.length)paginate(list,'Market events');
-    const sources = { economic: 'Global economic calendar', bea: 'U.S. BEA release schedule', earnings: 'Earnings',
+    const sources = { economic: 'Global economic calendar', bea: 'U.S. BEA release schedule', usa:'New York Fed U.S. release schedule', earnings: 'Earnings',
       dividends: 'Dividends', catalysts: 'Company and sector news', holidays: 'Exchange holidays', expiries: 'Contract expiries' };
     const updates = Object.entries(agendaSources).flatMap(([key, source]) => {
       if (source.status === 'standby') return [];
       const state = { live: () => 'updated ' + formatTime.format(new Date(source.updatedAt)),
-        published: () => 'published exchange schedule', 'not-configured': () => 'not connected' }[source.status]?.() ?? 'temporarily unavailable';
-      return [sources[key] + ' · ' + state];
+        published: () => 'published exchange schedule', partial:()=> 'some dates unavailable', 'not-configured': () => 'not connected' }[source.status]?.() ?? 'temporarily unavailable';
+      return [(sources[key]??key) + ' · ' + state];
     });
     const coverage = element('details', '', 'dash-calendar-sources dash-muted');
     coverage.append(element('summary', limited ? 'Data sources · Limited coverage' : 'Data sources'));

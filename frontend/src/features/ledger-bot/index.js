@@ -3,12 +3,24 @@
    While visible: leans and looks toward the cursor, plays a random idle every 3 to 6 seconds, and reacts to clicks.
    With the setting off, or with reduced motion, the bot stays on screen and still. */
 import { botSvg } from './svg.js';
+import { chatter, nextChatterIndex } from './chatter.js';
 import { animated, localPop, rememberPop } from './prefs.js';
-import { remember } from '../../consent.js';
+import { allowsPreferences, remember } from '../../consent.js';
 import './ledger-bot.css';
 
 const STAY = 12000, CYCLE = 5 * 60000, FLOATING = ['/dashboard', '/journal', '/badges'];
 const bots = new Set();
+const CHATTER_SESSION_KEY = 'lp-bot-line';
+let previousLine = -1;
+
+function readPreviousLine() {
+  try {
+    if (!allowsPreferences()) sessionStorage.removeItem(CHATTER_SESSION_KEY);
+    else if (previousLine < 0) previousLine = Number(sessionStorage.getItem(CHATTER_SESSION_KEY) ?? -1);
+  } catch { /* keep using this page's memory */ }
+}
+
+addEventListener('ledgerline-consent', readPreviousLine);
 let pointer = null, queued = false;
 
 addEventListener('pointermove', (e) => {
@@ -116,39 +128,64 @@ function mountFloating({ note }) {
   const wrap = document.createElement('div');
   wrap.className = 'lb-float';
   const bubble = document.createElement('p');
-  bubble.className = 'lb-note'; bubble.setAttribute('role', 'status');
-  bubble.textContent = note ?? '';
+  bubble.className = 'lb-note'; bubble.setAttribute('role', 'status'); bubble.setAttribute('aria-atomic', 'true');
   const bot = new Bot({ state: 'calm', size: 112 });
-  wrap.append(...(note ? [bubble] : []), bot.el);
+  wrap.append(bubble, bot.el);
   document.body.append(wrap);
-  let noteShown = false, timers = [];
+  let initialShown = false, peekedAt = 0, timers = [];
+  readPreviousLine();
   const clear = () => { timers.forEach(clearTimeout); timers = []; };
   const later = (fn, ms) => timers.push(setTimeout(fn, Math.max(0, ms)));
-  const showNote = () => { if (note && !noteShown) { noteShown = true; bubble.dataset.on = ''; later(() => delete bubble.dataset.on, STAY - 600); } };
+  const hideNote = () => { delete bubble.dataset.on; bubble.textContent = ''; };
+  const showNote = (remaining, casual) => {
+    if (!bot.visible || remaining < 1000) return;
+    if (note && !initialShown) {
+      initialShown = true;
+      bubble.textContent = note;
+    } else if (casual) {
+      previousLine = nextChatterIndex(previousLine);
+      bubble.textContent = chatter[previousLine];
+      // Save only the line index, in this tab, and only with preferences enabled.
+      if (allowsPreferences()) {
+        try { sessionStorage.setItem(CHATTER_SESSION_KEY, String(previousLine)); } catch { /* same-document repeat avoidance still works */ }
+      }
+    } else return;
+    bubble.dataset.on = '';
+    later(() => {
+      delete bubble.dataset.on;
+      later(hideNote, 350);
+    }, remaining - 600);
+  };
 
-  const peek = () => {
+  const peek = (began, remaining) => {
     wrap.hidden = false; bot.visible = true; bot.refresh();
     wrap.animate([{ transform: 'translateY(190px)' }, { transform: 'translateY(0)' }], { duration: 750, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'both' });
-    later(showNote, 450);
+    later(() => {
+      if (peekedAt === began || remaining < 1450) return;
+      peekedAt = began;
+      showNote(remaining - 450, true);
+    }, 450);
   };
   const drop = () => {
-    delete bubble.dataset.on; bot.visible = false; bot.resetLook();
+    hideNote(); bot.visible = false; bot.resetLook();
     wrap.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(190px)' }], { duration: 450, easing: 'ease-in', fill: 'both' });
     later(() => { if (!bot.visible) wrap.hidden = true; }, 460);
   };
   const cycle = () => {
     clear();
     if (!animated()) {          // setting off or reduced motion: always on screen, still
+      hideNote();
       wrap.hidden = false; bot.visible = true; bot.refresh(); wrap.getAnimations().forEach((a) => a.cancel());
-      showNote();
+      showNote(STAY, false);
       return;
     }
-    let began = Number(sessionStorage.getItem('lp-bot-cycle')) || 0;
+    let began = 0;
+    try { began = Number(sessionStorage.getItem('lp-bot-cycle')) || 0; } catch { /* private mode */ }
     const now = Date.now();
     if (!began || now - began >= CYCLE) { began = now; try { sessionStorage.setItem('lp-bot-cycle', String(began)); } catch { /* ignore */ } }
     const age = now - began;
-    if (age < STAY) { peek(); later(drop, STAY - age); }
-    else { wrap.hidden = true; bot.visible = false; }
+    if (age < STAY) { peek(began, STAY - age); later(drop, STAY - age); }
+    else { hideNote(); wrap.hidden = true; bot.visible = false; }
     later(() => { try { sessionStorage.setItem('lp-bot-cycle', String(Date.now())); } catch { /* ignore */ } cycle(); }, CYCLE - age);
   };
   addEventListener('lp-bot-pop', cycle);

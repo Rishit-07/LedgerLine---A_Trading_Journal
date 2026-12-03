@@ -6,8 +6,8 @@
 .lb-body { transform-origin: 50% 85%; }
 .lb-float { position: fixed; right: 18px; bottom: 14px; z-index: 40; --lb-size: 112px; display: grid; justify-items: end; gap: 6px; width: auto; aspect-ratio: auto; pointer-events: none; }
 .lb-float > .lb { pointer-events: auto; }
-.lb-note { max-width: 240px; padding: 10px 14px; border-radius: 16px; background: var(--bg); color: var(--ink); font: 600 13px/1.4 var(--font-sans, inherit); box-shadow: 6px 6px 12px var(--sd), -6px -6px 12px var(--sl); pointer-events: auto; opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform .35s ease; }
-.lb-note[data-on] { opacity: 1; transform: none; }
+.lb-note { max-width: 240px; padding: 10px 14px; border-radius: 16px; background: var(--bg); color: var(--ink); font: 600 13px/1.4 var(--font-sans, inherit); box-shadow: 6px 6px 12px var(--sd), -6px -6px 12px var(--sl); pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform .35s ease; }
+.lb-note[data-on] { opacity: 1; transform: none; pointer-events: auto; }
 .lb-float[hidden] { display: none; }
 @media (max-width: 759px) { .lb-float { display: none; } }
 @media (prefers-reduced-motion: reduce) { .lb-lean, .lb-note { transition: none; } }
