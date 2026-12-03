@@ -27,7 +27,7 @@ const markup = `
           <a class="btn btn-primary invite-primary" data-invite-existing><span>Sign in</span><span class="invite-arrow" aria-hidden="true">→</span></a>
           <a class="n-out invite-secondary" data-invite-new><span><strong>Create an account</strong><small>New to Ledgerline</small></span><span class="invite-arrow" aria-hidden="true">→</span></a>
         </section>
-        <a class="invite-home" href="/" data-invite-home hidden>Back to Ledgerline</a>
+        <a class="invite-home" href="/" data-invite-home data-button-icon="back" hidden>Back to Ledgerline</a>
       </div>
     </div>
   </main>`;

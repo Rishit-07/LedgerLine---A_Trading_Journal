@@ -15,6 +15,7 @@ import './styles/responsive.css';
 import './styles/controls.css';
 import './styles/skeleton.css';
 import { initControls } from './controls.js';
+import { initFilePickers } from './components/file-upload.js';
 import { initButtonIcons } from './button-icons.js';
 import { startErrorCapture } from './diagnostics.js';
 import { startSiteAnalytics } from './site-analytics.js';
@@ -34,6 +35,7 @@ import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
 
 initControls();
+initFilePickers();
 initButtonIcons();
 installTwoStep();
 installDeviceSession();

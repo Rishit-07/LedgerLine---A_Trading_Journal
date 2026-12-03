@@ -131,3 +131,5 @@ span.formatted-hashtag{text-decoration:none}
   .general-reply-row[data-level="3"] > .general-reply-tree {margin-left:0;padding-left:0;border-left:0}
   .club-discussion-card .general-feed-action {min-height:40px;font-size:12px}
 }
+
+.club-discussion-card .general-feed-action[hidden] { display:none; }

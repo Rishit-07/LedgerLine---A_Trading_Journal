@@ -4,9 +4,9 @@ const photoTypes=['image/jpeg','image/png','image/webp'];
 const videoTypes=['video/mp4','video/webm'];
 const documentTypes=['application/pdf'];
 const typesFor=kind=>kind==='video'?videoTypes:kind==='document'?documentTypes:photoTypes;
-const bytesFor=kind=>(kind==='video'||kind==='document'?3:2)*1024*1024;
+const bytesFor=kind=>(kind==='clubImage'?.5:kind==='video'||kind==='document'?3:2)*1024*1024;
 export const uploadAccept=kind=>typesFor(kind).join(',');
-const hintFor=kind=>kind==='video'?'Choose an MP4 or WebM under 3 MB.':kind==='document'?'Choose a PDF under 3 MB.':'Choose a JPEG, PNG or WebP under 2 MB.';
+const hintFor=kind=>kind==='clubImage'?'Choose a JPEG, PNG or WebP up to 512 KB.':kind==='video'?'Choose an MP4 or WebM under 3 MB.':kind==='document'?'Choose a PDF under 3 MB.':'Choose a JPEG, PNG or WebP under 2 MB.';
 
 export function fileProblem(file,kind){
   if(!file||!typesFor(kind).includes(file.type)||!file.size||file.size>bytesFor(kind))return hintFor(kind);
@@ -50,6 +50,10 @@ function checkedSource(result,kind){
   const data=typeof result?.data==='string'?result.data.replace(/\s+/g,''):null;
   if(!typesFor(kind).includes(result?.type)||typeof data!=='string'||!data.length||data.length>Math.ceil(bytesFor(kind)/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw Error('The attachment is unavailable.');
   return `data:${result.type};base64,${data}`;
+}
+
+export function showClubImage(container,result){
+  container.replaceChildren(mediaElement('photo',checkedSource(result,'clubImage'),''));
 }
 
 export function showCover(container,result){

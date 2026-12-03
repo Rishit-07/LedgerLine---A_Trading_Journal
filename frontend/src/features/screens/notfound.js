@@ -43,7 +43,7 @@ export function renderNotFound(landing) {
   const stamp = el('div', 'll-stamp', 'Balanced'); stamp.setAttribute('aria-hidden', 'true');
   tb.append(asked.r, found.r, diff.r, single, dbl, stamp);
 
-  const acts = el('div', 'll-acts'), back = el('a', 'll-btn pri', 'Back to Today'); back.href = '/dashboard';
+  const acts = el('div', 'll-acts'), back = el('a', 'll-btn pri', 'Back to Today'); back.href = '/dashboard'; back.dataset.buttonIcon = 'back';
   const post = el('button', 'll-btn', 'Post a correcting entry'); post.type = 'button';
   acts.append(back, post);
   const note = el('p', 'll-note'); note.setAttribute('aria-live', 'polite');

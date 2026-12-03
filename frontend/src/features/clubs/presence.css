@@ -9,4 +9,3 @@
   background: #1c9c5d; box-shadow: 0 0 6px #29c97c88;
 }
 :root.dark [data-club-presence-state="online"] > .club-presence-dot { background: #39d88a; }
-.club-presence-switch { white-space: nowrap; }

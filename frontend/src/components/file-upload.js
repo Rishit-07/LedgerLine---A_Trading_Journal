@@ -381,3 +381,101 @@ export function createFileUpload(options = {}) {
     },
   };
 }
+
+// Vanilla adaptation of chatcn's Drop Zone, listed on 21st.dev (MIT).
+// The existing input remains the sole source of the selection and stays in the tab order.
+const exposedPicker = 'input[type="file"]:not([hidden]):not(.fu-native-input):not(.fu-field-native)';
+let pickerCount = 0;
+
+function decoratePicker(input) {
+  // Leave attachment buttons and existing custom uploaders in charge of their own input.
+  if (!input.matches(exposedPicker) || input.closest('.sr-only,.ws-visually-hidden,[data-custom-file-picker]')) return;
+  const originalLabel = input.labels?.[0]?.textContent.trim().replace(/\s*\*\s*$/, '');
+  if (!input.hasAttribute('aria-label') && !input.hasAttribute('aria-labelledby')) {
+    input.setAttribute('aria-label', originalLabel || (input.multiple ? 'Browse files' : 'Browse for a file'));
+  }
+
+  const zone = document.createElement('span');
+  zone.className = 'fu-field';
+  const art = document.createElement('span');
+  art.className = 'fu-field-icon';
+  art.innerHTML = ICONS.upload;
+  const copy = document.createElement('span');
+  copy.className = 'fu-field-copy';
+  const title = document.createElement('span');
+  title.className = 'fu-field-title';
+  title.setAttribute('aria-hidden', 'true');
+  title.textContent = input.multiple ? 'Browse files' : 'Browse for a file';
+  const status = document.createElement('span');
+  status.className = 'fu-field-status';
+  status.id = 'fu-field-status-' + (++pickerCount);
+  status.setAttribute('aria-live', 'polite');
+  const descriptions = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  input.setAttribute('aria-describedby', [...descriptions, status.id].join(' '));
+  copy.append(title, status);
+  input.before(zone);
+  input.classList.add('fu-field-native');
+  zone.append(input, art, copy);
+
+  function paint(message) {
+    const files = Array.from(input.files ?? []);
+    zone.toggleAttribute('data-rejected', Boolean(message));
+    const next = message || (files.length === 1
+      ? files[0].name + ' · ' + formatBytes(files[0].size)
+      : files.length > 1 ? files.length + ' files selected' : 'Or drag and drop here');
+    if (next !== status.textContent) status.textContent = next;
+  }
+
+  zone.addEventListener('click', (event) => {
+    if (event.target === input || input.matches(':disabled')) return;
+    event.preventDefault(); // Avoid double activation when the zone is nested in a label.
+    input.focus({ preventScroll: true });
+    input.click();
+  });
+  input.addEventListener('change', () => queueMicrotask(() => paint()));
+  input.addEventListener('focus', () => paint());
+  input.form?.addEventListener('reset', () => queueMicrotask(() => paint()));
+  input.closest('dialog')?.addEventListener('close', () => queueMicrotask(() => paint()));
+  const fileDrag = (event) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  for (const eventName of ['dragenter', 'dragover']) zone.addEventListener(eventName, (event) => {
+    if (!fileDrag(event)) return;
+    event.preventDefault();
+    const disabled = input.matches(':disabled');
+    zone.toggleAttribute('data-dragging', !disabled);
+    event.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
+  });
+  zone.addEventListener('dragleave', (event) => {
+    if (!zone.contains(event.relatedTarget)) zone.removeAttribute('data-dragging');
+  });
+  zone.addEventListener('drop', (event) => {
+    if (!fileDrag(event)) return;
+    event.preventDefault();
+    zone.removeAttribute('data-dragging');
+    if (input.matches(':disabled')) return;
+    const files = event.dataTransfer.files;
+    if (!files.length) return;
+    if (!input.multiple && files.length !== 1) return paint('Drop one file at a time.');
+    if (Array.from(files).some((file) => !matchesAccept(file, input.accept))) return paint('This field does not accept that file type.');
+    try {
+      input.files = files;
+    } catch {
+      return paint('Drag and drop is unavailable. Browse for a file instead.');
+    }
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  paint();
+}
+
+export function initFilePickers() {
+  const scan = (root) => {
+    if (root.matches?.(exposedPicker)) decoratePicker(root);
+    root.querySelectorAll(exposedPicker).forEach(decoratePicker);
+  };
+  scan(document);
+  new MutationObserver((records) => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node instanceof HTMLElement && node.isConnected) scan(node);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+}

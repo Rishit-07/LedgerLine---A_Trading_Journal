@@ -15,16 +15,18 @@ function decode(base64, limit) {
   return bytes;
 }
 
-async function normalizedImage(base64, banner) {
-  const bytes=decode(base64,2*MiB);
+async function normalizedImage(base64, variant) {
+  const limit=variant==='clubImage'?MiB/2:2*MiB;
+  const bytes=decode(base64,limit);
   try {
     const image=sharp(bytes,{limitInputPixels:6000*4000,failOn:'warning'});
     if (!['jpeg','png','webp'].includes((await image.metadata()).format)) invalid('Choose a JPG, PNG or WebP image.');
     image.rotate();
-    if(banner)image.resize(1200,420,{fit:'cover',position:'centre'});
+    if(variant==='banner')image.resize(1200,420,{fit:'cover',position:'centre'});
+    else if(variant==='clubImage')image.resize(320,320,{fit:'cover',position:'centre'});
     else image.resize(1280,1280,{fit:'inside',withoutEnlargement:true});
     const output=await image.flatten({background:'#f3f2ec'}).jpeg({quality:84}).toBuffer();
-    if(output.length>2*MiB)invalid('Choose a smaller image.',413);
+    if(output.length>limit)invalid('Choose a smaller image.',413);
     return {type:'image/jpeg',bytes:output};
   } catch(error) {
     if(error.status)throw error;
@@ -100,9 +102,13 @@ export function cleanFileName(value) {
 // The server never serves the original image bytes, and only serves videos as allow-listed MIME over authenticated JSON.
 export async function prepareClubUploads(input) {
   const {action,format,banner,media}=input;
+  if(action==='club_image'||(action==='create'&&input.clubImage!==undefined)){
+    if(action==='club_image'&&input.clubImage===undefined)invalid('Choose a club image or remove the current one.');
+    input={...input,clubImage:input.clubImage===null?null:await normalizedImage(input.clubImage,'clubImage')};
+  }
   if(action==='banner'||(action==='create'&&banner!==undefined)){
     if(action==='banner'&&banner===undefined)invalid('Choose a banner image or remove the current one.');
-    return {...input,banner:banner===null?null:await normalizedImage(banner,true)};
+    return {...input,banner:banner===null?null:await normalizedImage(banner,'banner')};
   }
   if(action==='reply'&&media!=null){
     if(!['photo','document'].includes(input.mediaKind))invalid('Choose an image or a PDF.');

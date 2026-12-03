@@ -1,3 +1,4 @@
+import { bindClubPresenceSetting } from '../features/clubs/presence.js';
 import { togglePageTheme } from './shared.js';
 import {screenshotData} from '../components/trade-screenshots.js';
 import { createFileUpload } from '../components/file-upload.js';
@@ -99,7 +100,8 @@ export function settingsMarkup(notifications) {
       ${accountAction({ title:'Cookie settings', detail:'Manage optional preferences and analytics.', icon:'settings', attrs:'data-cookie-settings' })}
       ${accountAction({ title:'Portfolio visibility', detail:'Choose which sections visitors can see.', icon:'portfolio', href:'#portfolio' })}
       ${accountAction({ title:'Privacy policy', detail:'Learn how LedgerLine handles your data.', icon:'security', href:'/privacy' })}
-    </div><div class="account-panel-divider"><h3>AI preferences</h3><label><input type="checkbox" data-report-consent disabled> Allow AI reviews to use my aggregated trading records</label><p data-consent-status role="status"></p></div>
+    </div><div class="account-panel-divider"><div class="lb-setting"><div><strong>Club activity status</strong><small>Show a green dot to members of the club you’re viewing. Off by default.</small></div><button type="button" class="n-switch n-in" role="switch" aria-checked="false" aria-label="Show my online status in Clubs" data-club-presence-preference disabled><span class="n-knob"></span></button></div><p role="status" data-club-presence-preference-status></p></div>
+    <div class="account-panel-divider"><h3>AI preferences</h3><label><input type="checkbox" data-report-consent disabled> Allow AI reviews to use my aggregated trading records</label><p data-consent-status role="status"></p></div>
     <div class="account-panel-divider"><h3>Export your data</h3><div class="account-action-list">
       ${accountAction({ title:'Download my data', detail:'Get a copy of the records LedgerLine holds about you.', icon:'download', attrs:'data-export-data' })}
       ${accountAction({ title:'Export trades as CSV', detail:'Open your trade history export.', icon:'download', href:'/history#export' })}
@@ -180,6 +182,7 @@ export async function bindAccountSettings(page,request,{photoUrl}={}) {
   selectSection();
   animateAccountEntry(page.querySelectorAll('.account-center-rail, .account-settings-panels'));
   bindMetaTrader(page,request);
+  bindClubPresenceSetting(page,request);
   window.addEventListener('hashchange',selectSection);
   const botSwitch=page.querySelector('[data-bot-pop]'),botStatus=page.querySelector('[data-bot-pop-status]');
   const paintBot=on=>{botSwitch.classList.toggle('on',on);botSwitch.setAttribute('aria-pressed',String(on));};

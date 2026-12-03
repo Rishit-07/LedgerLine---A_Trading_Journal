@@ -1,7 +1,7 @@
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
 import { memberAvatar, memberName } from './member-identity.js';
 import { appendFormattedText } from '../community/formatted-text.js';
-import { inlineReply } from './inline-reply.js';
+import { inlineReply, replyEditControl } from './inline-reply.js';
 import { renderReplyAttachment } from './media.js';
 
 const tally=count=>count+' '+(count===1?'reply':'replies');
@@ -111,9 +111,35 @@ export function clubDiscussions({request,update,render,say,isCurrent}){
         if(reply.parentId)item.append(node('small','Reply to a member','general-reply-context'));
         item.append(appendFormattedText(node('p','','general-post-text'),reply.body,{hashtags:group.visibility==='public'}));
         if(reply.mediaType)item.append(renderReplyAttachment(reply,()=>request('/api/clubs?'+new URLSearchParams({id:clubId,replyMedia:reply.id}),'GET')));
-        const buttons=node('div','','general-actions'),slot=node('div','','inline-reply-slot');
+        const buttons=node('div','','general-actions'),slot=node('div','','inline-reply-slot'),editSlot=node('div','','inline-reply-slot');
         if(canReply&&data.replyDetailsEnabled)buttons.append(linkReply(slot,reply));
-        buttons.append(fold);item.append(buttons,slot);
+        buttons.append(fold);
+        if(canReply&&data.replyManagementEnabled&&(reply.you||data.viewer?.uid&&data.viewer.uid===reply.authorUid)){
+          const focusAfter=selector=>document.querySelector(selector)?.focus({preventScroll:true});
+          const edit=replyEditControl({reply,slot:editSlot,maxLength:600,announce:say,makeButton:control,
+            publish:body=>update({action:'edit_reply',id:clubId,topicId:id,replyId:key,body}),
+            done:()=>{
+              if(!isCurrent(clubId))return;
+              render();focusAfter('[data-club-edit="'+CSS.escape(key)+'"]');say('Reply updated.');
+            }
+          });
+          if(edit){edit.dataset.clubEdit=key;buttons.append(edit);}
+          const remove=control('Delete reply',async()=>{
+            if(!confirm('Delete your reply? Any responses to it will remain.'))return;
+            remove.disabled=true;
+            try{
+              await update({action:'delete_reply',id:clubId,topicId:id,replyId:key});
+              if(editor?.id===id&&editor.key===key)editor=undefined;
+              folded.delete(key);
+              if(!isCurrent(clubId))return;
+              render();focusAfter('#club-discussion-'+CSS.escape(String(id))+' button');say('Reply deleted.');
+            }catch(error){
+              say(error?.message||'Couldn’t delete that reply. Try again.');remove.disabled=false;
+            }
+          });
+          buttons.append(remove);
+        }
+        item.append(buttons,slot,editSlot);
         if(depth<24&&branches.has(key)){
           const list=node('ol','','general-reply-tree');
           for(const child of branches.get(key)){const result=row(child,depth+1);if(result)list.append(result);}

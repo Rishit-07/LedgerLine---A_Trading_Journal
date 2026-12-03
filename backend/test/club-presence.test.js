@@ -29,10 +29,14 @@ test('ephemeral markers are room-specific, expire, and cannot be cleared by a pr
 
 test('only authenticated current members can report or read roster-scoped presence',async()=>{
   const roster=new Map([[a,new Set(['amy','bob'])],[b,new Set(['chloe'])]]);
+  const sharing=new Set();
   const pool={query:async(sql,[room,uid,ids])=>{
+    if(sql.startsWith('SELECT EXISTS'))return {rows:[{enabled:sharing.has(room)}]};
+    if(sql.startsWith('INSERT')){sharing.add(room);return {rows:[]};}
+    if(sql.startsWith('DELETE')){sharing.delete(room);return {rows:[]};}
     assert.match(sql,/JOIN viewer v USING\(club_id\)/);
     const allowed=roster.get(room)?.has(uid)===true;
-    return {rows:[{allowed,ids:allowed?ids.filter(id=>roster.get(room).has(id)):[]}]};
+    return {rows:[{allowed,sharing:sharing.has(uid),ids:allowed?ids.filter(id=>roster.get(room).has(id)&&sharing.has(id)):[]}]};
   }};
   const handler=createClubPresenceHandler(pool,async(req,res)=>{
     if(req.uid)return {uid:req.uid};
@@ -49,9 +53,19 @@ test('only authenticated current members can report or read roster-scoped presen
   assert.equal((await poll(null,a,'read',['amy']))[0],401);
   assert.equal((await poll('chloe',a,'online',['amy']))[0],403);
   assert.deepEqual(await poll('amy',a,'read',['amy','bob','chloe']),[200,{online:[]}]);
+  assert.deepEqual(await call('bob',{action:'get_preference'}),[200,{enabled:false}]);
+  assert.deepEqual(await poll('bob',a,'online',['bob']),[200,{online:[]}]);
+  assert.deepEqual(await call('bob',{action:'set_preference',enabled:'true'}),[400,{error:'Choose whether to show your online status.'}]);
+  assert.deepEqual(await call('bob',{action:'set_preference',enabled:true,uid:'amy'}),[200,{enabled:true}]);
+  assert.deepEqual(await call('amy',{action:'get_preference'}),[200,{enabled:false}]);
   assert.deepEqual(await poll('bob',a,'online',['bob']),[200,{online:['bob']}]);
   assert.deepEqual(await poll('amy',a,'read',['amy','bob','chloe','bob']),[200,{online:['bob']}]);
   assert.equal((await poll('amy',a,'read',Array(81).fill('bob')))[0],400);
+  assert.deepEqual(await call('bob',{action:'set_preference',enabled:false}),[200,{enabled:false}]);
+  assert.deepEqual(await poll('amy',a,'read',['bob']),[200,{online:[]}]);
+  await call('bob',{action:'set_preference',enabled:true});
+  assert.deepEqual(await poll('amy',a,'read',['bob']),[200,{online:[]}]);
+  await poll('bob',a,'online',['bob']);
   roster.get(a).delete('bob');
   assert.deepEqual(await poll('amy',a,'read',['bob']),[200,{online:[]}]);
   assert.deepEqual(await poll('bob',a,'clear'),[200,{online:[]}]);

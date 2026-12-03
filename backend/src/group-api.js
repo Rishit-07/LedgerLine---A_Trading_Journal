@@ -13,7 +13,7 @@ export function groupHandler(pool,authenticate,kind) {
     let db;
     try {
       const params=new URL(request.url,'http://localhost').searchParams;
-      const replyMedia=params.get('replyMedia');
+      const replyMedia=params.get('replyMedia'),clubImage=params.get('clubImage');
       const id=params.get('id'), banner=params.get('banner'), media=params.get('media'), memberPreview=params.get('memberPreview');
       if(kind==='club'&&request.method==='GET'&&params.get('myPosts')==='1'){
         const options=myPostsOptions(params);
@@ -33,7 +33,7 @@ export function groupHandler(pool,authenticate,kind) {
         const {error,data}=await readJson(request,kind==='club'?clubJsonLimit:8192);
         if(error||!data||typeof data!=='object'||Array.isArray(data))return send(response,error??400,{error:'Check the form details.'});
         input={action:'create',...data};
-        if(kind==='club'&&(input.banner!=null||input.media!=null)&&!uploadLimit(claims.uid).allowed)
+        if(kind==='club'&&(input.banner!=null||input.media!=null||input.clubImage!=null)&&!uploadLimit(claims.uid).allowed)
           return send(response,429,{error:'Too many uploads. Wait a minute and try again.'});
         if(kind==='club')input=await prepareClubUploads(input);
       }
@@ -41,7 +41,7 @@ export function groupHandler(pool,authenticate,kind) {
       await db.query('BEGIN');
       const store=groupStore(async(sql,values)=>(await db.query(sql,values)).rows,kind);
       const data=input?await store.change(claims.uid,input)
-        :kind==='club'&&(banner!==null||media!==null||replyMedia!==null)?await store.getUpload(claims.uid,{banner,media,replyMedia,id})
+        :kind==='club'&&(banner!==null||media!==null||replyMedia!==null||clubImage!==null)?await store.getUpload(claims.uid,{banner,media,replyMedia,clubImage,id})
         :await store.groups(claims.uid,id);
       await db.query('COMMIT');
       send(response,200,data);

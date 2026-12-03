@@ -49,7 +49,7 @@ export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved 
     submit.classList.toggle('btn-primary', !broken);
     submit.classList.toggle('btn-secondary', broken);
     submit.classList.toggle('ql-warn', broken);
-    submitLabel.textContent = broken ? 'Save with broken rule' : 'Save trade';
+    submitLabel.textContent = broken ? 'Hold to save with broken rule' : 'Hold to save trade';
   }
 
   function updateDetails() {

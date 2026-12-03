@@ -130,7 +130,8 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
     clubUI?.memberPreviews?.clear();
     list.replaceChildren(...rows.map(g=>{
       const article=node('article','','n-out ws-card community-person');
-      const head=node('header');head.append(communityAvatar(g.name),node('h2',g.name));
+      const head=node('header'),mark=communityAvatar(g.name);head.append(mark,node('h2',g.name));
+      clubUI?.decorateImage?.(mark,g);
       if(clubUI){
         article.classList.add('club-discovery-card');
         article.dataset.clubCardState=g.owner?'managed':g.joined?'joined':'discover';
@@ -176,6 +177,7 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
     const meta=find('[data-club-meta]');
     const initials=group?.name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase();
     mark.textContent=initials??'';
+    clubUI?.decorateImage?.(mark,group);
     meta.textContent=group?[group.location||'Global',group.members+' '+(group.members===1?'member':'members'),...(clubUI?[]:[group.visibility==='private'?'Private club':'Public club',group.owner?'You host this club':'You’re a member'])].join(' · '):'';
     if(clubUI){
       const badges=find('[data-club-identity-tags]');

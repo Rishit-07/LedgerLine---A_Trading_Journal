@@ -52,6 +52,13 @@ export function groupStore(query,kind){
       FROM (SELECT to_regclass('club_banners') AS banners, to_regclass('club_post_details') AS details) target`,[]);
     return Boolean(row?.enabled);
   }
+  async function clubImagesReady(){
+    if(kind!=='club')return false;
+    const [row]=await query(`SELECT has_table_privilege(rel,'SELECT') AND
+      has_table_privilege(rel,'INSERT') AND has_table_privilege(rel,'UPDATE') AND has_table_privilege(rel,'DELETE') AS enabled
+      FROM (SELECT to_regclass('club_images') AS rel) target`,[]);
+    return Boolean(row?.enabled);
+  }
   async function replyDetailsReady(){
     if(kind!=='club')return false;
     const [row]=await query(`SELECT has_table_privilege(rel,'SELECT') AND
@@ -59,18 +66,27 @@ export function groupStore(query,kind){
       FROM (SELECT to_regclass('club_reply_details') AS rel) target`,[]);
     return Boolean(row?.enabled);
   }
-  async function checkMediaQuota(uid,added,replacing=null) {
+  async function checkMediaQuota(uid,added,replacing=null,replacingImage=null) {
     if(!added)return;
     await query("SELECT pg_advisory_xact_lock(hashtextextended('club-uploads:'||$1,0))",[uid]);
-    const replyDetails=await replyDetailsReady();
+    const replyDetails=await replyDetailsReady(),images=await clubImagesReady();
     const [{ bytes }]=await query(`SELECT
       coalesce((SELECT sum(octet_length(image)) FROM club_banners WHERE uploaded_by=$1 AND club_id IS DISTINCT FROM $2::uuid),0) +
       coalesce((SELECT sum(octet_length(media_data)) FROM club_post_details WHERE uploaded_by=$1),0)
-      ${replyDetails?' + coalesce((SELECT sum(octet_length(content)) FROM club_reply_details WHERE uploaded_by=$1),0)':''} AS bytes`,
-      [uid,replacing]);
+      ${replyDetails?' + coalesce((SELECT sum(octet_length(content)) FROM club_reply_details WHERE uploaded_by=$1),0)':''}
+      ${images?' + coalesce((SELECT sum(octet_length(image)) FROM club_images WHERE uploaded_by=$1 AND club_id IS DISTINCT FROM $3::uuid),0)':''} AS bytes`,
+      images?[uid,replacing,replacingImage]:[uid,replacing]);
     requireField(Number(bytes)+added<=clubMediaQuota,'Your club media limit is 30 MB.',413);
   }
-  async function getUpload(uid,{banner,media,replyMedia=null,id}) {
+  async function getUpload(uid,{banner,media,replyMedia=null,clubImage=null,id}) {
+    if(clubImage!==null){
+      requireField(uuid.test(clubImage)&&await clubImagesReady(),'Club image not found.',404);
+      const [file]=await query(`SELECT 'image/jpeg' AS type, encode(i.image,'base64') AS data FROM club_images i
+        JOIN clubs c ON c.id=i.club_id WHERE c.id=$1 AND (c.visibility='public' OR
+        EXISTS(SELECT 1 FROM club_members m WHERE m.club_id=c.id AND m.user_id=$2))`,[clubImage,uid]);
+      requireField(file,'Club image not found.',404);
+      return file;
+    }
     if(replyMedia!==null){
       requireField(uuid.test(id)&&/^[1-9]\d{0,17}$/.test(replyMedia)&&await replyDetailsReady(),'Club reply attachment not found.',404);
       const [file]=await query(`SELECT d.media_type AS type,d.file_name AS "fileName",encode(d.content,'base64') AS data
@@ -118,6 +134,7 @@ export function groupStore(query,kind){
   }
   async function groups(uid,selectedId=null) {
     const likesEnabled=await likesReady(),mediaEnabled=await mediaReady(),replyDetailsEnabled=await replyDetailsReady();
+    const clubImagesEnabled=mediaEnabled&&await clubImagesReady();
     const selected=uuid.test(selectedId??'')?selectedId:null;
     const followEnabled=kind==='club'&&(await communityFeedStore(query).ready()).available;
     const clubs = await query(`SELECT ${kind==='space'?`c.topic,c.student_level,c.member_cap,c.cohort_start,c.cohort_end,c.space_rules,
@@ -130,6 +147,7 @@ export function groupStore(query,kind){
         OR EXISTS(SELECT 1 FROM club_replies r JOIN club_posts p ON p.id=r.topic_id WHERE p.club_id=c.id AND r.user_id=$1)
       ) AS participated`:''}
       ${mediaEnabled ? ", (c.visibility='public' OR m.user_id IS NOT NULL) AND EXISTS(SELECT 1 FROM club_banners b WHERE b.club_id=c.id) AS banner" : ''}
+      ${clubImagesEnabled ? ", (c.visibility='public' OR m.user_id IS NOT NULL) AND EXISTS(SELECT 1 FROM club_images i WHERE i.club_id=c.id) AS \"hasClubImage\"" : ''}
       FROM ${table} c LEFT JOIN ${kind}_members m ON m.${fk}=c.id AND m.user_id=$1
       WHERE m.user_id IS NOT NULL OR ($2='club' AND (c.visibility='public' OR c.id=$3 OR EXISTS
         (SELECT 1 FROM club_requests pending WHERE pending.club_id=c.id AND pending.user_id=$1)))
@@ -140,7 +158,7 @@ export function groupStore(query,kind){
       ${followEnabled?'m.user_id IS NOT NULL AND EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=t.author_id) AS following,':''}
       EXISTS(SELECT 1 FROM ${kind}_checkins WHERE topic_id=t.id AND user_id=$1) AS checked,
       (SELECT count(*)::int FROM ${kind}_checkins k JOIN ${kind}_members cm ON cm.${fk}=c.id AND cm.user_id=k.user_id WHERE k.topic_id=t.id) AS completions,
-      coalesce((SELECT json_agg(json_build_object('author',rp.display_name,'avatar',${kind==='club'?"CASE WHEN m.user_id IS NOT NULL OR (reply_portfolio.sections->>'photo'='true' AND NOT coalesce((reply_portfolio.sections->'presentation'->'hidden') ? 'hello',false)) THEN encode(rp.profile_picture,'base64') END":"encode(rp.profile_picture,'base64')"},'body',r.body${followEnabled?",'authorUid',CASE WHEN m.user_id IS NOT NULL THEN r.user_id END,'following',m.user_id IS NOT NULL AND EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=r.user_id)":''}${kind==='club'?",'portfolioSlug',reply_portfolio.slug::text,'id',r.id::text,'createdAt',r.created_at":''}${replyDetailsEnabled?",'parentId',reply_details.parent_id::text,'mediaType',reply_details.media_type,'fileName',reply_details.file_name":''}) ORDER BY r.id)
+      coalesce((SELECT json_agg(json_build_object('author',rp.display_name,'avatar',${kind==='club'?"CASE WHEN m.user_id IS NOT NULL OR (reply_portfolio.sections->>'photo'='true' AND NOT coalesce((reply_portfolio.sections->'presentation'->'hidden') ? 'hello',false)) THEN encode(rp.profile_picture,'base64') END":"encode(rp.profile_picture,'base64')"},'body',r.body${followEnabled?",'following',m.user_id IS NOT NULL AND EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=r.user_id)":''}${kind==='club'?",'portfolioSlug',reply_portfolio.slug::text,'id',r.id::text,'createdAt',r.created_at,'authorUid',CASE WHEN m.user_id IS NOT NULL THEN r.user_id END,'you',m.user_id IS NOT NULL AND r.user_id=$1":''}${replyDetailsEnabled?",'parentId',reply_details.parent_id::text,'mediaType',reply_details.media_type,'fileName',reply_details.file_name":''}) ORDER BY r.id)
         FROM ${kind}_replies r JOIN user_profile rp ON rp.user_id=r.user_id
         ${kind==='club'?"LEFT JOIN portfolios reply_portfolio ON reply_portfolio.user_id=r.user_id AND reply_portfolio.visibility='public'":''}
         ${replyDetailsEnabled?'LEFT JOIN club_reply_details reply_details ON reply_details.reply_id=r.id':''}
@@ -185,7 +203,7 @@ export function groupStore(query,kind){
     const [viewer]=kind==='club'?await query(`SELECT user_id AS uid,display_name AS name,encode(profile_picture,'base64') AS avatar
       FROM user_profile WHERE user_id=$1`,[uid]):[];
     return {groups:clubs,topics,members,requests,...(kind==='space'?{mentor:await mentorState(uid)}:{
-      likesEnabled,mediaEnabled,replyDetailsEnabled,replyMediaEnabled:mediaEnabled&&replyDetailsEnabled,followEnabled,viewer,governanceEnabled:tools.governanceEnabled,governance:tools.governance,
+      likesEnabled,mediaEnabled,clubImagesEnabled,replyManagementEnabled:true,replyDetailsEnabled,replyMediaEnabled:mediaEnabled&&replyDetailsEnabled,followEnabled,viewer,governanceEnabled:tools.governanceEnabled,governance:tools.governance,
     })};
   }
   async function change(uid, input) {
@@ -222,13 +240,15 @@ export function groupStore(query,kind){
           INSERT INTO space_members(user_id,space_id) SELECT $1,id FROM created`,[uid,input.name.trim(),input.description.trim(),input.location.trim(),joinMode,input.topic??'General',input.studentLevel??'All levels',cap,start,end,input.spaceRules??'Keep discussions educational.']);
         return groups(uid);
       }
-      if(input.banner){
-        requireField(await mediaReady(),'Club banner uploads are not available yet.',409);
-        await checkMediaQuota(uid,input.banner.bytes.length);
+      if(input.banner||input.clubImage){
+        requireField(await mediaReady(),'Club media uploads are not available yet.',409);
+        if(input.clubImage)requireField(await clubImagesReady(),'Club image uploads are not available yet.',409);
+        await checkMediaQuota(uid,(input.banner?.bytes.length??0)+(input.clubImage?.bytes.length??0));
       }
       const [created]=await query(`WITH created AS (INSERT INTO ${table}(owner_id,name,description,location,join_mode,visibility) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id)
         INSERT INTO ${kind}_members(user_id,${fk}) SELECT $1,id FROM created RETURNING ${fk}::text AS id`,[uid,input.name.trim(),input.description.trim(),input.location.trim(),joinMode,visibility]);
       if(input.banner)await query('INSERT INTO club_banners(club_id,uploaded_by,image) VALUES($1,$2,$3)',[created.id,uid,input.banner.bytes]);
+      if(input.clubImage)await query('INSERT INTO club_images(club_id,uploaded_by,image) VALUES($1,$2,$3)',[created.id,uid,input.clubImage.bytes]);
     } else {
       if(action==='join' && input.code){
         requireField(uuid.test(input.code),'Enter a valid invite code.');
@@ -283,6 +303,24 @@ export function groupStore(query,kind){
           ON CONFLICT(user_id,${fk}) DO UPDATE SET user_id=excluded.user_id RETURNING ${fk}`,[uid,id,kind]);
       } else if(action==='leave') {
         rows=await query(`DELETE FROM ${kind}_members m USING ${table} c WHERE m.user_id=$1 AND m.${fk}=c.id AND c.id=$2 AND $3='${kind}' AND c.owner_id<>$1 RETURNING c.id`,[uid,id,kind]);
+      } else if(kind==='club' && ['edit_reply','delete_reply'].includes(action)){
+        const replyId=input.replyId;
+        requireField(/^[1-9]\d{0,17}$/.test(topicId)&&/^[1-9]\d{0,17}$/.test(replyId),'Choose a valid reply.');
+        const filter=`r.id=$4 AND r.user_id=$1 AND r.topic_id=p.id AND p.club_id=$2 AND p.id=$3
+          AND p.kind='discussion' AND EXISTS(SELECT 1 FROM club_members m WHERE m.club_id=p.club_id AND m.user_id=$1)`;
+        const params=[uid,id,topicId,replyId];
+        if(action==='edit_reply'){
+          requireField(validText(body,600),'Enter a reply of up to 600 characters.');
+          const [owned]=await query(`SELECT r.id FROM club_replies r JOIN club_posts p ON p.id=r.topic_id
+            WHERE ${filter} FOR UPDATE OF r`,params);
+          requireField(owned,'This reply is unavailable or does not belong to you.',404);
+          rows=await query(`UPDATE club_replies r SET body=$5 FROM club_posts p WHERE ${filter}
+            AND r.created_at + interval '15 minutes' > clock_timestamp() RETURNING r.id`,[...params,body.trim()]);
+          requireField(rows.length,'The 15-minute editing window has closed.',409);
+        }else{
+          rows=await query(`DELETE FROM club_replies r USING club_posts p WHERE ${filter} RETURNING r.id`,params);
+          requireField(rows.length,'This reply is unavailable or does not belong to you.',404);
+        }
       } else if(kind==='club' && action==='post_remove'){
         requireField(/^[1-9]\d{0,17}$/.test(topicId),'Choose a valid discussion post.');
         const [post]=await query(`SELECT p.author_id FROM club_posts p
@@ -297,6 +335,15 @@ export function groupStore(query,kind){
             'Your role does not allow you to remove this post.',403);
         }
         rows=await query("DELETE FROM club_posts WHERE id=$1 AND club_id=$2 AND kind='discussion' RETURNING id",[topicId,id]);
+      } else if(kind==='club' && action==='club_image') {
+        requireField(group.owner_id===uid,'Only the club host can change its image.',403);
+        requireField(await mediaReady()&&await clubImagesReady(),'Club image uploads are not available yet.',409);
+        if(input.clubImage){
+          await checkMediaQuota(uid,input.clubImage.bytes.length,null,id);
+          await query(`INSERT INTO club_images(club_id,uploaded_by,image) VALUES($1,$2,$3)
+            ON CONFLICT(club_id) DO UPDATE SET uploaded_by=excluded.uploaded_by,image=excluded.image`,[id,uid,input.clubImage.bytes]);
+        }else await query('DELETE FROM club_images WHERE club_id=$1',[id]);
+        return groups(uid,id);
       } else if(kind==='club' && action==='banner') {
         requireField(group.owner_id===uid,'Only the club host can change its banner.',403);
         requireField(await mediaReady(),'Club banner uploads are not available yet.',409);

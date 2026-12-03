@@ -44,6 +44,13 @@ const createPanel = `<section class="n-out ws-card community-create club-create"
     <section class="club-create-step" data-create-step="2" aria-labelledby="club-cover-step" hidden>
       <h3 id="club-cover-step" tabindex="-1">Finish with a cover</h3>
       <p>Use the LedgerLine cover shown above, or personalize it with your own image.</p>
+      <fieldset class="club-create-banner" data-create-club-image-option hidden>
+        <legend>Club image <span>(optional)</span></legend>
+        <label>Choose club image<input type="file" data-create-club-image-file></label>
+        <p>Choose a JPEG, PNG or WebP up to 512 KB. The image is cropped to a square.</p>
+        <div class="club-image-preview" data-create-club-image-preview></div>
+        <p class="club-dialog-message" role="status" data-create-club-image-status></p>
+      </fieldset>
       <fieldset class="club-create-banner" data-create-banner-option hidden>
         <legend>Club banner <span>(optional)</span></legend>
         <label>Choose banner<input type="file" data-create-banner-file></label>
@@ -107,8 +114,9 @@ const room = `<section class="club-room" data-room aria-labelledby="club-room-he
       <div class="club-head-row">
         <div class="club-head-copy"><p class="club-kicker">Club</p><h2 id="club-room-heading" data-room-title tabindex="-1"></h2>
           <div class="club-identity-tags" data-club-identity-tags></div><p class="club-meta" data-club-meta></p><div class="club-about" data-room-about></div><div class="club-header-members" data-club-header-members></div></div>
-        <div class="club-room-actions"><div class="club-join-actions" data-club-join-actions></div><div data-club-presence-settings></div><div class="club-switch"><label for="club-switch">Your clubs</label><select id="club-switch" data-room-select class="n-in"></select></div>
-        <button class="btn btn-secondary" type="button" data-edit-club-banner hidden>Edit banner</button></div>
+        <div class="club-room-actions"><div class="club-join-actions" data-club-join-actions></div><div class="club-switch"><label for="club-switch">Your clubs</label><select id="club-switch" data-room-select class="n-in"></select></div>
+        <button class="btn btn-secondary" type="button" data-edit-club-banner hidden>Edit banner</button>
+        <button class="btn btn-secondary" type="button" data-edit-club-image hidden>Edit club image</button></div>
       </div>
     </div>
     <nav class="community-tabs club-room-nav" data-room-tabs aria-label="Club sections"></nav>
@@ -151,7 +159,7 @@ export const clubs = {
   bind(page,context) {
     const roomPanels=bindClubPanels(page,context.request);
     const memberPreviews=bindClubMemberPreviews(context.request);
-    const presence=bindClubPresence(page,{request:context.request});
+    const presence=bindClubPresence(page,{request:context.request,viewerUid:context.uid});
     const myPosts=bindMyPosts(page.querySelector('[data-club-my-posts]'),{request:context.request});
     const pick=selector=>page.querySelector(selector);
     const postId=value=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(String(value))?String(value):null;
@@ -201,6 +209,8 @@ export const clubs = {
         const location=clubLocationPicker(form);
         const banner=form.querySelector('[data-create-banner-file]'),option=form.querySelector('[data-create-banner-option]');
         filePreview(banner,page.querySelector('[data-create-banner-preview]'),form.querySelector('[data-create-banner-status]'),'photo','Selected club banner preview');
+        const image=form.querySelector('[data-create-club-image-file]'),imageOption=form.querySelector('[data-create-club-image-option]');
+        filePreview(image,form.querySelector('[data-create-club-image-preview]'),form.querySelector('[data-create-club-image-status]'),'clubImage','Selected club image preview');
         const steps=[...form.querySelectorAll('[data-create-step]')];
         const indicators=[...form.querySelectorAll('[data-create-indicator]')];
         const next=form.querySelector('[data-next-create]'),back=form.querySelector('[data-step-back]');
@@ -217,7 +227,7 @@ export const clubs = {
           form.querySelector('[data-club-access-summary]').textContent=publicClub
             ?'Listed in Discover. People can read public discussions and join instantly to participate.'
             :'Unlisted. Share an invitation so people can request to join. Only approved members can read or post.';
-          option.hidden=!data.mediaEnabled;
+          option.hidden=!data.mediaEnabled;imageOption.hidden=!data.clubImagesEnabled;
           form.querySelector('[data-create-default-cover]').hidden=Boolean(data.mediaEnabled);
         };
         back.onclick=()=>go(step-1,true);
@@ -232,6 +242,7 @@ export const clubs = {
           return submit(e,status,async values=>{
             const payload={...values,location:location.value(),joinMode:values.visibility==='private'?'request':'open',action:'create'};
             if(data.mediaEnabled&&banner.files[0])payload.banner=await encodeUpload(banner.files[0],'photo');
+            if(data.clubImagesEnabled&&image.files[0])payload.clubImage=await encodeUpload(image.files[0],'clubImage');
             await update(payload);created();return 'Created '+values.name+'.';
           });
         };

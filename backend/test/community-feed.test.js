@@ -131,6 +131,16 @@ test('Community API keeps authenticated content, reactions, bookmarks, filters a
     assert.equal(discussion.replies.find(r=>r.id===child).parentId,parent);
     assert.equal(discussion.replies.find(r=>r.id===parent).portfolioSlug,sharedSlug);
     assert.equal(discussion.replies.find(r=>r.id===child).portfolioSlug,null);
+    const edit={action:'edit_reply',id:child,body:'Edited reply.'};
+    assert.equal((await post('alice',edit)).status,404);
+    assert.equal((await post('bob',{...edit,body:''})).status,400);
+    await ok(post('bob',edit));
+    const edited=await ok(get('bob','?id='+question));
+    assert.equal(edited.replyEditingEnabled,true);
+    assert.equal(edited.replies.find(r=>r.id===child).body,'Edited reply.');
+    assert.equal(edited.replies.find(r=>r.id===child).createdAt,discussion.replies.find(r=>r.id===child).createdAt);
+    await query("UPDATE community_feed_replies SET created_at=now()-interval '15 minutes' WHERE id=$1",[child]);
+    assert.equal((await post('bob',edit)).status,409);
     assert.equal((await post('bob',{action:'delete_reply',id:parent})).status,404);
     assert.equal((await post('bob',{action:'delete_post',id:one})).status,404);
     await ok(post('alice',{action:'delete_reply',id:parent}));

@@ -367,7 +367,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
    if(searchOpen)main.append(historySearch(t));
    if(historyView){
-    const banner=node('div','','ch-history-bar');banner.append(node('span','Viewing message history'),iconBtn('','Back to latest','',()=>{
+    const banner=node('div','','ch-history-bar');banner.append(node('span','Viewing message history'),iconBtn('back','Back to latest','',()=>{
      historyView=null;searchOpen=false;renderThread(t);const log=main.querySelector('.ch-log');log.scrollTop=log.scrollHeight;void paintThread(true);
     },'ch-pill'));main.append(banner);
    }

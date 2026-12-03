@@ -10,6 +10,7 @@ export function createClubPresenceStore({now=Date.now,limit=5000}={}) {
   // One short-lived marker per user, in memory only. A new club/tab replaces their old marker.
   const markers=new Map();
   return {
+    forget(uid) { markers.delete(uid); },
     clear(uid,room,visit) {
       const marker=markers.get(uid);
       if(marker?.room===room&&marker.visit===visit)markers.delete(uid);
@@ -43,6 +44,23 @@ export function createClubPresenceHandler(pool,authenticate,{now=Date.now}={}) {
     const {data,error}=await readJson(req,12_000);
     if(error)return send(res,error,{error:'Invalid Clubs presence request.'});
     const {club,visit,action,ids=[]}=data??{};
+    if(action==='get_preference'||action==='set_preference'){
+      if(action==='set_preference'&&typeof data.enabled!=='boolean')
+        return send(res,400,{error:'Choose whether to show your online status.'});
+      if(!rate(claims.uid).allowed)return send(res,429,{error:'Please wait before changing Clubs presence again.'});
+      try{
+        if(action==='get_preference'){
+          const {rows:[row]}=await pool.query('SELECT EXISTS(SELECT 1 FROM club_presence_preferences WHERE user_id=$1) AS enabled',[claims.uid]);
+          return send(res,200,{enabled:row?.enabled===true});
+        }
+        if(data.enabled)await pool.query('INSERT INTO club_presence_preferences (user_id) VALUES ($1) ON CONFLICT DO NOTHING',[claims.uid]);
+        else{
+          await pool.query('DELETE FROM club_presence_preferences WHERE user_id=$1',[claims.uid]);
+          markers.forget(claims.uid);
+        }
+        return send(res,200,{enabled:data.enabled});
+      }catch{return send(res,503,{error:'Club online status is temporarily unavailable.'});}
+    }
     if(!validId(club)||!validId(visit)||!['read','online','clear'].includes(action)||
         !Array.isArray(ids)||ids.length>80||!ids.every(validUid))return send(res,400,{error:'Invalid Clubs presence request.'});
     const room=club.toLowerCase();
@@ -55,15 +73,18 @@ export function createClubPresenceHandler(pool,authenticate,{now=Date.now}={}) {
       const {rows:[row]}=await pool.query(`WITH viewer AS MATERIALIZED (
         SELECT club_id FROM club_members WHERE club_id=$1 AND user_id=$2
       )
-      SELECT EXISTS(SELECT 1 FROM viewer) AS allowed, ARRAY(
-        SELECT m.user_id FROM club_members m JOIN viewer v USING(club_id)
-        WHERE m.user_id=ANY($3::text[])
-      ) AS ids`,[room,claims.uid,[...new Set(ids)]]);
+      SELECT EXISTS(SELECT 1 FROM viewer) AS allowed,
+        EXISTS(SELECT 1 FROM club_presence_preferences WHERE user_id=$2) AS sharing,
+        ARRAY(
+          SELECT m.user_id FROM club_members m JOIN viewer v USING(club_id)
+          JOIN club_presence_preferences p ON p.user_id=m.user_id
+          WHERE m.user_id=ANY($3::text[])
+        ) AS ids`,[room,claims.uid,[...new Set(ids)]]);
       if(!row?.allowed){
         markers.clear(claims.uid,room,visit);
         return send(res,403,{error:'Join this club to view presence.'});
       }
-      if(action==='online')markers.heartbeat(claims.uid,room,visit);
+      if(action==='online'&&row.sharing)markers.heartbeat(claims.uid,room,visit);
       return send(res,200,{online:markers.online(room,row.ids)});
     }catch{return send(res,503,{error:'Clubs presence is temporarily unavailable.'});}
   };

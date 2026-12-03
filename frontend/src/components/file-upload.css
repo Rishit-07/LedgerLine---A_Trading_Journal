@@ -328,3 +328,69 @@
 .fu-root [hidden] {
   display: none !important;
 }
+
+/* Compact treatment for existing file inputs; full-size uploaders keep their own layout. */
+.fu-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  padding: 9px 12px;
+  border: 1px dashed color-mix(in srgb, var(--ink) 25%, var(--track));
+  border-radius: 13px;
+  background: var(--surface, var(--bg));
+  text-align: start;
+  cursor: pointer;
+}
+html:root body .fu-field > input.fu-field-native {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.fu-field:hover,
+.fu-field[data-dragging] {
+  border-color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 7%, var(--bg));
+}
+.fu-field:has(> input:focus-visible) {
+  outline: 3px solid var(--acc);
+  outline-offset: 3px;
+}
+.fu-field[data-rejected], .fu-field:has(> input[aria-invalid="true"]) {
+  border-color: var(--neg, var(--ink));
+}
+.fu-field[data-rejected] .fu-field-status {
+  color: var(--neg-text, var(--ink));
+}
+.fu-field:has(> input:disabled) { opacity: .55; cursor: not-allowed; }
+.fu-field-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--acc) 11%, var(--bg));
+  color: var(--acc);
+}
+.fu-field-icon svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fu-field-copy { display: grid; gap: 3px; min-width: 0; }
+.fu-field-title { color: var(--ink); font-size: .83rem; font-weight: 650; line-height: 1.2; }
+.fu-field-status { color: var(--sub); font-size: .75rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }

@@ -2,7 +2,7 @@ import { appendFormattedText, formattedParts, normalizeHashtag } from '../commun
 import { memberAvatar, memberName } from './member-identity.js';
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
 import { renderReplyAttachment } from './media.js';
-import { inlineReply } from './inline-reply.js';
+import { inlineReply, replyEditControl } from './inline-reply.js';
 import './general-feed.css';
 
 const endpoint='/api/community-feed';
@@ -22,6 +22,8 @@ const icons={
   insightful:'M9 18h6m-5 3h4m-5-6a6 6 0 1 1 6 0v1h-6v-1z',
   well_said:'M5 6h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm3 4h2m4 0h2',
   agree:'M5 12l4 4L19 6',
+  edit:'M4 20h4L20 8l-4-4L4 16v4zm9-12 4 4',
+  delete:'M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5',
   collapse:'M5 12h14',
   expand:'M12 5v14M5 12h14',
   file:'M7 3h7l5 5v13H7zM14 3v5h5',
@@ -45,7 +47,7 @@ const own=(item,viewer)=>Boolean(item.you||(viewer?.uid&&item.authorUid===viewer
 export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvailability}){
   let selectedTag=normalizeHashtag(new URLSearchParams(window.location.search).get('tag')),hashtags=[];
   let filter=selectedTag?'popular':'latest',page=1,hasMore=false,posts=[],viewer=null,available=true,started=false,dead=false,generation=0;
-  let threadId='',detail=null,replyPage=1,hasMoreReplies=false,replies=[],social=false,repliesMedia=false,replySort='best',participated=true;
+  let threadId='',detail=null,replyPage=1,hasMoreReplies=false,replies=[],social=false,repliesMedia=false,replySort='best',participated=true,replyEditing=false;
   let editor=null;
   const collapsed=new Set();
   let returnFocus;
@@ -415,18 +417,29 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       if(social)actions.append(votes(reply,'reply'));
       const target={post:threadId,parent:reply};
       actions.append(replyControl(target,participated?'Reply':'Join discussion'),fold);
+      const editSlot=node('div','','inline-reply-slot');
       if(own(reply,viewer)){
-        const del=control('Delete',event=>{
+        if(replyEditing){
+          const edit=replyEditControl({reply,slot:editSlot,maxLength:2000,announce,makeButton:(label,callback)=>control(label,callback,'edit'),
+            publish:body=>request(endpoint,'POST',{action:'edit_reply',id:reply.id,body}),
+            done:async()=>{
+              const origin=threadId;await refresh({quiet:true});
+              if(origin===threadId){restoreFocus('edit',reply.id);announce('Reply updated.');}
+            }
+          });
+          if(edit){edit.dataset.generalOp='edit';actions.append(edit);}
+        }
+        const del=control('Delete reply',event=>{
           const trigger=event.currentTarget;
-          confirmRemoval('Delete this reply?','This removes your reply from the discussion.',()=>mutate(reply,'delete',trigger,async()=>{
+          confirmRemoval('Delete this reply?','This removes your reply, but keeps any responses to it.',()=>mutate(reply,'delete',trigger,async()=>{
             await request(endpoint,'POST',{action:'delete_reply',id:reply.id});return 'Reply deleted.';
           }),trigger);
-        });
+        },'delete');
         actions.append(del);
       }
       card.append(actions);
       if(social)card.append(reactionBar(reply,'reply'));
-      card.append(editorSlot(target));li.append(card);
+      card.append(editorSlot(target),editSlot);li.append(card);
       if(depth<24&&groups.get(id)?.length){
         const branch=node('ol','','general-reply-tree');
         for(const child of groups.get(id)){const nested=itemFor(child,depth+1);if(nested)branch.append(nested);}
@@ -469,7 +482,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       if(dead||selected!==generation)return;
       if(result?.available===false){onAvailability?.({enabled:false,mediaEnabled:false});body.replaceChildren(backControl(),stateCard('General feed is not available yet'));return;}
       if(!result?.post){body.replaceChildren(backControl(),stateCard('Post unavailable','It may have been removed.'));return;}
-      detail=result.post;viewer=result.viewer??viewer;participated=result.participated??true;social=Boolean(result.socialEnabled);repliesMedia=social&&Boolean(result.mediaEnabled);
+      detail=result.post;viewer=result.viewer??viewer;replyEditing=Boolean(result.replyEditingEnabled);participated=result.participated??true;social=Boolean(result.socialEnabled);repliesMedia=social&&Boolean(result.mediaEnabled);
       if(typeof result.mediaEnabled==='boolean')onAvailability?.({enabled:true,mediaEnabled:result.mediaEnabled});replyPage=result.replyPage??requested;hasMoreReplies=Boolean(result.hasMoreReplies);
       const incoming=Array.isArray(result.replies)?result.replies:[];
       if(append){const known=new Set(replies.map(item=>postId(item.id)));replies.push(...incoming.filter(item=>!known.has(postId(item.id))));}

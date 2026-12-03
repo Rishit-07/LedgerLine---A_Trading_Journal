@@ -260,7 +260,7 @@
 .club-create-location [data-club-location-retry] { justify-self:start; }
 
 .club-header-members { margin-top:12px; }
-.club-header-members:empty, .club-join-actions:empty, [data-club-presence-settings]:empty { display:none; }
+.club-header-members:empty, .club-join-actions:empty { display:none; }
 .club-header-members .club-member-stack { gap:5px; }
 .club-header-members .club-member-stack h3 { font-size:.8rem; color:var(--sub); }
 .club-header-members .club-member-stack-row > .btn { white-space:normal; }
@@ -269,3 +269,8 @@
 .clubs-hub .club-follow.btn { padding:3px 9px; min-height:23px; font-size:.72rem; line-height:1.15; box-shadow:none; background:var(--club-soft); color:var(--acc); }
 .clubs-hub .club-follow[aria-pressed="true"] { color:var(--ink); background:var(--track); }
 @media (hover:none) { .clubs-hub .club-follow.btn { min-height:40px; } }
+
+.club-image-mark { position:relative; overflow:hidden; }
+.club-image-layer { position:absolute; inset:0; }
+.club-image-layer img,.club-image-preview img { display:block; width:100%; height:100%; object-fit:cover; }
+.club-image-preview:not(:empty) { width:76px; aspect-ratio:1; border-radius:15px; overflow:hidden; }

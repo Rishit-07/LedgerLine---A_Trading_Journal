@@ -1,3 +1,4 @@
+import {bindClubImages,clubImageDialog} from './club-image.js';
 import { bindPostDraftPreview, postDraftPreviewMarkup } from './draft-preview.js';
 import { playClubReveal } from './motion.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
@@ -44,6 +45,8 @@ export const dialogs=`<dialog class="n-out club-dialog" aria-labelledby="club-po
 </dialog>`;
 
 export function bindClubPanels(page,request){
+  page.insertAdjacentHTML('beforeend',clubImageDialog);
+  const images=bindClubImages(page,request);
   const pick=q=>page.querySelector(q),post=pick('[data-club-post-dialog]'),banner=pick('[data-club-banner-dialog]');
   const postForm=pick('[data-club-post-form]'),bannerForm=pick('[data-club-banner-form]');
   const postInput=pick('[data-post-file]'),bannerInput=pick('[data-edit-banner-file]');
@@ -172,6 +175,7 @@ export function bindClubPanels(page,request){
   },{rootMargin:'80px'}):null;
   if(observeDirectory)window.addEventListener('pagehide',()=>observeDirectory.disconnect(),{once:true});
   return {
+    decorateImage:images.decorate,
     decorateCover(cover,group){
       if(!group.banner)return;
       const raster=node('div','','club-card-raster');raster.setAttribute('aria-hidden','true');
@@ -180,7 +184,7 @@ export function bindClubPanels(page,request){
       else queueMicrotask(()=>loadDirectoryBanner(raster,group));
     },
     paint(next){
-      state=next;
+      state=next;images.paint(state);
       const viewer=state.data.viewer??{},name=viewer.name||page.querySelector('[data-account-name]')?.textContent?.trim()||'Your LedgerLine profile';
       for(const avatar of page.querySelectorAll('[data-club-post-avatar], [data-club-home-avatar]')) avatar.replaceChildren(communityAvatar(name,viewer.avatar));
       pick('[data-club-home-name]').textContent=name;

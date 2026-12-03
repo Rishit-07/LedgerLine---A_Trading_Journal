@@ -212,3 +212,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## My posts
 - Clubs adds an author-only, newest-first view spanning the General feed and accessible club posts. Every card names its source and links back to the original post.
+
+## File pickers
+- Exposed file inputs use a vanilla adaptation of [chatcn Drop Zone on 21st.dev](https://21st.dev/@aadixc0de/components/drop-zone) (MIT), styled with Ledgerline tokens. Native keyboard selection, existing upload checks and already-custom attachment buttons are preserved.

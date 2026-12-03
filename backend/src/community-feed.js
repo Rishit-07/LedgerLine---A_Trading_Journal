@@ -146,7 +146,7 @@ export function communityFeedStore(query) {
       LEFT JOIN portfolios portfolio ON portfolio.user_id=r.author_uid AND portfolio.visibility='public'
       ${socialEnabled ? 'LEFT JOIN community_feed_reply_media rm ON rm.reply_id=r.id' : ''}
       WHERE r.post_id=$2 ORDER BY r.created_at,r.id LIMIT $3 OFFSET $4`, [uid, id, REPLY_SIZE + 1, (replyPage - 1) * REPLY_SIZE]);
-    return { post, socialEnabled, mediaEnabled, participated: await hasParticipated(uid), replies: rows.slice(0, REPLY_SIZE), replyPage, hasMoreReplies: rows.length > REPLY_SIZE && replyPage < MAX_PAGE };
+    return { post, socialEnabled, mediaEnabled, replyEditingEnabled:true, participated: await hasParticipated(uid), replies: rows.slice(0, REPLY_SIZE), replyPage, hasMoreReplies: rows.length > REPLY_SIZE && replyPage < MAX_PAGE };
   }
 
   async function media(uid, id) {
@@ -270,8 +270,17 @@ export function communityFeedStore(query) {
       return { ok: true, id };
     }
 
-    requireField(['reply','like','save','delete_post','delete_reply'].includes(action), 'Choose a valid Community action.');
-    const id = idOf(input.id, action === 'delete_reply' ? 'reply' : 'post');
+    requireField(['reply','like','save','delete_post','delete_reply','edit_reply'].includes(action), 'Choose a valid Community action.');
+    const id = idOf(input.id, ['delete_reply','edit_reply'].includes(action) ? 'reply' : 'post');
+    if (action === 'edit_reply') {
+      const body = text(input.body, 2000, 'Reply', true);
+      const [owned] = await query('SELECT 1 FROM community_feed_replies WHERE id=$1 AND author_uid=$2 FOR UPDATE',[id,uid]);
+      requireField(owned,'This reply is unavailable or does not belong to you.',404);
+      const [updated] = await query(`UPDATE community_feed_replies SET body=$3 WHERE id=$1 AND author_uid=$2
+        AND created_at + interval '15 minutes' > clock_timestamp() RETURNING id`,[id,uid,body]);
+      requireField(updated,'The 15-minute editing window has closed.',409);
+      return { ok:true,id };
+    }
     if (action === 'delete_post' || action === 'delete_reply') {
       const target = action === 'delete_post' ? 'community_feed_posts' : 'community_feed_replies';
       const [removed] = await query(`DELETE FROM ${target} WHERE id=$1 AND author_uid=$2 RETURNING id`, [id, uid]);

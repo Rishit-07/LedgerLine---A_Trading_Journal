@@ -18,7 +18,7 @@ export function filePicker(request){
     if(file.size>MAX){failed.push(file.name+' (over 3 MB)');continue;}
     try{await request('/api/ticket-files','POST',{ticket,name:file.name,data:await toBase64(file)});}catch(e){failed.push(file.name+' ('+e.message+')');}
    }
-   input.value='';return failed;
+   input.value='';input.dispatchEvent(new Event('change', { bubbles:true }));return failed;
   }};
 }
 
