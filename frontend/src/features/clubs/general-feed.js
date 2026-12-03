@@ -18,6 +18,10 @@ const icons={
   arrow:'M19 12H5m7-7-7 7 7 7',
   up:'M6 15l6-6 6 6',
   down:'M6 9l6 6 6-6',
+  helpful:'M7 10v10H4V10h3zm0 9h10a2 2 0 0 0 2-1.6l1-5A2 2 0 0 0 18 10h-4l.6-3.8A2 2 0 0 0 12.7 4H12l-4 6H7',
+  insightful:'M9 18h6m-5 3h4m-5-6a6 6 0 1 1 6 0v1h-6v-1z',
+  well_said:'M5 6h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm3 4h2m4 0h2',
+  agree:'M5 12l4 4L19 6',
   collapse:'M5 12h14',
   expand:'M12 5v14M5 12h14',
   file:'M7 3h7l5 5v13H7zM14 3v5h5',
@@ -206,7 +210,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     const row=node('div','','general-reactions');row.setAttribute('role','group');row.setAttribute('aria-label','Reactions');
     for(const [key,label] of reactionSet){
       const mine=(item.myReactions??[]).includes(key),count=Number(item.reactions?.[key])||0;
-      const chip=operation(item,'react-'+key,async()=>{await request(endpoint,'POST',{action:'react',target,id:item.id,reaction:key,enabled:!mine});return '';},null,mine,label+(count?' · '+count:''));
+      const chip=operation(item,'react-'+key,async()=>{await request(endpoint,'POST',{action:'react',target,id:item.id,reaction:key,enabled:!mine});return '';},key,mine,label+(count?' · '+count:''));
       chip.classList.add('general-reaction');chip.setAttribute('aria-label',label+', '+tally(count,'person','people')+(mine?', selected':''));
       row.append(chip);
     }
