@@ -1,3 +1,4 @@
+import { tourReplayDestination, tourRequestFor } from '../../tour-replay.js';
 import { bindWorkspaceGuide } from '../../pages/workspace-guide.js';
 // The admin console: its own entry, its own sidebar, none of the trading app around it.
 // Only the reviewer account gets in; anyone else sees the same "not found" page as any unknown address.
@@ -44,7 +45,7 @@ export async function renderAdminConsole(path, landing) {
   } finally { clearTimeout(sessionTimer); }
   const user = auth.currentUser;
   if (!user || user.emailVerified !== true) {
-    location.replace('/auth?next=' + encodeURIComponent(path));
+    location.replace('/auth?next=' + encodeURIComponent(tourReplayDestination(path, location.search) ?? path));
     return;
   }
   const { authenticatedRequest } = await import('../../auth.js');
@@ -111,7 +112,7 @@ export async function renderAdminConsole(path, landing) {
   }
   try {
     await screen.bind(page, { data, request, save: (details) => request(endpoint, 'POST', details), reload: () => request(endpoint, 'GET'), uid: user.uid });
-    bindWorkspaceGuide(page,path,request);
+    bindWorkspaceGuide(page,path,tourRequestFor(user,request));
   } catch (error) {
     status.textContent = error.message || 'Something went wrong.';
   }

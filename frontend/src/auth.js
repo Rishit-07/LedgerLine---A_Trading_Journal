@@ -1,3 +1,4 @@
+import { tourReplayDestination, tourRequestFor } from './tour-replay.js';
 import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
 import {clubInviteDestination,clubInvitePageHash} from './features/clubs/invite-route.js';
 import {avatarUrl} from './pages/profile-picture.js';
@@ -345,8 +346,10 @@ async function enterVerified(page, user, next) {
   const invite = next.startsWith('/dashboard?') ? streakInviteCode(next.slice('/dashboard'.length)) : '';
   const subscription=subscriptionNext(next);
   const club=clubInviteDestination(next);
-  const destination = account?.admin === true ? '/admin' : account?.onboardingCompleted === false
-    ? (club?'/onboarding'+club.slice('/clubs'.length):subscription?'/onboarding?'+new URLSearchParams({next:subscription}):streakInvitePath('/onboarding',invite)) : (subscription??next);
+  const replay = tourReplayDestination('/dashboard', next.split('?')[1]);
+  const adminNext = tourReplayDestination('/admin', next.split('?')[1]) ?? '/admin';
+  const destination = account?.admin === true ? adminNext : account?.onboardingCompleted === false
+    ? (club?'/onboarding'+club.slice('/clubs'.length):subscription?'/onboarding?'+new URLSearchParams({next:subscription}):replay?'/onboarding?'+new URLSearchParams({next:replay}):streakInvitePath('/onboarding',invite)) : (subscription??next);
   showWelcome(page, { displayName: account?.displayName || user.displayName }, destination);
 }
 
@@ -363,7 +366,8 @@ export async function renderAccountPage(path, landing, appPages) {
     const destination = parameters.get('next');
     const invite = destination?.startsWith('/dashboard?') ? streakInviteCode(destination.slice('/dashboard'.length)) : '';
     const club = destination==='/clubs'?clubInvitePageHash(destination,location.hash):'';
-    const next = club?'/clubs'+club:subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
+    const [nextPath, nextQuery] = (destination ?? '').split('?', 2);
+    const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
       ? destination : streakInvitePath('/dashboard',invite));
     if (user?.emailVerified === true) location.replace(next);
     else if (user) verifyEmail(landing, user, next, false);
@@ -373,11 +377,12 @@ export async function renderAccountPage(path, landing, appPages) {
 
   const invite = ['/dashboard', '/onboarding'].includes(path) ? streakInviteCode(location.search) : '';
   const setupNext=path==='/onboarding'?new URLSearchParams(location.search).get('next'):null;
+  const setupReplay = setupNext?.startsWith('/dashboard?') ? tourReplayDestination('/dashboard', setupNext.split('?')[1]) : null;
   const club = clubInvitePageHash(path,location.hash);
-  const dashboardDestination=(club?'/clubs'+club:null)??subscriptionNext(setupNext)??(['billing','subscriptions'].includes(setupNext)?subscriptionsPath:streakInvitePath('/dashboard',invite));
+  const dashboardDestination=(club?'/clubs'+club:null)??setupReplay??subscriptionNext(setupNext)??(['billing','subscriptions'].includes(setupNext)?subscriptionsPath:streakInvitePath('/dashboard',invite));
   const requestedSubscription=path===subscriptionsPath?subscriptionNext(path+location.search+location.hash):null;
   if (user?.emailVerified !== true) {
-    const next = requestedSubscription ?? (invite ? dashboardDestination : path === '/dashboard' && location.hash === '#streak' ? '/dashboard#streak' : path);
+    const next = tourReplayDestination(path, location.search) ?? requestedSubscription ?? (invite ? dashboardDestination : path === '/dashboard' && location.hash === '#streak' ? '/dashboard#streak' : path);
     location.replace(signInPath(club?'/clubs'+club:next));
     return;
   }
@@ -393,7 +398,7 @@ export async function renderAccountPage(path, landing, appPages) {
   }).finally(() => { wakingNotice?.remove(); });
   // The admin account lives in the admin console, not in the trading app.
   if (account.admin === true) {
-    location.replace('/admin');
+    location.replace(tourReplayDestination('/admin', location.search) ?? '/admin');
     return;
   }
   if (path === '/onboarding') {
@@ -417,7 +422,7 @@ export async function renderAccountPage(path, landing, appPages) {
   }
 
 
-  const request = (route, method, body) => authenticatedRequest(user, route, method, body);
+  const request = tourRequestFor(user, (route, method, body) => authenticatedRequest(user, route, method, body));
   // Once per browser session, over the page while it loads: the opening screen with real counts.
   try { if (!sessionStorage.getItem('ledgerline-opened')) void import('./features/screens/opening.js').then(({ showOpening }) => showOpening(request)).catch(() => {}); } catch { /* storage blocked: skip it */ }
   void import('./features/ledger-bot/index.js').then(({ startLedgerBot }) => startLedgerBot({ request, path })).catch(() => {});

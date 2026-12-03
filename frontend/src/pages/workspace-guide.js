@@ -41,7 +41,10 @@ export function bindWorkspaceGuide(page,path,request) {
     if(!head.isConnected)return;
     try {
       const result=await request('/api/workspace-tour','POST',{page:path});
-      if(result?.show===true&&head.isConnected)head.after(guide);
+      if(result?.show===true&&head.isConnected){
+        if(result.replay)kicker.textContent='Tour preview';
+        head.after(guide);
+      }
     } catch {/* Optional guidance never prevents the page from working. */}
   }
   if(document.hidden)document.addEventListener('visibilitychange',show);
