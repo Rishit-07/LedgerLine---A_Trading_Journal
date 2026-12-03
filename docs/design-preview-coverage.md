@@ -12,3 +12,10 @@ The shared stylesheet is loaded through the same frontend entry point for public
 - Frontend build plus backend and frontend Node regression tests.
 
 The shared style applies across the other routes, but their live feature flows and individual dynamic states were not tested. Main and production are not part of this preview.
+
+## Signed-in polish
+
+- Dashboard: existing Customize action and selected widget presets/sizes are easier to pick out. Widget placement, sizes, and presets are unchanged.
+- Shared workspace drawer: the current route is underlined; keyboard focus stays inside the scroll area, and other links no longer fade out. The drawer layout and motion are unchanged.
+- Trade history: table separators are clearer, and the horizontal table can be focused by keyboard. The table region is not focusable when no rows match. Selected controls in shared workspace action rows keep a visible border.
+- Local fixture checks on desktop light and mobile dark: opened the Dashboard editor, changed a preset, verified the existing save request, navigated to Trade history, confirmed current-route and keyboard focus styles, and checked Wins/Losses filters and the focused table. No production accounts, trades, or settings were changed.

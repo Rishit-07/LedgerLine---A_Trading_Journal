@@ -41,7 +41,7 @@
 .ws-empty { color:var(--sub); margin:11px 0; }
 .ws-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
 .ws-card .ws-actions { margin-top:12px; }
-.ws-actions button[aria-pressed=true] { color:var(--acc); box-shadow:var(--surface-inset); }
+.ws-actions button[aria-pressed=true]:not(.btn-primary) { color:var(--acc); box-shadow:inset 0 0 0 1px var(--acc),var(--surface-inset); }
 .ws-form { display:grid; gap:12px; margin-top:12px; }
 .ws-form > button { justify-self:start; }
 .workspace-content label { display:grid; min-width:0; gap:5px; font-weight:700; color:var(--sub); }
@@ -57,8 +57,10 @@
 .ws-filter-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr)); gap:9px; margin-block:13px; }
 .ws-chart { display:block; width:100%; height:auto; max-height:300px; }
 .ws-table-wrap { overflow:auto; }
+.ws-table-wrap:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
 .ws-table-wrap table { width:100%; border-collapse:collapse; text-align:left; white-space:nowrap; }
-.ws-table-wrap :is(td,th) { padding:10px 8px; border-bottom:1px solid var(--track); }
+.ws-table-wrap :is(td,th) { padding:10px 8px; border-bottom:1px solid color-mix(in srgb,var(--ink) 22%,var(--bg)); }
+.ws-table-wrap tr:focus-within { background:var(--glow); }
 .ws-table-wrap th,.ws-table-wrap td:nth-child(4) { font-family:var(--font-mono); }
 .ws-list-card,.ws-disclosure { display:grid; gap:5px; padding:11px 13px; border-radius:12px; }
 .ws-disclosure summary { cursor:pointer; font-weight:700; }

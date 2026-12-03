@@ -14,7 +14,7 @@
 .dash-toolbar { justify-content: flex-start; }
 .dash-toolbar .dash-actions { margin-inline-start: auto; }
 .nav-trigger { position: relative; }
-.nav-trigger[data-unread]::after { content: attr(data-unread); position: absolute; top: -5px; right: -5px; min-width: 1.2rem; height: 1.2rem; padding: 0 .35rem; border-radius: 99px; background: #e5484d; color: #fff; font: 700 .7rem var(--font-sans, sans-serif); display: grid; place-items: center; }
+.nav-trigger[data-unread]::after { content: attr(data-unread); position: absolute; top: -5px; right: -5px; min-width: 1.2rem; height: 1.2rem; padding: 0 .35rem; border-radius: 99px; background: #b91c1c; color: #fff; font: 700 .7rem var(--font-sans, sans-serif); display: grid; place-items: center; }
 
 /* Desktop: reveal the serif drawer from the toolbar button. */
 @media (min-width: 761px) {
@@ -54,8 +54,7 @@
   .dashboard-page .dash-sidebar .dash-nav-collapsible { grid-template-columns: 1fr 1fr; column-gap: 18px; }
   .dashboard-page .dash-sidebar .dash-nav-collapsible a { font-size: 22px; line-height: 1.25; padding-block: 3px; }
   .dashboard-page .dash-sidebar .dash-navigation a[aria-current] { color: var(--acc); font-style: italic; }
-  .dashboard-page .dash-sidebar .dash-navigation a:is(:hover, :focus-visible) { transform: translateX(6px); color: var(--ink); }
-  .dashboard-page .dash-sidebar .dash-navigation:has(a:is(:hover, :focus-visible)) a:not(:is(:hover, :focus-visible)) { opacity: .28; }
+  .dashboard-page .dash-sidebar .dash-navigation a:hover { transform: translateX(6px); }
   .dashboard-page[data-menu-open] .dash-navigation a { animation: nav-rise .55s cubic-bezier(.22,.8,.2,1) backwards; animation-delay: calc(var(--i, 0) * 28ms + .12s); }
   .dashboard-page .dash-content { padding-left: clamp(20px, 3vw, 44px); }
   .dashboard-page.workspace-page > .dash-content { padding-inline: clamp(20px, 3vw, 44px); }
@@ -93,8 +92,19 @@
   .dashboard-page .dash-sidebar .dash-navigation a { min-height: 0; padding: 4px 4px; border-radius: 12px; color: var(--ink); font: 650 26px/1.12 var(--font-sans, sans-serif); letter-spacing: -.02em; gap: 8px; transition: opacity .2s ease, color .2s ease; }
   .dashboard-page .dash-sidebar .dash-nav-collapsible a { padding: 8px 14px; border-radius: 999px; font: 600 14px/1 var(--font-sans, sans-serif); letter-spacing: 0; color: var(--sub); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
   .dashboard-page .dash-sidebar .dash-navigation a[aria-current] { color: var(--acc); }
-  .dashboard-page .dash-sidebar .dash-navigation:has(a:is(:hover, :focus-visible)) a:not(:is(:hover, :focus-visible)) { opacity: .35; }
   .dashboard-page .dash-content { padding-bottom: 120px; }
+}
+
+/* Keep the current route identifiable without color, and the keyboard ring inside
+   the scrolling drawer so it cannot be clipped at the edges. */
+.dashboard-page .dash-sidebar .dash-navigation a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-thickness: .055em;
+  text-underline-offset: .17em;
+}
+.dashboard-page .dash-sidebar .dash-navigation a:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
 }
 
 @keyframes nav-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
