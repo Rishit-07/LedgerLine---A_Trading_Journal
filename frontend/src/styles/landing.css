@@ -22,7 +22,7 @@
     pointer;
 }
 .n-out {
-  background: var(--bg);
+  background: var(--raised-bg, var(--bg));
   box-shadow: var(--surface-raised);
   border-radius: var(--radius-raised);
   transition:
@@ -31,7 +31,7 @@
     transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 .n-in {
-  background: var(--bg);
+  background: var(--inset-bg, var(--bg));
   box-shadow: var(--surface-inset);
   border-radius: var(--radius-inset);
   transition: background 0.5s;

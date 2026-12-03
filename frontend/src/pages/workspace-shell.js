@@ -1,7 +1,8 @@
 import { notifyStreak } from './streak-view.js';
-import { streakChip, paintStreakChip } from './streak-chip.js';
+import { streakChip, paintStreakChip, paintStreakPending } from './streak-chip.js';
 import dashboardMarkup from './dashboard.html?raw';
-import { bindPageTheme, mountPage } from './shared.js';
+import { mountPage } from './shared.js';
+import { bindAccountMenu } from './account-menu.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
 import './workspace.css';
@@ -12,13 +13,6 @@ export function prepareTradingShell(template) {
   limit.hidden = true;
   const actions = toolbar.querySelector('.dash-actions');
   actions.insertAdjacentHTML('afterbegin', streakChip);
-  const avatar = template.content.querySelector('.dash-avatar').cloneNode(true);
-  const profile = document.createElement('a');
-  profile.className = 'btn btn-secondary workspace-profile';
-  profile.href = '/profile';
-  profile.setAttribute('aria-label','Open your profile');
-  profile.append(avatar);
-  actions.append(profile);
   return toolbar;
 }
 
@@ -26,11 +20,8 @@ export function prepareTradingShell(template) {
 export function bindSocialPin(page, request) {
   const pin = page.querySelector('[data-social-pin]');
   if (!request) return;
-  const refresh = () => !pin ? Promise.resolve() : request("/api/streak/social", "GET").then(({ pending }) => {
-    pin.textContent = pending > 0 ? String(Math.min(pending, 99)) : '';
-    pin.hidden = !(pending > 0);
-    pin.parentElement?.setAttribute('aria-label', pending > 0 ? 'Streak, ' + pending + ' waiting for you' : 'Streak');
-  }).catch(() => {});
+  const refresh = () => !pin ? Promise.resolve() : request('/api/streak/social','GET')
+    .then(({pending})=>paintStreakPending(page,pending)).catch(()=>{});
   const chatPin = page.querySelector('[data-chat-pin]');
   const menuButton = page.querySelector('[data-dash-menu]');
   const communityPin = page.querySelector('[data-menu-chat-pin]');
@@ -70,40 +61,7 @@ export function paintTradingShell(page, dashboard, streak = dashboard.streak) {
   limit.hidden = false;
 }
 
-export function bindWorkspaceAccount(page, { name, photoUrl, signOut, status }) {
-  const account = page.querySelector('[data-dash-account]');
-  const trigger = account.querySelector('[data-account-trigger]');
-  const links = account.querySelector('nav');
-  const displayName = name?.trim() || 'Your account';
-  account.querySelector('[data-account-name]').textContent = displayName;
-  const initials = displayName.split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join('').toLocaleUpperCase();
-  for(const label of page.querySelectorAll('[data-account-initials]')) label.textContent=initials;
-  if (typeof photoUrl === 'string' && (/^(https:\/\/|data:image\/jpeg;base64,)/i).test(photoUrl)) {
-    for(const photo of page.querySelectorAll('[data-account-photo]')){
-      photo.addEventListener('load', () => { photo.hidden = false; }, { once: true });
-      photo.src = photoUrl;
-    }
-  }
-  function toggle(open) {
-    trigger.setAttribute('aria-expanded', String(open));
-    links.hidden = !open;
-  }
-  trigger.addEventListener('click', () => toggle(links.hidden));
-  account.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || links.hidden) return;
-    event.preventDefault();
-    toggle(false);
-    trigger.focus();
-  });
-  account.addEventListener('focusout', (event) => { if (!account.contains(event.relatedTarget)) toggle(false); });
-  page.addEventListener('pointerdown', (event) => { if (!account.contains(event.target)) toggle(false); });
-  const signOutButton = account.querySelector('[data-sign-out]');
-  signOutButton.addEventListener('click', async () => {
-    signOutButton.disabled = true;
-    try { await signOut(); location.replace('/'); }
-    catch { status.textContent = 'Unable to sign out. Try again.'; signOutButton.disabled = false; }
-  });
-}
+export const bindWorkspaceAccount = bindAccountMenu;
 
 export function bindWorkspaceMenu(page) {
   const menu = page.querySelector('[data-dash-menu]');
@@ -143,7 +101,7 @@ export function bindWorkspaceMenu(page) {
   }
 }
 
-export function mountWorkspace(landing, { mode, title, description, content, action = '', name, photoUrl, signOut }) {
+export function mountWorkspace(landing, { mode, title, description, content, action = '', name, email, photoUrl, signOut }) {
   const template = document.createElement('template');
   template.innerHTML = dashboardMarkup.trim();
   const sidebar = template.content.querySelector('.dash-sidebar');
@@ -172,8 +130,7 @@ export function mountWorkspace(landing, { mode, title, description, content, act
       ${content}
     </main>${searchDialog.outerHTML}
   </div>`);
-  bindPageTheme(page);
-  bindWorkspaceAccount(page, { name, photoUrl, signOut, status: page.querySelector('[data-workspace-status]') });
+  bindWorkspaceAccount(page, { name, email, photoUrl, signOut, status: page.querySelector('[data-workspace-status]') });
   bindWorkspaceMenu(page);
   bindWorkspaceSearch(page);
   return page;
@@ -183,14 +140,15 @@ export function bindWorkspaceSearch(page) {
   const dialog=page.querySelector('[data-search-dialog]');
   const input=dialog.querySelector('input');
   const results=dialog.querySelector('[data-search-results]');
-  const links=[...page.querySelectorAll('.dash-navigation a,.dash-account-popover a')];
+  const links=[...page.querySelectorAll('.dash-navigation a,.dash-account-popover a,[data-workspace-streak]')];
+  const label=link=>link.dataset.searchLabel??link.textContent.trim();
   function render(){
     const term=input.value.toLowerCase().trim();
-    results.replaceChildren(...links.filter((link)=>link.textContent.toLowerCase().includes(term)).map((source)=>{
+    results.replaceChildren(...links.filter((link)=>label(link).toLowerCase().includes(term)).map((source)=>{
       const result=document.createElement('a');
       result.className='n-out';
       result.href=source.href;
-      result.textContent=source.textContent.trim();
+      result.textContent=label(source);
       return result;
     }));
     if(!results.children.length)results.textContent='No matching pages.';

@@ -11,8 +11,18 @@ export function mountPage(previous, markup) {
   return page;
 }
 
+export function togglePageTheme(event) {
+  const root = document.documentElement;
+  transitionTheme(event, () => {
+    root.classList.toggle('dark');
+    remember('ledgerline-theme', root.classList.contains('dark') ? 'dark' : 'light');
+    root.dispatchEvent(new Event('ledgerline:theme-changed'));
+  });
+}
+
 export function bindPageTheme(page) {
   const button = page.querySelector('[data-page-theme]');
+  if (!button) return;
   const root = document.documentElement;
 
   function update() {
@@ -24,11 +34,7 @@ export function bindPageTheme(page) {
   }
 
   update();
-  button.addEventListener('click', (event) => {
-    transitionTheme(event, () => {
-      root.classList.toggle('dark');
-      remember('ledgerline-theme', root.classList.contains('dark') ? 'dark' : 'light');
-      update();
-    });
-  });
+  button.addEventListener('click', togglePageTheme);
+  const sync = () => { if (page.isConnected) update(); else root.removeEventListener('ledgerline:theme-changed',sync); };
+  root.addEventListener('ledgerline:theme-changed',sync);
 }

@@ -25,21 +25,28 @@
 }
 
 :root.dark {
-  --bg: #23252b;
-  --sd: #14161a;
-  --sl: #30343c;
-  --ink: #eceef4;
-  --mut: #8e94a3;
-  --sub: #a9afbd;
-  --acc: #8a94ff;
-  --acc2: #5560e0;
-  --acc3: #7580ff;
-  --track: #15171b;
-  --dn: #8e94a3;
+  /* Deep charcoal surfaces, with distinct raised and pressed treatments. */
+  --bg: #141720;
+  --raised-bg: #1f2333;
+  --inset-bg: #10141e;
+  --sd: #0e111a;
+  --sl: #2b3145;
+  --ink: #e9ebf4;
+  --mut: #959bb2;
+  --sub: #aeb3c6;
+  /* One indigo family; readable accent ink and white-labelled fills need different tones. */
+  --acc: #928df7;
+  --acc-fill: #695bde;
+  --on-acc-fill: #fff;
+  --acc2: #554acc;
+  --acc3: #7b72e7;
+  --track: #111520;
+  --dn: #959bb2;
   --neg: #ff8a70;
   --up: #34d399;
   --down: #ff6b6b;
-  --glow: rgba(138, 148, 255, 0.35);
+  --glow: rgba(146, 141, 247, 0.10);
+  --btn-sheen: rgb(255 255 255 / .05);
   color-scheme: dark;
 }
 

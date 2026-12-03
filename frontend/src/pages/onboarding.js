@@ -1,7 +1,8 @@
 import { linkWithPhoneNumber, RecaptchaVerifier } from 'firebase/auth';
 import { mountVerificationCode } from '../components/verification-code.js';
 import pageMarkup from './onboarding.html?raw';
-import { bindPageTheme, mountPage } from './shared.js';
+import { mountPage } from './shared.js';
+import { bindAccountMenu } from './account-menu.js';
 import { animatePageExit } from './navigation.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './onboarding.css';
@@ -15,14 +16,14 @@ const limits = [
 export function renderOnboarding(landing, { initial, user, auth, email, save, signOut, destination = '/dashboard' }) {
   document.title = 'Set up Ledgerline';
   const page = mountPage(landing, pageMarkup);
-  bindPageTheme(page);
   const form = page.querySelector('form');
   const panels = [...form.querySelectorAll('[data-onboarding-panel]')];
   const progress = page.querySelector('.onboarding-progress');
   const back = form.querySelector('[data-onboarding-back]');
   const next = form.querySelector('[data-onboarding-next]');
   const status = form.querySelector('[data-onboarding-status]');
-  const signOutButton = page.querySelector('[data-onboarding-sign-out]');
+  const { signOutButton } = bindAccountMenu(page,{name:initial.displayName||user.displayName,email,photoUrl:user.photoURL,
+    signOut,status,destination:'/auth',compact:true});
   const markets = [...form.querySelectorAll('[data-market]')];
   const selected = new Set(initial.markets ?? []);
   const values = { risk: initial.risk ?? 1, loss: initial.loss ?? 2, trades: initial.trades ?? 3 };
@@ -105,17 +106,6 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
     } finally {
       captcha?.clear();
       busy = phone.readOnly = send.disabled = false;
-    }
-  });
-
-  signOutButton.addEventListener('click', async () => {
-    signOutButton.disabled = true;
-    try {
-      await signOut();
-      location.replace('/auth');
-    } catch {
-      status.textContent = 'Could not sign out. Try again.';
-      signOutButton.disabled = false;
     }
   });
 

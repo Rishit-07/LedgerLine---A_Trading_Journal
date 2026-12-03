@@ -99,6 +99,7 @@ Things built differently from the design boards, or not built. Each needs your d
 
 ## Profile and Settings
 - The account hub uses a profile preview and actionable settings rows inspired by the supplied references. LedgerLine tools and settings remain; profile-strength scoring cards are intentionally omitted.
+- The account actions and theme switch use one upper-right dropdown in signed-in layouts. Its short opening and closing transitions are disabled under reduced motion. Public pages retain their standalone theme controls.
 
 ## Messages
 - A Reddit-inspired chronological layout adds an Unread filter, mobile inbox and chat views, drafts while the Messages page remains open, history search and pagination, and quoted replies with a jump to the original.

@@ -1,6 +1,7 @@
 // The admin console: its own entry, its own sidebar, none of the trading app around it.
 // Only the reviewer account gets in; anyone else sees the same "not found" page as any unknown address.
-import { mountPage, bindPageTheme } from '../../pages/shared.js';
+import { mountPage } from '../../pages/shared.js';
+import { bindAccountMenu } from '../../pages/account-menu.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import '../../pages/workspace.css';
 import './console.css';
@@ -80,12 +81,11 @@ export async function renderAdminConsole(path, landing) {
       <nav id="admin-navigation" class="ad-nav" aria-label="Admin">${links}</nav>
     </aside>
     <main class="ad-main">
-      <div class="ad-toolbar"><div class="ad-crumb"><a href="/admin">Console</a> / ${esc(screen.title)}</div><div class="ad-who"><span data-ad-email></span><button type="button" class="btn btn-secondary" data-page-theme>Dark mode</button><button type="button" class="btn btn-secondary" data-ad-signout>Sign out</button></div></div>
+      <div class="ad-toolbar"><div class="ad-crumb"><a href="/admin">Console</a> / ${esc(screen.title)}</div><div class="ad-who" data-account-slot></div></div>
       <header class="ad-head"><h1>${esc(screen.title)}</h1><p>${esc(screen.description)}</p></header>
       <p class="ad-status" data-workspace-status role="status"></p>
       ${screen.content}
     </main></div>`);
-  bindPageTheme(page);
   const menu = page.querySelector('.ad-menu-toggle');
   menu.addEventListener('click', () => menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true')));
   page.querySelector('.ad-side').addEventListener('keydown', event => {
@@ -94,9 +94,9 @@ export async function renderAdminConsole(path, landing) {
       menu.focus();
     }
   });
-  page.querySelector('[data-ad-email]').textContent = user.email;
-  page.querySelector('[data-ad-signout]').addEventListener('click', async () => { await auth.signOut(); location.replace('/auth'); });
   const status = page.querySelector('[data-workspace-status]');
+  bindAccountMenu(page,{ name:user.displayName, email:user.email, photoUrl:user.photoURL,
+    signOut:()=>auth.signOut(), destination:'/auth', status });
   if (!data) {
     status.textContent = failure;
     const retry = document.createElement('button');

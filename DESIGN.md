@@ -7,7 +7,7 @@ Calm, tactile, neumorphic. Soft raised and pressed surfaces on a warm paper back
 
 ## 2. Color palette and roles
 Light: `--bg #f3f2ec` page, `--ink #1f1f1c` text, `--mut #6e6d66` and `--sub #5a5953` secondary text, `--acc #4f5bd5` the only accent (buttons, links, focus), `--track #e2e0d6` tracks, `--up #1fa971` and `--down #e5484d` for state only.
-Dark: `--bg #23252b`, `--ink #eceef4`, `--acc #8a94ff`.
+Dark: `--bg #141720`, raised `--raised-bg #1f2333`, inset `--inset-bg #10141e`, and text `--ink #e9ebf4`. Use the readable indigo `--acc #928df7` for links and focus. Shared primary buttons use `--acc-fill #695bde` with white text.
 Streak orange (streak surfaces only): `#ffd27a` to `#ff8a3d` to `#ff5a1f`, ink on it `#c2410c`.
 Soft pastel tints are used only on the landing pendulum. Never invent a second accent elsewhere.
 

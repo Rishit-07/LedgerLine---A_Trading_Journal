@@ -5,7 +5,7 @@ import { settingsMarkup, bindAccountSettings } from './account-settings.js';
 import { paginate } from './pagination.js';
 import { openCloseTrade } from './close-trade.js';
 import dashboardMarkup from './dashboard.html?raw';
-import { bindPageTheme, mountPage } from './shared.js';
+import { mountPage } from './shared.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceSearch, bindWorkspaceMenu, prepareTradingShell, paintTradingShell } from './workspace-shell.js';
 import { signedR, stat, metric, rate, closedSummary, number } from './workspace-ui.js';
 import { screenshotPicker, screenshotData, tradeScreenshots } from '../components/trade-screenshots.js';
@@ -110,7 +110,7 @@ const settings = `
     </form>
   </section>`;
 
-export async function renderStreakPage(landing, { path, request, name, photoUrl, signOut }) {
+export async function renderStreakPage(landing, { path, request, name, email, photoUrl, signOut }) {
   const mode = path.slice(1);
   document.title = captions[mode] + ' — Ledgerline';
   const shell = document.createElement('template');
@@ -140,12 +140,11 @@ export async function renderStreakPage(landing, { path, request, name, photoUrl,
       </main>
       ${tradeDialogs}${badgeMarkup}${shell.content.querySelector('[data-search-dialog]').outerHTML}
     </div>`);
-  bindPageTheme(page);
   bindWorkspaceSearch(page);
   bindSocialPin(page,request);
   bindWorkspaceMenu(page);
   const pageStatus = page.querySelector('[data-streak-page-status]');
-  bindWorkspaceAccount(page, { name, photoUrl, signOut, status:pageStatus });
+  bindWorkspaceAccount(page, { name, email, photoUrl, signOut, status:pageStatus });
   const showBadge = bindBadgeUnlock(page, request);
   if (mode !== 'journal') {
     page.querySelector('[data-log-trade]').addEventListener('click', () => location.assign('/journal#log'));

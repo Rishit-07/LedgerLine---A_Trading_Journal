@@ -9,7 +9,7 @@ import { bindDashboardPlan } from './dashboard-plan.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu } from './workspace-shell.js';
 import pageMarkup from './dashboard.html?raw';
-import { bindPageTheme, mountPage } from './shared.js';
+import { mountPage } from './shared.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
 
@@ -155,11 +155,10 @@ function fillDashboard(page, data, name) {
 }
 
 import { nudgeTwoStep } from '../two-step-nudge.js';
-export function renderDashboard(landing, { initial, load, name, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay }) {
+export function renderDashboard(landing, { initial, load, name, email, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay }) {
   document.title = 'Dashboard — Ledgerline';
   const page = mountPage(landing, pageMarkup);
   page.insertAdjacentHTML('beforeend', badgeMarkup);
-  bindPageTheme(page);
   void nudgeTwoStep(page.querySelector('.dash-content'));
   bindWorkspaceMenu(page);
 
@@ -208,7 +207,7 @@ export function renderDashboard(landing, { initial, load, name, photoUrl, save, 
     data=await load(); renderData(); fillBreakdown(); status.textContent='Trade closed.';
     page.querySelector('[data-calendar-dialog]')?.close();
   }));
-  bindWorkspaceAccount(page, { name:initial.displayName || name, photoUrl, signOut, status });
+  bindWorkspaceAccount(page, { name:initial.displayName || name, email, photoUrl, signOut, status });
   page.querySelector('.dash-toolbar .dash-actions').insertAdjacentHTML('afterbegin',streakChip);
   paintStreakChip(page,initial.streak);
   const badge = page.querySelector('[data-open-streak]');
@@ -247,12 +246,13 @@ export function renderDashboard(landing, { initial, load, name, photoUrl, save, 
   const jump = page.querySelector('[data-search-dialog]');
   const search = jump.querySelector('input');
   const results = jump.querySelector('[data-search-results]');
-  const links = [...page.querySelectorAll('.dash-navigation a, .dash-account-popover a')];
+  const links = [...page.querySelectorAll('.dash-navigation a, .dash-account-popover a, [data-workspace-streak]')];
+  const linkLabel = link => link.dataset.searchLabel ?? link.textContent.trim();
   function filterLinks() {
     const term = search.value.trim().toLowerCase();
-    const matches = links.filter((link) => link.textContent.toLowerCase().includes(term));
+    const matches = links.filter((link) => linkLabel(link).toLowerCase().includes(term));
     results.replaceChildren(...matches.map((link) => {
-      const result = text('a', link.textContent, 'n-out');
+      const result = text('a', linkLabel(link), 'n-out');
       result.href = link.href;
       return result;
     }));

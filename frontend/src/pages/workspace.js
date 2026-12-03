@@ -23,11 +23,11 @@ import { showSkeleton } from '../skeleton.js';
 
 const pages = { billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
 
-export async function renderWorkspace(landing, { path, request, uid, name, photoUrl, signOut }) {
+export async function renderWorkspace(landing, { path, request, uid, name, email, photoUrl, signOut }) {
   const mode=path.slice(1);
   const screen=pages[mode];
   const endpoint=screen.endpoint ?? '/api/workspace?' + new URLSearchParams({page:mode});
-  const page=mountWorkspace(landing,{...screen,mode,name,photoUrl,signOut});
+  const page=mountWorkspace(landing,{...screen,mode,name,email,photoUrl,signOut});
   page.classList.toggle('learn-page',['coach','mistake','reports','sizing','forecast'].includes(mode));
   bindSocialPin(page,request);
   const status=page.querySelector('[data-workspace-status]');

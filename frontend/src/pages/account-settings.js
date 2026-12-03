@@ -1,3 +1,4 @@
+import { togglePageTheme } from './shared.js';
 import {screenshotData} from '../components/trade-screenshots.js';
 import { createFileUpload } from '../components/file-upload.js';
 import { enrolTotp, removeTotp, twoStepStatus } from '../mfa.js';
@@ -213,7 +214,7 @@ export async function bindAccountSettings(page,request) {
   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
   addEventListener('pagehide',()=>themeObserver.disconnect(),{once:true});
   showTheme();
-  themeToggle.onclick=()=>page.querySelector('[data-page-theme]').click();
+  themeToggle.onclick=togglePageTheme;
   const consent=page.querySelector('[data-report-consent]'),message=page.querySelector('[data-consent-status]');
   void request('/api/reports/preferences','GET').then(prefs=>{
     consent.checked=prefs.enabled;consent.disabled=false;
