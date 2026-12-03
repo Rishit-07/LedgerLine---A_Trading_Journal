@@ -124,7 +124,7 @@ export function mountDeclared(root) {
 }
 
 /** The small bot at the bottom-right of Dashboard, Journal, Badges and sign-in. */
-function mountFloating({ note }) {
+function mountFloating({ note, signal }) {
   const wrap = document.createElement('div');
   wrap.className = 'lb-float';
   const bubble = document.createElement('p');
@@ -188,21 +188,23 @@ function mountFloating({ note }) {
     else { hideNote(); wrap.hidden = true; bot.visible = false; }
     later(() => { try { sessionStorage.setItem('lp-bot-cycle', String(Date.now())); } catch { /* ignore */ } cycle(); }, CYCLE - age);
   };
-  addEventListener('lp-bot-pop', cycle);
+  addEventListener('lp-bot-pop', cycle, { signal });
+  signal?.addEventListener('abort', () => { clear(); bot.destroy(); wrap.remove(); }, { once: true });
   cycle();
   return bot;
 }
 
 /** Signed-in pages. Syncs the saved setting, then shows the floating bot where the design puts it. */
-export async function startLedgerBot({ request, path }) {
+export async function startLedgerBot({ request, path, signal }) {
   const floats = FLOATING.includes(path);
   let note = null;
   try {
     const result = await request('/api/ledger-bot' + (floats ? '?note=1' : ''), 'GET');
+    if (signal?.aborted) return;
     if (result.pop !== localPop()) rememberPop(result.pop); else remember('lp-bot-pop', result.pop ? 'on' : 'off');
     note = result.note;
   } catch { /* the bot still works with the local setting */ }
-  if (floats) mountFloating({ note });
+  if (floats && !signal?.aborted) mountFloating({ note, signal });
 }
 
 /** Sign-in page: no account yet, so a fixed welcome and no numbers. */

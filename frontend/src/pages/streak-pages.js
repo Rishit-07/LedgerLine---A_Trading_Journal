@@ -111,7 +111,17 @@ const settings = `
     </form>
   </section>`;
 
-export async function renderStreakPage(landing, { path, request, uid, name, email, plan, photoUrl, signOut }) {
+export function profileData(request) {
+  return Promise.all([
+    request('/api/streak','GET'),
+    request('/api/dashboard','GET'),
+    request('/api/workspace?page=portfolio','GET'),
+    request('/api/streak/friends','GET'),
+    request('/api/streak/battles','GET').catch(()=>null),
+  ]);
+}
+
+export function beginStreakPage(landing, { path, request, uid, name, email, plan, photoUrl, signOut, signal, morph, prepared }) {
   const mode = path.slice(1);
   document.title = captions[mode] + ' — Ledgerline';
   const shell = document.createElement('template');
@@ -140,45 +150,50 @@ export async function renderStreakPage(landing, { path, request, uid, name, emai
         ${mode === 'journal' ? journal : mode === 'settings' ? settingsMarkup(settings) : mode === 'badges' ? badgesMarkup : profileMarkup}
       </main>
       ${tradeDialogs}${badgeMarkup}${shell.content.querySelector('[data-search-dialog]').outerHTML}
-    </div>`);
+    </div>`, { animate: !morph });
   bindWorkspaceSearch(page);
-  bindSocialPin(page,request);
-  bindWorkspaceMenu(page);
+  bindSocialPin(page,request,signal);
+  bindWorkspaceMenu(page,signal);
   const pageStatus = page.querySelector('[data-streak-page-status]');
-  bindWorkspaceAccount(page, { name, email, plan, photoUrl, signOut, status:pageStatus });
+  bindWorkspaceAccount(page, { name, email, plan, photoUrl, signOut, status:pageStatus, signal });
   const showBadge = bindBadgeUnlock(page, request);
   if (mode !== 'journal') {
     page.querySelector('[data-log-trade]').addEventListener('click', () => location.assign('/journal#log'));
   }
   const hideSkeleton = showSkeleton(pageStatus, 'cards');
-  try {
-    if (mode === 'journal') await bindJournal(page, request, showBadge);
-    else if (mode === 'settings') {
-      void request('/api/streak','GET').then(state=>paintTradingShell(page,{},state.current)).catch(()=>{});
-      await Promise.all([bindAccountSettings(page, request, {photoUrl, uid}),bindSettings(page, request, showBadge)]);
-    }
-    else {
-      const [state,dashboard,portfolio,friends,battles] = await Promise.all([
-        request('/api/streak','GET'), mode==='profile' ? request('/api/dashboard','GET') : null,
-        mode==='profile' ? request('/api/workspace?page=portfolio','GET') : null,
-        mode==='profile' ? request('/api/streak/friends','GET') : null,
-        mode==='profile' ? request('/api/streak/battles','GET').catch(()=>null) : null
-      ]);
-      async function displayProfile(state) {
-        paintTradingShell(page,dashboard ?? {},state.current);
-        if(mode==='badges') await paintBadges(page,request);
-        else paintProfile(page,state,dashboard,portfolio,name,photoUrl,friends,battles?.battles);
-        showBadge(state);
+  const ready = (async () => {
+    try {
+      if (mode === 'journal') await bindJournal(page, request, showBadge, { signal, prepared });
+      else if (mode === 'settings') {
+        void request('/api/streak','GET').then(state=>paintTradingShell(page,{},state.current)).catch(()=>{});
+        await Promise.all([bindAccountSettings(page, request, {photoUrl, uid}),bindSettings(page, request, showBadge)]);
       }
-      await displayProfile(state);
-    }
-    pageStatus.textContent = '';
-    bindWorkspaceGuide(page,path,request);
-  } catch (error) { pageStatus.textContent = error.message; }
-  finally { hideSkeleton(); }
+      else {
+        const [state,dashboard,portfolio,friends,battles] =
+          await (prepared ?? (mode === 'profile' ? profileData(request) : Promise.all([request('/api/streak','GET')])));
+        if (signal?.aborted) return;
+        async function displayProfile(state) {
+          paintTradingShell(page,dashboard ?? {},state.current);
+          if(mode==='badges') await paintBadges(page,request);
+          else paintProfile(page,state,dashboard,portfolio,name,photoUrl,friends,battles?.battles,{animate:!morph});
+          showBadge(state);
+        }
+        await displayProfile(state);
+      }
+      if (signal?.aborted) return;
+      pageStatus.textContent = '';
+      bindWorkspaceGuide(page,path,request,signal);
+    } catch (error) { pageStatus.textContent = error.message; }
+    finally { hideSkeleton(); }
+  })();
+  return { page, ready };
 }
 
-async function bindJournal(page, request, showBadge) {
+export async function renderStreakPage(landing, options) {
+  await beginStreakPage(landing, options).ready;
+}
+
+async function bindJournal(page, request, showBadge, { signal, prepared } = {}) {
   const links=page.querySelectorAll('.journal-mode-switch a');
   function showSection(){
     const hasTrade=new URLSearchParams(location.search).has('tradeId');
@@ -193,7 +208,7 @@ async function bindJournal(page, request, showBadge) {
     }
   }
   showSection();
-  window.addEventListener('hashchange',showSection);
+  window.addEventListener('hashchange',showSection,{signal});
   const journalStatus = page.querySelector('[data-journal-status]');
   const tradeList = page.querySelector('[data-journal-activity]');
   const restDays = page.querySelector('[data-rest-days]');
@@ -354,9 +369,10 @@ async function bindJournal(page, request, showBadge) {
     notifyStreak(page,state);
   }
 
-  async function loadJournal(append = false) {
+  async function loadJournal(append = false, firstPage = null) {
     const query=new URLSearchParams(append?{before:cursor}:selected?{tradeId:selected}:{});
-    const payload = await request('/api/streak/journal?' + query, 'GET');
+    const payload = firstPage ?? await request('/api/streak/journal?' + query, 'GET');
+    if (signal?.aborted) return;
     if(append) revealTrade=payload.trades.find((row)=>!trades.some((existing)=>existing.id===row.id))?.id;
     trades = append ? [...new Map([...trades,...payload.trades].map((trade)=>[trade.id,trade])).values()] : payload.trades;
     page.querySelector('#journal-symbols').replaceChildren(...[...new Set(trades.map(({symbol})=>symbol))].map((symbol)=>new Option(symbol)));
@@ -373,7 +389,8 @@ async function bindJournal(page, request, showBadge) {
     drawJournal();
   }
 
-  const [initial, dashboardData] = await Promise.all([request('/api/streak', 'GET'), request('/api/dashboard', 'GET')]);
+  const [initial, dashboardData, firstPage] = prepared ?? await Promise.all([request('/api/streak', 'GET'), request('/api/dashboard', 'GET')]);
+  if (signal?.aborted) return;
   dashboard = initialDashboard(dashboardData, initial);
   applyStreak(initial);
   const onSaved=async(saved)=>{
@@ -386,7 +403,7 @@ async function bindJournal(page, request, showBadge) {
     catch(error){ journalStatus.textContent=error.message; }
   };
   bindQuickTrade(page, {
-    marketNames: markets, getDashboard: () => dashboard,
+    marketNames: markets, signal, getDashboard: () => dashboard,
     save: (trade) => request('/api/trades', 'POST', trade),
     onSaved,
   });
@@ -407,7 +424,7 @@ async function bindJournal(page, request, showBadge) {
     rest.reset();
     await loadJournal();
   });
-  await loadJournal();
+  await loadJournal(false, firstPage);
 }
 
 function initialDashboard(data, state) {

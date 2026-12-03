@@ -162,21 +162,21 @@ function fillDashboard(page, data, name) {
 }
 
 import { nudgeTwoStep } from '../two-step-nudge.js';
-export function renderDashboard(landing, { initial, load, name, email, plan, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay }) {
+export function renderDashboard(landing, { initial, load, name, email, plan, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay, signal, morph, widgetLayout, widgetLayoutRequest }) {
   document.title = 'Dashboard — Ledgerline';
-  const page = mountPage(landing, pageMarkup);
+  const page = mountPage(landing, pageMarkup, { animate: !morph });
   page.insertAdjacentHTML('beforeend', badgeMarkup);
   void nudgeTwoStep(page.querySelector('.dash-content'));
-  bindWorkspaceMenu(page);
+  bindWorkspaceMenu(page, signal);
 
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   let data = initial;
   let streak;
-  const paintTicker = bindDashboardTicker(page);
+  const paintTicker = bindDashboardTicker(page, signal);
   const paintPlan = bindDashboardPlan(page, request, () => data, (plan) => { data = { ...data, plan }; });
   const recent = tradePager(page.querySelector('[data-recent-list]'), page.querySelector('[data-recent-pager]'), 'No recent trades logged.', true);
   const open = tradePager(page.querySelector('[data-open-list]'), page.querySelector('[data-open-pager]'), 'No open positions logged.', false);
-  const calendar = bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loadCalendarDay, renderTrades: tradeList });
+  const calendar = bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loadCalendarDay, renderTrades: tradeList, signal });
   let paintWidgets = () => {};
   function renderData() {
     fillDashboard(page, data, name);
@@ -188,7 +188,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
     paintWidgets();
   }
   renderData();
-  if (request) paintWidgets = bindWidgets(page, { request, getData: () => data });
+  if (request) paintWidgets = bindWidgets(page, { request, getData: () => data, signal, initialLayout: widgetLayout, layoutRequest: widgetLayoutRequest });
   const breakdown = page.querySelector('[data-breakdown-list]');
   const breakdownTabs = [...page.querySelectorAll('[data-breakdown]')];
   let selectedBreakdown = 'setup';
@@ -217,7 +217,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
     data=await load(); renderData(); fillBreakdown(); status.textContent='Trade closed.';
     page.querySelector('[data-calendar-dialog]')?.close();
   }));
-  bindWorkspaceAccount(page, { name:initial.displayName || name, email, plan, photoUrl, signOut, status });
+  bindWorkspaceAccount(page, { name:initial.displayName || name, email, plan, photoUrl, signOut, status, signal });
   page.querySelector('.dash-toolbar .dash-actions').insertAdjacentHTML('afterbegin',streakChip);
   paintStreakChip(page,initial.streak);
   const badge = page.querySelector('[data-open-streak]');
@@ -236,14 +236,14 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   if (invite) { location.replace('/streak?invite=' + encodeURIComponent(invite)); return; }
   if (location.hash === '#streak') { location.replace('/streak'); return; }
   if (request) {
-    bindSocialPin(page, request);
+    bindSocialPin(page, request, signal);
     void request('/api/streak', 'GET').then((initialStreak) => {
-      if (!streak) applyStreak(initialStreak);
+      if (!streak && page.isConnected) applyStreak(initialStreak);
     }).catch(() => { if (!streak) badge.querySelector('[data-streak]').textContent = 'View'; });
   }
   let dismissTour=()=>{};
   bindQuickTrade(page, {
-    save, marketNames, getDashboard: () => ({ ...data, streakTimezone: streak?.timezone ?? data.streakTimezone }),
+    save, marketNames, signal, getDashboard: () => ({ ...data, streakTimezone: streak?.timezone ?? data.streakTimezone }),
     onSaved: async (saved) => {
       dismissTour();
       if (saved?.streak) applyStreak(saved.streak);
@@ -255,6 +255,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
 
   if (location.hash === '#log-trade') page.querySelector('[data-log-trade]').click();
   dismissTour=bindDashboardTour(page,request);
+  signal?.addEventListener('abort', () => dismissTour(), { once: true });
 
   const jump = page.querySelector('[data-search-dialog]');
   const search = jump.querySelector('input');
@@ -280,4 +281,5 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
     if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' || page.querySelector('dialog[open]')) return;
     event.preventDefault(); openJump();
   });
+  return page;
 }

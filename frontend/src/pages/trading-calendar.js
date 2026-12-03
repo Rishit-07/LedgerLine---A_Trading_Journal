@@ -20,7 +20,7 @@ function element(tag, content = '', className = '') {
   return node;
 }
 
-export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loadCalendarDay, renderTrades, onDaySelected, onMonthRendered }) {
+export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loadCalendarDay, renderTrades, onDaySelected, onMonthRendered, signal }) {
   const one = (selector) => page.querySelector(selector);
   const grid = one('[data-dash-calendar]');
   const dialog = one('[data-calendar-dialog]');
@@ -432,6 +432,7 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     if (!page.isConnected) return clearInterval(timer);
     if (!document.hidden && dialog.open && marketView) void refreshFeed();
   }, liveRefresh);
+  signal?.addEventListener('abort', () => clearInterval(timer), { once: true });
 
   return (data) => {
     currentDay = data.day;

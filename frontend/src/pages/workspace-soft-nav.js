@@ -1,4 +1,4 @@
-import { beginWorkspaceRoute, workspaceEndpoint } from './workspace.js';
+import { prepareWorkspaceRoute } from './workspace-route-adapters.js';
 import { workspaceMorphPath } from './workspace-soft-path.js';
 import { playWorkspaceMorph, workspaceMorphSurface } from './page-morph.js';
 import './workspace-soft-nav.css';
@@ -6,7 +6,7 @@ import './workspace-soft-nav.css';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** One document for the supported workspace routes. Deep links and other routes keep normal navigation. */
-export function startWorkspaceSoftNavigation(landing, options) {
+export async function startWorkspaceSoftNavigation(landing, options) {
   const root = document.documentElement;
   const tag = 'ledgerlineWorkspaceEntry';
   const session = String(performance.timeOrigin);
@@ -16,7 +16,9 @@ export function startWorkspaceSoftNavigation(landing, options) {
   let entry = session + ':' + count;
   history.replaceState({ ...history.state, [tag]: entry }, '');
   history.scrollRestoration = 'manual';
-  let { page, ready } = beginWorkspaceRoute(landing, { ...options, signal: controller.signal });
+  const prepared = await prepareWorkspaceRoute(displayedPath, options.request, { initial: true });
+  let { page, ready } = prepared(landing, { ...options, signal: controller.signal });
+  options.onRoute?.(displayedPath, controller.signal);
 
   const navigate = async (url, restoredEntry = null) => {
     const path = workspaceMorphPath(url, location.origin);
@@ -24,9 +26,16 @@ export function startWorkspaceSoftNavigation(landing, options) {
     effect?.skipTransition();
     fallback?.cancel();
     scrolls.set(entry, scrollY);
-    // Give the next screen a short head start so quick requests don't flash a skeleton.
-    const prefetched = Promise.resolve().then(() => options.request(workspaceEndpoint(path), 'GET'));
-    await Promise.race([prefetched.catch(() => {}), new Promise(resolve => setTimeout(resolve, 140))]);
+    let prepare;
+    try {
+      prepare = await prepareWorkspaceRoute(path, options.request);
+    } catch {
+      if (revision === serial) {
+        if (restoredEntry === null) location.assign(url.href);
+        else location.reload();
+      }
+      return;
+    }
     if (revision !== serial) return;
     let mounted = false;
     let fresh, nextController;
@@ -43,8 +52,14 @@ export function startWorkspaceSoftNavigation(landing, options) {
       displayedPath = path;
       controller.abort();
       nextController = controller = new AbortController();
-      fresh = beginWorkspaceRoute(page, { ...options, path, signal: controller.signal, morph: true, prefetched });
+      try {
+        fresh = prepare(page, { ...options, path, signal: controller.signal, morph: true });
+      } catch {
+        location.reload();
+        return;
+      }
       page = fresh.page;
+      options.onRoute?.(path, controller.signal);
       window.scrollTo({ top: 0, behavior: 'instant' });
       if (restoredEntry === null) {
         const heading = page.querySelector('h1');
@@ -54,6 +69,8 @@ export function startWorkspaceSoftNavigation(landing, options) {
         if (nextController.signal.aborted || restoredEntry === null) return;
         window.scrollTo({ top: scrolls.get(restoredEntry) ?? 0, behavior: 'instant' });
       });
+      // Snapshot the bound screen rather than its skeleton when data is already available.
+      return Promise.race([fresh.ready, new Promise(resolve => setTimeout(resolve, 110))]);
     }
     const reflowFallback = () => {
       delete root.dataset.workspaceMorph;
@@ -87,14 +104,14 @@ export function startWorkspaceSoftNavigation(landing, options) {
   document.addEventListener('click', event => {
     if (event.button !== 0 || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const anchor = event.target instanceof Element && event.target.closest('a[href]');
-    if (!anchor || !page.contains(anchor) || !anchor.closest('.dash-navigation, [data-search-results]')
+    if (!anchor || !page.contains(anchor) || !anchor.closest('.dash-navigation, .dash-sidebar-header, .dash-account-popover, [data-search-results]')
       || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return;
     const url = new URL(anchor.href);
     const path = workspaceMorphPath(url, location.origin);
     if (!path || path === displayedPath) return;
     event.preventDefault();
     // Let the drawer's own click handler close it before capturing the animation.
-    queueMicrotask(() => navigate(url));
+    queueMicrotask(() => { void navigate(url); });
   }, { capture: true });
 
   addEventListener('popstate', event => {
@@ -105,7 +122,7 @@ export function startWorkspaceSoftNavigation(landing, options) {
       location.reload();
       return;
     }
-    navigate(url, key);
+    void navigate(url, key);
   });
   return ready;
 }

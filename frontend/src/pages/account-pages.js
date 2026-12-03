@@ -71,7 +71,7 @@ function link(label,path) {
   a.href=path;
   return a;
 }
-export function paintProfile(page,state,dashboard,portfolio,name,photoUrl,friends,battles) {
+export function paintProfile(page,state,dashboard,portfolio,name,photoUrl,friends,battles,{ animate = true } = {}) {
   const profile=portfolio.portfolio ?? {};
   const display=dashboard.displayName || name || 'Trader';
   page.querySelector('[data-person]').textContent=display;
@@ -97,7 +97,7 @@ export function paintProfile(page,state,dashboard,portfolio,name,photoUrl,friend
   const intro=page.querySelector('.trader-profile-split');
   if (intro.dataset.entered === undefined) {
     intro.dataset.entered='';
-    animateAccountEntry(intro.children);
+    if (animate) animateAccountEntry(intro.children);
   }
   const tabs=page.querySelector('.account-tabs');
   const current=tabs.querySelector('[aria-pressed=true]')?.textContent ?? 'Overview';

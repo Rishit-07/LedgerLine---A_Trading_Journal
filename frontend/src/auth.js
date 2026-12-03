@@ -427,7 +427,13 @@ export async function renderAccountPage(path, landing, appPages) {
   const request = tourRequestFor(user, (route, method, body) => authenticatedRequest(user, route, method, body));
   // Once per browser session, over the page while it loads: the opening screen with real counts.
   try { if (!sessionStorage.getItem('ledgerline-opened')) void import('./features/screens/opening.js').then(({ showOpening }) => showOpening(request)).catch(() => {}); } catch { /* storage blocked: skip it */ }
-  void import('./features/ledger-bot/index.js').then(({ startLedgerBot }) => startLedgerBot({ request, path })).catch(() => {});
+  const startsSoftNavigation = workspaceMorphPath(new URL(location.href), location.origin) === path;
+  const startMascot = (route, signal) => {
+    void import('./features/ledger-bot/index.js')
+      .then(({ startLedgerBot }) => { if (!signal?.aborted) return startLedgerBot({ request, path:route, signal }); })
+      .catch(() => {});
+  };
+  if (!startsSoftNavigation) startMascot(path);
   void import('./features/notifications/store.js').then(({ startNotifications }) => { startNotifications(user); void import('./features/notifications/unlock.js').then(({ watchPlanUnlocks }) => watchPlanUnlocks(user)).catch(() => {}); return import('./features/notifications/bell.js'); }).then(({ installBell }) => installBell()).catch(() => {});
   if(roomPath(path)){
     const [,section,id]=path.split('/');
@@ -438,16 +444,19 @@ export async function renderAccountPage(path, landing, appPages) {
     }
     path='/'+section;
   }
+  if (startsSoftNavigation) {
+    const { startWorkspaceSoftNavigation } = await import('./pages/workspace-soft-nav.js');
+    await startWorkspaceSoftNavigation(landing, { path, request, uid:user.uid, name:account.displayName || user.displayName,
+      email:user.email, plan:account.plan, photoUrl:avatarUrl(account.avatar)||user.photoURL,
+      signOut: () => signOutCleanly(() => signOut(auth)), onRoute:startMascot });
+    addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
+    return;
+  }
   if ([subscriptionsPath,'/rewards','/streak','/messages','/history','/plan','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach','/calendar'].includes(path)) {
     const options = { path, request, uid:user.uid, name:account.displayName || user.displayName, email:user.email, plan:account.plan,
       photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) };
-    if (workspaceMorphPath(new URL(location.href), location.origin)) {
-      const { startWorkspaceSoftNavigation } = await import('./pages/workspace-soft-nav.js');
-      await startWorkspaceSoftNavigation(landing, options);
-    } else {
-      const { renderWorkspace } = await import('./pages/workspace.js');
-      await renderWorkspace(landing, options);
-    }
+    const { renderWorkspace } = await import('./pages/workspace.js');
+    await renderWorkspace(landing, options);
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }

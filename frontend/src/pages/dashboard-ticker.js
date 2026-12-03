@@ -31,7 +31,7 @@ export function dashboardTickerItems(data, streak = data.streak) {
   return items;
 }
 
-export function bindDashboardTicker(page) {
+export function bindDashboardTicker(page, signal) {
   const ticker = page.querySelector('[data-dash-ticker]');
   const track = ticker.querySelector('[data-ticker-track]');
   const cycle = track.querySelector('[data-ticker-cycle]');
@@ -78,13 +78,14 @@ export function bindDashboardTicker(page) {
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fillCopies()) : null;
   resize?.observe(viewport);
   resize?.observe(original);
-  motion.addEventListener?.('change', syncMotion);
+  motion.addEventListener?.('change', syncMotion, { signal });
+  signal?.addEventListener('abort', () => resize?.disconnect(), { once: true });
   window.addEventListener('pagehide', event => {
     if (!event.persisted) {
       resize?.disconnect();
       motion.removeEventListener?.('change', syncMotion);
     }
-  });
+  }, { signal });
   return (data, streak) => {
     const items = dashboardTickerItems(data, streak);
     original.replaceChildren(...items.map(({ label, value, tone }) => {

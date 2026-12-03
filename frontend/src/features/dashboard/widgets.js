@@ -138,7 +138,7 @@ function note(d) {
 function figure(big, unit, small) { const f = el('div', 'dw-fig'); f.append(el('strong', small ? 'is-text' : '', big), el('span', '', unit)); return f; }
 function link(href, text) { const a = el('a', 'dash-card-link', text); a.href = href; return a; }
 
-export function bindWidgets(page, { request, getData }) {
+export function bindWidgets(page, { request, getData, signal, initialLayout, layoutRequest }) {
   const host = page.querySelector('[data-widgets]');
   const hold = page.querySelector('[data-w-hold]');
   const rail = page.querySelector('[data-w-rail]');
@@ -303,7 +303,9 @@ export function bindWidgets(page, { request, getData }) {
     for (const row of rows) if (row.free > 0) extraCols.set(row.items[row.items.length - 1], row.free);
     for (const [id, n] of place) { const card = cards.get(id); card.style.gridColumn = `span ${n + (extraCols.get(id) ?? 0)}`; }
   }
-  new ResizeObserver(() => fit()).observe(host);
+  const resize = new ResizeObserver(() => fit());
+  resize.observe(host);
+  signal?.addEventListener('abort', () => resize.disconnect(), { once: true });
   function move(i, d) {
     const j = i + d; if (j < 0 || j >= layout.length) return;
     const name = DEFS[layout[i].id].title;
@@ -333,13 +335,19 @@ export function bindWidgets(page, { request, getData }) {
     catch { say('Your layout could not be saved. It will go back to the saved one on reload.'); }
   });
 
+  const applyLayout = saved => {
+    if (!saved?.widgets || dirty || edit || signal?.aborted) return false;
+    const known = saved.widgets.filter(w => DEFS[w.id] && DEFS[w.id].sizes.includes(w.size));
+    if (!known.some(w => w.id === 'rules')) known.unshift({ id: 'rules', size: DEFS.rules.def });
+    layout = known;
+    preset = saved.preset ?? 'custom';
+    return true;
+  };
+  applyLayout(initialLayout);
   render();
-  // Load the saved layout for this device; until it arrives (or if there is none) the default shows.
-  request('/api/dashboard-layout?device=' + device, 'GET').then((saved) => {
-    if (!saved?.widgets || dirty || edit) return;
-    const known = saved.widgets.filter((w) => DEFS[w.id] && DEFS[w.id].sizes.includes(w.size));
-    if (!known.some((w) => w.id === 'rules')) known.unshift({ id: 'rules', size: DEFS.rules.def });
-    layout = known; preset = saved.preset ?? 'custom'; render();
-  }).catch(() => {});
+  if (initialLayout === undefined) {
+    const saved = layoutRequest ?? request('/api/dashboard-layout?device=' + device, 'GET');
+    void saved.then(value => { if (applyLayout(value)) render(); }).catch(() => {});
+  }
   return paintCompact;
 }

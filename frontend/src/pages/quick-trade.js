@@ -20,7 +20,7 @@ function localTradeInstant(value, timezone) {
   throw new RangeError('Choose a valid time in your streak timezone.');
 }
 
-export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved }) {
+export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved, signal }) {
   const dialog = page.querySelector('[data-trade-dialog]');
   const receipt = page.querySelector('[data-trade-receipt]');
   const form = dialog.querySelector('form');
@@ -123,7 +123,8 @@ export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved 
     if (event.defaultPrevented || page.querySelector('dialog[open]')) return;
     event.preventDefault();
     open();
-  });
+  }, { signal });
+  signal?.addEventListener('abort', endHold, { once: true });
 
   submit.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || !event.isPrimary || submit.disabled) return;
