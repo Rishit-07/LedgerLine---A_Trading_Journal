@@ -54,9 +54,9 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
   try {
     assert.equal((await activePlan(pool, uid, clock)).plan, 'free');
 
-    // 1. First month: full price, $10. Nothing is granted before payment.
+    // 1. First month: full price, $11.11. Nothing is granted before payment.
     const first = await buy(1);
-    assert.equal(first.cents, 1000); assert.equal(PRICES.pro.monthly, 1000);
+    assert.equal(first.cents, 1111); assert.equal(PRICES.pro.monthly, 1111);
     assert.equal((await activePlan(pool, uid, clock)).plan, 'free');
     const again = await call(api.handler, 'POST', '/api/billing/checkout', { plan: 'pro', months: 1 });
     assert.equal(again.body.id, first.id, 'the same open checkout is reused');
@@ -69,7 +69,7 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
     assert.equal(flagged.needs_review, true);
 
     // 3. The right payment unlocks Pro for one month.
-    const good = await pay(first.id, 1000);
+    const good = await pay(first.id, 1111);
     assert.equal(good.r.status, 200);
     let plan = await activePlan(pool, uid, clock);
     assert.equal(plan.plan, 'pro');
@@ -78,26 +78,26 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
     const { rows: [paid] } = await pool.query('SELECT payment_state,needs_review,paid_until FROM report_checkouts WHERE id=$1', [first.id]);
     assert.deepEqual([paid.payment_state, paid.needs_review], ['paid', false]);
     const { rows: [inv] } = await pool.query('SELECT amount_paise FROM billing_invoices WHERE checkout_id=$1', [first.id]);
-    assert.equal(Number(inv.amount_paise), 1000);
+    assert.equal(Number(inv.amount_paise), 1111);
 
     // 4. The same update again, and a second payment id for the same order, change nothing.
     await call(api.handler, 'POST', '/api/billing/nowpayments/webhook', good.event, { 'x-nowpayments-sig': signIpn('secret', good.event) });
-    await pay(first.id, 1000);
+    await pay(first.id, 1111);
     assert.equal((await pool.query('SELECT 1 FROM billing_invoices WHERE checkout_id=$1', [first.id])).rowCount, 1);
     assert.equal(new Date((await activePlan(pool, uid, clock)).validUntil).getTime(), end1.getTime(), 'a replay never extends twice');
 
-    // 5. Extending adds to the end date. The second payment is 30% off: $7.
+    // 5. Extending adds to the end date. The second payment is 30% off: $7.78.
     clock = new Date('2026-12-20T10:00:00Z');
     const second = await buy(1);
-    assert.equal(second.cents, 700); assert.equal(second.intro, true);
-    await pay(second.id, 700);
+    assert.equal(second.cents, 778); assert.equal(second.intro, true);
+    await pay(second.id, 778);
     plan = await activePlan(pool, uid, clock);
     assert.ok(Math.abs(new Date(plan.validUntil) - new Date('2027-02-03T10:00:00Z')) < DAY, 'stacked on the old end date: ' + plan.validUntil);
 
     // 6. Three months at full price extends by three more.
     const third = await buy(3);
-    assert.equal(third.cents, 3000);
-    await pay(third.id, 3000);
+    assert.equal(third.cents, 3333);
+    await pay(third.id, 3333);
     plan = await activePlan(pool, uid, clock);
     assert.ok(Math.abs(new Date(plan.validUntil) - new Date('2027-05-03T10:00:00Z')) < DAY, 'three more months: ' + plan.validUntil);
 
@@ -123,7 +123,7 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
     const list = await call(admin.handler, 'GET', '/api/billing-admin?filter=paid&q=' + encodeURIComponent(email));
     assert.equal(list.status, 200, JSON.stringify(list.body));
     assert.equal(list.body.paymentCount, 4);
-    assert.ok(list.body.totals.paid_all >= 3 && list.body.totals.paid_all_cents >= 4700);
+    assert.ok(list.body.totals.paid_all >= 3 && list.body.totals.paid_all_cents >= 5000);
     const detail = await call(admin.handler, 'GET', '/api/billing-admin?order=' + first.id);
     assert.ok(detail.body.order.provider_payment_id && detail.body.order.invoice_id);
     assert.ok(detail.body.events.some((e) => e.state === 'paid' && /USDTTRC20/.test(e.note)), 'the coin paid is in the history');
@@ -132,10 +132,10 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
     clock = new Date('2027-06-05T10:00:00Z');
     const until = async () => new Date((await pool.query('SELECT valid_until FROM report_subscriptions WHERE user_id=$1', [uid])).rows[0].valid_until);
     const before = await until();
-    const rf = await call(admin.handler, 'POST', '/api/billing-admin', { action: 'refund', checkoutId: second.id, amountUsd: 7, reason: 'goodwill', endsAccess: true, requestId: 'r1', refundTo: 'TXaddress' });
+    const rf = await call(admin.handler, 'POST', '/api/billing-admin', { action: 'refund', checkoutId: second.id, amountUsd: 7.78, reason: 'goodwill', endsAccess: true, requestId: 'r1', refundTo: 'TXaddress' });
     assert.equal(rf.status, 200, JSON.stringify(rf.body));
     const owed = await call(admin.handler, 'GET', '/api/billing-admin?filter=refunded');
-    assert.equal(owed.body.refunds.length, 1); assert.equal(owed.body.totals.refunds_owed_cents, 700);
+    assert.equal(owed.body.refunds.length, 1); assert.equal(owed.body.totals.refunds_owed_cents, 778);
     const after = await until();
     assert.ok(Math.abs((before - after) - 30 * DAY) < 2 * DAY, 'the refunded month was taken back: ' + before.toISOString() + ' -> ' + after.toISOString());
     const done = await call(admin.handler, 'POST', '/api/billing-admin', { action: 'refund_sent', refundId: rf.body.id, txRef: '0xabcdef123456' });

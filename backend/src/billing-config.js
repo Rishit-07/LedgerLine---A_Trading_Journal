@@ -1,6 +1,6 @@
 /* Every price and billing rule lives here. Prices are in US dollars, in cents. Raised a little from the sample prices ($4.99 / $14.99). Confirm before launch. */
 export const PRICES = {
-  pro: { monthly: 1000, yearly: 5900, intro: 700 },      // intro = the price of one month on the second payment: 30% off, rounded to the cent
+  pro: { monthly: 1111, yearly: 5900, intro: 778 },      // intro = the price of one month on the second payment: 30% off, rounded to the cent
   mentor: { monthly: 1799, yearly: 17900, intro: 1259 },
 };
 export const PERIODS = [1, 3, 12];          // months a customer can prepay

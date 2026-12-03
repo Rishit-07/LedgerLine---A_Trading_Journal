@@ -4,10 +4,10 @@ Prices are in US dollars and live in `backend/src/billing-config.js`. The landin
 
 | Plan | 1 month | Yearly | 1 month on the second payment (30% off) |
 |---|---|---|---|
-| Pro | $10 | $59 | $7 |
+| Pro | $11.11 | $59 | $7.78 |
 | Mentor | $17.99 | $179 | $12.59 |
 
-**Payment rule (per account, per plan):** the first payment is full price, the second payment is 30% off (any period: 1 month $7, 3 months, or a year), and the third and later payments are full price again. There are no free bonus months. Refunded payments do not count. An open quote that already holds the 30% off stops a second tab getting it too. Prepaid periods stack on what the account already has; nothing renews by itself.
+**Payment rule (per account, per plan):** the first payment is full price, the second payment is 30% off (any period: 1 month $7.78, 3 months, or a year), and the third and later payments are full price again. There are no free bonus months. Refunded payments do not count. An open quote that already holds the 30% off stops a second tab getting it too. Prepaid periods stack on what the account already has; nothing renews by itself.
 
 **When a plan ends:** a notification 7 days and 1 day before the end date; "plan has ended" when the date passes (3 grace days to extend); then "You are back on the Free plan" once the grace is over, if nothing else keeps the account on a paid plan. The Billing page and the plan-ready screen show "Active until <date>".
 
