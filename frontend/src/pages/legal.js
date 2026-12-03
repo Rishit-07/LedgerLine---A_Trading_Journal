@@ -10,12 +10,6 @@ export function renderLegal(landing) {
   const toc = page.querySelector('.legal-toc ol');
   const article = page.querySelector('.legal-article');
   const links = [...tabs.querySelectorAll('a')];
-  const summary = page.querySelector('[data-legal-summary]');
-  const summaries = {
-    privacy: 'What we collect, how we use it, and how to manage your data.',
-    terms: 'How accounts, subscriptions, and community rules work.',
-    cookies: 'What Ledgerline stores on this device and how to change your choices.',
-  };
   const titles = page.querySelectorAll('[data-legal-title]');
   const notice = 'Questions about this document? Email ledgerline.team@gmail.com or use the support form. Adapted in part from the CC0 templates by General Legal, PC.';
   let activeDocument;
@@ -31,7 +25,6 @@ export function renderLegal(landing) {
     titles.forEach((element) => {
       element.textContent = title;
     });
-    summary.textContent = summaries[key];
     tabs.style.setProperty('--tab', tab);
     links.forEach((link, index) => {
       if (index === tab) link.setAttribute('aria-current', 'page');

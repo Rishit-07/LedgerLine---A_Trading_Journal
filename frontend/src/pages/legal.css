@@ -79,12 +79,6 @@
   font-size: 0.875rem;
   margin: 10px 0 0;
 }
-.legal-heading [data-legal-summary] {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--sub);
-}
-.legal-heading .legal-date { margin-top: 6px; }
 .legal-tabs {
   position: relative;
   display: grid;
@@ -273,4 +267,10 @@
   .legal-card p {
     color: #000;
   }
+}
+
+/* Reading links should not depend on color or a mouse hover to be recognized. */
+.legal-article a:not(.btn) {
+  text-decoration: underline;
+  text-underline-offset: .18em;
 }

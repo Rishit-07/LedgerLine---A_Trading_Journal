@@ -3,7 +3,7 @@
    red glow when a required field is empty (behaviour in ../controls.js). */
 
 :root {
-  --field-border: color-mix(in srgb, var(--ink) 45%, var(--bg));
+  --field-border: color-mix(in srgb, var(--ink) 53%, var(--bg));
   --on-acc: #ffffff;
   --neg-text: #b0402a;
   --btn-shadow: inset 0 1px 0 var(--btn-neutral-rim, #fffd), 0 2px 3px #201d3014, 0 5px 10px #201d301a;
@@ -18,7 +18,7 @@
   --z-toast: 110;
 }
 :root.dark {
-  --field-border: color-mix(in srgb, var(--ink) 42%, var(--bg));
+  --field-border: color-mix(in srgb, var(--ink) 46%, var(--bg));
   --on-acc: #14161a;
   --btn-secondary-edge: color-mix(in srgb, var(--ink) 42%, var(--bg));
   --neg-text: var(--neg);
@@ -43,6 +43,7 @@
   border: 0; border-radius: 12px;
   background: var(--bg); color: var(--ink);
   font: inherit; font-size: 14px; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none;
+  overflow-wrap: anywhere;
   cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: box-shadow .18s ease, transform .15s ease, background-color .18s ease, opacity .18s ease;
 }
@@ -82,6 +83,9 @@ html:root.dark body .btn.btn-danger:not(:disabled, [aria-disabled="true"]):hover
 @media (min-width: 1000px) and (pointer: fine) { .btn-icon { width: 34px; padding: 6px; } }
 .btn .btn-glyph, [data-button-icon] > .btn-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 [data-button-icon="back"]:not(.btn) > .btn-glyph { margin-inline-end: .4em; vertical-align: -.15em; }
+/* Match the shared button ring on text links and compact controls, without
+   overriding controls with more specific local focus treatments. */
+:where(a[href], button, summary, [role="button"], [role="tab"]):focus-visible,
 .btn:focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; }
 .btn-primary:focus-visible { outline-color: var(--acc2); }
 :root.dark .btn-primary:focus-visible { outline-color: var(--ink); }
@@ -106,8 +110,14 @@ html:root.dark body .btn.btn-danger:not(:disabled, [aria-disabled="true"]):hover
 }
 
 /* A selected toggle, tab or filter chip. */
-.btn[aria-pressed="true"], .btn[aria-current="true"], .btn.on { color: var(--acc); box-shadow: var(--btn-shadow-press); }
-.btn-primary:is([aria-pressed="true"], [aria-current="true"], .on) { color: var(--on-acc-fill, var(--on-acc)); box-shadow: var(--btn-shadow-accent-press); }
+.btn:is([aria-pressed="true"], [aria-selected="true"], [aria-current="true"], [aria-current="page"], .on) {
+  color: var(--acc);
+  box-shadow: inset 0 0 0 1px currentColor, var(--btn-shadow-press);
+}
+.btn-primary:is([aria-pressed="true"], [aria-selected="true"], [aria-current="true"], [aria-current="page"], .on) {
+  color: var(--on-acc-fill, var(--on-acc));
+  box-shadow: var(--btn-shadow-accent-press);
+}
 
 /* Disabled: not available right now. Say why in a title or helper line. */
 .btn:disabled, .btn[aria-disabled="true"] {
@@ -237,7 +247,7 @@ progress[data-level="over"], meter[data-level="over"] { --bar: var(--down); }
   box-shadow: inset 2px 2px 5px var(--sd), inset -2px -2px 5px var(--sl);
 }
 :where(textarea) { min-height: 96px; resize: vertical; }
-:where(input, textarea)::placeholder { color: color-mix(in srgb, var(--ink) 45%, transparent); }
+:where(input, textarea)::placeholder { color: var(--sub); opacity: 1; }
 :where(dialog form) { display: grid; gap: 14px; margin-top: 14px; }
 :where(dialog label:has(> :is(input, textarea, select):not(:is([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="button"], [type="submit"], [type="reset"], [type="image"])))) {
   display: grid; gap: 6px; font-size: 13px; font-weight: 600;
@@ -309,13 +319,13 @@ input[type="checkbox"]:not(.sr-only):not(.ws-visually-hidden):focus-visible {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--acc);
 }
 input[type="checkbox"]:not(.sr-only):not(.ws-visually-hidden):checked {
-  background-color: var(--acc);
-  border-color: var(--acc);
+  background-color: var(--acc-fill, var(--acc));
+  border-color: var(--acc-fill, var(--acc));
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 }
 input[type="checkbox"]:not(.sr-only):not(.ws-visually-hidden):indeterminate {
-  background-color: var(--acc);
-  border-color: var(--acc);
+  background-color: var(--acc-fill, var(--acc));
+  border-color: var(--acc-fill, var(--acc));
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
 }
 input[type="checkbox"]:not(.sr-only):not(.ws-visually-hidden):disabled {
@@ -375,7 +385,7 @@ input[type="checkbox"][aria-invalid="true"], [data-invalid="true"] input[type="c
   letter-spacing: .24em; text-align: center;
   box-shadow: inset 2px 2px 5px var(--sd), inset -2px -2px 5px var(--sl);
 }
-.mfa-dialog input[name="code"]::placeholder { letter-spacing: .2em; opacity: .35; font-weight: 500; }
+.mfa-dialog input[name="code"]::placeholder { letter-spacing: .2em; font-weight: 500; }
 .mfa-status { margin: 0; font-size: 13px; color: var(--neg-text); }
 .mfa-status:empty { display: none; }
 .mfa-qr { display: block; margin: 8px auto; border-radius: 12px; background: #fff; padding: 6px; }
