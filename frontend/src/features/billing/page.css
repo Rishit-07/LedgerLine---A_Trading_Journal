@@ -68,3 +68,48 @@
 
 .bill-tabs button { min-height:40px; }
 @media (max-width:760px) { .bill-footer [data-bill=actions] .btn { width:100%; } .bill-payment .bill-pay-actions > .btn { min-height:44px; } }
+
+/* Pro keeps its signature fill independently of the selected/current plan. */
+.bill-board .bill-plan:has(> [data-bill-choice=pro]) {
+  --bill-pro-surface: #444cbd;
+  --bill-pro-ink: #fff;
+  --bill-pro-sub: #e7eaff;
+  background: var(--bill-pro-surface);
+  color: var(--bill-pro-ink);
+}
+:root.dark .bill-board .bill-plan:has(> [data-bill-choice=pro]) {
+  --bill-pro-surface: #4149b5;
+}
+.bill-board .bill-plan:has(> [data-bill-choice=pro])[data-selected=true] {
+  outline-color: #a6afff;
+  box-shadow: var(--out), inset 0 0 0 2px #a6afff;
+}
+.bill-plan:has(> [data-bill-choice=pro]) > :is(p, small),
+.bill-plan:has(> [data-bill-choice=pro]) .bill-was {
+  color: var(--bill-pro-sub);
+}
+.bill-plan:has(> [data-bill-choice=pro]) header small {
+  background: #303897;
+  color: var(--bill-pro-ink);
+}
+.bill-board .bill-plan > .btn[data-bill-choice=pro] {
+  border: 1px solid transparent;
+  background: #fff;
+  color: #292f82;
+  box-shadow: none;
+}
+.bill-board .bill-plan > .btn[data-bill-choice=pro]:hover:not(:disabled) {
+  background: #ebeeff;
+}
+.bill-board .bill-plan > .btn[data-bill-choice=pro]:not(:disabled)[aria-pressed=true] {
+  border-color: #292f82;
+  background: #ebeeff;
+}
+.bill-board .bill-plan > .btn[data-bill-choice=pro]:disabled {
+  background: #303897;
+  color: var(--bill-pro-ink);
+  opacity: 1;
+}
+.bill-board .bill-plan > .btn[data-bill-choice=pro]:focus-visible {
+  outline-color: var(--bill-pro-ink);
+}

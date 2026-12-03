@@ -125,6 +125,7 @@ export function bindClubPanels(page,request){
     if(!group?.owner||!current.data.mediaEnabled)throw Error('Only this club’s host can change its banner.');
     await current.update({action:'banner',id:group.id,banner:value});
     rasterRequest=undefined;
+    bannerCache.delete(group.id);
     banner.close();current.render();current.say(value?'Club banner updated.':'Club banner removed.');
     pick('[data-edit-club-banner]').focus();
     return '';
@@ -137,7 +138,36 @@ export function bindClubPanels(page,request){
     finally{btn.disabled=false;bannerForm.removeAttribute('aria-busy');}
   };
 
+  const bannerCache=new Map();
+  const directoryRasters=new WeakMap();
+  function loadDirectoryBanner(cover,group){
+    if(!cover.isConnected)return;
+    let pending=bannerCache.get(group.id);
+    if(!pending){
+      if(bannerCache.size>=8)bannerCache.delete(bannerCache.keys().next().value);
+      pending=request(srcFor(group.id),'GET');
+      bannerCache.set(group.id,pending);
+      pending.catch(()=>bannerCache.delete(group.id));
+    }
+    void pending.then(result=>{if(cover.isConnected)showCover(cover,result);}).catch(()=>{});
+  }
+  const observeDirectory=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!target.isConnected){observeDirectory.unobserve(target);continue;}
+      if(!isIntersecting)continue;
+      observeDirectory.unobserve(target);
+      loadDirectoryBanner(target,directoryRasters.get(target));
+    }
+  },{rootMargin:'80px'}):null;
+  if(observeDirectory)window.addEventListener('pagehide',()=>observeDirectory.disconnect(),{once:true});
   return {
+    decorateCover(cover,group){
+      if(!group.banner)return;
+      const raster=node('div','','club-card-raster');raster.setAttribute('aria-hidden','true');
+      cover.prepend(raster);
+      if(observeDirectory){directoryRasters.set(raster,group);observeDirectory.observe(raster);}
+      else queueMicrotask(()=>loadDirectoryBanner(raster,group));
+    },
     paint(next){
       state=next;
       const viewer=state.data.viewer??{},name=viewer.name||page.querySelector('[data-account-name]')?.textContent?.trim()||'Your LedgerLine profile';

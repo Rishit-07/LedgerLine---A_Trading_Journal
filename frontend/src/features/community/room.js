@@ -29,18 +29,18 @@ export function roomMarkup(label){
 
 export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabel,views,bindCreate,memberControls,clubFeed=false,clubUI}){
   const discover="Discover",mine="My "+plural,landingView=clubFeed?'Feed':goals;
-  const clubSections=['Feed','Forum',goals,'Members'];
+  const clubSections=['Feed','Forum',goals,'Leaderboard','Members'];
   const openThreads=new Set();
   let records=data.groups,topics=data.topics??[],members=data.members??[],view=views[0],roomId;
   const find=q=>select(page,q),list=find('[data-clubs]'),status=find('[data-club-status]'),search=find('[data-club-search]'),reach=find('[data-reach]'),room=find('[data-room-select]');
   const form=find('[data-club-form]'),topicForm=find('[data-topic-form]');
-  function moveRoom(id){
+  function moveRoom(id,targetView=landingView){
     roomId=id;
-    const target='/'+plural+'/'+id;
-    if(!clubFeed||location.pathname!==target)window.history.pushState(null,'',target);
+    const target='/'+plural+'/'+id+(clubUI&&targetView==='Leaderboard'?'?view=leaderboard':'');
+    if(!clubFeed||location.pathname+location.search!==target)window.history.pushState(null,'',target);
   }
-  function openClub(group){
-    moveRoom(group.id);activate(landingView);
+  function openClub(group,targetView=landingView){
+    moveRoom(group.id,targetView);activate(targetView);
     if(clubFeed)find('[data-room-title]').focus();
   }
   async function update(payload) {
@@ -56,14 +56,34 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
   function directory() {
     const term=search.value.trim().toLowerCase();
     const rows=records.filter(g=>(view!==mine||g.joined) && (reach.value==='All'||(reach.value==='Local')===Boolean(g.location)) && (g.name+' '+g.location).toLowerCase().includes(term));
+    if(clubUI){
+      const personal=view===mine;
+      const owned=rows.filter(g=>g.owner).length;
+      if(personal)rows.sort((a,b)=>Number(Boolean(b.owner))-Number(Boolean(a.owner)));
+      find('[data-club-directory-kicker]').textContent=personal?'My communities':'Explore communities';
+      find('[data-club-directory-title]').textContent=personal?'Clubs you manage and follow':'Find a place to contribute';
+      find('[data-club-directory-count]').textContent=personal?owned+' managed · '+(rows.length-owned)+' joined':rows.length+' '+(rows.length===1?'club':'clubs');
+      list.dataset.clubDirectory=personal?'personal':'discover';
+    }
     list.replaceChildren(...rows.map(g=>{
       const article=node('article','','n-out ws-card community-person');
-      const head=node('header');head.append(communityAvatar(g.name),node('h2',g.name));article.append(head,node('p',g.description),
-        node('small',[g.location||'Global',g.members+' member'+(g.members===1?'':'s'),g.owner?'Host':g.joined?'Member':''].filter(Boolean).join(' · ')));
+      const head=node('header');head.append(communityAvatar(g.name),node('h2',g.name));
+      if(clubUI){
+        article.classList.add('club-discovery-card');
+        article.dataset.clubCardState=g.owner?'managed':g.joined?'joined':'discover';
+        const cover=node('div','','club-card-banner');
+        const tags=node('div','','club-card-tags');
+        tags.append(node('span',g.owner?'You manage':g.joined?'Joined':g.visibility==='private'?'Private':g.joinMode==='invite'?'Invite only':'Discover','club-pill'));
+        tags.append(node('span',g.joinMode==='request'?'Approval needed':g.joinMode==='invite'&&g.visibility==='private'?'Invite only':g.location||'Global','club-pill club-pill-surface'));
+        cover.append(tags);article.append(cover);
+        clubUI.decorateCover?.(cover,g);
+      }
+      article.append(head,node('p',g.description),node('small',[g.location||'Global',g.members+' member'+(g.members===1?'':'s'),g.owner?'Host':g.joined?'Member':''].filter(Boolean).join(' · ')));
       const actions=node('div','','ws-actions');
       if(g.joined) {
         const open=button('Open '+label,()=>openClub(g));
         if(clubFeed)open.setAttribute('aria-label','Open club: '+g.name);
+        if(clubUI&&g.owner)open.classList.replace('btn-secondary','btn-primary');
         actions.append(open);
       }
       if(g.pending)actions.append(node('small','Request pending. The host needs to approve it.'));
@@ -81,7 +101,12 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
     const meta=find('[data-club-meta]');
     const initials=group?.name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase();
     mark.textContent=initials??'';
-    meta.textContent=group?[group.location||'Global',group.members+' '+(group.members===1?'member':'members'),group.visibility==='private'?'Private club':'Public club',group.owner?'You host this club':'You’re a member'].join(' · '):'';
+    meta.textContent=group?[group.location||'Global',group.members+' '+(group.members===1?'member':'members'),...(clubUI?[]:[group.visibility==='private'?'Private club':'Public club',group.owner?'You host this club':'You’re a member'])].join(' · '):'';
+    if(clubUI){
+      const badges=find('[data-club-identity-tags]');
+      badges.replaceChildren();
+      if(group)badges.append(node('span',group.owner?'You manage this club':'Club member','club-pill'),node('span',group.visibility==='private'?'Private':'Public','club-pill club-pill-surface'));
+    }
     const openMembers=view==='Members'?null:()=>{activate('Members');find('[data-club-stream-title]').focus();};
     if(clubUI?.avatarStack){
       context.replaceChildren(clubUI.avatarStack({group,roster,onOpen:openMembers}));
@@ -131,13 +156,24 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
     if(group?.readOnly)about.append(node('strong',clubFeed?'Read-only club':'Read-only · Mentor plan inactive'));
     if(group && memberControls)memberControls({group,about,action});
     const roster=members.filter(m=>m.groupId===roomId);
+    if(clubUI){
+      const board=find('[data-club-leaderboard]');
+      const showing=view==='Leaderboard';
+      board.hidden=!showing;
+      find('[data-club-room-stream]').hidden=showing;
+      if(showing){
+        find('[data-compose]').hidden=true;
+        board.replaceChildren(group?clubUI.leaderboard(group):message('Join a club to see its leaderboard.'));
+      }else board.replaceChildren();
+    }
     if(clubFeed){
       const streamTitle=find('[data-club-stream-title]');
       streamTitle.tabIndex=-1;
-      streamTitle.textContent={Feed:'Club feed',Forum:'Discussions',[goals]:'Club challenges',Members:'Members and requests'}[view];
+      streamTitle.textContent={Feed:'Club feed',Forum:'Discussions',[goals]:'Club challenges',Leaderboard:'Club leaderboard',Members:'Members and requests'}[view];
       find('[data-club-stream-note]').textContent=view==='Feed'?'Most recent first':'';
       clubContext(group,roster);
     }
+    if(view==='Leaderboard')return;
     find('[data-compose]').hidden=view==='Members';
     if(view==='Members'){
       const governance=data.governance?.[group?.id];
@@ -291,18 +327,29 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
   }
   const activate=tabs(find('[data-tabs]'),views,(v,fromControl)=>{
     if(clubFeed&&fromControl&&!clubSections.includes(v)&&location.pathname.split('/')[2])window.history.pushState(null,'','/'+plural);
+    else if(clubUI&&fromControl&&roomId&&clubSections.includes(v)){
+      const target='/'+plural+'/'+roomId+(v==='Leaderboard'?'?view=leaderboard':'');
+      if(location.pathname+location.search!==target)window.history.pushState(null,'',target);
+    }
     view=v;render();
     if(clubFeed&&fromControl&&v==='Create')form.elements.name.focus();
   },clubFeed?find('[data-room-tabs]'):null,clubSections);
   const startButton=find('[data-start]');if(startButton)startButton.onclick=()=>{activate('Create');form.elements.name.focus();};   // spaces replace this button with a link to Mentorship
   search.oninput=directory;reach.onchange=directory;room.onchange=()=>{
-    if(clubFeed)moveRoom(room.value);else roomId=room.value;
+    if(clubFeed)moveRoom(room.value,view);else roomId=room.value;
     if(clubUI)render();else paintRoom();
   };
   if(clubUI){
     find('[data-club-go-discover]').onclick=()=>{activate(discover);search.focus();};
     find('[data-club-go-mine]').onclick=()=>{activate(mine);search.focus();};
     find('[data-club-go-create]').onclick=()=>{activate('Create');form.elements.name.focus();};
+    find('[data-club-room-directory]').onclick=()=>{activate(discover,true);search.focus();};
+    find('[data-club-go-leaderboard]').onclick=()=>{
+      const mine=records.filter(g=>g.joined);
+      const group=mine.find(g=>g.owner)??mine[0];
+      if(group){openClub(group,'Leaderboard');return;}
+      activate(discover);status.textContent='Join a club before opening its leaderboard.';search.focus();
+    };
   }
   const syncGate=bindCreate({page,form,status,data,update,created:()=>{form.reset();activate(mine);}}) ?? (()=>{});
   topicForm.onsubmit=e=>submit(e,status,async v=>{await update({action:view===goals?'goal':view==='Announcements'?'announcement':'discussion',id:roomId,body:v.body});topicForm.reset();render();return 'Published.';});
@@ -312,7 +359,8 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
     const id=location.pathname.split('/')[2];
     const matched=records.find(g=>g.id===id);
     roomId=matched?.id;
-    activate(matched?.joined?landingView:id&&clubUI?discover:views[0]);
+    const linkedBoard=clubUI&&new URLSearchParams(location.search).get('view')==='leaderboard';
+    activate(matched?.joined?(linkedBoard?'Leaderboard':landingView):id&&clubUI?discover:views[0]);
     if(id&&!matched?.joined)status.textContent=matched?.pending ? 'Your request is pending. The host needs to approve it.' : matched?.readOnly ? 'This '+label+' is read-only.' : matched?.joinMode==='invite' ? 'This '+label+' is invite only. Ask the host for an invite.' : matched ? 'Join this '+label+' from Discover to open it.' : 'This '+label+' is private or unavailable. Check the link or ask the host for access.';
   }
   window.addEventListener('popstate',openPath);

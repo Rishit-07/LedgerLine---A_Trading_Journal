@@ -1,3 +1,4 @@
+import {clubLeaderboard} from './club-leaderboard.js';
 import {groupStore} from './community.js';
 import {readJson,send} from './http.js';
 import {clubJsonLimit,prepareClubUploads} from './club-uploads.js';
@@ -10,6 +11,12 @@ export function groupHandler(pool,authenticate,kind) {
     if(!claims)return;
     let db;
     try {
+      const params=new URL(request.url,'http://localhost').searchParams;
+      const id=params.get('id'), banner=params.get('banner'), media=params.get('media');
+      if(kind==='club'&&request.method==='GET'&&params.get('leaderboard')==='1'){
+        const query=async(sql,values)=>(await pool.query(sql,values)).rows;
+        return send(response,200,await clubLeaderboard(query,claims.uid,id,params.get('days')??'30'));
+      }
       let input;
       if(request.method==='POST'){
         const {error,data}=await readJson(request,kind==='club'?clubJsonLimit:8192);
@@ -21,9 +28,7 @@ export function groupHandler(pool,authenticate,kind) {
       }
       db=await pool.connect();
       await db.query('BEGIN');
-      const store=groupStore(async(sql,params)=>(await db.query(sql,params)).rows,kind);
-      const params=new URL(request.url,'http://localhost').searchParams;
-      const id=params.get('id'), banner=params.get('banner'), media=params.get('media');
+      const store=groupStore(async(sql,values)=>(await db.query(sql,values)).rows,kind);
       const data=input?await store.change(claims.uid,input)
         :kind==='club'&&(banner!==null||media!==null)?await store.getUpload(claims.uid,{banner,media,id})
         :await store.groups(claims.uid,id);

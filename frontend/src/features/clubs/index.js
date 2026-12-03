@@ -1,4 +1,5 @@
 import { watchClubViews } from './motion.js';
+import { clubLeaderboard } from './leaderboard.js';
 import { bindRoom } from '../community/room.js';
 import { dialogs, postTools, bindClubPanels } from './panels.js';
 import { clubAvatarStack, clubGovernancePanel } from './governance.js';
@@ -9,20 +10,34 @@ import './clubs.css';
 const createPanel = `<section class="n-out ws-card community-create club-create" data-create hidden>
   <div class="club-cover" data-create-banner-preview></div>
   <header class="ws-section-head club-create-head"><div><p class="club-kicker">Build a community</p><h2>Create a club</h2>
-    <p>Give your club a clear focus and choose who can find or join it.</p></div><button type="button" class="btn btn-secondary" data-close-create>Back</button></header>
+    <p>Give your club a clear focus and choose who can find or join it.</p></div><button type="button" class="btn btn-secondary" data-close-create>Back to my clubs</button></header>
   <form class="ws-form club-create-form" data-club-form>
-    <fieldset class="club-create-banner" data-create-banner-option hidden>
-      <legend>Club banner <span>(optional)</span></legend>
-      <label>Choose banner<input type="file" data-create-banner-file></label>
-      <p>Use a wide JPEG, PNG or WebP image under 2 MB.</p><p class="club-dialog-message" role="status" data-create-banner-status></p>
-    </fieldset>
-    <label>Club name<input name="name" required maxlength="60"></label>
-    <label>About<textarea name="description" required maxlength="400" rows="3"></textarea></label>
-    <label>City or region (optional)<input name="location" maxlength="60"></label>
-    <label>How people join<select name="joinMode"><option value="open">Open</option><option value="request">Request</option><option value="invite">Invite only</option></select></label>
-    <label>Visibility<select name="visibility"><option value="public">Public listed</option><option value="private">Private unlisted</option></select></label>
-    <section class="club-access-summary n-in" aria-labelledby="club-access-title"><h3 id="club-access-title">Access summary</h3><p data-club-access-summary></p></section>
-    <div class="club-create-actions"><button class="btn btn-primary">Create club</button></div>
+    <ol class="club-steps" aria-label="Create club steps">
+      <li data-create-indicator="0"><b>1</b> Identity</li><li data-create-indicator="1"><b>2</b> Access</li><li data-create-indicator="2"><b>3</b> Cover</li>
+    </ol>
+    <section class="club-create-step" data-create-step="0" aria-labelledby="club-identity-step">
+      <h3 id="club-identity-step" tabindex="-1">Name and describe your club</h3>
+      <label>Club name<input name="name" required maxlength="60" placeholder="e.g. Disciplined Traders"></label>
+      <label>About<textarea name="description" required maxlength="400" rows="3" placeholder="What habits or ideas will members work on together?"></textarea></label>
+      <label>City or region (optional)<input name="location" maxlength="60" placeholder="Leave blank for a global club"></label>
+    </section>
+    <section class="club-create-step" data-create-step="1" aria-labelledby="club-access-title" hidden>
+      <h3 id="club-access-title" tabindex="-1">Choose who can find and join</h3>
+      <div class="club-create-access"><div><label for="club-join-mode">How people join</label><select id="club-join-mode" name="joinMode"><option value="open">Open</option><option value="request">Request</option><option value="invite">Invite only</option></select></div>
+      <div><label for="club-visibility">Visibility</label><select id="club-visibility" name="visibility"><option value="public">Public listed</option><option value="private">Private unlisted</option></select></div></div>
+      <div class="club-access-summary n-in"><h4>Access summary</h4><p data-club-access-summary></p></div>
+    </section>
+    <section class="club-create-step" data-create-step="2" aria-labelledby="club-cover-step" hidden>
+      <h3 id="club-cover-step" tabindex="-1">Finish with a cover</h3>
+      <p>Use the LedgerLine cover shown above, or personalize it with your own image.</p>
+      <fieldset class="club-create-banner" data-create-banner-option hidden>
+        <legend>Club banner <span>(optional)</span></legend>
+        <label>Choose banner<input type="file" data-create-banner-file></label>
+        <p>Use a wide JPEG, PNG or WebP image under 2 MB.</p><p class="club-dialog-message" role="status" data-create-banner-status></p>
+      </fieldset>
+      <p class="club-tools-note" data-create-default-cover hidden>The default cover is available. Uploads are not enabled yet.</p>
+    </section>
+    <div class="club-create-actions"><button type="button" class="btn btn-secondary" data-step-back hidden>Previous</button><button class="btn btn-primary" data-next-create>Continue</button></div>
   </form>
 </section>`;
 
@@ -32,6 +47,7 @@ const directory = `<section class="club-directory" data-directory aria-labelledb
     <p>Compare routines, reflect on decisions, and build better habits with other traders.</p></div>
     <button type="button" class="btn btn-primary" data-start>Create a club</button>
   </header>
+  <header class="club-directory-title"><div><p class="club-kicker" data-club-directory-kicker></p><h3 data-club-directory-title>Find your club</h3></div><small data-club-directory-count></small></header>
   <div class="club-directory-controls">
     <div class="community-list-head club-search">
       <label>Find a club<input type="search" class="n-in" data-club-search placeholder="Name or location"></label>
@@ -63,6 +79,7 @@ const home = `<section class="club-home" data-club-home aria-label="Clubs home">
       <ul class="club-discover-list" data-club-home-discover></ul><p data-club-home-discover-empty>No new public clubs to show right now.</p>
       <button class="btn btn-secondary" type="button" data-club-go-discover>Browse clubs</button>
       <button class="btn btn-primary" type="button" data-club-go-create>Create a club</button></section>
+    <section class="n-out ws-card club-context club-leaderboard-shortcut"><p class="club-kicker">Community standing</p><h3>Club leaderboard</h3><p>See who’s starting discussions and replying to other members.</p><button class="btn btn-secondary" type="button" data-club-go-leaderboard>Open leaderboard</button></section>
     <section class="n-out ws-card club-context"><h3>House rules</h3><p>Share how you plan, trade and review. Keep tips, trade calls and paid signals out of the discussion.</p></section>
   </aside>
 </section>`;
@@ -70,11 +87,12 @@ const home = `<section class="club-home" data-club-home aria-label="Clubs home">
 const room = `<section class="club-room" data-room aria-labelledby="club-room-heading" hidden>
   <header class="n-out ws-card club-hero">
     <div class="club-cover" data-club-live-cover aria-hidden="true"></div>
+    <div class="club-hero-top"><button class="btn btn-secondary" type="button" data-club-room-directory>All clubs</button><span class="club-hero-tag">Club community</span></div>
     <div class="club-identity">
       <div class="club-mark" data-club-mark aria-hidden="true"></div>
       <div class="club-head-row">
         <div class="club-head-copy"><p class="club-kicker">Club</p><h2 id="club-room-heading" data-room-title tabindex="-1"></h2>
-          <p class="club-meta" data-club-meta></p><div class="club-about" data-room-about></div></div>
+          <div class="club-identity-tags" data-club-identity-tags></div><p class="club-meta" data-club-meta></p><div class="club-about" data-room-about></div></div>
         <div class="club-room-actions"><div class="club-switch"><label for="club-switch">Your clubs</label><select id="club-switch" data-room-select class="n-in"></select></div>
         <button class="btn btn-secondary" type="button" data-edit-club-banner hidden>Edit banner</button></div>
       </div>
@@ -83,6 +101,7 @@ const room = `<section class="club-room" data-room aria-labelledby="club-room-he
   </header>
   <div class="club-layout">
     <div class="club-primary">
+      <section class="club-leaderboard-wrap" aria-label="Club leaderboard" data-club-leaderboard hidden></section>
       <section class="n-out ws-card club-compose" data-compose aria-labelledby="club-compose-title">
         <p class="club-kicker">Contribute</p><h3 id="club-compose-title" data-compose-title></h3>
         ${postTools}
@@ -92,7 +111,7 @@ const room = `<section class="club-room" data-room aria-labelledby="club-room-he
         </form>
         <p data-compose-note></p>
       </section>
-      <section class="club-stream" aria-labelledby="club-stream-title">
+      <section class="club-stream" data-club-room-stream aria-labelledby="club-stream-title">
         <header class="club-stream-head"><h3 id="club-stream-title" data-club-stream-title>Club feed</h3><small data-club-stream-note></small></header>
         <div class="ws-stack club-topics" data-topics></div>
       </section>
@@ -116,25 +135,46 @@ export const clubs = {
     ${home}${directory}${room}${createPanel}${dialogs}
   </div>`,
   bind(page,context) {
-    const panels={...bindClubPanels(page,context.request),avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel};
+    const panels={...bindClubPanels(page,context.request),avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel,leaderboard:group=>clubLeaderboard({group,request:context.request})};
     bindRoom(page,context,{
       label:'club',plural:'clubs',title:'Clubs',hostLabel:'Host',goals:'Challenges',clubFeed:true,clubUI:panels,
-      views:['Home','Discover','My clubs','Create','Feed','Forum','Challenges','Members'],
+      views:['Home','Discover','My clubs','Create','Feed','Forum','Challenges','Leaderboard','Members'],
       bindCreate({form,status,data,update,created}) {
         const banner=form.querySelector('[data-create-banner-file]'),option=form.querySelector('[data-create-banner-option]');
         filePreview(banner,page.querySelector('[data-create-banner-preview]'),form.querySelector('[data-create-banner-status]'),'photo','Selected club banner preview');
+        const steps=[...form.querySelectorAll('[data-create-step]')];
+        const indicators=[...form.querySelectorAll('[data-create-indicator]')];
+        const next=form.querySelector('[data-next-create]'),back=form.querySelector('[data-step-back]');
+        let step=0;
+        const go=(position,focus=false)=>{
+          step=position;
+          steps.forEach((pane,index)=>{pane.hidden=index!==step;indicators[index].toggleAttribute('data-done',index<step);if(index===step)indicators[index].setAttribute('aria-current','step');else indicators[index].removeAttribute('aria-current');});
+          back.hidden=step===0;next.textContent=step===steps.length-1?'Create club':'Continue';
+          if(focus)steps[step].querySelector('h3').focus();
+        };
         const sync=()=>{
           const publicClub=form.elements.visibility.value==='public';
           const joins={open:'Anyone who finds the club can join.',request:'New join requests need host approval.',invite:'Only people with an invite code can join.'};
           form.querySelector('[data-club-access-summary]').textContent=(publicClub?'Listed in Discover. ':'Not listed in Discover. ')+joins[form.elements.joinMode.value];
           option.hidden=!data.mediaEnabled;
+          form.querySelector('[data-create-default-cover]').hidden=Boolean(data.mediaEnabled);
         };
+        back.onclick=()=>go(step-1,true);
         form.addEventListener('change',sync);
-        form.onsubmit=e=>submit(e,status,async values=>{
-          const payload={...values,action:'create'};
-          if(data.mediaEnabled&&banner.files[0])payload.banner=await encodeUpload(banner.files[0],'photo');
-          await update(payload);created();return 'Created '+values.name+'.';
-        });
+        form.addEventListener('reset',()=>queueMicrotask(()=>{go(0);sync();}));
+        form.noValidate=true;
+        form.onsubmit=e=>{
+          e.preventDefault();
+          const invalid=[...steps[step].querySelectorAll('input,textarea,select')].find(field=>!field.validity.valid);
+          if(invalid){invalid.reportValidity();return;}
+          if(step<steps.length-1){go(step+1,true);return;}
+          return submit(e,status,async values=>{
+            const payload={...values,action:'create'};
+            if(data.mediaEnabled&&banner.files[0])payload.banner=await encodeUpload(banner.files[0],'photo');
+            await update(payload);created();return 'Created '+values.name+'.';
+          });
+        };
+        go(0);
         return sync;
       }
     });
