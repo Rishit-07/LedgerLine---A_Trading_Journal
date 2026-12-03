@@ -5,6 +5,8 @@ import { bindQuickTrade } from './quick-trade.js';
 import { badgeMarkup, bindBadgeUnlock, notifyStreak } from './streak-view.js';
 import { streakInviteCode } from '../streak-invite.js';
 import { bindTradingCalendar } from './trading-calendar.js';
+import { bindDashboardTicker } from './dashboard-ticker.js';
+import { dashboardMonthResult } from './dashboard-overview.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu } from './workspace-shell.js';
@@ -12,6 +14,7 @@ import pageMarkup from './dashboard.html?raw';
 import { mountPage } from './shared.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
+import './dashboard-ticker.css';
 
 const marketNames = { stocks: 'Stocks', options: 'Options', futures: 'Futures', forex: 'Forex', crypto: 'Crypto' };
 const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
@@ -88,11 +91,13 @@ function fillDashboard(page, data, name) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }).format(new Date()));
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = (data.displayName || name || '').trim().split(/\s+/)[0];
-  set('#dash-greeting', firstName ? greeting+',' : greeting+'.');
-  if(firstName) one('#dash-greeting').append(document.createElement('br'),firstName+'.');
+  set('#dash-greeting', firstName ? greeting + ', ' + firstName + '.' : greeting + '.');
   set('[data-dash-date]', `${date.format(new Date(data.day))} · IST`);
-  set('[data-month-result]', r(data.monthlyBooked));
-  set('[data-month-note]', data.monthlyBooked === null ? 'No closed trades this month.' : 'Realized result from your closed trades.');
+  const monthly = dashboardMonthResult(data.monthlyBooked);
+  const result = one('[data-month-result]');
+  result.textContent = monthly.value;
+  result.dataset.resultTone = monthly.tone;
+  set('[data-month-note]', monthly.note);
   set('[data-adherence]', pct(data.rulesFollowed));
   const score = data.traderScore;
   set('[data-trader-score]', score?.value ?? '—');
@@ -100,8 +105,7 @@ function fillDashboard(page, data, name) {
     : score.coverage < 100 ? `Of 100 · ${score.coverage}% of weights available` : 'Of 100 · Last 42 days');
   const scoreRing = one('.dash-score-ring');
   scoreRing.style.setProperty('--score-fill', (score?.value ?? 0) + '%');
-  if (score?.value != null) scoreRing.setAttribute('aria-label', 'Trader Score ' + score.value + ' out of 100');
-  else scoreRing.removeAttribute('aria-label');
+
   const lossBudget = `${number.format(data.dailyLoss)}R of ${data.dailyLossLimit}R used`;
   set('[data-loss-budget]', lossBudget);
   one('[data-loss-meter]').max = data.dailyLossLimit;
@@ -164,6 +168,8 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
 
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   let data = initial;
+  let streak;
+  const paintTicker = bindDashboardTicker(page);
   const paintPlan = bindDashboardPlan(page, request, () => data, (plan) => { data = { ...data, plan }; });
   const recent = tradePager(page.querySelector('[data-recent-list]'), page.querySelector('[data-recent-pager]'), 'No recent trades logged.', true);
   const open = tradePager(page.querySelector('[data-open-list]'), page.querySelector('[data-open-pager]'), 'No open positions logged.', false);
@@ -171,6 +177,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   let paintWidgets = () => {};
   function renderData() {
     fillDashboard(page, data, name);
+    paintTicker(data, streak?.current);
     paintPlan();
     recent(data.recentTrades ?? data.today, true);
     open(data.open);
@@ -212,11 +219,11 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   paintStreakChip(page,initial.streak);
   const badge = page.querySelector('[data-open-streak]');
   const showBadge = request ? bindBadgeUnlock(page, request) : () => {};
-  let streak;
   function applyStreak(next) {
     streak = next;
     page.querySelector('[data-hero-level]').textContent=Number.isInteger(next.level)?'Level '+next.level:'';
     paintStreakChip(page,streak.current);
+    paintTicker(data,streak.current);
     badge.querySelector('[data-streak]').textContent = streak.current + (streak.current === 1 ? ' day' : ' days');
     showBadge(streak);
     notifyStreak(page,streak);
