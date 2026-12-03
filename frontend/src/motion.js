@@ -1,6 +1,7 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import './styles/hero-parallax-preview.css';
+import './styles/premium-hero.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -98,6 +99,7 @@ export function initMotion() {
   // The headline and its actions scroll normally, with no opacity, blur or position effects.
   motion.add('(min-width: 901px) and (prefers-reduced-motion: no-preference)', () => {
     const hero = one('#lp-hero');
+    if (hero.classList.contains('premium-hero')) return;
     const layers = all('#lp-hero [data-par]');
     function paint({ progress }) {
       paintHeroArtwork(hero, progress * 2.3);
@@ -121,6 +123,7 @@ export function initMotion() {
   motion.add('(max-width: 900px) and (prefers-reduced-motion: no-preference)', () => {
     const hero = one('#lp-hero');
     const artwork = one('#lp-hero .lp-hero-dashboard');
+    if (!artwork) return;
     const paint = ({ progress }) => paintHeroArtwork(hero, progress);
     ScrollTrigger.create({ trigger: artwork, start: 'top 90%', end: 'top 42%', onUpdate: paint, onRefresh: paint });
     return () => hero.style.removeProperty('--hero-reveal');
