@@ -1,9 +1,9 @@
 * {
   box-sizing: border-box;
 }
-html {
-  scrollbar-width: none;
-}
+/* Hide only the scrollbar chrome. Each page, dialog, and list keeps its own overflow. */
+* { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
 body {
   margin: 0;
   background: var(--bg);

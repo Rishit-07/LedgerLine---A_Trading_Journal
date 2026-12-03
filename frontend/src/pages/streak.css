@@ -4,7 +4,7 @@
 .streak-page-header { margin: 0 0 24px; }
 .streak-page-header h1 { font: 400 clamp(40px, 6vw, 66px)/1.05 'Instrument Serif', Georgia, serif; }
 .streak-page-header > div { display: flex; gap: 10px; flex-wrap: wrap; }
-.streak-panel { width: min(520px, calc(100% - 26px)); max-height: calc(calc(100dvh / var(--ui-zoom, 1)) - 32px); padding: clamp(16px, 3vw, 26px); border: 0; border-radius: 30px; color: var(--ink); text-align: center; scrollbar-width: thin; scrollbar-color: var(--dn) transparent; }
+.streak-panel { width: min(520px, calc(100% - 26px)); max-height: calc(calc(100dvh / var(--ui-zoom, 1)) - 32px); padding: clamp(16px, 3vw, 26px); border: 0; border-radius: 30px; color: var(--ink); text-align: center; }
 .streak-panel::backdrop { background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .streak-panel-header { position: sticky; z-index: 2; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 9px; background: var(--bg); }
 .streak-panel-header h2 { font-size: 19px; }
@@ -103,7 +103,7 @@
 .streak-badge-dialog::backdrop, .streak-share::backdrop { background: color-mix(in srgb, #141420 62%, transparent); }
 .streak-badge-dialog img { margin-inline: auto; }
 .streak-badge-dialog p { color: var(--sub); }
-.streak-share { width: min(460px, 100%); max-height: calc(94dvh / var(--ui-zoom, 1)); margin: auto auto 0; padding: 0; border: 0; border-radius: 26px 26px 0 0; background: var(--bg); color: var(--ink); scrollbar-width: thin; scrollbar-color: var(--dn) transparent; }
+.streak-share { width: min(460px, 100%); max-height: calc(94dvh / var(--ui-zoom, 1)); margin: auto auto 0; padding: 0; border: 0; border-radius: 26px 26px 0 0; background: var(--bg); color: var(--ink); }
 .streak-share canvas, .streak-shared-page canvas { display: block; width: auto; max-width: 90%; height: min(calc(48dvh / var(--ui-zoom, 1)), 430px); margin: 0 auto 14px; border-radius: 18px; object-fit: contain; }
 .streak-share-sheet { padding: 12px clamp(14px, 4vw, 24px) 22px; border-radius: 26px 26px 0 0; }
 .streak-share-sheet header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }

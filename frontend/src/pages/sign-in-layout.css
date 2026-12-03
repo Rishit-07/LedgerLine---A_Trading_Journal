@@ -39,7 +39,6 @@
 .au-ticket-body {
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scrollbar-width: thin;
   padding: 0 9px 8px;
   margin-inline: -9px;
 }
