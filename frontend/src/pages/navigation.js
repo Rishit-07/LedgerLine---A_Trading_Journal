@@ -3,6 +3,8 @@ import { isWorkspaceMorphRoute, playWorkspaceMorph, workspaceMorphSurface } from
 const pages = new Set(['/', '/auth', '/about', '/privacy', '/terms', '/cookies', '/legal', '/support', '/onboarding', '/streak/invite', '/dashboard', '/admin', '/admin/users', '/admin/mentors', '/admin/tickets', '/admin/chat', '/admin/billing', '/admin/newsletter', '/admin/audit',
   '/journal','/history','/profile','/settings','/badges','/rewards','/streak','/messages','/calendar','/plan','/subscriptions','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach']);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let workspaceLinkRouter;
+export function setWorkspaceLinkRouter(router) { workspaceLinkRouter = router; }
 
 export function animatePageEntry(page) {
   document.documentElement.removeAttribute('data-page-loading');
@@ -32,8 +34,7 @@ export function bindPageNavigation() {
       event.metaKey ||
       event.ctrlKey ||
       event.shiftKey ||
-      event.altKey ||
-      reduceMotion.matches
+      event.altKey
     )
       return;
     if (!(event.target instanceof Element)) return;
@@ -41,6 +42,9 @@ export function bindPageNavigation() {
     if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return;
 
     const destination = new URL(anchor.href);
+    // A page-specific click handler has already had a chance to open its own dialog.
+    if (workspaceLinkRouter?.(anchor, destination)) { event.preventDefault(); return; }
+    if (reduceMotion.matches) return;
     const path = location.pathname;
     const workspace = isWorkspaceMorphRoute(path) && isWorkspaceMorphRoute(destination.pathname);
     if (

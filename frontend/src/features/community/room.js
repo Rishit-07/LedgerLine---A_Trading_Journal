@@ -32,7 +32,7 @@ export function roomMarkup(label){
         <label data-text-label>Message<textarea name="body" maxlength="600" rows="3" required></textarea></label><button class="btn btn-primary">Publish</button></form><p data-compose-note></p></div></section>`;
 }
 
-export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,hostLabel,views,bindCreate,memberControls,clubFeed=false,clubUI}){
+export function bindRoom(page,{data,save,uid,request,signal},{label,plural,title,goals,hostLabel,views,bindCreate,memberControls,clubFeed=false,clubUI}){
   const discover="Discover",mine="My "+plural,landingView=clubFeed?'Feed':goals;
   const clubSections=['Feed','Forum',goals,'Leaderboard','Members','Requests'];
   const discussions=clubFeed?clubDiscussions({request,update,render,say,isCurrent:id=>roomId===id&&["Feed","Forum"].includes(view)}):null;
@@ -90,7 +90,7 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
   }
   if(clubFeed)window.addEventListener('ledgerline:author-follow',event=>{
     if(event.detail?.uid&&!event.detail.club)following.set(event.detail.uid,Boolean(event.detail.following));
-  });
+  },{signal});
   const mayReview=group=>Boolean(group?.joined&&group.visibility==='private'&&(group.owner||data.governance?.[group.id]?.permissions?.includes('requests')));
   function joinControl(group) {
     const isPrivate=group.visibility==='private';
@@ -470,6 +470,7 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
   find('[data-close-create]').onclick=()=>activate(mine);
   let lastLinkCode='';
   function openPath(){
+    if(signal && clubFeed && location.pathname!=='/clubs' && !location.pathname.startsWith('/clubs/')) return;
     const invite=clubFeed&&location.pathname==='/clubs'?clubInviteCode(location.hash):'';
     if(invite){
       codeField.value=lastLinkCode=invite;
@@ -496,6 +497,6 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
     if(id&&!matched)status.textContent='This '+label+' is private or unavailable. Check the link or ask the host for access.';
     else if(clubFeed&&matched&&!matched.joined&&matched.visibility==='public')status.textContent='Public discussions are open to read. Join the club to post or reply.';
   }
-  window.addEventListener('popstate',openPath);
+  window.addEventListener('popstate',openPath,{signal});
   openPath();
 }

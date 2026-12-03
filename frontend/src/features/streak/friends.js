@@ -22,7 +22,7 @@ const name = (f) => f.name || 'A Ledgerline member';
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const seen = { has: (k) => { try { return localStorage.getItem('fr:' + k) === '1'; } catch { return false; } }, add: (k) => { try { localStorage.setItem('fr:' + k, '1'); } catch { /* private mode */ } } };
 
-export function bindFriends({ root, state, request, params, pin, dayNumber }) {
+export function bindFriends({ root, state, request, params, pin, dayNumber, signal }) {
   const msg = node('p', '', 'sk-msg'); msg.setAttribute('role', 'status');
   const shared = node('section', '', 'n-out fr-card');
   const grid1 = node('div', '', 'fr-grid'); const inviteCard = node('section', '', 'n-out fr-card'), battleCard = node('section', '', 'n-out fr-card'); grid1.append(inviteCard, battleCard);
@@ -42,11 +42,12 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
 
   /* Full-screen moments: a friend streak, a finished day, a finished battle. */
   function overlay({ title, count, note, friend, tone = 'flame', strip, card, button: label = 'Continue', more }) {
+    if (signal?.aborted) return;
     const ov = node('div', '', 'fr-ov fr-ov-' + tone); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
     const pairRow = node('div', '', 'fr-ov-pair'); pairRow.append(pair(friend));
     const done = button(label, () => close()); pri(done); done.classList.add('fr-ov-go');
     const prev = document.activeElement;
-    function close() { document.removeEventListener('keydown', key); ov.remove(); prev?.focus?.(); }
+    function close() { document.removeEventListener('keydown', key); signal?.removeEventListener('abort', close); ov.remove(); if (prev?.isConnected && !signal?.aborted) prev.focus?.(); }
     const key = (e) => { if (e.key === 'Escape') close(); };
     if (tone === 'flame') {
       const num = node('div', '', 'fr-ov-num'); num.append(node('span', String(count)));
@@ -58,7 +59,8 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
     }
     ov.append(done);
     if (more) { const link = node('button', more[0], 'fr-ov-more'); link.type = 'button'; link.addEventListener('click', () => { close(); more[1](); }); ov.append(link); }
-    document.addEventListener('keydown', key);
+    document.addEventListener('keydown', key, { signal });
+    signal?.addEventListener('abort', close, { once:true });
     document.body.append(ov); done.focus();
     if (!reduce()) {
       gsap.from(ov, { opacity: 0, duration: .25 });
@@ -128,11 +130,17 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
     };
     form.addEventListener('submit', (e) => { e.preventDefault(); void accept(input.value); });
     d.append(node('h2', 'Scan a friend’s code'), video, status, form, button('Close', () => d.close()));
-    d.addEventListener('close', () => { stop(); d.remove(); }); document.body.append(d); d.showModal();
+    const dispose = () => { signal?.removeEventListener('abort', dispose); stop(); d.remove(); };
+    d.addEventListener('close', dispose);
+    signal?.addEventListener('abort', dispose, { once:true });
+    document.body.append(d); d.showModal();
     (async () => {
       if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) { video.hidden = true; status.textContent = 'This browser cannot scan codes. Paste your friend’s invite link instead.'; return; }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); video.srcObject = stream; await video.play();
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        if (!d.isConnected || signal?.aborted) { stop(); return; }
+        video.srcObject = stream; await video.play();
+        if (!d.isConnected || signal?.aborted) { stop(); return; }
         const detector = new window.BarcodeDetector({ formats: ['qr_code'] }); let busy = false;
         timer = setInterval(async () => { if (busy) return; busy = true; try { const [hit] = await detector.detect(video); if (hit) await accept(hit.rawValue); } catch { /* keep scanning */ } busy = false; }, 500);
       } catch { video.hidden = true; status.textContent = 'Camera permission was not given. Paste your friend’s invite link instead.'; }
@@ -268,6 +276,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber }) {
   async function load() {
     let f, b;
     try { [f, b] = await Promise.all([request('/api/streak/friends', 'GET'), request('/api/streak/battles', 'GET')]); } catch { say('Could not load your friends. Reload to try again.'); return; }
+    if (signal?.aborted) return;
     data = f; battles = b.battles;
     const count = f.friends.filter((x) => x.status === 'pending' && !x.outgoing).length + battles.filter((x) => x.status === 'pending' && !x.outgoing).length;
     pin.textContent = count ? String(count) : ''; pin.hidden = !count;

@@ -159,12 +159,12 @@ export const clubs = {
   bind(page,context) {
     const roomPanels=bindClubPanels(page,context.request);
     const memberPreviews=bindClubMemberPreviews(context.request);
-    const presence=bindClubPresence(page,{request:context.request,viewerUid:context.uid});
+    const presence=bindClubPresence(page,{request:context.request,viewerUid:context.uid,signal:context.signal});
     const myPosts=bindMyPosts(page.querySelector('[data-club-my-posts]'),{request:context.request});
     const pick=selector=>page.querySelector(selector);
     const postId=value=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(String(value))?String(value):null;
     let selectedThread=null,homeActive=false,followDirty=false;
-    window.addEventListener('ledgerline:author-follow',event=>{if(event.detail?.club)followDirty=true;});
+    window.addEventListener('ledgerline:author-follow',event=>{if(event.detail?.club)followDirty=true;},{signal:context.signal});
     function showThread(id,updateAddress){
       selectedThread=id;
       pick('[data-gc-strip]').hidden=Boolean(id);
@@ -201,7 +201,8 @@ export const clubs = {
         }else if(followDirty){followDirty=false;void feed.refresh();}
         else void feed.render();
       }};
-    window.addEventListener('pagehide',event=>{if(!event.persisted)feed.destroy();},{once:true});
+    window.addEventListener('pagehide',event=>{if(!event.persisted)feed.destroy();},{once:true,signal:context.signal});
+    context.signal?.addEventListener('abort',()=>feed.destroy(),{once:true});
     bindRoom(page,context,{
       label:'club',plural:'clubs',title:'Clubs',hostLabel:'Host',goals:'Challenges',clubFeed:true,clubUI:panels,
       views:['Home','Discover','My clubs','My posts','Create','Feed','Forum','Challenges','Leaderboard','Members','Requests'],
@@ -250,6 +251,6 @@ export const clubs = {
         return sync;
       }
     });
-    watchClubViews(page);
+    watchClubViews(page,context.signal,context.morph);
   }
 };

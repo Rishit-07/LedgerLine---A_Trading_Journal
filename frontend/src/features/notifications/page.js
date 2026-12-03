@@ -28,7 +28,7 @@ export const notificationsPage = {
   description: 'What needs you, and how you hear about it.',
   endpoint: path,
   content: '<div class="notif-tabs" role="tablist" aria-label="Notifications" data-tabs></div><div data-panel="inbox"><div class="notif-grid"><section class="n-out ws-card notif-inbox" data-inbox aria-labelledby="notif-title"></section><aside class="n-out ws-card notif-kinds" data-kinds></aside></div></div><section class="n-out ws-card notif-set" data-panel="settings" hidden></section><section class="notif-set" data-panel="newsletter" hidden></section>',
-  bind(page, { data, request }) {
+  bind(page, { data, request, signal, openWithinWorkspace }) {
     const inbox = page.querySelector('[data-inbox]');
     const panels = { inbox: page.querySelector('[data-panel=inbox]'), settings: page.querySelector('[data-panel=settings]'), newsletter: page.querySelector('[data-panel=newsletter]') };
     const loads = {};
@@ -43,7 +43,7 @@ export const notificationsPage = {
         current = name;
         for (const [key, button] of Object.entries(tabButtons)) { button.setAttribute('aria-selected', String(key === name)); button.tabIndex = key === name ? 0 : -1; }
         swapPanels(panels[other], panels[name]);
-        history.replaceState(null, '', name === 'inbox' ? location.pathname : '#' + name);
+        history.replaceState(history.state, '', name === 'inbox' ? location.pathname : '#' + name);
       }
       if (!builders[name] || loads[name]) return;
       const loading = html('p', 'notif-load', 'Loading ' + name + '…');
@@ -181,7 +181,7 @@ export const notificationsPage = {
       open.addEventListener('click', async () => {
         open.disabled = true;
         if (!item.read_at) { try { await act({ action: 'read', id: item.id }); } catch { /* still navigate */ } }
-        location.assign(item.target_url);
+        if (page.isConnected && !openWithinWorkspace?.(item.target_url)) location.assign(item.target_url);
       });
       del.addEventListener('click', async () => {
         del.disabled = true;
@@ -301,7 +301,9 @@ export const notificationsPage = {
     });
 
     // Infinite scroll: 30 at a time.
-    new IntersectionObserver((entries) => { if (entries[0].isIntersecting && next) void load(false); }, { rootMargin: '200px' }).observe(sentinel);
+    const inboxObserver = new IntersectionObserver((entries) => { if (entries[0].isIntersecting && next) void load(false); }, { rootMargin: '200px' });
+    inboxObserver.observe(sentinel);
+    signal?.addEventListener('abort', () => inboxObserver.disconnect(), { once: true });
 
     // New notifications arrive while the page is open.
     const stop = onNotifications((event) => {
@@ -320,6 +322,7 @@ export const notificationsPage = {
       ringBell(document.querySelector('[data-bell]'));
     });
 
+    signal?.addEventListener('abort', stop, { once: true });
     pressFeel(inbox);
     rows = data.items.slice();
     next = data.next; sentinel.hidden = !next;

@@ -19,18 +19,21 @@ export async function playClubReveal(elements) {
   }
 }
 
-export function watchClubViews(page) {
+export function watchClubViews(page, signal, suppressFirst = false) {
   const views = [...page.querySelectorAll('[data-club-home], [data-directory], [data-room], [data-create]')];
   let before;
   const update = () => {
     const view = views.find(element => !element.hidden);
     if (!view || before === view) return;
+    const first = !before;
     before = view;
+    if (first && suppressFirst) return;
     const sections = [...view.children];
     void playClubReveal(sections.length ? sections : [view]);
   };
   const watch = new MutationObserver(update);
   for (const view of views) watch.observe(view, { attributes: true, attributeFilter: ['hidden'] });
-  window.addEventListener('pagehide', () => watch.disconnect(), { once: true });
+  window.addEventListener('pagehide', () => watch.disconnect(), { once: true, signal });
+  signal?.addEventListener('abort', () => watch.disconnect(), { once: true });
   update();
 }

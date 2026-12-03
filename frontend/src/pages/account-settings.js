@@ -118,7 +118,7 @@ export function settingsMarkup(notifications) {
     </div>${editProfileDialog()}</div>`;
 }
 
-export async function bindAccountSettings(page,request,{photoUrl,uid}={}) {
+export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={}) {
   if (uid) {
     const replay = page.querySelector('[data-tour-replay-toggle]');
     const status = page.querySelector('[data-tour-replay-status]');
@@ -206,7 +206,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid}={}) {
   animateAccountEntry(page.querySelectorAll('.account-center-rail, .account-settings-panels'));
   bindMetaTrader(page,request);
   bindClubPresenceSetting(page,request);
-  window.addEventListener('hashchange',selectSection);
+  window.addEventListener('hashchange',selectSection,{signal});
   const botSwitch=page.querySelector('[data-bot-pop]'),botStatus=page.querySelector('[data-bot-pop-status]');
   const paintBot=on=>{botSwitch.classList.toggle('on',on);botSwitch.setAttribute('aria-pressed',String(on));};
   paintBot(localPop());
@@ -238,7 +238,8 @@ export async function bindAccountSettings(page,request,{photoUrl,uid}={}) {
   };
   const themeObserver=new MutationObserver(showTheme);
   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
-  addEventListener('pagehide',()=>themeObserver.disconnect(),{once:true});
+  addEventListener('pagehide',()=>themeObserver.disconnect(),{once:true,signal});
+  signal?.addEventListener('abort',()=>themeObserver.disconnect(),{once:true});
   showTheme();
   themeToggle.onclick=togglePageTheme;
   const consent=page.querySelector('[data-report-consent]'),message=page.querySelector('[data-consent-status]');
@@ -312,7 +313,8 @@ export async function bindAccountSettings(page,request,{photoUrl,uid}={}) {
     if(files[0]) { previewUrl=URL.createObjectURL(files[0]);showPhoto(previewUrl); }
   }});
   editor.addEventListener('close',clearPreviewPhoto);
-  window.addEventListener('pagehide',clearPreviewPhoto,{once:true});
+  window.addEventListener('pagehide',clearPreviewPhoto,{once:true,signal});
+  signal?.addEventListener('abort',clearPreviewPhoto,{once:true});
   avatarLabel.before(avatarUpload.root);
   avatarLabel.remove();
   const avatarStatus=avatarForm.querySelector('[data-avatar-save-status]');

@@ -27,7 +27,7 @@ export function bindClubPresenceSetting(page,request) {
   };
 }
 
-export function bindClubPresence(page,{request,viewerUid}) {
+export function bindClubPresence(page,{request,viewerUid,signal}) {
   const visit=crypto.randomUUID();
   let room=null,dead=false,timer,expiry,version=0,observed=new Set(),tracked=new Set(),queue=Promise.resolve();
   const enabled=()=>!!room&&!document.hidden&&!dead;
@@ -93,6 +93,7 @@ export function bindClubPresence(page,{request,viewerUid}) {
 
   document.addEventListener('visibilitychange',onVisibility);
   function dispose(){
+    if(dead)return;
     dead=true;version++;clearTimeout(timer);clearTimeout(expiry);
     clear(room);
     document.removeEventListener('visibilitychange',onVisibility);
@@ -101,8 +102,9 @@ export function bindClubPresence(page,{request,viewerUid}) {
   window.addEventListener('pagehide',event=>{
     if(event.persisted){version++;clearTimeout(timer);reset();clear(room);}
     else dispose();
-  });
-  window.addEventListener('pageshow',event=>{if(event.persisted)refresh();});
+  },{signal});
+  window.addEventListener('pageshow',event=>{if(event.persisted)refresh();},{signal});
+  signal?.addEventListener('abort',dispose,{once:true});
 
   return {update(group){
     // While joining, viewing a public club without membership, or back on the general feed, don't poll.

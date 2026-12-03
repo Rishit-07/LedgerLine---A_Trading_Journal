@@ -23,7 +23,7 @@ export const billing={
   + '<div id="bill-panel-usage" role="tabpanel" aria-labelledby="bill-tab-usage" tabindex="0" data-bill-panel="usage" hidden>'+section('usage','Usage this month')+'</div>'
   + '<div id="bill-panel-invoices" role="tabpanel" aria-labelledby="bill-tab-invoices" tabindex="0" data-bill-panel="invoices" hidden><div class="bill-columns"><aside>'+section('profile','Billing details')+section('invoices','Payments and receipts')+'</aside></div><p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
   + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title"><header><h2 id="bill-payment-title">Pay with crypto</h2><button class="btn btn-secondary" type="button" data-close-payment>Close</button></header><p data-bill="payment-plan"></p><div data-bill="crypto"></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" role="status"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
- async bind(page,{data,request,uid}){
+ async bind(page,{data,request,uid,signal,morph}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
   const announcePlan=plan=>{if(Object.hasOwn(labels,plan))page.dispatchEvent(new CustomEvent('ledgerline:plan-changed',{detail:plan,bubbles:true}));};
   announcePlan(data.current);
@@ -31,7 +31,7 @@ export const billing={
   const origin=params.get('from'),destination=origin==='reports'?'/reports':origin==='spaces'?'/spaces':'/subscriptions';
   const orderKey='ledgerline.billing.'+uid;
   let plan=params.get('plan')==='mentor'?'mentor':'pro',term='monthly',months=1,busy=false,activeOrder=null,pollTimer;
-  if(!sessionStorage.getItem(orderKey)){const board=el('period').closest('.bill-board');board.hidden=true;await playBillingIntro();board.hidden=false;}
+  if(!morph&&!sessionStorage.getItem(orderKey)){const board=el('period').closest('.bill-board');board.hidden=true;await playBillingIntro();board.hidden=false;}
   const toolbar=page.querySelector('.dash-actions');if(toolbar){const notifications=node('a','Notifications','btn btn-secondary');notifications.href='/settings#notifications';toolbar.insertBefore(notifications,toolbar.lastElementChild);}
   const payment=page.querySelector('.bill-payment');
   const tabs=[...page.querySelectorAll('[data-bill-tab]')];
@@ -44,7 +44,7 @@ export const billing={
   function activateTab(button, focus=false) {
     const tab=button.dataset.billTab;
     selectTab(tab);
-    if(location.hash!=='#'+tab)history.replaceState(null,'',location.pathname+location.search+'#'+tab);
+    if(location.hash!=='#'+tab)history.replaceState(history.state,'',location.pathname+location.search+'#'+tab);
     if(focus)button.focus();
   }
   tabs.forEach((button,index)=>{
@@ -123,6 +123,7 @@ export const billing={
    try{
     const order=await request('/api/billing/checkout','POST',{plan,months});activeOrder=order.id;
     sessionStorage.setItem(orderKey,JSON.stringify({id:order.id,destination}));
+    if(signal?.aborted)return;
     const link=showPaymentLink(order.url,'Open secure payment');
     note('Opens NOWPayments in a new tab. Return here to check your payment status.');
     if(payment.open&&transferFocus)link.focus();
@@ -135,7 +136,7 @@ export const billing={
   async function poll(){
    const id=activeOrder;if(!id||!page.isConnected)return;
    try{
-    const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder)return;
+    const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder||signal?.aborted)return;
     if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current));showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await overview;const go=()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/subscriptions');const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
     if(state.payment_state==='waiting'&&!payActions().children.length&&state.hosted_url){
      showPaymentLink(state.hosted_url,'Resume secure payment');
@@ -151,7 +152,7 @@ export const billing={
      if(restore&&payment.open)payment.querySelector('[data-close-payment]').focus();
     }
    }catch(e){note('Couldn’t check the payment status. Retrying automatically…');}
-   pollTimer=setTimeout(poll,3500);
+   if(!signal?.aborted)pollTimer=setTimeout(poll,3500);
   }
   const table=node('table');table.innerHTML='<thead><tr><th>Feature</th><th>Free</th><th>Pro</th><th>Mentor</th></tr></thead>';
   const rows=limitRows(data.limits);
@@ -178,15 +179,16 @@ export const billing={
     checking = true;
     try {
       const latest = await request('/api/billing/overview', 'GET');
-      if (!busy && !payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) {
+      if (!signal?.aborted && !busy && !payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) {
         announcePlan(latest.current);
         location.reload();
       }
     } catch { /* A later visit to the tab retries. */ }
     finally { checking = false; }
   }
-  document.addEventListener('visibilitychange', refreshPlan);
-  window.addEventListener('pageshow', event => { if (event.persisted) refreshPlan(); });
-  window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);},{once:true});
+  document.addEventListener('visibilitychange', refreshPlan, {signal});
+  window.addEventListener('pageshow', event => { if (event.persisted) refreshPlan(); },{signal});
+  window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);},{once:true,signal});
+  signal?.addEventListener('abort',()=>clearTimeout(pollTimer),{once:true});
  }
 };

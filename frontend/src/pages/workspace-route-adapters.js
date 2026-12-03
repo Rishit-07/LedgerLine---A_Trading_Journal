@@ -22,12 +22,14 @@ export async function prepareWorkspaceRoute(path, request, { initial = false } =
     });
   }
 
-  if (path === '/profile' || path === '/journal') {
+  if (['/profile','/journal','/badges','/settings'].includes(path)) {
     const { beginStreakPage, profileData } = await import('./streak-pages.js');
     // Keep the old screen visible until the Profile card or Journal is ready to render.
-    const prepared = initial ? null : path === '/profile'
-      ? await profileData(request)
-      : await Promise.all([request('/api/streak', 'GET'), request('/api/dashboard', 'GET'), request('/api/streak/journal?', 'GET')]);
+    let prepared;
+    if (!initial && path === '/profile') prepared = await profileData(request);
+    if (!initial && path === '/journal') prepared = await Promise.all([
+      request('/api/streak', 'GET'), request('/api/dashboard', 'GET'), request('/api/streak/journal?', 'GET'),
+    ]);
     return (previous, options) => beginStreakPage(previous, { ...options, prepared });
   }
 

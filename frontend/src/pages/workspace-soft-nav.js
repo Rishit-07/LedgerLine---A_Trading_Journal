@@ -1,3 +1,5 @@
+import { setWorkspaceLinkRouter } from './navigation.js';
+import { roomPath } from '../features/community/routes.js';
 import { prepareWorkspaceRoute } from './workspace-route-adapters.js';
 import { workspaceMorphPath } from './workspace-soft-path.js';
 import { playWorkspaceMorph, workspaceMorphSurface } from './page-morph.js';
@@ -17,7 +19,15 @@ export async function startWorkspaceSoftNavigation(landing, options) {
   history.replaceState({ ...history.state, [tag]: entry }, '');
   history.scrollRestoration = 'manual';
   const prepared = await prepareWorkspaceRoute(displayedPath, options.request, { initial: true });
-  let { page, ready } = prepared(landing, { ...options, signal: controller.signal });
+  const openWithinWorkspace = value => {
+    let url;
+    try { url = new URL(value, location.href); } catch { return false; }
+    const path = workspaceMorphPath(url, location.origin);
+    if (!path || path === displayedPath) return false;
+    void navigate(url);
+    return true;
+  };
+  let { page, ready } = prepared(landing, { ...options, signal: controller.signal, openWithinWorkspace });
   options.onRoute?.(displayedPath, controller.signal);
 
   const navigate = async (url, restoredEntry = null) => {
@@ -53,7 +63,7 @@ export async function startWorkspaceSoftNavigation(landing, options) {
       controller.abort();
       nextController = controller = new AbortController();
       try {
-        fresh = prepare(page, { ...options, path, signal: controller.signal, morph: true });
+        fresh = prepare(page, { ...options, path, signal: controller.signal, morph: true, openWithinWorkspace });
       } catch {
         location.reload();
         return;
@@ -101,22 +111,15 @@ export async function startWorkspaceSoftNavigation(landing, options) {
     }
   };
 
-  document.addEventListener('click', event => {
-    if (event.button !== 0 || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const anchor = event.target instanceof Element && event.target.closest('a[href]');
-    if (!anchor || !page.contains(anchor) || !anchor.closest('.dash-navigation, .dash-sidebar-header, .dash-account-popover, [data-search-results]')
-      || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return;
-    const url = new URL(anchor.href);
-    const path = workspaceMorphPath(url, location.origin);
-    if (!path || path === displayedPath) return;
-    event.preventDefault();
-    // Let the drawer's own click handler close it before capturing the animation.
-    queueMicrotask(() => { void navigate(url); });
-  }, { capture: true });
+  setWorkspaceLinkRouter((anchor, destination) => {
+    if (!page.contains(anchor)) return false;
+    return openWithinWorkspace(destination);
+  });
 
   addEventListener('popstate', event => {
     const url = new URL(location.href);
-    if (url.pathname === displayedPath) return;
+    // The Club screen already handles its own room, thread, and tab history.
+    if (url.pathname === displayedPath || (displayedPath === '/clubs' && url.pathname.startsWith('/clubs/') && roomPath(url.pathname))) return;
     const key = event.state?.[tag];
     if (!workspaceMorphPath(url, location.origin) || typeof key !== 'string' || !key.startsWith(session + ':')) {
       location.reload();

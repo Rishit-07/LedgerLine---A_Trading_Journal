@@ -29,7 +29,7 @@ export function workspaceEndpoint(path) {
   return pages[mode].endpoint ?? '/api/workspace?' + new URLSearchParams({ page: mode });
 }
 
-export function beginWorkspaceRoute(landing, { path, request, uid, name, email, plan, photoUrl, signOut, signal, morph, prefetched }) {
+export function beginWorkspaceRoute(landing, { path, request, uid, name, email, plan, photoUrl, signOut, signal, morph, prefetched, openWithinWorkspace }) {
   const mode=path.slice(1);
   const screen=pages[mode];
   const endpoint=workspaceEndpoint(path);
@@ -53,7 +53,7 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
         void request('/api/dashboard','GET').then((dashboard)=>paintTradingShell(page,dashboard)).catch(()=>{});
       }
       content.forEach((element)=>{if(element.tagName!=='DIALOG')element.hidden=false;else element.removeAttribute('hidden');});
-      await screen.bind(page,{data,request,save,reload,uid,signal});
+      await screen.bind(page,{data,request,save,reload,uid,signal,morph,openWithinWorkspace});
       if (signal?.aborted) return;
       hideSkeleton();
       status.textContent='';
