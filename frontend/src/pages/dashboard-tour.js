@@ -1,4 +1,5 @@
 import {node,button} from './workspace-ui.js';
+import { mountTourSpotlight, visibleSpotlightTarget } from './tour-spotlight.js';
 import './dashboard-tour.css';
 
 const steps=[
@@ -15,6 +16,8 @@ const steps=[
   {
     title:'Review what you learned',
     copy:'Open your Journal to revisit your trades and spot habits worth repeating or changing.',
+    target:'.dash-navigation a[href="/journal"]',
+    alternate:'[data-dash-menu]',
   },
 ];
 
@@ -22,22 +25,17 @@ export function bindDashboardTour(page,request){
   const slot=page.querySelector('[data-dashboard-tour]');
   const log=page.querySelector(steps[0].target);
   if(!request||!slot||!log)return ()=>{};
-  let dismissed=false,index=0,highlight=null;
+  let dismissed=false,index=0,spotlight=null;
   const tour=node('section','','n-out dashboard-tour');
   tour.setAttribute('aria-labelledby','dashboard-tour-heading');
   const dismiss=(restore=false)=>{
     if(dismissed)return;
     dismissed=true;
     document.removeEventListener('visibilitychange',whenVisible);
-    highlight?.classList.remove('dashboard-tour-focus');
+    spotlight?.destroy();
     slot.replaceChildren();
     if(restore)log.focus({preventScroll:true});
   };
-  function mark(){
-    highlight?.classList.remove('dashboard-tour-focus');
-    highlight=steps[index].target?page.querySelector(steps[index].target):null;
-    highlight?.classList.add('dashboard-tour-focus');
-  }
   function render(moveFocus=false){
     const step=steps[index];
     const header=node('div','','dashboard-tour-top');
@@ -68,19 +66,19 @@ export function bindDashboardTour(page,request){
       journal.href='/journal';actions.append(journal);
     }
     tour.replaceChildren(header,heading,node('p',step.copy,'dashboard-tour-copy'),actions);
-    mark();
+    spotlight?.step(()=>visibleSpotlightTarget(page,[step.target,step.alternate].filter(Boolean),log));
     if(moveFocus)heading.focus({preventScroll:true});
   }
-  tour.addEventListener('keydown',event=>{
-    if(event.key==='Escape'){event.preventDefault();dismiss(true);}
-  });
   async function show(){
     if(dismissed||!slot.isConnected)return;
     try{
       const result=await request('/api/dashboard-tour','POST',{});
       if(!result?.show||dismissed||!slot.isConnected)return;
       // Claiming is account-wide. Never move focus or block the first real action.
-      slot.append(tour);render();
+      slot.append(tour);
+      render();
+      spotlight=mountTourSpotlight(tour,dismiss);
+      spotlight.step(()=>log);
     }catch{/* Optional tour, never an error on the dashboard. */}
   }
   function whenVisible(){

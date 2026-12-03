@@ -1,5 +1,7 @@
 import { workspaceGuides } from '../../../src/config/workspace-guides.js';
 import { node, button } from './workspace-ui.js';
+import { mountTourSpotlight, visibleSpotlightTarget } from './tour-spotlight.js';
+import { workspaceGuideTargets } from './workspace-guide-targets.js';
 import './workspace-guide.css';
 
 export function bindWorkspaceGuide(page,path,request) {
@@ -21,20 +23,20 @@ export function bindWorkspaceGuide(page,path,request) {
   parts.setAttribute('d','M12 7v13m0-13C9 4 6 4 3 5v12c4-1 7 0 9 3 2-3 5-4 9-3V5c-3-1-6-1-9 2Z');
   icon.append(parts);
   const figure=node('span','','workspace-guide-icon');figure.append(icon);
-  const finish=button('Got it',()=>{
+  let spotlight;
+  const dismiss=(restore)=>{
     const mainHeading=head.querySelector('h1');
+    spotlight?.destroy();
     guide.remove();
-    if(mainHeading){
+    if(restore&&mainHeading){
       if(!mainHeading.hasAttribute('tabindex')) mainHeading.tabIndex=-1;
       mainHeading.focus({preventScroll:true});
     }
-  });
+  };
+  const finish=button('Got it',()=>dismiss(true));
   finish.classList.add('btn-sm','workspace-guide-dismiss');
   finish.setAttribute('aria-label','Dismiss this page guide');
   guide.append(figure,intro,finish);
-  guide.addEventListener('keydown',event=>{
-    if(event.key==='Escape'){event.preventDefault();finish.click();}
-  });
   async function show(){
     if(document.hidden)return;
     document.removeEventListener('visibilitychange',show);
@@ -44,6 +46,8 @@ export function bindWorkspaceGuide(page,path,request) {
       if(result?.show===true&&head.isConnected){
         if(result.replay)kicker.textContent='Tour preview';
         head.after(guide);
+        spotlight=mountTourSpotlight(guide,dismiss);
+        spotlight.step(()=>visibleSpotlightTarget(page,workspaceGuideTargets[path]??[],head.querySelector('h1')??head));
       }
     } catch {/* Optional guidance never prevents the page from working. */}
   }

@@ -1,18 +1,13 @@
 .dashboard-tour {
-  position: fixed;
-  z-index: var(--z-popover, 30);
-  inset: auto max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) auto;
   box-sizing: border-box;
   display: grid;
   gap: 9px;
-  width: min(360px, calc(100% - 40px));
   padding: 17px;
   border: 1px solid var(--track);
   border-radius: 18px;
   color: var(--ink);
   background: var(--raised-bg, var(--bg));
 }
-.dashboard-page:has(dialog[open]) .dashboard-tour { display: none; }
 .dashboard-tour-top,.dashboard-tour-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
 .dashboard-tour-top { justify-content:space-between; }
 .dashboard-tour-kicker,.dashboard-tour-count { margin:0; font:650 11px var(--font-mono,monospace); }
@@ -22,12 +17,6 @@
 .dashboard-tour-copy { margin:0; color:var(--sub); font-size:.9rem; line-height:1.45; }
 .dashboard-tour-actions { margin-top:3px; }
 .dashboard-tour .dashboard-tour-skip { margin-inline-end:auto; border-color:transparent; background:transparent; box-shadow:none; color:var(--sub); }
-.dashboard-tour-focus { outline:2px solid var(--acc); outline-offset:4px; }
 @media (max-width:760px), (max-height:560px) {
-  .dashboard-tour { position:static; width:100%; margin-block:10px; }
   .dashboard-tour .btn { min-height:40px; }
-}
-@media (prefers-reduced-motion:no-preference) and (min-width:761px) and (min-height:561px) {
-  .dashboard-tour { animation:dashboard-tour-in 180ms ease-out both; }
-  @keyframes dashboard-tour-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
 }

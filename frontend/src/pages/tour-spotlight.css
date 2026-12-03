@@ -1,0 +1,45 @@
+.tour-spotlight {
+  position: fixed;
+  /* Coordinates are measured in viewport pixels, not the desktop app’s scaled CSS units. */
+  zoom: calc(1 / var(--ui-zoom, 1));
+  inset: 0;
+  z-index: 100;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: hidden;
+  color: inherit;
+  pointer-events: none;
+}
+.tour-spotlight::backdrop { background: transparent; pointer-events: none; }
+.tour-spotlight:not([data-ready]) { visibility: hidden; }
+body:has(dialog[open], > .ll-pg) .tour-spotlight { visibility: hidden; }
+.tour-spotlight-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--acc, #4f5bd5);
+  border-radius: 12px;
+  box-shadow: 0 0 0 200vmax rgb(12 15 24 / .53);
+}
+.tour-spotlight > :is(.dashboard-tour,.workspace-guide) {
+  position: absolute;
+  inset: auto;
+  box-sizing: border-box;
+  overflow: auto;
+  margin: 0;
+  border-color: color-mix(in srgb, var(--acc) 40%, var(--track));
+  background: var(--raised-bg, var(--bg));
+  color: var(--ink);
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-spotlight[data-ready] > :is(.dashboard-tour,.workspace-guide) { animation: tour-spotlight-in 150ms ease-out both; }
+  @keyframes tour-spotlight-in { from { opacity: 0; } to { opacity: 1; } }
+}
+@media (forced-colors: active) {
+  .tour-spotlight-ring { border: 3px solid Highlight; }
+}
