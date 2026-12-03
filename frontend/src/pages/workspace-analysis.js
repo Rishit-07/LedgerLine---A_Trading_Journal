@@ -53,7 +53,7 @@ export const history = {
     <form class="ws-form" data-import-form><label>Trade CSV<input name="file" type="file" accept=".csv,text/csv" required></label>
       <button class="btn btn-primary">Import trades</button></form><p role="status" data-import-status></p>
   </dialog>`,
-  bind(page,{data,request,reload}) {
+  bind(page,{data,request,reload,signal}) {
     const market = select(page,'[data-history-market]');
     const filters = [...page.querySelectorAll('[data-history-result]')];
     const search = select(page,'[data-history-search]');
@@ -190,6 +190,7 @@ export const history = {
     }
     for(const control of [market,search]) control.addEventListener('input',() => {position=0;paint();});
     for(const control of filters)control.addEventListener('click',()=>{resultFilter=control.dataset.historyResult;position=0;paint();});
+    void import('../features/history/result-filter.jsx').then(({enhanceResultFilter})=>enhanceResultFilter(filters,signal)).catch(()=>{/* Keep the original filter if the enhancement can't load. */});
     const importDialog=select(page,'[data-import-dialog]');
     const importForm=select(page,'[data-import-form]');
     const importProgress=fileCard(importForm,{label:'Upload trade history',maxBytes:120000});
