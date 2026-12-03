@@ -97,17 +97,9 @@ export function initMotion() {
     const tilt = one('#lp-hero [data-tilt]');
     const tiltX = gsap.quickTo(tilt, 'rotationX', { duration: 0.55, ease: 'power2.out' });
     const tiltY = gsap.quickTo(tilt, 'rotationY', { duration: 0.55, ease: 'power2.out' });
-    const magnets = all('[data-mag]').map((element) => ({
-      element,
-      moveX: gsap.quickTo(element, 'x', { duration: 0.35 }),
-      moveY: gsap.quickTo(element, 'y', { duration: 0.35 }),
-    }));
     const cursor = one('#lp-cur');
     const cursorRing = one('#lp-cur2');
-    const moveX = gsap.quickTo(cursor, 'x', { duration: 0.2, ease: 'power3.out' });
-    const moveY = gsap.quickTo(cursor, 'y', { duration: 0.2, ease: 'power3.out' });
-    const ringX = gsap.quickTo(cursorRing, 'x', { duration: 0.45, ease: 'power3.out' });
-    const ringY = gsap.quickTo(cursorRing, 'y', { duration: 0.45, ease: 'power3.out' });
+    const root = document.documentElement;
     let mouseX = 0.5;
     let mouseY = 0.5;
     let scroll = 0;
@@ -128,17 +120,23 @@ export function initMotion() {
     }
 
     function trackPointer(event) {
-      if (event.pointerType !== 'mouse') return;
+      if (event.pointerType !== 'mouse') {
+        hideCursor();
+        return;
+      }
       const { clientX, clientY } = event;
       const target = event.target.closest('[data-hover], a, button, summary');
       const inPage = Boolean(event.target.closest('.lp-pane'));
-      document.documentElement.classList.toggle('custom-cursor', inPage);
-      moveX(clientX);
-      moveY(clientY);
-      ringX(clientX);
-      ringY(clientY);
-      cursor.classList.toggle('on', Boolean(target));
-      cursor.dataset.l = target?.dataset.hover || '';
+      if (inPage) {
+        // Pointer events use viewport pixels; CSS transforms are also scaled by the app's CSS zoom.
+        const zoom = cursor.currentCSSZoom || parseFloat(getComputedStyle(root).zoom) || 1;
+        const position = `translate3d(${clientX / zoom}px, ${clientY / zoom}px, 0)`;
+        cursor.style.transform = position;
+        cursorRing.style.transform = position;
+        cursor.classList.toggle('on', Boolean(target));
+        cursor.dataset.l = target?.dataset.hover || '';
+      }
+      root.classList.toggle('custom-cursor', inPage);
       if (scroll < hero.clientHeight) {
         mouseX = clientX / innerWidth;
         mouseY = clientY / innerHeight;
@@ -147,14 +145,6 @@ export function initMotion() {
         tiltX(gsap.utils.clamp(-7, 7, ((rect.top + rect.height / 2 - clientY) / 380) * 7));
         tiltY(gsap.utils.clamp(-9, 9, ((clientX - rect.left - rect.width / 2) / 520) * 9));
       }
-      magnets.forEach(({ element, moveX, moveY }) => {
-        const rect = element.getBoundingClientRect();
-        const dx = clientX - rect.left - rect.width / 2;
-        const dy = clientY - rect.top - rect.height / 2;
-        const close = Math.hypot(dx, dy) < 130;
-        moveX(close ? dx * 0.28 : 0);
-        moveY(close ? dy * 0.28 : 0);
-      });
       const spot = event.target.closest('[data-spot]');
       if (spot) {
         const rect = spot.getBoundingClientRect();
@@ -164,11 +154,13 @@ export function initMotion() {
     }
 
     function hideCursor() {
-      document.documentElement.classList.remove('custom-cursor');
+      root.classList.remove('custom-cursor');
     }
 
     document.addEventListener('pointermove', trackPointer);
-    document.documentElement.addEventListener('pointerleave', hideCursor);
+    root.addEventListener('pointerleave', hideCursor);
+    window.addEventListener('blur', hideCursor);
+    window.addEventListener('resize', hideCursor);
     ScrollTrigger.create({
       trigger: hero,
       start: 'top top',
@@ -181,7 +173,9 @@ export function initMotion() {
 
     return () => {
       document.removeEventListener('pointermove', trackPointer);
-      document.documentElement.removeEventListener('pointerleave', hideCursor);
+      root.removeEventListener('pointerleave', hideCursor);
+      window.removeEventListener('blur', hideCursor);
+      window.removeEventListener('resize', hideCursor);
       hideCursor();
       [heroText, veil, ...layers].forEach((element) => {
         ['opacity', 'transform', 'filter'].forEach((property) => element.style.removeProperty(property));
