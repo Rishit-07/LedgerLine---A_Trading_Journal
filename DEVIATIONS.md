@@ -203,3 +203,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ## Dashboard overview
 - The original dotted overview and floating cards are retained. The monthly result uses signed semantic colors.
 - The trading ticker below the overview uses private per-account metrics, with compact spacing, hover and keyboard pause, and static scrolling for reduced-motion settings.
+
+## Club member avatars
+- The reference’s overlapping portraits appear directly in Club Members and on Discover cards. Outside the club, previews include only members with a public portfolio and respect the portfolio photo setting.

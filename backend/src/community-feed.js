@@ -72,7 +72,7 @@ export function communityFeedStore(query) {
 
   function selectPost(mediaEnabled, tail = '', social = false) {
     return `SELECT p.id::text, p.kind, p.title, p.subtitle, p.body, p.topic, p.created_at AS "createdAt",
-      p.author_uid AS "authorUid", coalesce(nullif(a.display_name,''),'Member') AS author, encode(a.profile_picture,'base64') AS avatar,
+      p.author_uid AS "authorUid", coalesce(nullif(a.display_name,''),'Member') AS author, encode(a.profile_picture,'base64') AS avatar, portfolio.slug::text AS "portfolioSlug",
       EXISTS(SELECT 1 FROM community_feed_likes l WHERE l.post_id=p.id AND l.user_id=$1) AS liked,
       EXISTS(SELECT 1 FROM community_feed_saves s WHERE s.post_id=p.id AND s.user_id=$1) AS saved,
       EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=p.author_uid) AS following,
@@ -84,6 +84,7 @@ export function communityFeedStore(query) {
       coalesce((SELECT array_agg(reaction) FROM community_feed_post_reactions WHERE post_id=p.id AND user_id=$1),'{}'::text[]) AS "myReactions",` : '0 AS score,'}
       ${mediaEnabled ? 'm.media_type' : 'NULL::text'} AS "mediaType", ${mediaEnabled && social ? 'm.file_name' : 'NULL::text'} AS "fileName", p.author_uid=$1 AS you
       FROM community_feed_posts p JOIN user_profile a ON a.user_id=p.author_uid AND a.onboarded_at IS NOT NULL
+      LEFT JOIN portfolios portfolio ON portfolio.user_id=p.author_uid AND portfolio.visibility='public'
       ${mediaEnabled ? 'LEFT JOIN community_feed_media m ON m.post_id=p.id' : ''} ${tail}`;
   }
 
@@ -117,13 +118,14 @@ export function communityFeedStore(query) {
     requireField(post, 'This post is unavailable.', 404);
     const rows = await query(`SELECT r.id::text,r.parent_id::text AS "parentId",r.body,r.created_at AS "createdAt",
       r.author_uid AS "authorUid",coalesce(nullif(a.display_name,''),'Member') AS author,
-      encode(a.profile_picture,'base64') AS avatar,r.author_uid=$1 AS you,
+      encode(a.profile_picture,'base64') AS avatar,r.author_uid=$1 AS you, portfolio.slug::text AS "portfolioSlug",
       ${socialEnabled ? `coalesce((SELECT sum(v.value) FROM community_feed_reply_votes v WHERE v.reply_id=r.id),0)::int AS score,
       coalesce((SELECT v.value FROM community_feed_reply_votes v WHERE v.reply_id=r.id AND v.user_id=$1),0)::int AS "myVote",
       coalesce((SELECT jsonb_object_agg(x.reaction,x.n) FROM (SELECT reaction,count(*)::int n FROM community_feed_reply_reactions WHERE reply_id=r.id GROUP BY reaction) x),'{}'::jsonb) AS reactions,
       coalesce((SELECT array_agg(reaction) FROM community_feed_reply_reactions WHERE reply_id=r.id AND user_id=$1),'{}'::text[]) AS "myReactions",
       rm.media_type AS "mediaType",rm.file_name AS "fileName"` : `0 AS score,NULL::text AS "mediaType",NULL::text AS "fileName"`}
       FROM community_feed_replies r JOIN user_profile a ON a.user_id=r.author_uid AND a.onboarded_at IS NOT NULL
+      LEFT JOIN portfolios portfolio ON portfolio.user_id=r.author_uid AND portfolio.visibility='public'
       ${socialEnabled ? 'LEFT JOIN community_feed_reply_media rm ON rm.reply_id=r.id' : ''}
       WHERE r.post_id=$2 ORDER BY r.created_at,r.id LIMIT $3 OFFSET $4`, [uid, id, REPLY_SIZE + 1, (replyPage - 1) * REPLY_SIZE]);
     return { post, socialEnabled, mediaEnabled, replies: rows.slice(0, REPLY_SIZE), replyPage, hasMoreReplies: rows.length > REPLY_SIZE && replyPage < MAX_PAGE };

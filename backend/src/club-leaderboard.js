@@ -44,8 +44,10 @@ export async function clubLeaderboard(query, uid, clubId, days = '30', now = new
     FROM scores s LEFT JOIN user_profile p ON p.user_id=s.uid
   ), visible AS (
     SELECT r.uid,r.pos,json_build_object('rank',r.rank,'uid',r.uid,'name',r.name,'avatar',encode(p.profile_picture,'base64'),
-      'points',r.points,'posts',r.posts,'replies',r.replies,'you',r.uid=$2) AS entry
-    FROM ranked r LEFT JOIN user_profile p ON p.user_id=r.uid WHERE r.pos<=$5 OR r.uid=$2
+      'points',r.points,'posts',r.posts,'replies',r.replies,'you',r.uid=$2,'portfolioSlug',portfolio.slug::text) AS entry
+    FROM ranked r LEFT JOIN user_profile p ON p.user_id=r.uid
+    LEFT JOIN portfolios portfolio ON portfolio.user_id=r.uid AND portfolio.visibility='public'
+    WHERE r.pos<=$5 OR r.uid=$2
   )
   SELECT EXISTS(SELECT 1 FROM viewer_club) AS allowed, (SELECT count(*)::int FROM roster) AS "memberCount",
     (SELECT count(*)::int FROM ranked) AS "activeCount",

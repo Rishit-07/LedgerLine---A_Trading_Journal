@@ -45,6 +45,7 @@ test('club media routes preserve text compatibility, privacy and host-only banne
     await db.query('SET search_path TO '+schema);
     await db.query(`CREATE TABLE ledgerline_accounts(firebase_uid text PRIMARY KEY);
       CREATE TABLE user_profile(user_id text PRIMARY KEY,display_name text,profile_picture bytea);
+      CREATE TABLE portfolios(user_id text PRIMARY KEY,slug uuid,visibility text);
       CREATE TABLE trade_checks(user_id text,kept boolean);
       INSERT INTO ledgerline_accounts VALUES ('owner'),('member'),('visitor');
       INSERT INTO user_profile(user_id,display_name) VALUES ('owner','Owner'),('member','Member'),('visitor','Visitor');`);

@@ -1,0 +1,35 @@
+.club-member-stack { display:grid; gap:8px; min-width:0; }
+.club-member-stack :is(h3,p) { margin:0; }
+.club-member-stack p { color:var(--sub); font-size:.8rem; }
+.club-member-stack-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.club-members-preview { min-width:0; }
+.club-stacked-avatars { display:flex; align-items:center; isolation:isolate; padding:0; margin:0; list-style:none; max-width:100%; }
+.club-stacked-avatars > * + * { margin-inline-start:-9px; }
+.club-avatar-item { position:relative; flex:none; }
+.club-avatar-item:is(:hover,:focus-within,[data-avatar-tooltip-open]) { z-index:2; }
+.club-avatar-control { display:grid; place-items:center; width:34px; height:34px; padding:0; border:0; border-radius:50%; background:transparent; cursor:pointer; text-decoration:none; }
+.club-stacked-avatars .club-avatar-control > .community-initial {
+  width:100%; height:100%; margin:0; box-sizing:border-box; border:2px solid var(--club-card,var(--bg));
+  border-radius:50%; background:var(--track); font-size:.7rem; box-shadow:none;
+}
+.club-avatar-more {
+  box-sizing:border-box; position:relative; display:grid; place-items:center; flex:none; min-width:37px; height:34px;
+  padding:0 7px; border:2px solid var(--club-card,var(--bg)); border-radius:99px;
+  background:var(--track); color:var(--ink); font:700 .75rem var(--font-mono);
+}
+.club-avatar-tooltip {
+  display:none; position:absolute; z-index:3; inset-inline-start:0; inset-block-end:calc(100% + 4px);
+  width:max-content; max-width:min(175px,50vw); padding:4px 7px; border:1px solid var(--track); border-radius:7px;
+  color:var(--ink); background:var(--raised-bg,var(--bg)); box-shadow:var(--surface-raised); font-size:.75rem; overflow-wrap:anywhere;
+}
+.club-avatar-item:not([data-avatar-tooltip-off]):is(:hover,:focus-within,[data-avatar-tooltip-open]) .club-avatar-tooltip { display:block; }
+.club-portfolio-avatar { border-radius:50%; text-decoration:none; display:inline-grid; justify-self:start; }
+.club-portfolio-name { color:inherit; text-underline-offset:3px; text-decoration-color:var(--acc); }
+.club-portfolio-name:hover { color:var(--acc); }
+:is(.club-portfolio-avatar,.club-portfolio-name,.club-avatar-control):focus-visible { outline:3px solid var(--acc); outline-offset:2px; }
+.club-podium-profile > .club-portfolio-avatar { justify-self:center; }
+.club-podium-profile > .club-portfolio-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (hover:none) {
+  .club-avatar-control,.club-avatar-more { height:40px; }
+  .club-avatar-control { width:40px; }
+}

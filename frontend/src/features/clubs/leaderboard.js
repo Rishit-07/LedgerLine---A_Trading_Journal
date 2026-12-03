@@ -1,4 +1,4 @@
-import { communityAvatar } from '../../pages/profile-picture.js';
+import { memberAvatar, memberName } from './member-identity.js';
 import { node, button } from '../../pages/workspace-ui.js';
 import { paginate } from '../../pages/pagination.js';
 import './leaderboard.css';
@@ -11,7 +11,7 @@ const plural=(count,singular,pluralForm=singular+'s')=>fmt.format(count)+' '+(co
 
 function podium(entries){
   const stage=node('div','','club-podium');
-  stage.setAttribute('aria-hidden','true'); // Ranks and names are already announced by the ordered list.
+  stage.setAttribute('role','group');stage.setAttribute('aria-label','Leaderboard podium');
   for(const rank of [2,1,3]){
     const spot=node('div','','club-podium-spot');spot.dataset.rank=String(rank);
     const tied=entries.filter(item=>Number(item.rank)===rank);
@@ -20,7 +20,7 @@ function podium(entries){
       spot.classList.add('club-podium-vacant');stage.append(spot);continue;
     }
     const profile=node('div','','club-podium-profile');
-    profile.append(communityAvatar(nameOf(entry),entry.avatar),node('strong',nameOf(entry)),node('span',pointsOf(entry)+' pts'));
+    profile.append(memberAvatar(nameOf(entry),entry.avatar,entry.portfolioSlug),memberName(nameOf(entry),entry.portfolioSlug),node('span',pointsOf(entry)+' pts'));
     if(tied.length>1)profile.append(node('small','+'+(tied.length-1)+' tied'));
     const base=node('div','','club-podium-tier');
     base.append(node('span',String(rank)));
@@ -37,13 +37,13 @@ function rankRow(entry,viewer=false){
   badge.append(node('span','Rank ','sr-only'),document.createTextNode(String(entry.rank)));
   const person=node('div','','club-ranking-person');
   const name=node('div','','club-ranking-name');
-  name.append(node('strong',nameOf(entry)));
+  name.append(memberName(nameOf(entry),entry.portfolioSlug));
   if(entry.you||viewer)name.append(node('span','You','club-ranking-you-label'));
   person.append(name,node('small',plural(entry.posts??0,'post')+' · '+plural(entry.replies??0,'reply','replies')));
   const score=node('span','','club-ranking-score');
   const unit=node('small','pts');unit.setAttribute('aria-hidden','true');
   score.append(node('strong',pointsOf(entry)),unit,node('span',(entry.points===1?' point':' points'),'sr-only'));
-  item.append(badge,communityAvatar(nameOf(entry),entry.avatar),person,score);
+  item.append(badge,memberAvatar(nameOf(entry),entry.avatar,entry.portfolioSlug),person,score);
   return item;
 }
 

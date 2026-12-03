@@ -1,4 +1,4 @@
-import { communityAvatar } from '../../pages/profile-picture.js';
+import { memberName, memberAvatar, sortClubMembers, memberDisplayName } from './member-identity.js';
 import { node, button } from '../../pages/workspace-ui.js';
 import './governance.css';
 
@@ -9,41 +9,9 @@ const permissionLabels = {
   ban: 'Ban and unban members',
 };
 
-const fallback = name => name || 'Ledgerline member';
-const sortMembers = roster => [...roster].sort((a,b) => Number(Boolean(b.host))-Number(Boolean(a.host)) ||
-  (b.priority ?? 0)-(a.priority ?? 0) || fallback(a.name).localeCompare(fallback(b.name)));
 const roleName = member => member.host ? 'Owner' : member.roleName || 'Member';
 const labeled = (label, control) => { const host=node('label',label); host.append(control); return host; };
 const danger = (label, callback) => { const control=button(label,callback); control.classList.replace('btn-secondary','btn-danger'); return control; };
-
-// Overlapping rings adapted in native DOM/CSS from https://21st.dev/@shadcn/components/avatar/avatar-group.
-export function clubAvatarStack({group,roster=[],onOpen}) {
-  const section=node('section','','club-member-stack');
-  const members=group?.joined ? sortMembers(roster) : [];
-  const total=Number.isFinite(Number(group?.members)) ? Math.max(0,Number(group.members)) : members.length;
-  section.append(node('h3','Club members'));
-  if (!group?.joined) {
-    section.append(node('p','Join this club to see its members.'));
-    return section;
-  }
-  const names=members.slice(0,5), more=Math.max(0,total-names.length);
-  const avatars=node('span','','club-stacked-avatars');
-  avatars.setAttribute('aria-hidden','true');
-  for (const member of names) avatars.append(communityAvatar(member.name,member.avatar));
-  if (more) avatars.append(node('span','+'+more.toLocaleString('en-IN'),'club-avatar-more'));
-  const count=total.toLocaleString('en-IN')+(total===1?' member':' members');
-  if (onOpen) {
-    const control=button('',onOpen);control.classList.add('club-member-stack-link');
-    if (names.length || more) control.append(avatars);
-    const caption=node('span','','club-member-stack-label');
-    caption.append(node('strong','View members'),node('span',count));
-    control.append(caption);section.append(control);
-  } else {
-    if (names.length || more) section.append(avatars);
-    section.append(node('p',count));
-  }
-  return section;
-}
 
 export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid,update,render,status}) {
   const panel=node('section','','club-governance');
@@ -51,7 +19,7 @@ export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid
     panel.append(node('p','Join this club to see its members.'));
     return panel;
   }
-  const members=sortMembers(roster);
+  const members=sortClubMembers(roster);
   const roles=(governance?.roles ?? []).slice().sort((a,b)=>b.priority-a.priority || a.name.localeCompare(b.name));
   const viewerUid=uid ?? governance?.viewerUid ?? group.viewerUid;
   const viewer=members.find(member=>viewerUid&&member.uid===viewerUid);
@@ -124,11 +92,11 @@ export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid
   }
 
   for (const member of members) {
-    const name=fallback(member.name), item=node('li','','n-in club-roster-row');
+    const name=memberDisplayName(member.name), item=node('li','','n-in club-roster-row');
     const identity=node('div','','community-byline club-roster-person');
     const copy=node('div','','club-roster-copy');
-    copy.append(node('strong',name),node('small',roleName(member),'club-role-badge'));
-    identity.append(communityAvatar(member.name,member.avatar),copy);
+    copy.append(memberName(name,member.portfolioSlug),node('small',roleName(member),'club-role-badge'));
+    identity.append(memberAvatar(member.name,member.avatar,member.portfolioSlug),copy);
     item.append(identity);
     if (moderatable(member)) {
       const actions=node('div','','ws-actions club-roster-actions');
@@ -251,7 +219,7 @@ export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid
     else {
       const list=node('ul','','club-roster');
       for (const entry of entries) {
-        const name=fallback(entry.name),row=node('li','','n-in club-roster-row');
+        const name=memberDisplayName(entry.name),row=node('li','','n-in club-roster-row');
         const unban=button('Unban',()=>confirm({trigger:unban,title:'Unban '+name+'?',
           description:'They can join again if the club’s access rules allow it. This does not restore membership automatically.',
           label:'Unban member',payload:{action:'member_unban',member:entry.uid},done:'Unbanned '+name+'.'}));

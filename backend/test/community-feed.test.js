@@ -44,16 +44,19 @@ test('Community API keeps authenticated content, reactions, bookmarks, filters a
     clean = async () => { await client.query(`DROP SCHEMA ${schema} CASCADE`); await client.end(); };
   }
   let server;
+  const sharedSlug=randomUUID(),unlistedSlug=randomUUID();
   try {
     await db.exec(`
       CREATE TABLE ledgerline_accounts(firebase_uid text PRIMARY KEY);
       CREATE TABLE user_profile (user_id text PRIMARY KEY REFERENCES ledgerline_accounts(firebase_uid) ON DELETE CASCADE,
         display_name text, profile_picture bytea, onboarded_at timestamptz);
+      CREATE TABLE portfolios(user_id text PRIMARY KEY,slug uuid,visibility text);
       INSERT INTO ledgerline_accounts VALUES ('alice'),('bob'),('new'),('quiet');
       INSERT INTO user_profile VALUES ('alice','Alice',decode('616263','hex'),now()),('bob','Bob',null,now()),
         ('new','Not onboarded',null,null),('quiet','Not a Community author',null,now());
     `);
     const query = async (sql, values) => (await db.query(sql, values)).rows;
+    await query("INSERT INTO portfolios VALUES ('alice',$1,'public'),('bob',$2,'link')",[sharedSlug,unlistedSlug]);
     assert.equal((await communityFeedStore(query).list('alice')).available,false);
     const sql = await readFile(migration,'utf8');
     await db.exec(sql);
@@ -81,7 +84,7 @@ test('Community API keeps authenticated content, reactions, bookmarks, filters a
     assert.equal((await get('alice','?filter=bad')).status,400);
     assert.equal((await get('alice','?page=501')).status,400);
     const initial = await ok(get('alice'));
-    assert.deepEqual(initial,{available:true,mediaEnabled:true,viewer:{uid:'alice',name:'Alice',avatar:'YWJj'},posts:[],page:1,hasMore:false});
+    assert.deepEqual(initial,{available:true,mediaEnabled:true,socialEnabled:false,viewer:{uid:'alice',name:'Alice',avatar:'YWJj'},posts:[],page:1,hasMore:false});
     assert.equal((await post('new',testPost)).status,403);
     assert.equal((await post('alice',{action:'publish',kind:'question',body:'Need title.'})).status,400);
     assert.equal((await post('alice',{action:'publish',kind:'blog',title:'Need body.'})).status,400);
@@ -91,11 +94,13 @@ test('Community API keeps authenticated content, reactions, bookmarks, filters a
     let list = await ok(get('bob'));
     assert.equal(list.posts.length,3);
     const authored = list.posts.find(p=>p.id===one);
-    assert.deepEqual(Object.keys(authored).sort(), ['id','kind','title','subtitle','body','topic','createdAt','authorUid','author','avatar','liked','saved','following','likes','replyCount','mediaType','you'].sort());
+    assert.deepEqual(Object.keys(authored).sort(), ['id','kind','title','subtitle','body','topic','createdAt','authorUid','author','avatar','portfolioSlug','liked','saved','following','likes','replyCount','score','mediaType','fileName','you'].sort());
     assert.equal(authored.author,'Alice');
     assert.equal(authored.body,'<script>plain text only</script>');
     assert.equal(authored.you,false);
     assert.equal(authored.avatar,'YWJj');
+    assert.equal(authored.portfolioSlug,sharedSlug);
+    assert.equal(list.posts.find(p=>p.id===question).portfolioSlug,null);
     assert.deepEqual((await ok(get('alice','?filter=unanswered'))).posts.map(p=>p.id),[question]);
     assert.deepEqual(new Set((await ok(get('alice','?filter=mine'))).posts.map(p=>p.id)),new Set([one,blog]));
     assert.equal((await ok(get('bob','?filter=following'))).posts.length,0);
@@ -122,7 +127,10 @@ test('Community API keeps authenticated content, reactions, bookmarks, filters a
     assert.equal((await ok(get('alice','?filter=unanswered'))).posts.length,0);
     assert.equal((await post('bob',{action:'reply',id:one,parentId:parent,body:'Wrong thread.'})).status,404);
     const child = (await ok(post('bob',{action:'reply',id:question,parentId:parent,body:'A follow-up.'}))).id;
-    assert.equal((await ok(get('bob','?id='+question))).replies.find(r=>r.id===child).parentId,parent);
+    const discussion=await ok(get('bob','?id='+question));
+    assert.equal(discussion.replies.find(r=>r.id===child).parentId,parent);
+    assert.equal(discussion.replies.find(r=>r.id===parent).portfolioSlug,sharedSlug);
+    assert.equal(discussion.replies.find(r=>r.id===child).portfolioSlug,null);
     assert.equal((await post('bob',{action:'delete_reply',id:parent})).status,404);
     assert.equal((await post('bob',{action:'delete_post',id:one})).status,404);
     await ok(post('alice',{action:'delete_reply',id:parent}));

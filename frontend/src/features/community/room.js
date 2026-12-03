@@ -1,4 +1,5 @@
 import {clubInviteCode} from '../clubs/invite-route.js';
+import {memberAvatar,memberName} from '../clubs/member-identity.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
 import { node, select, button, message, submit, formatDate } from '../../pages/workspace-ui.js';
 import { paginate } from '../../pages/pagination.js';
@@ -66,6 +67,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
       find('[data-club-directory-count]').textContent=personal?owned+' managed · '+(rows.length-owned)+' joined':rows.length+' '+(rows.length===1?'club':'clubs');
       list.dataset.clubDirectory=personal?'personal':'discover';
     }
+    clubUI?.memberPreviews?.clear();
     list.replaceChildren(...rows.map(g=>{
       const article=node('article','','n-out ws-card community-person');
       const head=node('header');head.append(communityAvatar(g.name),node('h2',g.name));
@@ -80,6 +82,11 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
         clubUI.decorateCover?.(cover,g);
       }
       article.append(head,node('p',g.description),node('small',[g.location||'Global',g.members+' member'+(g.members===1?'':'s'),g.owner?'Host':g.joined?'Member':''].filter(Boolean).join(' · ')));
+      if(clubUI?.memberPreviews&&Number(g.members)>0){
+        const preview=node('div','','club-members-preview');
+        clubUI.memberPreviews.decorate(preview,g,g.joined?members.filter(m=>m.groupId===g.id):[]);
+        article.append(preview);
+      }
       const actions=node('div','','ws-actions');
       if(g.joined) {
         const open=button('Open '+label,()=>openClub(g));
@@ -228,12 +235,12 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
       const group=records.find(g=>g.id===t.groupId);
       const card=node('article','',clubFeed?'n-out ws-card community-topic':'n-in community-topic');
       const author=node('div','','community-byline');
-      author.append(communityAvatar(t.author,t.avatar));
+      author.append(clubFeed?memberAvatar(t.author,t.avatar,t.portfolioSlug):communityAvatar(t.author,t.avatar));
       if(clubFeed){
         card.dataset.clubTopic=t.id;
         card.tabIndex=-1;
         const byline=node('div','','club-topic-meta');
-        byline.append(node('strong',t.author||'Ledgerline member'),node('small',formatDate(t.createdAt)));
+        byline.append(memberName(t.author,t.portfolioSlug),node('small',formatDate(t.createdAt)));
         author.append(byline);
         if(t.kind==='goal'||t.format==='article')card.append(node('span',t.kind==='goal'?'Challenge':'Article','club-topic-kind'));
       }else author.append(node('small',t.author+' · '+formatDate(t.createdAt)));
@@ -293,7 +300,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
           thread.addEventListener('toggle',()=>{if(thread.isConnected)thread.open?openThreads.add(t.id):openThreads.delete(t.id);});
         }
         const replies=node('div');thread.append(replies);
-        t.replies.forEach(r=>{const line=node('p');line.classList.add('community-byline');line.append(communityAvatar(r.author,r.avatar),node('strong',r.author),' · '+r.body);replies.append(line);});
+        t.replies.forEach(r=>{const line=node('p');line.classList.add('community-byline');line.append(clubFeed?memberAvatar(r.author,r.avatar,r.portfolioSlug):communityAvatar(r.author,r.avatar),clubFeed?memberName(r.author,r.portfolioSlug):node('strong',r.author),' · '+r.body);replies.append(line);});
         paginate(replies,'Discussion replies',4);
         const reply=node('form','','ws-form');const field=node('textarea');field.name='body';field.required=true;field.maxLength=600;field.setAttribute('aria-label','Reply');const send=node('button','Reply','btn btn-secondary');reply.append(field,send);
         reply.addEventListener('submit',e=>submit(e,status,async v=>{
@@ -310,6 +317,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
   function say(text){status.textContent=text;}
   function render(){
     if(view==='Create')syncGate();
+    if(view!==discover&&view!==mine)clubUI?.memberPreviews?.clear();
     const listing=view===discover||view===mine,creating=view==='Create',home=clubUI&&view==='Home';
     if(clubUI)find('[data-club-home]').hidden=!home;
     find('[data-directory]').hidden=!listing;find('[data-create]').hidden=!creating;find('[data-room]').hidden=Boolean(listing||creating||home);

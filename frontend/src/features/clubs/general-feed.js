@@ -1,4 +1,4 @@
-import { communityAvatar } from '../../pages/profile-picture.js';
+import { memberAvatar, memberName } from './member-identity.js';
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
 import { encodeUpload, fileProblem } from './media.js';
 import './general-feed.css';
@@ -102,9 +102,9 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   function identity(item,authorActions=false){
     const header=node('header','','general-byline');
     const details=node('div','','general-author-box');
-    const name=node('strong',item.author||'LedgerLine member');
+    const name=memberName(item.author,item.portfolioSlug);
     const date=node('small',when(item.createdAt));
-    details.append(name,date);header.append(communityAvatar(item.author,item.avatar),details);
+    details.append(name,date);header.append(memberAvatar(item.author,item.avatar,item.portfolioSlug),details);
     if(authorActions&&!own(item,viewer)&&item.authorUid){
       const label=item.following?'Following':'Follow';
       const follow=operation(item,'follow',async()=>{

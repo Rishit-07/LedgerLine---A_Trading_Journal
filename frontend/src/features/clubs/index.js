@@ -6,7 +6,8 @@ import { bindRoom } from '../community/room.js';
 import { dialogs, postTools, bindClubPanels } from './panels.js';
 import { bindGeneralFeed } from './general-feed.js';
 import { bindCommunityComposer, communityComposerDialog, communityComposerStrip } from './general-composer.js';
-import { clubAvatarStack, clubGovernancePanel } from './governance.js';
+import { bindClubMemberPreviews, clubAvatarStack } from './member-identity.js';
+import { clubGovernancePanel } from './governance.js';
 import { encodeUpload, filePreview } from './media.js';
 import { submit } from '../../pages/workspace-ui.js';
 import './clubs.css';
@@ -148,6 +149,7 @@ export const clubs = {
   </div>`,
   bind(page,context) {
     const roomPanels=bindClubPanels(page,context.request);
+    const memberPreviews=bindClubMemberPreviews(context.request);
     const pick=selector=>page.querySelector(selector);
     const postId=value=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(String(value))?String(value):null;
     let selectedThread=null,homeActive=false;
@@ -170,7 +172,7 @@ export const clubs = {
     const feed=bindGeneralFeed({host:pick('[data-community-feed]'),request:context.request,
       openComposer:composer.openComposer,onAvailability:composer.setAvailability,
       onThreadChange:id=>showThread(id,true)});
-    const panels={...roomPanels,shareInvite:bindClubInvite(page),avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel,leaderboard:group=>clubLeaderboard({group,request:context.request}),
+    const panels={...roomPanels,shareInvite:bindClubInvite(page),memberPreviews,avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel,leaderboard:group=>clubLeaderboard({group,request:context.request}),
       paint(state){
         roomPanels.paint(state);
         const viewer=state.data.viewer??{};

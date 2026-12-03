@@ -12,7 +12,11 @@ export function groupHandler(pool,authenticate,kind) {
     let db;
     try {
       const params=new URL(request.url,'http://localhost').searchParams;
-      const id=params.get('id'), banner=params.get('banner'), media=params.get('media');
+      const id=params.get('id'), banner=params.get('banner'), media=params.get('media'), memberPreview=params.get('memberPreview');
+      if(kind==='club'&&request.method==='GET'&&memberPreview!==null){
+        const query=async(sql,values)=>(await pool.query(sql,values)).rows;
+        return send(response,200,await groupStore(query,kind).memberPreview(memberPreview));
+      }
       if(kind==='club'&&request.method==='GET'&&params.get('leaderboard')==='1'){
         const query=async(sql,values)=>(await pool.query(sql,values)).rows;
         return send(response,200,await clubLeaderboard(query,claims.uid,id,params.get('days')??'30'));

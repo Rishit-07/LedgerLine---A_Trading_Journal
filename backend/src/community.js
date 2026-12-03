@@ -78,6 +78,22 @@ export function groupStore(query,kind){
     requireField(file,'Club post media not found.',404);
     return file;
   }
+  async function memberPreview(id) {
+    requireField(kind==='club'&&typeof id==='string'&&uuid.test(id),'Choose a club.');
+    // Visitors may see only information each selected member already published.
+    const members=await query(`SELECT coalesce(nullif(w.display_name,''),nullif(p.display_name,''),'Member') AS name,
+      CASE WHEN w.sections->>'photo'='true'
+        AND NOT coalesce((w.sections->'presentation'->'hidden') ? 'hello',false)
+        THEN encode(p.profile_picture,'base64') END AS avatar,
+      w.slug::text AS "portfolioSlug",c.owner_id=m.user_id AS host
+      FROM clubs c JOIN club_members m ON m.club_id=c.id
+      JOIN user_profile p ON p.user_id=m.user_id AND p.onboarded_at IS NOT NULL
+      JOIN portfolios w ON w.user_id=m.user_id AND w.visibility='public'
+      WHERE c.id=$1 AND c.visibility='public'
+      ORDER BY (c.owner_id=m.user_id) DESC, m.joined_at, m.user_id
+      LIMIT 5`,[id]);
+    return {members};
+  }
   async function groups(uid,selectedId=null) {
     const likesEnabled=await likesReady(),mediaEnabled=await mediaReady();
     const clubs = await query(`SELECT ${kind==='space'?`c.topic,c.student_level,c.member_cap,c.cohort_start,c.cohort_end,c.space_rules,
@@ -91,10 +107,13 @@ export function groupStore(query,kind){
         (SELECT 1 FROM club_requests pending WHERE pending.club_id=c.id AND pending.user_id=$1)))
       ORDER BY (c.id=$3) DESC NULLS LAST,(m.user_id IS NOT NULL) DESC,c.created_at DESC,c.id`,[uid,kind,uuid.test(selectedId??'')?selectedId:null]);
     const topics = await query(`SELECT t.id::text,t.${fk}::text AS "groupId",t.kind,t.body,t.created_at AS "createdAt",${governance?'t.author_id AS "authorUid",':''}p.display_name AS author, encode(p.profile_picture,'base64') AS avatar,
+      ${kind==='club'?'published.slug::text AS "portfolioSlug",':''}
       EXISTS(SELECT 1 FROM ${kind}_checkins WHERE topic_id=t.id AND user_id=$1) AS checked,
       (SELECT count(*)::int FROM ${kind}_checkins k JOIN ${kind}_members cm ON cm.${fk}=c.id AND cm.user_id=k.user_id WHERE k.topic_id=t.id) AS completions,
-      coalesce((SELECT json_agg(json_build_object('author',rp.display_name,'avatar',encode(rp.profile_picture,'base64'),'body',r.body) ORDER BY r.id)
-        FROM ${kind}_replies r JOIN user_profile rp ON rp.user_id=r.user_id WHERE r.topic_id=t.id),'[]') AS replies
+      coalesce((SELECT json_agg(json_build_object('author',rp.display_name,'avatar',encode(rp.profile_picture,'base64'),'body',r.body${kind==='club'?",'portfolioSlug',reply_portfolio.slug::text":''}) ORDER BY r.id)
+        FROM ${kind}_replies r JOIN user_profile rp ON rp.user_id=r.user_id
+        ${kind==='club'?"LEFT JOIN portfolios reply_portfolio ON reply_portfolio.user_id=r.user_id AND reply_portfolio.visibility='public'":''}
+        WHERE r.topic_id=t.id),'[]') AS replies
       ${likesEnabled ? `, CASE WHEN t.kind='discussion' THEN
         (SELECT count(*)::int FROM club_post_likes reaction
           JOIN club_members cm ON cm.club_id=t.club_id AND cm.user_id=reaction.user_id WHERE reaction.topic_id=t.id)
@@ -103,12 +122,16 @@ export function groupStore(query,kind){
       ${mediaEnabled ? `, coalesce(details.format,'text') AS format, details.title, details.media_type AS "mediaType"` : ''}
       FROM ${kind}_posts t JOIN ${table} c ON c.id=t.${fk} JOIN ${kind}_members m ON m.${fk}=c.id AND m.user_id=$1
       ${mediaEnabled ? 'LEFT JOIN club_post_details details ON details.post_id=t.id' : ''}
-      JOIN user_profile p ON p.user_id=t.author_id ORDER BY t.id DESC`,[uid]);
-    const members=await query(`SELECT cm.${fk}::text AS "groupId",${kind==='club'?'cm.user_id AS uid,':''}p.display_name AS name,encode(p.profile_picture,'base64') AS avatar,cm.joined_at AS "joinedAt",
+      JOIN user_profile p ON p.user_id=t.author_id
+      ${kind==='club'?"LEFT JOIN portfolios published ON published.user_id=t.author_id AND published.visibility='public'":''}
+      ORDER BY t.id DESC`,[uid]);
+    const members=await query(`SELECT cm.${fk}::text AS "groupId",${kind==='club'?'cm.user_id AS uid,published.slug::text AS "portfolioSlug",':''}p.display_name AS name,encode(p.profile_picture,'base64') AS avatar,cm.joined_at AS "joinedAt",
       CASE WHEN ${kind==='space'?'cm.stats_opt_in AND c.owner_id=$1':'false'} THEN
         (SELECT round(100.0*count(*) FILTER(WHERE kept)/nullif(count(*),0)) FROM trade_checks WHERE user_id=cm.user_id) END AS adherence,
       c.owner_id=cm.user_id AS host FROM ${kind}_members cm JOIN ${table} c ON c.id=cm.${fk}
-      JOIN user_profile p ON p.user_id=cm.user_id WHERE EXISTS
+      JOIN user_profile p ON p.user_id=cm.user_id
+      ${kind==='club'?"LEFT JOIN portfolios published ON published.user_id=cm.user_id AND published.visibility='public'":''}
+      WHERE EXISTS
       (SELECT 1 FROM ${kind}_members self WHERE self.${fk}=c.id AND self.user_id=$1)
       ORDER BY (c.owner_id=cm.user_id) DESC,cm.joined_at`,[uid]);
     const tools=governance?await governance.snapshot(uid):null;
@@ -286,5 +309,5 @@ export function groupStore(query,kind){
     }
     return groups(uid);
   }
-  return {groups,change,getUpload};
+  return {groups,change,getUpload,memberPreview};
 }

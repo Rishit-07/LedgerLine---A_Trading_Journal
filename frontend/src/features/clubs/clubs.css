@@ -187,7 +187,7 @@
 .club-discovery-card > :is(p,small,.ws-actions) { padding-inline:3px; }
 .club-discovery-card > p { margin:0; color:var(--sub); }
 .club-discovery-card header { min-width:0; flex-wrap:nowrap; gap:10px; }
-.club-discovery-card .community-initial { margin-top:-17px; border:3px solid var(--club-card); background:var(--club-card); border-radius:13px; width:46px; height:46px; z-index:1; }
+.club-discovery-card > header .community-initial { margin-top:-17px; border:3px solid var(--club-card); background:var(--club-card); border-radius:13px; width:46px; height:46px; z-index:1; }
 .club-discovery-card .ws-actions { padding-top:8px; border-top:1px solid var(--club-edge); }
 .club-card-banner {
   position:relative; height:78px; margin:0 -14px; border-radius:18px 18px 0 0;
