@@ -1,3 +1,4 @@
+import {appendFormattedText} from './formatted-text.js';
 import {clubInviteCode} from '../clubs/invite-route.js';
 import {memberAvatar,memberName} from '../clubs/member-identity.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
@@ -34,10 +35,12 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
   const discover="Discover",mine="My "+plural,landingView=clubFeed?'Feed':goals;
   const clubSections=['Feed','Forum',goals,'Leaderboard','Members','Requests'];
   const openThreads=new Set();
+  let linkedTopic=null;
   let records=data.groups,topics=data.topics??[],members=data.members??[],view=views[0],roomId;
   const find=q=>select(page,q),list=find('[data-clubs]'),status=find('[data-club-status]'),search=find('[data-club-search]'),reach=find('[data-reach]'),room=find('[data-room-select]');
   const form=find('[data-club-form]'),topicForm=find('[data-topic-form]');
   function moveRoom(id,targetView=landingView){
+    linkedTopic=null;
     roomId=id;
     const target='/'+plural+'/'+id+(clubUI&&['Leaderboard','Requests'].includes(targetView)?'?view='+targetView.toLowerCase():'');
     if(!clubFeed||location.pathname+location.search!==target)window.history.pushState(null,'',target);
@@ -313,7 +316,7 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
     if(isFeed)items.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
     renderTopics(feed,items);
     if(group&&!items.length)feed.append(message(isFeed?'No posts yet. Share a reflection to start the conversation.':isGoal?(clubFeed?'No challenges yet. The host can post one here.':'No goals set yet.'):'No discussions yet.'));
-    paginate(feed,view,4,roomId+view);
+    paginate(feed,view,4,roomId+view,linkedTopic?items.findIndex(t=>String(t.id)===linkedTopic):-1);
   }
   function renderTopics(feed,items){
     feed.replaceChildren(...items.map(t=>{
@@ -335,7 +338,7 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
       }else author.append(node('small',t.author+' · '+formatDate(t.createdAt)));
       card.append(author);
       if(clubUI&&t.format==='article'&&t.title)card.append(node('h3',t.title,'club-article-title'));
-      if(t.body)card.append(node('p',t.body));
+      if(t.body)card.append(clubFeed?appendFormattedText(node('p'),t.body,{hashtags:group?.visibility==='public'}):node('p',t.body));
       if(clubUI)clubUI.decorate(card,t);
       if(t.kind==='goal' && group && (!clubFeed||group.joined) && !group.readOnly) {
         const progress=node('progress');progress.max=group.members||1;progress.value=t.completions;progress.setAttribute('aria-label','Member check-ins');
@@ -394,7 +397,9 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
           const avatar=clubFeed?memberAvatar(r.author,r.avatar,r.portfolioSlug,group?.joined?r.authorUid:null):communityAvatar(r.author,r.avatar);
           line.append(avatar,clubFeed?memberName(r.author,r.portfolioSlug):node('strong',r.author));
           const follow=followButton(group,r);if(follow)line.append(follow);
-          line.append(' · '+r.body);replies.append(line);
+          if(clubFeed)line.append(appendFormattedText(node('span'),r.body,{hashtags:group?.visibility==='public'}));
+          else line.append(' · '+r.body);
+          replies.append(line);
         });
         paginate(replies,'Discussion replies',4);
         const reply=node('form','','ws-form');const field=node('textarea');field.name='body';field.required=true;field.maxLength=600;field.setAttribute('aria-label','Reply');const send=node('button','Reply','btn btn-secondary');reply.append(field,send);
@@ -414,14 +419,17 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
     followControls.clear();
     if(view==='Create')syncGate();
     if(view!==discover&&view!==mine)clubUI?.memberPreviews?.clear();
-    const listing=view===discover||view===mine,creating=view==='Create',home=clubUI&&view==='Home';
-    if(clubUI)find('[data-club-home]').hidden=!home;
-    find('[data-directory]').hidden=!listing;find('[data-create]').hidden=!creating;find('[data-room]').hidden=Boolean(listing||creating||home);
-    if(listing)directory();else if(!creating&&!home)paintRoom();
+    const listing=view===discover||view===mine,creating=view==='Create',home=clubUI&&view==='Home',myPosts=clubUI&&view==='My posts';
+    if(clubUI){find('[data-club-home]').hidden=!home;find('[data-club-my-posts]').hidden=!myPosts;}
+    find('[data-directory]').hidden=!listing;find('[data-create]').hidden=!creating;find('[data-room]').hidden=Boolean(listing||creating||home||myPosts);
+    if(listing)directory();else if(!creating&&!home&&!myPosts)paintRoom();
     if(clubUI)clubUI.paint({data,group:clubSections.includes(view)?records.find(g=>g.id===roomId):null,view,openClub,update,render,say});
   }
   const activate=tabs(find('[data-tabs]'),views,(v,fromControl)=>{
-    if(clubFeed&&fromControl&&!clubSections.includes(v)&&(location.pathname.split('/')[2]||new URLSearchParams(location.search).has('post')))window.history.pushState(null,'','/'+plural);
+    if(clubFeed&&fromControl)linkedTopic=null;
+    if(clubFeed&&fromControl&&v==='My posts'){
+      if(location.pathname+location.search!=='/clubs?view=mine')window.history.pushState(null,'','/clubs?view=mine');
+    }else if(clubFeed&&fromControl&&!clubSections.includes(v)&&(location.pathname.split('/')[2]||location.search))window.history.pushState(null,'','/'+plural);
     else if(clubUI&&fromControl&&roomId&&clubSections.includes(v)){
       const target='/'+plural+'/'+roomId+(['Leaderboard','Requests'].includes(v)?'?view='+v.toLowerCase():'');
       if(location.pathname+location.search!==target)window.history.pushState(null,'',target);
@@ -483,8 +491,13 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
     const id=location.pathname.split('/')[2];
     const matched=records.find(g=>g.id===id);
     roomId=matched?.id;
-    const linked=new URLSearchParams(location.search).get('view');
-    activate(matched&&(clubFeed||matched.joined)?(matched.joined&&linked==='leaderboard'?'Leaderboard':linked==='requests'&&mayReview(matched)?'Requests':landingView):id&&clubUI?discover:views[0]);
+    const params=new URLSearchParams(location.search), linked=params.get('view'), topic=params.get('topic');
+    linkedTopic=clubFeed&&matched&&/^[1-9][0-9]{0,18}$/.test(topic??'')?topic:null;
+    activate(matched&&(clubFeed||matched.joined)?(matched.joined&&linked==='leaderboard'?'Leaderboard':linked==='requests'&&mayReview(matched)?'Requests':matched.joined&&linked==='challenges'?goals:landingView):id&&clubUI?discover:clubUI&&linked==='mine'?'My posts':views[0]);
+    if(linkedTopic){
+      const target=Array.from(find('[data-topics]').children).find(item=>item.dataset.clubTopic===linkedTopic);
+      if(target)requestAnimationFrame(()=>{if(target.isConnected&&!target.classList.contains('off-list-page'))target.focus();});
+    }
     if(id&&!matched)status.textContent='This '+label+' is private or unavailable. Check the link or ask the host for access.';
     else if(clubFeed&&matched&&!matched.joined&&matched.visibility==='public')status.textContent='Public discussions are open to read. Join the club to post or reply.';
   }

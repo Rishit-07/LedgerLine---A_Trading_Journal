@@ -3,6 +3,9 @@ import { createRateLimiter } from './guard.js';
 import { readJson, send } from './http.js';
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const hashtagPattern='(?<![[:alnum:]_#])#([[:alnum:]_]{1,50})(?![[:alnum:]_])';
+const hashtagSource="normalize(concat_ws(' ', p.title,p.subtitle,p.body))";
+const hashtagScan=`regexp_matches(regexp_replace(${hashtagSource}, '(?<![[:alnum:]_@])(https?://|www[.])[^[:space:]<>"'']+', ' ', 'gi'), '${hashtagPattern}', 'g')`;
 const supported = new Set(['latest', 'following', 'popular', 'unanswered', 'saved', 'mine']);
 const kinds = new Set(['post', 'blog', 'question']);
 const reactions = new Set(['helpful', 'insightful', 'well_said', 'agree']);
@@ -88,8 +91,12 @@ export function communityFeedStore(query) {
       ${mediaEnabled ? 'LEFT JOIN community_feed_media m ON m.post_id=p.id' : ''} ${tail}`;
   }
 
-  async function list(uid, { filter = 'latest', page = 1 } = {}) {
+  async function list(uid, { filter = 'latest', page = 1, tag = null } = {}) {
     requireField(supported.has(filter), 'Choose a valid Community feed filter.');
+    if(tag!==null){
+      requireField(filter==='popular'&&typeof tag==='string'&&/^[\p{L}\p{N}_]{1,50}$/u.test(tag.normalize('NFC')), 'Choose a valid Popular hashtag.');
+      tag=tag.normalize('NFC');
+    }
     page = pageOf(page);
     const viewer = await viewerProfile(uid);
     const state = await ready();
@@ -103,9 +110,14 @@ export function communityFeedStore(query) {
     }[filter] || 'true';
     const rank = filter === 'popular' ? 'score DESC, likes DESC, "replyCount" DESC,' : '';
     // Score only the visible window for ordinary lists. Popular needs the aggregate to choose its first page.
-    const tail = `WHERE ${where} ORDER BY ${rank} p.created_at DESC,p.id DESC LIMIT $2 OFFSET $3`;
-    const posts = await query(selectPost(state.mediaEnabled, tail, state.socialEnabled), [uid, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE]);
-    return { ...state, viewer, posts: posts.slice(0, PAGE_SIZE), page, hasMore: posts.length > PAGE_SIZE && page < MAX_PAGE };
+    const tagWhere=tag===null?'':` AND EXISTS(SELECT 1 FROM ${hashtagScan} AS matches(m) WHERE lower(m[1])=lower($4))`;
+    const tail = `WHERE ${where}${tagWhere} ORDER BY ${rank} p.created_at DESC,p.id DESC LIMIT $2 OFFSET $3`;
+    const posts = await query(selectPost(state.mediaEnabled, tail, state.socialEnabled), [uid, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE, ...(tag===null?[]:[tag])]);
+    const hashtags=filter==='popular'&&page===1?await query(`SELECT lower(m[1]) AS tag,count(DISTINCT p.id)::int AS count
+      FROM community_feed_posts p JOIN user_profile a ON a.user_id=p.author_uid AND a.onboarded_at IS NOT NULL
+      CROSS JOIN LATERAL ${hashtagScan} AS matches(m)
+      GROUP BY lower(m[1]) ORDER BY count DESC, tag LIMIT 24`,[]):[];
+    return { ...state, viewer, ...(filter==='popular'&&page===1?{hashtags}:{}), posts: posts.slice(0, PAGE_SIZE), page, hasMore: posts.length > PAGE_SIZE && page < MAX_PAGE };
   }
 
   async function thread(uid, id, replyPage) {
@@ -318,7 +330,7 @@ export function createCommunityFeedHandler(pool, authenticate) {
           return send(response, 200, await store(pool).replyMedia(uid, params.get('replyMedia')));
         }
         if (params.has('id')) return send(response, 200, await store(pool).thread(uid, params.get('id'), params.get('replyPage')));
-        return send(response, 200, await store(pool).list(uid, { filter: params.get('filter') ?? 'latest', page: params.get('page') ?? 1 }));
+        return send(response, 200, await store(pool).list(uid, { filter: params.get('filter') ?? 'latest', page: params.get('page') ?? 1, tag: params.get('tag') }));
       }
       requireField(request.method === 'POST', 'Method not allowed.', 405);
       requireField(writes(uid).allowed, 'Too many Community changes. Try again in a minute.', 429);

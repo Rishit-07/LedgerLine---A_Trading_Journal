@@ -1,0 +1,15 @@
+.club-my-posts { display:grid; gap:12px; max-width:920px; }
+.club-my-posts[hidden] { display:none; }
+.club-my-posts-header { display:grid; gap:6px; }
+.club-my-posts-header :is(p,h2) { margin:0; }
+.club-my-posts-header > p:not(.club-kicker) { color:var(--sub); }
+.club-my-posts-header .community-tabs { margin-top:4px; }
+.club-my-posts-list { display:grid; gap:11px; min-width:0; }
+.club-my-post-card { display:grid; gap:8px; min-width:0; }
+.club-my-post-meta,.club-my-posts-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px 9px; }
+.club-my-post-meta :is(time,small),.club-my-posts-status { color:var(--sub); font-size:.83rem; }
+.club-my-post-card :is(h3,p) { margin:0; overflow-wrap:anywhere; }
+.club-my-post-excerpt { white-space:pre-wrap; }
+.club-my-post-card > a { justify-self:start; }
+.club-my-posts-status { margin:0; }
+.club-my-posts-status:empty,.club-my-posts-actions:empty { display:none; }

@@ -89,3 +89,15 @@
 .general-attach{display:grid;gap:4px;font-size:13px;color:var(--sub)}
 .general-file-input{font:inherit;max-width:100%}
 .general-attachment .general-feed-action svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+
+.formatted-copy{white-space:pre-wrap;overflow-wrap:anywhere}
+.formatted-link,.formatted-hashtag{color:var(--acc,#6558e8);text-decoration:underline;text-underline-offset:.18em}
+.formatted-hashtag{font-weight:650}
+span.formatted-hashtag{text-decoration:none}
+.general-popular-tags{padding:1rem;min-width:0}
+.general-popular-tags h3{margin:0 0 .6rem;font-size:.93rem}
+.general-popular-tags p{margin:.55rem 0 0;font-size:.82rem}
+.general-hashtag-list{display:flex;flex-wrap:wrap;gap:.45rem}
+.general-hashtag-chip{font:inherit;font-size:.78rem;max-width:100%;overflow-wrap:anywhere;white-space:normal;min-height:2.25rem;padding:.35rem .65rem;border:1px solid var(--border,rgba(118,114,153,.42));border-radius:999px;background:transparent;color:inherit;cursor:pointer}
+.general-hashtag-chip[aria-pressed=true]{border-color:currentColor;color:var(--acc,#6558e8);font-weight:700}
+.general-hashtag-count{margin-inline-start:.4rem;font-variant-numeric:tabular-nums;opacity:.78}

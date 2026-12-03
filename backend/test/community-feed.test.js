@@ -156,6 +156,18 @@ test('Community API keeps authenticated content, reactions, bookmarks, filters a
     assert.equal(first.hasMore,true);
     assert.equal(second.hasMore,false);
     assert.ok(second.posts.every(p=>!first.posts.some(q=>q.id===p.id)));
+    const tagsPost=(await ok(post('alice',{...testPost,body:'Reflection:\n#Risk #RISK #Risky #café and https://example.org/#not_a_tag'}))).id;
+    const tagsBlog=(await ok(post('bob',{action:'publish',kind:'blog',title:'Trading #risk',subtitle:'Notes #levels',body:'Ignore foo#inside or ##heading.'}))).id;
+    await query("INSERT INTO community_feed_posts(author_uid,kind,body) VALUES ('new','post','#ineligible #risk')",[]);
+    await ok(post('alice',{action:'reply',id:tagsPost,body:'Replies are searchable elsewhere #replyonly'}));
+    const popular=await ok(get('bob','?filter=popular'));
+    assert.deepEqual(popular.hashtags,[{tag:'risk',count:2},{tag:'café',count:1},{tag:'levels',count:1},{tag:'risky',count:1}]);
+    assert.deepEqual(new Set((await ok(get('bob','?filter=popular&tag=RISK'))).posts.map(p=>p.id)),new Set([tagsPost,tagsBlog]));
+    assert.deepEqual((await ok(get('bob','?filter=popular&tag=cafe%CC%81'))).posts.map(p=>p.id),[tagsPost]);
+    assert.deepEqual((await ok(get('bob','?filter=popular&tag=ris'))).posts,[]);
+    assert.deepEqual((await ok(get('bob','?filter=popular&tag=not_a_tag'))).posts,[]);
+    assert.equal((await get('bob','?filter=latest&tag=risk')).status,400);
+    assert.equal((await get('bob','?filter=popular&tag=risk%25')).status,400);
     await query("UPDATE user_profile SET onboarded_at=NULL WHERE user_id='alice'",[]);
     assert.equal((await get('bob','?id='+one)).status,404);
     assert.equal((await get('alice')).status,403);

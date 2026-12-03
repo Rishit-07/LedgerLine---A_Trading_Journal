@@ -209,3 +209,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Club access and presence
 - Public clubs are listed and readable before joining. Private clubs remain unlisted and require approval before posts or replies are visible, including when joining by code. Club presence is opt-in and is shown only to eligible members.
+
+## My posts
+- Clubs adds an author-only, newest-first view spanning the General feed and accessible club posts. Every card names its source and links back to the original post.

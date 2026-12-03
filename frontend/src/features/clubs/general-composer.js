@@ -1,3 +1,4 @@
+import { bindPostDraftPreview, postDraftPreviewMarkup } from './draft-preview.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
 import {encodeUpload,filePreview} from './media.js';
 import './general-composer.css';
@@ -19,7 +20,7 @@ const icon=key=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" str
 const tabsMarkup=Object.keys(modeLabels).map(mode=>`<button class="btn btn-secondary" type="button" role="tab" id="community-compose-tab-${mode}" aria-controls="community-compose-${mode}" aria-selected="false" tabindex="-1" data-gc-mode="${mode}">${icon(mode)}${modeLabels[mode]}</button>`).join('');
 const footer=mode=>`<footer class="gc-footer"><p class="gc-audience">Visible to signed-in LedgerLine members.</p><div class="gc-form-actions"><button type="button" class="btn btn-secondary" data-gc-close>Cancel</button><button type="submit" class="btn btn-primary">${verbs[mode]}</button></div></footer>`;
 const upload=(fileClass,label,kind)=>`<div class="gc-upload" data-gc-upload hidden><label class="${fileClass}">${icon(kind)}<span>${label}</span><input type="file" data-gc-file="${kind}"></label><div class="gc-preview" data-gc-preview></div><div class="gc-upload-caption"><p role="status" data-gc-media-status></p><button type="button" class="btn btn-ghost" data-gc-remove hidden>Remove attachment</button></div></div>`;
-const tabPanel=(mode,fields)=>`<section id="community-compose-${mode}" role="tabpanel" aria-labelledby="community-compose-tab-${mode}" data-gc-panel="${mode}" hidden><form class="ws-form gc-form"><div class="gc-form-fields">${fields}<p class="gc-feedback" data-gc-feedback role="status"></p></div>${footer(mode)}</form></section>`;
+const tabPanel=(mode,fields)=>`<section id="community-compose-${mode}" role="tabpanel" aria-labelledby="community-compose-tab-${mode}" data-gc-panel="${mode}" hidden><form class="ws-form gc-form"><div class="gc-form-fields">${fields}${postDraftPreviewMarkup}<p class="gc-feedback" data-gc-feedback role="status"></p></div>${footer(mode)}</form></section>`;
 
 export const communityComposerStrip=`<section class="n-out ws-card gc-strip" data-gc-strip aria-labelledby="gc-strip-title">
   <h2 id="gc-strip-title" class="sr-only">Contribute to the community</h2>
@@ -51,6 +52,7 @@ export function bindCommunityComposer(page,{request,onPublished}){
   const openers=[...strip.querySelectorAll('[data-gc-open]')];
   let kind='post',busy=false,enabled=false,mediaEnabled=false,socialEnabled=false,trigger;
   const fileGroups=new Map();
+  for(const panel of panels)bindPostDraftPreview(panel.querySelector('form'),{hashtags:false});
 
   for(const input of dialog.querySelectorAll('[data-gc-file]')){
     const group=input.closest('[data-gc-upload]'),format=input.dataset.gcFile;

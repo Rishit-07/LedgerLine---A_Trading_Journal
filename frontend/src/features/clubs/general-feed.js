@@ -1,10 +1,11 @@
+import { appendFormattedText, formattedParts, normalizeHashtag } from '../community/formatted-text.js';
 import { memberAvatar, memberName } from './member-identity.js';
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
 import { encodeUpload, fileProblem } from './media.js';
 import './general-feed.css';
 
 const endpoint='/api/community-feed';
-const categories=[['latest','Latest'],['following','Following'],['popular','Popular'],['unanswered','Unanswered'],['saved','Saved'],['mine','My posts']];
+const categories=[['latest','Latest'],['following','Following'],['popular','Popular'],['unanswered','Unanswered'],['saved','Saved']];
 const typeLabels={blog:'Blog',article:'Article',question:'Question',milestone:'Milestone',announcement:'Announcement'};
 const safeTypes=new Set(['image/jpeg','image/png','image/webp','video/mp4','video/webm']);
 const reactionSet=[['helpful','Helpful'],['insightful','Insightful'],['well_said','Well said'],['agree','Agree']];
@@ -37,7 +38,8 @@ const pageEvent=(uid,following)=>window.dispatchEvent(new CustomEvent('ledgerlin
 const own=(item,viewer)=>Boolean(item.you||(viewer?.uid&&item.authorUid===viewer.uid));
 
 export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvailability}){
-  let filter='latest',page=1,hasMore=false,posts=[],viewer=null,available=true,started=false,dead=false,generation=0;
+  let selectedTag=normalizeHashtag(new URLSearchParams(window.location.search).get('tag')),hashtags=[];
+  let filter=selectedTag?'popular':'latest',page=1,hasMore=false,posts=[],viewer=null,available=true,started=false,dead=false,generation=0;
   let threadId='',detail=null,replyPage=1,hasMoreReplies=false,replies=[],replyParent=null,social=false,repliesMedia=false,replySort='best';
   const collapsed=new Set();
   let returnFocus;
@@ -47,12 +49,14 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   const toolbar=node('div','','n-out general-filter-bar');
   toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','Filter the general feed');
   const filterButtons=new Map(categories.map(([key,label])=>{
-    const item=button(label,()=>{if(filter!==key){filter=key;void loadFeed({focus:false});}});
+    const item=button(label,()=>{if(filter!==key){filter=key;selectedTag='';void loadFeed();}});
     item.classList.add('general-filter');toolbar.append(item);return [key,item];
   }));
+  const topicPanel=node('section','','n-out general-popular-tags');
+  topicPanel.setAttribute('aria-label','Popular hashtags');
   const announcer=node('p','','general-feedback');announcer.setAttribute('role','status');
   const body=node('div','','general-feed-body');
-  root.append(toolbar,announcer,body);host.replaceChildren(root);
+  root.append(toolbar,topicPanel,announcer,body);host.replaceChildren(root);
 
   function announce(message){announcer.textContent=message;}
   function control(label,callback,key,pressed){
@@ -73,7 +77,44 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   }
   function setFilterState(){
     toolbar.hidden=Boolean(threadId)||!available;
+    topicPanel.hidden=Boolean(threadId)||!available||filter!=='popular';
     for(const [key,item] of filterButtons)item.setAttribute('aria-pressed',String(filter===key));
+  }
+  function showHashtag(tag){
+    const next=normalizeHashtag(tag);
+    if(!threadId&&filter==='popular'&&next===selectedTag)return;
+    filter='popular';selectedTag=next;
+    if(threadId){
+      threadId='';detail=null;replyParent=null;replies=[];returnFocus=undefined;
+      onThreadChange?.(null);
+    }
+    return loadFeed({focusTags:true});
+  }
+  function renderHashtags(){
+    topicPanel.hidden=Boolean(threadId)||!available||filter!=='popular';
+    topicPanel.replaceChildren();
+    if(topicPanel.hidden)return;
+    const heading=node('h3','Popular hashtags');heading.tabIndex=-1;
+    const list=node('div','','general-hashtag-list');
+    const all=button('All posts',()=>showHashtag(''));all.classList.add('general-hashtag-chip');
+    all.setAttribute('aria-pressed',String(!selectedTag));
+    list.append(all);
+    const entries=hashtags.slice();
+    if(selectedTag&&!entries.some(entry=>entry.tag===selectedTag))entries.unshift({tag:selectedTag,count:null});
+    for(const entry of entries){
+      const tag=normalizeHashtag(entry?.tag);
+      if(!tag)continue;
+      const count=Number(entry.count);
+      const chip=button('#'+tag,()=>showHashtag(tag));chip.classList.add('general-hashtag-chip');
+      chip.setAttribute('aria-pressed',String(selectedTag===tag));
+      if(count>0){chip.append(node('span',numeral.format(count),'general-hashtag-count'));chip.setAttribute('aria-label','#'+tag+', '+tally(count,'post'));}
+      list.append(chip);
+    }
+    topicPanel.append(heading,list);
+    if(!entries.length)topicPanel.append(node('p','Hashtags appear here as traders use them in posts.'));
+  }
+  function formatted(tag,value,classes){
+    return appendFormattedText(node(tag,'',classes),value,{onHashtag:showHashtag});
   }
   function restoreFocus(key,id){
     if(!key)return;
@@ -194,18 +235,28 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       article.append(line);
     }
     if(item.title){
-      if(full)article.append(node('h2',item.title,'general-post-title'));
+      if(full)article.append(formatted('h2',item.title,'general-post-title'));
+      else if(formattedParts(item.title).some(part=>part.href||part.tag)){
+        article.append(formatted('h3',item.title,'general-post-title'));
+        const show=control('Open discussion',()=>openThread(item.id,{trigger:show}));
+        article.append(show);
+      }
       else {
         const title=node('h3','','general-post-title');
         const show=button(item.title,()=>openThread(item.id,{trigger:show}));
         show.className='general-title-link';title.append(show);article.append(title);
       }
     }else if(full)article.append(node('h2','Community post','general-post-title'));
-    if(item.subtitle)article.append(node('p',item.subtitle,'general-subtitle'));
+    if(item.subtitle)article.append(formatted('p',item.subtitle,'general-subtitle'));
     const text=item.body??'';
     if(text){
       const preview=!full&&text.length>420;
-      article.append(node('p',preview?text.slice(0,420).trimEnd()+'…':text,'general-post-text'));
+      const clipped=preview?text.match(/^[\s\S]{1,420}(?=\s|$)/u)?.[0]:text;
+      if(clipped){
+        const copy=formatted('p',preview?clipped.trimEnd():clipped,'general-post-text');
+        if(preview)copy.append('…');
+        article.append(copy);
+      }
       if(preview){
         const read=control(['article','blog'].includes(item.kind)?'Read article':'Read more',()=>openThread(item.id,{trigger:read}));
         article.append(read);
@@ -239,36 +290,41 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
 
   function renderFeed(){
     setFilterState();
+    renderHashtags();
     body.replaceChildren();
     if(!available){body.append(stateCard('General feed is not available yet','Your Club feeds are still available in My clubs.'));return;}
     if(!posts.length){
-      const emptyDescriptions={latest:'Start the conversation with a reflection, question, or milestone.',following:'Follow a trader from the latest feed to see their posts here.',popular:'Posts will appear as the community starts engaging.',unanswered:'New questions without replies will appear here.',saved:'Save a post to come back to it later.',mine:'Posts you publish to the general community will appear here.'};
-      const create=openComposer&&(filter==='latest'||filter==='mine')?control('Start a post',()=>openComposer('post')):null;
-      body.append(stateCard({latest:'No posts yet',following:'No posts from followed traders',popular:'No popular posts yet',unanswered:'No unanswered questions',saved:'No saved posts',mine:'You haven’t posted yet'}[filter],emptyDescriptions[filter],create));return;
+      if(selectedTag){body.append(stateCard('No posts for #'+selectedTag,'Choose another hashtag or view all Popular posts.',control('View all posts',()=>showHashtag(''))));return;}
+      const emptyDescriptions={latest:'Start the conversation with a reflection, question, or milestone.',following:'Follow a trader from the latest feed to see their posts here.',popular:'Posts will appear as the community starts engaging.',unanswered:'New questions without replies will appear here.',saved:'Save a post to come back to it later.'};
+      const create=openComposer&&filter==='latest'?control('Start a post',()=>openComposer('post')):null;
+      body.append(stateCard({latest:'No posts yet',following:'No posts from followed traders',popular:'No popular posts yet',unanswered:'No unanswered questions',saved:'No saved posts'}[filter],emptyDescriptions[filter],create));return;
     }
     for(const item of posts)body.append(postCard(item));
     if(hasMore)body.append(control('Load more posts',()=>void loadFeed({append:true})));
   }
 
-  async function loadFeed({append=false,quiet=false}={}){
+  async function loadFeed({append=false,quiet=false,focusTags=false}={}){
     if(dead)return;
     const selected=++generation,requested=append?page+1:1;
     setFilterState();
+    topicPanel.hidden=!available||filter!=='popular';
     if(!append&&!quiet)body.replaceChildren(stateCard('Loading posts…'));
     const busyButton=append?body.lastElementChild:null;
     if(busyButton?.tagName==='BUTTON')busyButton.disabled=true;
     body.setAttribute('aria-busy','true');
     try{
-      const result=await request(query({filter,page:requested}),'GET');
+      const result=await request(query({filter,page:requested,...(selectedTag?{tag:selectedTag}:{})}),'GET');
       if(dead||selected!==generation)return;
       available=result?.available!==false;
       social=available&&Boolean(result?.socialEnabled);
       onAvailability?.({enabled:available,mediaEnabled:available&&Boolean(result?.mediaEnabled),socialEnabled:social});
       viewer=result?.viewer??viewer;page=result?.page??requested;hasMore=Boolean(result?.hasMore);
+      if(!append)hashtags=Array.isArray(result?.hashtags)?result.hashtags:[];
       const incoming=Array.isArray(result?.posts)?result.posts:[];
       if(append){const known=new Set(posts.map(item=>postId(item.id)));posts.push(...incoming.filter(item=>!known.has(postId(item.id))));}
       else posts=incoming;
       renderFeed();
+      if(focusTags)topicPanel.querySelector('[aria-pressed="true"]')?.focus();
       if(append&&incoming.length)body.querySelector(`[data-general-id="${CSS.escape(postId(incoming[0].id))}"] .general-feed-action`)?.focus();
       if(!quiet)announce(append?tally(incoming.length,'more post')+' loaded.':'');
     }catch(error){
@@ -341,7 +397,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       const fold=control(folded?'Expand':'Collapse',()=>{if(folded)collapsed.delete(id);else collapsed.add(id);renderThread(false,body.querySelector('[data-general-reply-body]')?.value??'');},folded?'expand':'collapse');
       fold.classList.add('general-fold');fold.setAttribute('aria-expanded',String(!folded));fold.setAttribute('aria-label',(folded?'Expand':'Collapse')+' this thread');
       if(folded){card.append(fold);li.append(card);return li;}
-      card.append(node('p',reply.body,'general-post-text'));
+      card.append(formatted('p',reply.body,'general-post-text'));
       if(reply.mediaType)card.append(media(reply,true));
       const actions=node('div','','general-actions');
       if(social)actions.append(votes(reply,'reply'));

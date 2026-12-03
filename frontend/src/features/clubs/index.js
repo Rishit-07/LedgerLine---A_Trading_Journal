@@ -1,3 +1,4 @@
+import { bindMyPosts, myPostsMarkup } from './my-posts.js';
 import { bindClubPresence } from './presence.js';
 import { bindClubInvite, clubInviteMarkup } from './invite-card.js';
 import { watchClubViews } from './motion.js';
@@ -145,12 +146,13 @@ export const clubs = {
   content:`<div class="clubs-hub">
     <nav class="community-tabs club-directory-nav" data-tabs aria-label="Clubs"></nav>
     <p class="club-status" role="status" data-club-status></p>
-    ${home}${directory}${room}${createPanel}${dialogs}${communityComposerDialog}${clubInviteMarkup}
+    ${home}${directory}${myPostsMarkup}${room}${createPanel}${dialogs}${communityComposerDialog}${clubInviteMarkup}
   </div>`,
   bind(page,context) {
     const roomPanels=bindClubPanels(page,context.request);
     const memberPreviews=bindClubMemberPreviews(context.request);
     const presence=bindClubPresence(page,{request:context.request});
+    const myPosts=bindMyPosts(page.querySelector('[data-club-my-posts]'),{request:context.request});
     const pick=selector=>page.querySelector(selector);
     const postId=value=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(String(value))?String(value):null;
     let selectedThread=null,homeActive=false,followDirty=false;
@@ -178,6 +180,7 @@ export const clubs = {
       paint(state){
         roomPanels.paint(state);
         presence.update(state.group?.joined?state.group:null);
+        myPosts.update(state.view==='My posts');
         const viewer=state.data.viewer??{};
         composer.setViewer(viewer.name||pick('[data-account-name]')?.textContent?.trim(),viewer.avatar);
         homeActive=state.view==='Home';
@@ -193,7 +196,7 @@ export const clubs = {
     window.addEventListener('pagehide',event=>{if(!event.persisted)feed.destroy();},{once:true});
     bindRoom(page,context,{
       label:'club',plural:'clubs',title:'Clubs',hostLabel:'Host',goals:'Challenges',clubFeed:true,clubUI:panels,
-      views:['Home','Discover','My clubs','Create','Feed','Forum','Challenges','Leaderboard','Members','Requests'],
+      views:['Home','Discover','My clubs','My posts','Create','Feed','Forum','Challenges','Leaderboard','Members','Requests'],
       bindCreate({form,status,data,update,created}) {
         const location=clubLocationPicker(form);
         const banner=form.querySelector('[data-create-banner-file]'),option=form.querySelector('[data-create-banner-option]');

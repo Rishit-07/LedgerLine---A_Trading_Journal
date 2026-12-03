@@ -1,3 +1,4 @@
+import { bindPostDraftPreview, postDraftPreviewMarkup } from './draft-preview.js';
 import { playClubReveal } from './motion.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
 import {node,button,submit} from '../../pages/workspace-ui.js';
@@ -20,11 +21,12 @@ export const dialogs=`<dialog class="n-out club-dialog" aria-labelledby="club-po
       <label>Post to club<select name="club" required></select></label>
       <label data-article-title hidden>Article title<input name="title" maxlength="100"></label>
       <label><span data-club-post-body-label>Post text</span><textarea name="body" rows="5" maxlength="600" required></textarea></label>
+      ${postDraftPreviewMarkup}
       <section class="club-upload" data-post-upload hidden>
         <label><span data-post-upload-label>Choose attachment</span><input type="file" data-post-file></label>
         <div class="club-upload-preview" data-post-preview></div><p class="club-dialog-message" role="status" data-post-file-status></p>
       </section>
-      <p class="club-tools-note">Posts are visible to members of the selected club.</p>
+      <p class="club-tools-note" data-club-post-audience></p>
       <p class="club-dialog-message" role="status" data-post-status></p>
     </div>
     <footer class="club-dialog-foot"><button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button><button class="btn btn-primary">Publish post</button></footer>
@@ -49,6 +51,14 @@ export function bindClubPanels(page,request){
   const srcFor=id=>'/api/clubs?'+new URLSearchParams({banner:id});
   const postStatus=pick('[data-post-status]'),bannerStatus=pick('[data-banner-status]');
   let state,format='text',targetGroup=null,postPreview=null,rasterRequest,lastCoverVersion=0;
+  bindPostDraftPreview(postForm,{hashtags:false});
+  const paintPostAudience=()=>{
+    const group=state?.data.groups?.find(item=>item.id===postForm.elements.club.value);
+    pick('[data-club-post-audience]').textContent=group?.visibility==='public'
+      ?'Signed-in people can read this public post before joining.'
+      :'Only approved club members can see this post.';
+  };
+  postForm.elements.club.addEventListener('change',paintPostAudience);
 
   function dialogClose(dialog){
     const busy=()=>dialog.querySelector('form').hasAttribute('aria-busy');
@@ -69,6 +79,7 @@ export function bindClubPanels(page,request){
     const forCurrent=trigger.closest('[data-room]')&&state.group;
     postForm.elements.club.replaceChildren(...groups.map(g=>new Option(g.name,g.id)));
     if(forCurrent)postForm.elements.club.value=forCurrent.id;
+    paintPostAudience();
     pick('#club-post-dialog-title').textContent={text:'Start a post',photo:'Share a photo',video:'Share a video',article:'Write an article'}[next];
     pick('[data-article-title]').hidden=!article;
     postForm.elements.title.required=article;

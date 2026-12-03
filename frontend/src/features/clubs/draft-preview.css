@@ -1,0 +1,4 @@
+.post-draft-preview { padding:8px 10px; border:1px solid var(--track); border-radius:12px; }
+.post-draft-preview[hidden] { display:none; }
+.post-draft-preview summary { color:var(--acc); font-size:.84rem; font-weight:700; cursor:pointer; }
+.post-draft-preview [data-post-draft-body] { margin-top:8px; min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }

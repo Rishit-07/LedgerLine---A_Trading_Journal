@@ -1,3 +1,4 @@
+import {clubMyPosts,myPostsOptions} from './club-my-posts.js';
 import {clubLeaderboard} from './club-leaderboard.js';
 import {groupStore} from './community.js';
 import {readJson,send} from './http.js';
@@ -13,6 +14,11 @@ export function groupHandler(pool,authenticate,kind) {
     try {
       const params=new URL(request.url,'http://localhost').searchParams;
       const id=params.get('id'), banner=params.get('banner'), media=params.get('media'), memberPreview=params.get('memberPreview');
+      if(kind==='club'&&request.method==='GET'&&params.get('myPosts')==='1'){
+        const options=myPostsOptions(params);
+        const query=async(sql,values)=>(await pool.query(sql,values)).rows;
+        return send(response,200,await clubMyPosts(query,claims.uid,options));
+      }
       if(kind==='club'&&request.method==='GET'&&memberPreview!==null){
         const query=async(sql,values)=>(await pool.query(sql,values)).rows;
         return send(response,200,await groupStore(query,kind).memberPreview(memberPreview));
