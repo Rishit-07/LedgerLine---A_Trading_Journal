@@ -5,6 +5,7 @@ import { bindQuickTrade } from './quick-trade.js';
 import { badgeMarkup, bindBadgeUnlock, notifyStreak } from './streak-view.js';
 import { streakInviteCode } from '../streak-invite.js';
 import { bindTradingCalendar } from './trading-calendar.js';
+import { bindDashboardTour } from './dashboard-tour.js';
 import { bindDashboardTicker } from './dashboard-ticker.js';
 import { dashboardMonthResult } from './dashboard-overview.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
@@ -240,9 +241,11 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
       if (!streak) applyStreak(initialStreak);
     }).catch(() => { if (!streak) badge.querySelector('[data-streak]').textContent = 'View'; });
   }
+  let dismissTour=()=>{};
   bindQuickTrade(page, {
     save, marketNames, getDashboard: () => ({ ...data, streakTimezone: streak?.timezone ?? data.streakTimezone }),
     onSaved: async (saved) => {
+      dismissTour();
       if (saved?.streak) applyStreak(saved.streak);
       status.textContent = 'Trade saved.';
       try { data = await load(); renderData(); fillBreakdown(); }
@@ -251,6 +254,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   });
 
   if (location.hash === '#log-trade') page.querySelector('[data-log-trade]').click();
+  dismissTour=bindDashboardTour(page,request);
 
   const jump = page.querySelector('[data-search-dialog]');
   const search = jump.querySelector('input');

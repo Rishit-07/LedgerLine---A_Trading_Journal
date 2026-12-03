@@ -215,3 +215,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## File pickers
 - Exposed file inputs use a vanilla adaptation of [chatcn Drop Zone on 21st.dev](https://21st.dev/@aadixc0de/components/drop-zone) (MIT), styled with Ledgerline tokens. Native keyboard selection, existing upload checks and already-custom attachment buttons are preserved.
+
+## Dashboard tour
+- Adopted a non-blocking, three-step first-run guide with a shortcut to the real trade form, based on the [Appcues tour-pattern guide](https://www.appcues.com/blog/product-tours-ui-patterns). It is claimed once per new account after onboarding, not replayed to existing accounts, and does not send new analytics.

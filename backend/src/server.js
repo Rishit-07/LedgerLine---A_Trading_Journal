@@ -20,6 +20,7 @@ import { TERMS_VERSION, createAccountDataApi, recordTerms } from './account-data
 import { LIMITS, clientAddress, createRateLimiter, createSharedLimiter, limitClassFor, safely } from './guard.js';
 import { createDashboardHandler, createTradeHandler } from './dashboard.js';
 import { createLayoutApi } from './dashboard-layout.js';
+import { createDashboardTourHandler } from './dashboard-tour.js';
 import { createPlanHandler } from './plan.js';
 import { createWorkspaceApi } from './workspace.js';
 import { groupHandler } from './group-api.js';
@@ -300,6 +301,7 @@ const routes = new Map([
   ['/api/ticket-files', { methods: ['GET', 'POST'], handler: tickets.files }],
   ['/api/onboarding', { methods: ['GET', 'PUT'], handler: createOnboardingHandler(pool, authenticateRequest) }],
   ['/api/dashboard', { methods: ['GET'], handler: createDashboardHandler(pool, authenticateRequest) }],
+  ['/api/dashboard-tour', { methods: ['POST'], handler: createDashboardTourHandler(pool, authenticateRequest) }],
   ['/api/dashboard-layout', { methods: ['GET', 'PUT'], handler: createLayoutApi(pool, authenticateRequest) }],
   ['/api/plan', { methods: ['GET', 'PUT'], handler: createPlanHandler(pool, authenticateRequest) }],
   ['/api/workspace', { methods: ['GET', 'POST'], handler: workspace.workspace }],
