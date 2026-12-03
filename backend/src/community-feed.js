@@ -117,7 +117,13 @@ export function communityFeedStore(query) {
       FROM community_feed_posts p JOIN user_profile a ON a.user_id=p.author_uid AND a.onboarded_at IS NOT NULL
       CROSS JOIN LATERAL ${hashtagScan} AS matches(m)
       GROUP BY lower(m[1]) ORDER BY count DESC, tag LIMIT 24`,[]):[];
-    return { ...state, viewer, ...(filter==='popular'&&page===1?{hashtags}:{}), posts: posts.slice(0, PAGE_SIZE), page, hasMore: posts.length > PAGE_SIZE && page < MAX_PAGE };
+    return { ...state, viewer, participated: await hasParticipated(uid), ...(filter==='popular'&&page===1?{hashtags}:{}), posts: posts.slice(0, PAGE_SIZE), page, hasMore: posts.length > PAGE_SIZE && page < MAX_PAGE };
+  }
+
+  async function hasParticipated(uid){
+    const [row]=await query(`SELECT EXISTS(SELECT 1 FROM community_feed_posts WHERE author_uid=$1)
+      OR EXISTS(SELECT 1 FROM community_feed_replies WHERE author_uid=$1) AS participated`,[uid]);
+    return Boolean(row?.participated);
   }
 
   async function thread(uid, id, replyPage) {
@@ -140,7 +146,7 @@ export function communityFeedStore(query) {
       LEFT JOIN portfolios portfolio ON portfolio.user_id=r.author_uid AND portfolio.visibility='public'
       ${socialEnabled ? 'LEFT JOIN community_feed_reply_media rm ON rm.reply_id=r.id' : ''}
       WHERE r.post_id=$2 ORDER BY r.created_at,r.id LIMIT $3 OFFSET $4`, [uid, id, REPLY_SIZE + 1, (replyPage - 1) * REPLY_SIZE]);
-    return { post, socialEnabled, mediaEnabled, replies: rows.slice(0, REPLY_SIZE), replyPage, hasMoreReplies: rows.length > REPLY_SIZE && replyPage < MAX_PAGE };
+    return { post, socialEnabled, mediaEnabled, participated: await hasParticipated(uid), replies: rows.slice(0, REPLY_SIZE), replyPage, hasMoreReplies: rows.length > REPLY_SIZE && replyPage < MAX_PAGE };
   }
 
   async function media(uid, id) {

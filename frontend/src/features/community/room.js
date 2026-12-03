@@ -1,3 +1,4 @@
+import {clubDiscussions} from '../clubs/club-discussion.js';
 import {appendFormattedText} from './formatted-text.js';
 import {clubInviteCode} from '../clubs/invite-route.js';
 import {memberAvatar,memberName} from '../clubs/member-identity.js';
@@ -34,7 +35,7 @@ export function roomMarkup(label){
 export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,hostLabel,views,bindCreate,memberControls,clubFeed=false,clubUI}){
   const discover="Discover",mine="My "+plural,landingView=clubFeed?'Feed':goals;
   const clubSections=['Feed','Forum',goals,'Leaderboard','Members','Requests'];
-  const openThreads=new Set();
+  const discussions=clubFeed?clubDiscussions({request,update,render,say,isCurrent:id=>roomId===id&&["Feed","Forum"].includes(view)}):null;
   let linkedTopic=null;
   let records=data.groups,topics=data.topics??[],members=data.members??[],view=views[0],roomId;
   const find=q=>select(page,q),list=find('[data-clubs]'),status=find('[data-club-status]'),search=find('[data-club-search]'),reach=find('[data-reach]'),room=find('[data-room-select]');
@@ -321,13 +322,13 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
   function renderTopics(feed,items){
     feed.replaceChildren(...items.map(t=>{
       const group=records.find(g=>g.id===t.groupId);
-      const card=node('article','',clubFeed?'n-out ws-card community-topic':'n-in community-topic');
-      const author=node('div','','community-byline');
+      const card=node('article','',clubFeed?'n-out general-post club-discussion-card':'n-in community-topic');
+      const author=node('div','',clubFeed?'general-byline':'community-byline');
       author.append(clubFeed?memberAvatar(t.author,t.avatar,t.portfolioSlug,group?.joined?t.authorUid:null):communityAvatar(t.author,t.avatar));
       if(clubFeed){
         card.dataset.clubTopic=t.id;
         card.tabIndex=-1;
-        const byline=node('div','','club-topic-meta');
+        const byline=node('div','','general-author-box');
         const identity=node('div','','club-byline-identity');
         identity.append(memberName(t.author,t.portfolioSlug));
         const follow=followButton(group,t);
@@ -338,7 +339,7 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
       }else author.append(node('small',t.author+' · '+formatDate(t.createdAt)));
       card.append(author);
       if(clubUI&&t.format==='article'&&t.title)card.append(node('h3',t.title,'club-article-title'));
-      if(t.body)card.append(clubFeed?appendFormattedText(node('p'),t.body,{hashtags:group?.visibility==='public'}):node('p',t.body));
+      if(t.body)card.append(clubFeed?appendFormattedText(node('p','','general-post-text'),t.body,{hashtags:group?.visibility==='public'}):node('p',t.body));
       if(clubUI)clubUI.decorate(card,t);
       if(t.kind==='goal' && group && (!clubFeed||group.joined) && !group.readOnly) {
         const progress=node('progress');progress.max=group.members||1;progress.value=t.completions;progress.setAttribute('aria-label','Member check-ins');
@@ -348,7 +349,8 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
         checkInput.onchange=()=>checkBtn.click();
         checkLabel.append(checkInput,node('span',t.checked?'Checked in':'Mark complete'));
         card.append(progress,node('small',t.completions+' of '+group.members+' checked in'),checkLabel);
-      } else if(t.kind==='discussion') {
+      } else if(t.kind==='discussion'&&clubFeed&&group) {
+        const actions=[];
         if(clubUI&&group?.joined&&!group.readOnly&&t.authorUid){
           const viewer=data.viewer?.uid??uid, governance=data.governance?.[group.id];
           const roster=members.filter(member=>member.groupId===group.id);
@@ -366,7 +368,7 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
                 say(own?'Post deleted.':'Post removed.');
               }catch(error){say(error.message);control.disabled=false;}
             });
-            remove.classList.add('club-remove-post');card.append(remove);
+            remove.classList.add('general-feed-action','club-remove-post');actions.push(remove);
           }
         }
         if(clubFeed&&group?.joined&&data.likesEnabled){
@@ -379,35 +381,26 @@ export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,
               status.textContent=t.liked?'Like removed.':'Post liked.';
             }catch(error){status.textContent=error.message;control.disabled=false;}
           });
-          like.classList.add('club-like');like.setAttribute('aria-label','Like post, '+t.likes+' '+(t.likes===1?'like':'likes'));
+          like.classList.add('general-feed-action','club-like');like.setAttribute('aria-label','Like post, '+t.likes+' '+(t.likes===1?'like':'likes'));
           like.setAttribute('aria-pressed',String(Boolean(t.liked)));
           if(group.readOnly)like.disabled=true;
-          card.append(like);
+          actions.unshift(like);
         }
+        discussions.paint(card,{topic:t,group,data,followButton:person=>followButton(group,person),actions});
+      } else if(t.kind==='discussion'){
         const thread=node('details');
-        const repliesLabel=clubFeed?t.replies.length+' '+(t.replies.length===1?'reply':'replies'):'Replies ('+t.replies.length+')';
-        thread.append(node('summary',clubFeed&&group?.joined&&!t.replies.length&&!group.readOnly?'Write a reply':repliesLabel));
-        if(clubFeed){
-          thread.open=openThreads.has(t.id);
-          thread.addEventListener('toggle',()=>{if(thread.isConnected)thread.open?openThreads.add(t.id):openThreads.delete(t.id);});
-        }
+        thread.append(node('summary','Replies ('+t.replies.length+')'));
         const replies=node('div');thread.append(replies);
         t.replies.forEach(r=>{
           const line=node('p','','community-byline');
-          const avatar=clubFeed?memberAvatar(r.author,r.avatar,r.portfolioSlug,group?.joined?r.authorUid:null):communityAvatar(r.author,r.avatar);
-          line.append(avatar,clubFeed?memberName(r.author,r.portfolioSlug):node('strong',r.author));
-          const follow=followButton(group,r);if(follow)line.append(follow);
-          if(clubFeed)line.append(appendFormattedText(node('span'),r.body,{hashtags:group?.visibility==='public'}));
-          else line.append(' · '+r.body);
+          line.append(communityAvatar(r.author,r.avatar),node('strong',r.author),' · '+r.body);
           replies.append(line);
         });
         paginate(replies,'Discussion replies',4);
         const reply=node('form','','ws-form');const field=node('textarea');field.name='body';field.required=true;field.maxLength=600;field.setAttribute('aria-label','Reply');const send=node('button','Reply','btn btn-secondary');reply.append(field,send);
         reply.addEventListener('submit',e=>submit(e,status,async v=>{
           await update({action:'reply',id:t.groupId,topicId:t.id,body:v.body});
-          if(clubFeed)openThreads.add(t.id);
           render();
-          if(clubFeed&&roomId===t.groupId)Array.from(feed.children).find(x=>x.dataset.clubTopic===String(t.id))?.querySelector('summary')?.focus();
           return 'Reply added.';
         }));if(!group.readOnly&&(!clubFeed||group.joined))thread.append(reply);card.append(thread);
       }

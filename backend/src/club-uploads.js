@@ -104,6 +104,11 @@ export async function prepareClubUploads(input) {
     if(action==='banner'&&banner===undefined)invalid('Choose a banner image or remove the current one.');
     return {...input,banner:banner===null?null:await normalizedImage(banner,true)};
   }
+  if(action==='reply'&&media!=null){
+    if(!['photo','document'].includes(input.mediaKind))invalid('Choose an image or a PDF.');
+    const prepared=await prepareClubUploads({action:'discussion',format:input.mediaKind,media});
+    return {...input,media:prepared.media,fileName:input.mediaKind==='document'?cleanFileName(input.fileName):null};
+  }
   if(action==='discussion'&&format==='photo')return {...input,media:await normalizedImage(media,false)};
   if(action==='discussion'&&format==='document'){
     const bytes=decode(media,3*MiB);

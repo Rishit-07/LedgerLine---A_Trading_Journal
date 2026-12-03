@@ -1,7 +1,8 @@
 import { appendFormattedText, formattedParts, normalizeHashtag } from '../community/formatted-text.js';
 import { memberAvatar, memberName } from './member-identity.js';
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
-import { encodeUpload, fileProblem } from './media.js';
+import { renderReplyAttachment } from './media.js';
+import { inlineReply } from './inline-reply.js';
 import './general-feed.css';
 
 const endpoint='/api/community-feed';
@@ -40,7 +41,8 @@ const own=(item,viewer)=>Boolean(item.you||(viewer?.uid&&item.authorUid===viewer
 export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvailability}){
   let selectedTag=normalizeHashtag(new URLSearchParams(window.location.search).get('tag')),hashtags=[];
   let filter=selectedTag?'popular':'latest',page=1,hasMore=false,posts=[],viewer=null,available=true,started=false,dead=false,generation=0;
-  let threadId='',detail=null,replyPage=1,hasMoreReplies=false,replies=[],replyParent=null,social=false,repliesMedia=false,replySort='best';
+  let threadId='',detail=null,replyPage=1,hasMoreReplies=false,replies=[],social=false,repliesMedia=false,replySort='best',participated=true;
+  let editor=null;
   const collapsed=new Set();
   let returnFocus;
   const busy=new Set();
@@ -49,7 +51,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   const toolbar=node('div','','n-out general-filter-bar');
   toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','Filter the general feed');
   const filterButtons=new Map(categories.map(([key,label])=>{
-    const item=button(label,()=>{if(filter!==key){filter=key;selectedTag='';void loadFeed();}});
+    const item=button(label,()=>{if(filter!==key){filter=key;selectedTag='';editor=null;void loadFeed();}});
     item.classList.add('general-filter');toolbar.append(item);return [key,item];
   }));
   const topicPanel=node('section','','n-out general-popular-tags');
@@ -84,8 +86,9 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     const next=normalizeHashtag(tag);
     if(!threadId&&filter==='popular'&&next===selectedTag)return;
     filter='popular';selectedTag=next;
+    editor=null;
     if(threadId){
-      threadId='';detail=null;replyParent=null;replies=[];returnFocus=undefined;
+      threadId='';detail=null;replies=[];returnFocus=undefined;
       onThreadChange?.(null);
     }
     return loadFeed({focusTags:true});
@@ -161,7 +164,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     }
     return header;
   }
-  function media(item,reply=false){
+  function media(item){
     const box=node('div','','general-attachment');
     const note=node('p','','general-inline-status');note.setAttribute('role','status');
     const doc=item.mediaType==='application/pdf';
@@ -169,7 +172,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     const load=control(doc?'Download '+(item.fileName||'document.pdf'):video?'Load video':'Show attachment',async()=>{
       load.disabled=true;note.textContent='Loading…';
       try{
-        const {type,data}=await request(query(reply?{replyMedia:item.id}:{media:item.id}),'GET');
+        const {type,data}=await request(query({media:item.id}),'GET');
         const clean=typeof data==='string'?data.replace(/\s+/g,''):'';
         if(!(safeTypes.has(type)||type==='application/pdf')||!clean||clean.length>8*1024*1024||!/^[A-Za-z0-9+/]+={0,2}$/.test(clean))throw Error('Attachment unavailable.');
         if(!box.isConnected)return;
@@ -269,22 +272,24 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       return item.liked?'Like removed.':'Post liked.';
     },'like',item.liked,tally(item.likes,'like'));
     like.setAttribute('aria-label',(item.liked?'Unlike post, ':'Like post, ')+tally(item.likes,'like'));
-    const reply=control(tally(item.replyCount,'reply','replies'),()=>{
-      if(full){root.querySelector('[data-general-reply-body]')?.focus();return;}
-      openThread(item.id,{trigger:reply,focusReply:true});
-    },'reply');reply.dataset.generalOp='reply';
-    reply.setAttribute('aria-label',full?'Write a reply':'Open discussion, '+tally(item.replyCount,'reply','replies'));
+    const target={post:item.id,parent:null};
+    const reply=replyControl(target,participated?'Reply':'Join discussion');
+    const discussion=full?null:control(tally(item.replyCount,'reply','replies'),()=>openThread(item.id,{trigger:discussion}));
+    if(discussion){discussion.dataset.generalOp='discussion';discussion.setAttribute('aria-label','Open discussion, '+tally(item.replyCount,'reply','replies'));}
     const save=operation(item,'save',async()=>{
       await request(endpoint,'POST',{action:'save',id:item.id,enabled:!item.saved});
       return item.saved?'Post removed from saved.':'Post saved.';
     },'save',item.saved,item.saved?'Saved':'Save');
     save.setAttribute('aria-label',item.saved?'Unsave post':'Save post');
-    if(social)actions.append(votes(item,'post'),reply,save);else actions.append(like,reply,save);
+    actions.append(social?votes(item,'post'):like,reply);
+    if(discussion)actions.append(discussion);
+    actions.append(save);
     if(own(item,viewer)){
       const del=control('Delete',event=>deletePost(item,event.currentTarget));del.dataset.generalOp='delete';actions.append(del);
     }
     article.append(actions);
     if(social)article.append(reactionBar(item,'post'));
+    article.append(editorSlot(target));
     return article;
   }
 
@@ -318,7 +323,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       available=result?.available!==false;
       social=available&&Boolean(result?.socialEnabled);
       onAvailability?.({enabled:available,mediaEnabled:available&&Boolean(result?.mediaEnabled),socialEnabled:social});
-      viewer=result?.viewer??viewer;page=result?.page??requested;hasMore=Boolean(result?.hasMore);
+      viewer=result?.viewer??viewer;participated=result?.participated??true;repliesMedia=social&&Boolean(result?.mediaEnabled);page=result?.page??requested;hasMore=Boolean(result?.hasMore);
       if(!append)hashtags=Array.isArray(result?.hashtags)?result.hashtags:[];
       const incoming=Array.isArray(result?.posts)?result.posts:[];
       if(append){const known=new Set(posts.map(item=>postId(item.id)));posts.push(...incoming.filter(item=>!known.has(postId(item.id))));}
@@ -336,45 +341,48 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     }finally{if(selected===generation)body.removeAttribute('aria-busy');}
   }
 
-  function beginReply(reply,form){
-    replyParent=reply;
-    const to=form.querySelector('[data-general-reply-to]');to.hidden=false;
-    to.firstElementChild.textContent='Replying to '+(reply.author||'this member');
-    form.querySelector('textarea').focus();
+  const editorKey=({post,parent})=>postId(parent?.id||post);
+  function editorSlot(target){
+    const slot=node('div','','inline-reply-slot');
+    slot.dataset.editorFor=editorKey(target);
+    if(editor?.key===slot.dataset.editorFor)slot.append(editor.form);
+    return slot;
   }
-  function composeReply(){
-    const form=node('form','','n-out general-reply-form');
-    form.append(node('h3','Join the discussion'));
-    const to=node('div','','general-reply-to');to.dataset.generalReplyTo='';
-    to.hidden=!replyParent;
-    const name=node('span',replyParent?'Replying to '+(replyParent.author||'this member'):'');
-    to.append(name,control('Cancel reply',()=>{replyParent=null;to.hidden=true;form.querySelector('textarea').focus();}));
-    const label=node('label','Your reply');
-    const area=node('textarea');area.name='body';area.required=true;area.maxLength=2000;area.rows=3;
-    area.dataset.generalReplyBody='';area.placeholder='Add your perspective…';label.append(area);
-    const status=node('p','','general-inline-status');status.setAttribute('role','status');
-    const send=node('button','Post reply','btn btn-primary');send.type='submit';
-    const pick=node('input');pick.type='file';pick.accept='image/jpeg,image/png,image/webp,application/pdf';pick.className='general-file-input';pick.setAttribute('aria-label','Attach an image or PDF');
-    const kindOf=file=>file?.type==='application/pdf'?'document':'photo';
-    pick.addEventListener('change',()=>{const file=pick.files[0];const problem=file?fileProblem(file,kindOf(file)):'';pick.setCustomValidity(problem);status.textContent=problem||(file?file.name:'');if(problem)pick.value='';});
-    const attach=node('label','Attach an image or PDF (optional)','general-attach');attach.append(pick);attach.hidden=!repliesMedia;
-    form.append(to,label,attach,status,send);
-    form.addEventListener('submit',async event=>{
-      event.preventDefault();if(send.disabled)return;
-      const text=area.value.trim();if(!text){status.textContent='Write a reply before posting.';area.focus();return;}
-      const id=threadId,parentId=replyParent?.id;
-      send.disabled=true;status.textContent='Posting reply…';
-      try{
-        const file=repliesMedia?pick.files[0]:null,kind=kindOf(file);
-        const upload=file?{mediaKind:kind,media:await encodeUpload(file,kind),...(kind==='document'?{fileName:file.name}:{})}:{};
-        await request(endpoint,'POST',{action:'reply',id,body:text,...(parentId?{parentId}:{}),...upload});
-        if(threadId===id&&!dead){replyParent=null;area.value='';pick.value='';await loadThread({quiet:true});announce('Reply posted.');}
-      }catch(error){status.textContent=error?.message||'Couldn’t post that reply. Try again.';}
-      finally{send.disabled=false;}
-    });
-    return form;
+  function replyControl(target,label){
+    const key=editorKey(target);
+    const controlButton=control(label,()=>{
+      const nextSlot=body.querySelector('[data-editor-for="'+CSS.escape(key)+'"]');
+      if(!nextSlot)return;
+      if(editor?.key!==key){
+        if(editor?.form.querySelector('[type=submit]').disabled)return;
+        editor?.form.remove();
+        body.querySelector('[data-general-op="reply"][aria-expanded="true"]')?.setAttribute('aria-expanded','false');
+        const context=threadId;
+        const form=inlineReply({parentName:target.parent?.author,maxLength:2000,canAttach:repliesMedia,
+          cancel:()=>{
+            const active=body.querySelector('[data-editor-trigger="'+CSS.escape(key)+'"]');
+            form.remove();editor=null;active?.setAttribute('aria-expanded','false');active?.focus();
+          },
+          publish:payload=>request(endpoint,'POST',{action:'reply',id:target.post,...(target.parent?{parentId:target.parent.id}:{}),...payload}),
+          done:async()=>{
+            if(dead||threadId!==context||editor?.form!==form)return;
+            editor=null;form.remove();participated=true;
+            await refresh({quiet:true});
+            body.querySelector('[data-editor-trigger="'+CSS.escape(key)+'"]')?.focus({preventScroll:true});
+            announce('Reply posted.');
+          }
+        });
+        editor={key,form};nextSlot.append(form);
+      }
+      controlButton.setAttribute('aria-expanded','true');
+      editor.form.elements.body.focus();
+    },'reply');
+    controlButton.dataset.generalOp='reply';
+    controlButton.dataset.editorTrigger=key;
+    controlButton.setAttribute('aria-expanded',String(editor?.key===key));
+    return controlButton;
   }
-  function renderReplies(container,form){
+  function renderReplies(container){
     const groups=new Map(),known=new Set(replies.map(reply=>postId(reply.id)));
     for(const reply of replies){
       const ancestor=postId(reply.parentId);
@@ -394,14 +402,15 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       card.append(identity(reply));
       if(depth||reply.parentId)card.append(node('small',depth?'Reply to a member':'Reply to an earlier comment','general-reply-context'));
       const folded=collapsed.has(id);
-      const fold=control(folded?'Expand':'Collapse',()=>{if(folded)collapsed.delete(id);else collapsed.add(id);renderThread(false,body.querySelector('[data-general-reply-body]')?.value??'');},folded?'expand':'collapse');
+      const fold=control(folded?'Expand':'Collapse',()=>{if(folded)collapsed.delete(id);else collapsed.add(id);renderThread();},folded?'expand':'collapse');
       fold.classList.add('general-fold');fold.setAttribute('aria-expanded',String(!folded));fold.setAttribute('aria-label',(folded?'Expand':'Collapse')+' this thread');
       if(folded){card.append(fold);li.append(card);return li;}
       card.append(formatted('p',reply.body,'general-post-text'));
-      if(reply.mediaType)card.append(media(reply,true));
+      if(reply.mediaType)card.append(renderReplyAttachment(reply,()=>request(query({replyMedia:reply.id}),'GET')));
       const actions=node('div','','general-actions');
       if(social)actions.append(votes(reply,'reply'));
-      actions.append(control('Reply',()=>beginReply(reply,form),'reply'),fold);
+      const target={post:threadId,parent:reply};
+      actions.append(replyControl(target,participated?'Reply':'Join discussion'),fold);
       if(own(reply,viewer)){
         const del=control('Delete',event=>{
           const trigger=event.currentTarget;
@@ -413,7 +422,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       }
       card.append(actions);
       if(social)card.append(reactionBar(reply,'reply'));
-      li.append(card);
+      card.append(editorSlot(target));li.append(card);
       if(depth<24&&groups.get(id)?.length){
         const branch=node('ol','','general-reply-tree');
         for(const child of groups.get(id)){const nested=itemFor(child,depth+1);if(nested)branch.append(nested);}
@@ -427,30 +436,26 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     container.append(list);
   }
   function backControl(){return control('Back to feed',()=>void leaveThread(),'arrow');}
-  function renderThread(focusReply=false,draft=''){
+  function renderThread(focusReply=false){
     setFilterState();body.replaceChildren(backControl(),postCard(detail,true));
-    const form=composeReply();
-    form.querySelector('textarea').value=draft;
-    body.append(form);
     const section=node('section','','general-replies');
     const head=node('div','','general-replies-head');head.append(node('h3',tally(detail.replyCount,'reply','replies')));
     if(social&&replies.length>1){
       const label=node('label','Sort by ','general-sort');const choose=node('select');choose.setAttribute('aria-label','Sort replies');
       for(const [key,text] of sorts)choose.append(new Option(text,key,false,key===replySort));
-      choose.onchange=()=>{replySort=choose.value;renderThread(false,body.querySelector('[data-general-reply-body]')?.value??'');};
+      choose.onchange=()=>{replySort=choose.value;renderThread();};
       label.append(choose);head.append(label);
     }
     section.append(head);
     if(!replies.length)section.append(stateCard('No replies yet','Be the first to join this discussion.'));
-    else renderReplies(section,form);
+    else renderReplies(section);
     if(hasMoreReplies)section.append(control('Load more replies',()=>void loadThread({append:true})));
     body.append(section);
-    if(focusReply)form.querySelector('textarea').focus();
+    if(focusReply)body.querySelector('.general-post [data-general-op=reply]')?.click();
   }
   async function loadThread({append=false,quiet=false,focusReply=false}={}){
     if(dead||!threadId)return;
     const selected=++generation,id=threadId,requested=append?replyPage+1:1;
-    const draft=body.querySelector('[data-general-reply-body]')?.value??'';
     setFilterState();body.setAttribute('aria-busy','true');
     if(!append&&!quiet)body.replaceChildren(backControl(),stateCard('Loading discussion…'));
     const busyButton=append?body.querySelector('.general-replies > button:last-child'):null;
@@ -460,12 +465,12 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       if(dead||selected!==generation)return;
       if(result?.available===false){onAvailability?.({enabled:false,mediaEnabled:false});body.replaceChildren(backControl(),stateCard('General feed is not available yet'));return;}
       if(!result?.post){body.replaceChildren(backControl(),stateCard('Post unavailable','It may have been removed.'));return;}
-      detail=result.post;viewer=result.viewer??viewer;social=Boolean(result.socialEnabled);repliesMedia=social&&Boolean(result.mediaEnabled);
+      detail=result.post;viewer=result.viewer??viewer;participated=result.participated??true;social=Boolean(result.socialEnabled);repliesMedia=social&&Boolean(result.mediaEnabled);
       if(typeof result.mediaEnabled==='boolean')onAvailability?.({enabled:true,mediaEnabled:result.mediaEnabled});replyPage=result.replyPage??requested;hasMoreReplies=Boolean(result.hasMoreReplies);
       const incoming=Array.isArray(result.replies)?result.replies:[];
       if(append){const known=new Set(replies.map(item=>postId(item.id)));replies.push(...incoming.filter(item=>!known.has(postId(item.id))));}
       else replies=incoming;
-      renderThread(focusReply,quiet&&focusReply?'':draft);
+      renderThread(focusReply);
       if(!quiet&&!append&&!focusReply)body.querySelector('h2')?.setAttribute('tabindex','-1');
       if(!quiet&&!append&&!focusReply)body.querySelector('h2')?.focus();
       if(append&&incoming.length)body.querySelector('.general-reply-row[data-general-id="'+CSS.escape(postId(incoming[0].id))+'"] button')?.focus();
@@ -484,14 +489,14 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     if(trigger) {
       returnFocus={id:postId(id),key:trigger.dataset.generalOp};
     }
-    if(threadId!==postId(id)) {detail=null;replyParent=null;replies=[];replyPage=1;}
+    if(threadId!==postId(id)) {detail=null;editor=null;replies=[];replyPage=1;}
     threadId=postId(id);
     if(notify)onThreadChange?.(threadId);
     await loadThread({focusReply});
   }
   async function leaveThread({notify=true}={}){
     if(dead||!threadId)return;
-    threadId='';detail=null;replyParent=null;replies=[];
+    threadId='';detail=null;editor=null;replies=[];
     if(notify)onThreadChange?.(null);
     await loadFeed();
     if(returnFocus){

@@ -19,9 +19,12 @@ test('threads: votes, reactions, documents', { skip: !url }, async () => {
   }
   try {
     assert.equal((await store.ready()).socialEnabled, true);
+    assert.equal((await store.list(b, {})).participated, false);
     const { id } = await store.change(a, { action: 'publish', kind: 'post', body: 'Hello', mediaKind: 'document', fileName: '../../my plan.pdf', media: pdf.toString('base64') });
     await assert.rejects(store.change(a, { action: 'publish', kind: 'post', body: 'x', mediaKind: 'document', fileName: 'a.pdf', media: evil.toString('base64') }), /valid PDF/);
     await assert.rejects(store.change(a, { action: 'publish', kind: 'post', body: 'x', mediaKind: 'document', fileName: 'a.pdf', media: Buffer.from('not a pdf at all, just text').toString('base64') }), /valid/);
+    assert.equal((await store.thread(a, id)).participated, true);
+    assert.equal((await store.thread(b, id)).participated, false);
     const doc = await store.media(b, id);
     assert.equal(doc.type, 'application/pdf'); assert.equal(doc.fileName, 'my plan.pdf');
 
@@ -46,6 +49,7 @@ test('threads: votes, reactions, documents', { skip: !url }, async () => {
 
     // a reply with a PDF, a nested reply, votes and reactions on replies
     const r1 = await store.change(b, { action: 'reply', id, body: 'Nice', mediaKind: 'document', fileName: 'notes.pdf', media: pdf.toString('base64') });
+    assert.equal((await store.list(b, {})).participated, true);
     const r2 = await store.change(a, { action: 'reply', id, parentId: r1.id, body: 'Thanks' });
     await store.change(a, { action: 'vote', target: 'reply', id: r1.id, value: 1 });
     await store.change(a, { action: 'react', target: 'reply', id: r1.id, reaction: 'insightful', enabled: true });

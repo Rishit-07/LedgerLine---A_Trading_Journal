@@ -84,7 +84,7 @@ test('Community API keeps authenticated content, reactions, bookmarks, filters a
     assert.equal((await get('alice','?filter=bad')).status,400);
     assert.equal((await get('alice','?page=501')).status,400);
     const initial = await ok(get('alice'));
-    assert.deepEqual(initial,{available:true,mediaEnabled:true,socialEnabled:false,viewer:{uid:'alice',name:'Alice',avatar:'YWJj'},posts:[],page:1,hasMore:false});
+    assert.deepEqual(initial,{available:true,mediaEnabled:true,socialEnabled:false,participated:false,viewer:{uid:'alice',name:'Alice',avatar:'YWJj'},posts:[],page:1,hasMore:false});
     assert.equal((await post('new',testPost)).status,403);
     assert.equal((await post('alice',{action:'publish',kind:'question',body:'Need title.'})).status,400);
     assert.equal((await post('alice',{action:'publish',kind:'blog',title:'Need body.'})).status,400);

@@ -13,6 +13,7 @@ export function groupHandler(pool,authenticate,kind) {
     let db;
     try {
       const params=new URL(request.url,'http://localhost').searchParams;
+      const replyMedia=params.get('replyMedia');
       const id=params.get('id'), banner=params.get('banner'), media=params.get('media'), memberPreview=params.get('memberPreview');
       if(kind==='club'&&request.method==='GET'&&params.get('myPosts')==='1'){
         const options=myPostsOptions(params);
@@ -40,7 +41,7 @@ export function groupHandler(pool,authenticate,kind) {
       await db.query('BEGIN');
       const store=groupStore(async(sql,values)=>(await db.query(sql,values)).rows,kind);
       const data=input?await store.change(claims.uid,input)
-        :kind==='club'&&(banner!==null||media!==null)?await store.getUpload(claims.uid,{banner,media,id})
+        :kind==='club'&&(banner!==null||media!==null||replyMedia!==null)?await store.getUpload(claims.uid,{banner,media,replyMedia,id})
         :await store.groups(claims.uid,id);
       await db.query('COMMIT');
       send(response,200,data);

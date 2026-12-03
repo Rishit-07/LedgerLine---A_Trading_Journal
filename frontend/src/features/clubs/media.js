@@ -72,3 +72,31 @@ export function attachment(request,t){
   });
   wrapper.append(open,status);return wrapper;
 }
+
+export function renderReplyAttachment(item,load){
+  const documentFile=item.mediaType==='application/pdf';
+  const kind=documentFile?'document':'photo';
+  const name=(item.fileName||'document.pdf').replace(/[^\w .()+-]/g,'')||'document.pdf';
+  const wrapper=node('div','','general-attachment');
+  const status=node('p','','general-inline-status');status.setAttribute('role','status');
+  const open=button(documentFile?'Download '+name:'Show image',async()=>{
+    open.disabled=true;status.textContent='Loading attachment…';
+    try{
+      const payload=await load(),src=checkedSource(payload,kind);
+      if(!wrapper.isConnected)return;
+      if(documentFile){
+        const bytes=Uint8Array.from(atob(src.split(',')[1]),ch=>ch.charCodeAt(0));
+        const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+        const link=node('a');link.href=url;link.download=name;
+        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+        status.textContent='Download started.';open.disabled=false;
+      }else{
+        const image=mediaElement(kind,src,'Image attached to this reply');
+        image.tabIndex=-1;wrapper.replaceChildren(image);image.focus();
+      }
+    }catch{
+      status.textContent='Could not load the attachment. Try again.';open.disabled=false;
+    }
+  });
+  open.classList.add('general-feed-action');wrapper.append(open,status);return wrapper;
+}

@@ -52,16 +52,35 @@ export function groupStore(query,kind){
       FROM (SELECT to_regclass('club_banners') AS banners, to_regclass('club_post_details') AS details) target`,[]);
     return Boolean(row?.enabled);
   }
+  async function replyDetailsReady(){
+    if(kind!=='club')return false;
+    const [row]=await query(`SELECT has_table_privilege(rel,'SELECT') AND
+      has_table_privilege(rel,'INSERT') AND has_table_privilege(rel,'UPDATE') AS enabled
+      FROM (SELECT to_regclass('club_reply_details') AS rel) target`,[]);
+    return Boolean(row?.enabled);
+  }
   async function checkMediaQuota(uid,added,replacing=null) {
     if(!added)return;
     await query("SELECT pg_advisory_xact_lock(hashtextextended('club-uploads:'||$1,0))",[uid]);
+    const replyDetails=await replyDetailsReady();
     const [{ bytes }]=await query(`SELECT
       coalesce((SELECT sum(octet_length(image)) FROM club_banners WHERE uploaded_by=$1 AND club_id IS DISTINCT FROM $2::uuid),0) +
-      coalesce((SELECT sum(octet_length(media_data)) FROM club_post_details WHERE uploaded_by=$1),0) AS bytes`,
+      coalesce((SELECT sum(octet_length(media_data)) FROM club_post_details WHERE uploaded_by=$1),0)
+      ${replyDetails?' + coalesce((SELECT sum(octet_length(content)) FROM club_reply_details WHERE uploaded_by=$1),0)':''} AS bytes`,
       [uid,replacing]);
     requireField(Number(bytes)+added<=clubMediaQuota,'Your club media limit is 30 MB.',413);
   }
-  async function getUpload(uid,{banner,media,id}) {
+  async function getUpload(uid,{banner,media,replyMedia=null,id}) {
+    if(replyMedia!==null){
+      requireField(uuid.test(id)&&/^[1-9]\d{0,17}$/.test(replyMedia)&&await replyDetailsReady(),'Club reply attachment not found.',404);
+      const [file]=await query(`SELECT d.media_type AS type,d.file_name AS "fileName",encode(d.content,'base64') AS data
+        FROM club_reply_details d JOIN club_replies r ON r.id=d.reply_id
+        JOIN club_posts p ON p.id=r.topic_id JOIN clubs c ON c.id=p.club_id
+        WHERE r.id=$1 AND c.id=$2 AND p.kind='discussion' AND d.content IS NOT NULL AND
+          (c.visibility='public' OR EXISTS(SELECT 1 FROM club_members m WHERE m.club_id=c.id AND m.user_id=$3))`,[replyMedia,id,uid]);
+      requireField(file,'Club reply attachment not found.',404);
+      return file;
+    }
     requireField(await mediaReady(),'This club file is unavailable.',404);
     if(banner!==null){
       requireField(uuid.test(banner),'Club banner not found.',404);
@@ -98,7 +117,7 @@ export function groupStore(query,kind){
     return {members};
   }
   async function groups(uid,selectedId=null) {
-    const likesEnabled=await likesReady(),mediaEnabled=await mediaReady();
+    const likesEnabled=await likesReady(),mediaEnabled=await mediaReady(),replyDetailsEnabled=await replyDetailsReady();
     const selected=uuid.test(selectedId??'')?selectedId:null;
     const followEnabled=kind==='club'&&(await communityFeedStore(query).ready()).available;
     const clubs = await query(`SELECT ${kind==='space'?`c.topic,c.student_level,c.member_cap,c.cohort_start,c.cohort_end,c.space_rules,
@@ -106,6 +125,10 @@ export function groupStore(query,kind){
       ${kind==='club'?"CASE WHEN c.visibility='public' THEN 'open' ELSE 'request' END":'c.join_mode'} AS "joinMode",c.visibility, ${kind==='space'?'NOT '+entitled('c.owner_id'):'false'} AS "readOnly", CASE WHEN c.owner_id=$1 THEN c.invite_code END AS code,
       EXISTS(SELECT 1 FROM ${kind}_requests r WHERE r.${fk}=c.id AND r.user_id=$1) AS pending,
       m.stats_opt_in AS "statsOptIn",m.user_id IS NOT NULL AS joined,(SELECT count(*)::int FROM ${kind}_members WHERE ${fk}=c.id) AS members
+      ${kind==='club'?`, m.user_id IS NOT NULL AND (
+        EXISTS(SELECT 1 FROM club_posts p WHERE p.club_id=c.id AND p.author_id=$1 AND p.kind='discussion')
+        OR EXISTS(SELECT 1 FROM club_replies r JOIN club_posts p ON p.id=r.topic_id WHERE p.club_id=c.id AND r.user_id=$1)
+      ) AS participated`:''}
       ${mediaEnabled ? ", (c.visibility='public' OR m.user_id IS NOT NULL) AND EXISTS(SELECT 1 FROM club_banners b WHERE b.club_id=c.id) AS banner" : ''}
       FROM ${table} c LEFT JOIN ${kind}_members m ON m.${fk}=c.id AND m.user_id=$1
       WHERE m.user_id IS NOT NULL OR ($2='club' AND (c.visibility='public' OR c.id=$3 OR EXISTS
@@ -117,9 +140,10 @@ export function groupStore(query,kind){
       ${followEnabled?'m.user_id IS NOT NULL AND EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=t.author_id) AS following,':''}
       EXISTS(SELECT 1 FROM ${kind}_checkins WHERE topic_id=t.id AND user_id=$1) AS checked,
       (SELECT count(*)::int FROM ${kind}_checkins k JOIN ${kind}_members cm ON cm.${fk}=c.id AND cm.user_id=k.user_id WHERE k.topic_id=t.id) AS completions,
-      coalesce((SELECT json_agg(json_build_object('author',rp.display_name,'avatar',${kind==='club'?"CASE WHEN m.user_id IS NOT NULL OR (reply_portfolio.sections->>'photo'='true' AND NOT coalesce((reply_portfolio.sections->'presentation'->'hidden') ? 'hello',false)) THEN encode(rp.profile_picture,'base64') END":"encode(rp.profile_picture,'base64')"},'body',r.body${followEnabled?",'authorUid',CASE WHEN m.user_id IS NOT NULL THEN r.user_id END,'following',m.user_id IS NOT NULL AND EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=r.user_id)":''}${kind==='club'?",'portfolioSlug',reply_portfolio.slug::text":''}) ORDER BY r.id)
+      coalesce((SELECT json_agg(json_build_object('author',rp.display_name,'avatar',${kind==='club'?"CASE WHEN m.user_id IS NOT NULL OR (reply_portfolio.sections->>'photo'='true' AND NOT coalesce((reply_portfolio.sections->'presentation'->'hidden') ? 'hello',false)) THEN encode(rp.profile_picture,'base64') END":"encode(rp.profile_picture,'base64')"},'body',r.body${followEnabled?",'authorUid',CASE WHEN m.user_id IS NOT NULL THEN r.user_id END,'following',m.user_id IS NOT NULL AND EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=r.user_id)":''}${kind==='club'?",'portfolioSlug',reply_portfolio.slug::text,'id',r.id::text,'createdAt',r.created_at":''}${replyDetailsEnabled?",'parentId',reply_details.parent_id::text,'mediaType',reply_details.media_type,'fileName',reply_details.file_name":''}) ORDER BY r.id)
         FROM ${kind}_replies r JOIN user_profile rp ON rp.user_id=r.user_id
         ${kind==='club'?"LEFT JOIN portfolios reply_portfolio ON reply_portfolio.user_id=r.user_id AND reply_portfolio.visibility='public'":''}
+        ${replyDetailsEnabled?'LEFT JOIN club_reply_details reply_details ON reply_details.reply_id=r.id':''}
         WHERE r.topic_id=t.id),'[]') AS replies
       ${likesEnabled ? `, CASE WHEN t.kind='discussion' THEN
         (SELECT count(*)::int FROM club_post_likes reaction
@@ -161,7 +185,7 @@ export function groupStore(query,kind){
     const [viewer]=kind==='club'?await query(`SELECT user_id AS uid,display_name AS name,encode(profile_picture,'base64') AS avatar
       FROM user_profile WHERE user_id=$1`,[uid]):[];
     return {groups:clubs,topics,members,requests,...(kind==='space'?{mentor:await mentorState(uid)}:{
-      likesEnabled,mediaEnabled,followEnabled,viewer,governanceEnabled:tools.governanceEnabled,governance:tools.governance,
+      likesEnabled,mediaEnabled,replyDetailsEnabled,replyMediaEnabled:mediaEnabled&&replyDetailsEnabled,followEnabled,viewer,governanceEnabled:tools.governanceEnabled,governance:tools.governance,
     })};
   }
   async function change(uid, input) {
@@ -318,7 +342,27 @@ export function groupStore(query,kind){
           const topic=`FROM ${kind}_posts t WHERE t.id=$4 AND t.${fk} IN (SELECT c.id ${member})`;
           if(action==='reply'){
             requireField(validText(body,600),'Enter a reply of up to 600 characters.');
+            const parent=kind==='club'?(input.parentId??null):null;
+            const file=kind==='club'?(input.media??null):null;
+            if(parent!==null||file!==null){
+              requireField(await replyDetailsReady(),'Threaded replies are not available yet.',409);
+              if(parent!==null){
+                requireField(/^[1-9]\d{0,17}$/.test(parent),'Choose a valid reply.');
+                const [validParent]=await query(`SELECT r.id FROM club_replies r JOIN club_posts p ON p.id=r.topic_id
+                  JOIN club_members m ON m.club_id=p.club_id AND m.user_id=$1
+                  WHERE p.club_id=$2 AND r.topic_id=$3 AND r.id=$4 FOR KEY SHARE OF r`,[uid,id,topicId,parent]);
+                requireField(validParent,'This reply does not belong to this discussion.',404);
+              }
+              if(file!==null){
+                requireField(await mediaReady(),'Reply attachments are not available yet.',409);
+                requireField(file.bytes?.length&&['image/jpeg','application/pdf'].includes(file.type),'Choose an image or a PDF.');
+                await checkMediaQuota(uid,file.bytes.length);
+              }
+            }
             rows=await query(`INSERT INTO ${kind}_replies(user_id,topic_id,body) SELECT $1,t.id,$5 ${topic} AND t.kind='discussion' RETURNING id`,[uid,id,kind,topicId,body.trim()]);
+            if(rows.length&&(parent!==null||file!==null))await query(`INSERT INTO club_reply_details
+              (reply_id,parent_id,uploaded_by,media_type,file_name,content) VALUES($1,$2,$3,$4,$5,$6)`,
+              [rows[0].id,parent,file?uid:null,file?.type??null,file?input.fileName??null:null,file?.bytes??null]);
           } else if(action==='check'){
             rows=await query(`INSERT INTO ${kind}_checkins(user_id,topic_id) SELECT $1,t.id ${topic} AND t.kind='goal'
               ON CONFLICT(topic_id,user_id) DO UPDATE SET user_id=excluded.user_id RETURNING topic_id`,[uid,id,kind,topicId]);
