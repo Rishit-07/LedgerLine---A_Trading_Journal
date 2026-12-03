@@ -1278,7 +1278,7 @@
 /* Pricing */
 .lp-pricing-lede { margin-top: 18px; max-width: 560px; color: var(--ink-soft, color-mix(in srgb, var(--ink) 70%, transparent)); font: 500 16px/1.6 var(--font-sans); }
 .lp-terms { display: flex; gap: 10px; flex-wrap: wrap; margin: 32px 0 28px; }
-.lp-terms .btn[aria-pressed='true'] { background: var(--ink); color: var(--paper, #fff); }
+.lp-terms .btn[aria-pressed='true'] { background: var(--acc); color: var(--on-acc); }
 .lp-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
 .lp-plan { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 32px 28px; border-radius: 32px; transition: opacity 1.2s cubic-bezier(0.16, 0.84, 0.24, 1), transform 1.2s cubic-bezier(0.16, 0.84, 0.24, 1), box-shadow 0.4s ease; }
 .lp-plan.in:hover { transform: translateY(-8px); }

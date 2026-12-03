@@ -233,9 +233,11 @@ export function bindWidgets(page, { request, getData }) {
     host.classList.toggle('is-editing', edit);
     bar.hidden = rail.hidden = !edit;
     page.querySelector('.dash-wshell').classList.toggle('is-editing', edit);
-    editBtn.textContent = edit ? 'Done' : 'Customize';
+    const editLabel = edit ? 'Done' : 'Customize';
+    if (editBtn.textContent !== editLabel) editBtn.textContent = editLabel;
+    editBtn.dataset.buttonIcon = edit ? 'check' : 'sliders';
     editBtn.classList.toggle('btn-primary', edit); editBtn.classList.toggle('btn-secondary', !edit);
-    editBtn.setAttribute('aria-pressed', String(edit));
+    editBtn.setAttribute('aria-expanded', String(edit));
     if (edit) paintEditor();
   }
   function paintEditor() {

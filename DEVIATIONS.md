@@ -183,3 +183,8 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - Every admin action on an account (plan added or ended, suspend, restore, sign out everywhere, vouchers, mentor verification decisions) now sends the person a notification. The reason an admin typed is kept in the audit log and is not shown to the person. A plan added by an admin plays the same "You are on Pro" screen once.
 - Theme ink mask is measured in the page's zoomed units (0.92 and 0.86 on large screens).
 - Buttons are 34px on a mouse-driven screen of 1000px or more and 40px elsewhere; icons come from `button-icons.js`.
+
+## Button visibility and dashboard controls
+- The Dashboard layout action uses an indigo outline and a sliders icon; while the editor is open it becomes a filled Done button. It retains a full-size touch target.
+- Shared secondary buttons have a visible edge in dark mode. Chat actions and selected pricing controls use the shared accent/foreground pair instead of fixed black or white.
+- Icons remain decorative and compact. General navigation and filter choices stay text-first; a specific action can request a glyph with `data-button-icon` or opt out with `data-no-icon`.

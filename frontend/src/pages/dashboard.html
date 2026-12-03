@@ -75,15 +75,16 @@
     <section class="dash-kpis" aria-label="Trading metrics" data-dash-kpis></section>
     <div class="dw-head">
       <div><h2>Your dashboard</h2><p class="dash-muted">Choose what it shows. It is saved for this device.</p></div>
-      <div class="btn-row"><p class="dw-status" role="status" data-w-status></p><button class="btn btn-secondary" type="button" data-w-edit aria-pressed="false">Customize</button></div>
+      <button class="btn btn-secondary btn-sm dw-customize" type="button" data-w-edit data-button-icon="sliders" aria-expanded="false" aria-controls="dashboard-layout-tools">Customize</button>
+      <p class="dw-status" role="status" data-w-status></p>
     </div>
-    <div class="n-in dw-editbar" data-w-bar hidden></div>
+    <div class="n-in dw-editbar" id="dashboard-layout-tools" data-w-bar hidden></div>
     <div class="dash-wshell">
       <div class="dash-widgets" data-widgets>
       <section class="n-out dash-card dash-calendar-card" data-widget="cal" id="trading-calendar" aria-labelledby="dash-calendar-title">
       <div class="dash-calendar-header">
         <div><h2 id="dash-calendar-title">Trading calendar</h2><p class="dash-muted" id="dash-calendar-period">Realized P&amp;L in R · IST</p></div>
-        <button type="button" class="btn btn-secondary" data-calendar-events>Market events</button>
+        <button type="button" class="btn btn-secondary" data-calendar-events data-button-icon="calendar">Market events</button>
       </div>
       <div class="dash-month-nav" aria-label="Calendar month navigation">
         <button type="button" class="btn btn-secondary" data-previous-month aria-label="Previous month">‹</button>

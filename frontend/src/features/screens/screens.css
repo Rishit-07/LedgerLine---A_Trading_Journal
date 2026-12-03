@@ -26,7 +26,7 @@
 .ll-th:active { box-shadow: inset 3px 3px 7px var(--sd), inset -3px -3px 7px var(--sl); }
 .ll-btn { display: inline-flex; align-items: center; justify-content: center; height: 52px; padding: 0 26px; border-radius: 16px; font-size: 15px; color: var(--ink); text-decoration: none; box-shadow: 6px 6px 13px var(--sd), -6px -6px 13px var(--sl); }
 .ll-btn:hover { transform: translateY(-1px); }
-.ll-btn.pri { background: var(--acc); color: var(--on-indigo, #fff); box-shadow: 6px 6px 14px var(--sd), -4px -4px 10px var(--sl); }
+.ll-btn.pri { background: var(--acc); color: var(--on-acc, #fff); box-shadow: 6px 6px 14px var(--sd), -4px -4px 10px var(--sl); }
 .ll-btn[disabled] { cursor: default; transform: none; color: var(--mut); box-shadow: inset 4px 4px 9px var(--sd), inset -4px -4px 9px var(--sl); }
 .ll-th:focus-visible, .ll-btn:focus-visible, .ll-row:focus-visible, .ll-link:focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; border-radius: 10px; }
 .ll-bot { position: absolute; pointer-events: none; right: max(40px, 8vw); top: 236px; width: 240px; }

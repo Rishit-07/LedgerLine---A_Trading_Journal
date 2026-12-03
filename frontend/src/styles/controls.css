@@ -19,6 +19,7 @@
 :root.dark {
   --field-border: color-mix(in srgb, var(--ink) 40%, var(--bg));
   --on-acc: #14161a;
+  --btn-secondary-edge: color-mix(in srgb, var(--ink) 38%, var(--bg));
   --neg-text: var(--neg);
 }
 
@@ -41,7 +42,7 @@
   transition: box-shadow .18s ease, transform .15s ease, background-color .18s ease, opacity .18s ease;
 }
 .btn-primary { background: var(--acc); color: var(--on-acc); box-shadow: var(--btn-shadow-accent); }
-.btn-secondary { background: var(--bg); color: var(--ink); box-shadow: var(--btn-shadow); }
+.btn-secondary { background: var(--bg); color: var(--ink); border: 1px solid var(--btn-secondary-edge, transparent); box-shadow: var(--btn-shadow); }
 .btn-ghost { background: transparent; color: var(--acc); box-shadow: none; padding-inline: 14px; }
 html:root body .btn.btn-danger {
   background: color-mix(in srgb, #ef4444 10%, var(--bg));
@@ -67,10 +68,11 @@ html:root.dark body .btn.btn-danger:not(:disabled, [aria-disabled="true"]):hover
   :where(.btn) { min-width: 34px; min-height: 34px; padding: 6px 13px; font-size: 13px; border-radius: 11px; }
   .btn-ghost { padding-inline: 11px; }
 }
-.btn-sm { min-height: 32px; padding: 5px 11px; font-size: 13px; }
+.btn-sm { padding-inline: 11px; font-size: 13px; }
+@media (min-width: 1000px) and (pointer: fine) { .btn-sm { min-height: 32px; padding-block: 5px; } }
 .btn-icon { padding: 8px; width: 40px; }
 @media (min-width: 1000px) and (pointer: fine) { .btn-icon { width: 34px; padding: 6px; } }
-.btn .btn-glyph { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn .btn-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .btn:focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; }
 .btn-primary:focus-visible { outline-color: var(--acc2); }
 :root.dark .btn-primary:focus-visible { outline-color: var(--ink); }
@@ -96,7 +98,7 @@ html:root.dark body .btn.btn-danger:not(:disabled, [aria-disabled="true"]):hover
 
 /* A selected toggle, tab or filter chip. */
 .btn[aria-pressed="true"], .btn[aria-current="true"], .btn.on { color: var(--acc); box-shadow: var(--btn-shadow-press); }
-.btn-primary[aria-pressed="true"] { color: var(--on-acc); }
+.btn-primary:is([aria-pressed="true"], [aria-current="true"], .on) { color: var(--on-acc); }
 
 /* Disabled: not available right now. Say why in a title or helper line. */
 .btn:disabled, .btn[aria-disabled="true"] {

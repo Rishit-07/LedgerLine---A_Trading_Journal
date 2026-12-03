@@ -478,7 +478,10 @@
 .sz-plan-form label { display: grid; gap: .35rem; font-weight: 700; font-size: .85rem; color: var(--sub); }
 .sz-plan-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 .sz-plan-actions .btn { min-height: 52px; border-radius: 999px; }
-.sz-plan-actions .btn.is-loss { background: #e2504a; color: #fff; }
+.sz-plan-actions .btn.is-loss {
+  background: color-mix(in srgb, var(--down) 11%, var(--bg));
+  border-color: var(--down); color: var(--neg-text);
+}
 .sz-plan-actions .btn:disabled { opacity: .45; }
 .sz-plan-board { display: grid; gap: 1rem; align-content: start; }
 .sz-plan-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; text-align: center; }
@@ -494,5 +497,5 @@
 .sz-plan-tp b { font-size: 1.3rem; color: #1c9a54; }
 .sz-plan-actions + .ws-note { margin: 0; }
 @media (max-width: 560px) { .sz-plan-grid { grid-template-columns: 1fr 1fr; } }
-.sz-plan-board .sz-plan-actions .btn-primary { background: #1c9a54; color: #fff; }
+
 .sz-plan-board .sz-plan-actions .btn:nth-child(3) { grid-column: 1 / -1; min-height: 44px; }

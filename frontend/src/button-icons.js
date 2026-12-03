@@ -13,37 +13,82 @@ const ICONS = {
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7',
   copy: 'M9 9h10v11H9z M5 15V4h10',
   out: 'M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9',
+  sliders: 'M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6m4 4v6',
+  calendar: 'M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4',
+  undo: 'M9 5l-5 5 5 5 M4 10h10a5 5 0 0 1 0 10h-3',
   user: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8z M5 20c0-4 3-6 7-6s7 2 7 6',
 };
+// A small vocabulary for common commands. Navigation, tiers, presets, and generic "open"/"view" links stay quiet.
 const RULES = [
-  [/^(download|export|save image)/i, 'download'], [/^(share)/i, 'share'], [/^(add|new|create|invite|become|start)\b/i, 'plus'],
-  [/^(save|confirm|approve|done|apply|claim)/i, 'check'], [/^(cancel|close|dismiss|not now)/i, 'close'], [/^(delete|remove|end |revoke)/i, 'trash'],
-  [/^(edit|rename|change)/i, 'edit'], [/^(back|previous)/i, 'back'], [/^(next|continue|keep going|open|view|browse|see )/i, 'next'],
-  [/^(retry|try again|refresh|reload)/i, 'refresh'], [/^(copy)/i, 'copy'], [/^(sign out|log out)/i, 'out'], [/^(sign in|log in|get started)/i, 'user'],
+  [/^(download|export)(?:\b|$)|^save image$/i, 'download'],
+  [/^share(?:\b|$)/i, 'share'],
+  [/^(add|new|create)(?:\b|$)|^log (?:a |your )?trade$/i, 'plus'],
+  [/^(save|confirm|apply)(?:\b|$)|^done$/i, 'check'],
+  [/^(cancel|close)$/i, 'close'],
+  [/^(delete|remove)(?:\b|$)/i, 'trash'],
+  [/^(edit|rename)(?:\b|$)/i, 'edit'],
+  [/^(back|previous)$/i, 'back'],
+  [/^next$/i, 'next'],
+  [/^(retry|try again|refresh|reload)$/i, 'refresh'],
+  [/^copy(?:\b|$)/i, 'copy'],
+  [/^undo(?:\b|$)/i, 'undo'],
+  [/^(sign out|log out)$/i, 'out'],
+  [/^(sign in|log in)$/i, 'user'],
 ];
 const NS = 'http://www.w3.org/2000/svg';
 
 function decorate(button) {
-  if (button.dataset.iconed || button.matches('.btn-icon, [data-no-icon]') || button.querySelector('svg, img, i, canvas')) return;
+  const oldIcon = button.querySelector(':scope > [data-auto-glyph]');
   const label = button.textContent.trim();
-  if (!label || label.length > 28) return;
-  const rule = RULES.find(([pattern]) => pattern.test(label));
-  if (!rule) return;
-  button.dataset.iconed = '1';
+  const explicit = button.dataset.buttonIcon;
+  const skip = button.matches('.btn-icon, [data-no-icon], [role="tab"]') ||
+    button.querySelector('svg:not([data-auto-glyph]), img, i, canvas');
+  const icon = !skip && label && (Object.hasOwn(ICONS, explicit) ? explicit :
+    label.length <= 28 && RULES.find(([pattern]) => pattern.test(label))?.[1]);
+
+  if (oldIcon && icon === oldIcon.dataset.autoGlyph) return;
+  oldIcon?.remove();
+  if (!icon) return;
   const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'btn-glyph'); svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(NS, 'path'); path.setAttribute('d', ICONS[rule[1]]); svg.append(path);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'btn-glyph');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.dataset.autoGlyph = icon;
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', ICONS[icon]);
+  svg.append(path);
   button.prepend(svg);
 }
 
 export function initButtonIcons() {
-  const sweep = (root) => { if (root.nodeType !== 1) return; if (root.matches?.('.btn')) decorate(root); for (const button of root.querySelectorAll?.('.btn') ?? []) decorate(button); };
-  let queued = false;
+  const selector = 'button.btn, a.btn';
   const pending = new Set();
+  const collect = (root) => {
+    if (root.nodeType !== 1 || root.matches('[data-auto-glyph]')) return;
+    const host = root.closest(selector);
+    if (host) pending.add(host);
+    for (const button of root.querySelectorAll(selector)) pending.add(button);
+  };
+  const flush = () => {
+    for (const button of pending) if (button.isConnected) decorate(button);
+    pending.clear();
+  };
+  let queued = false;
   new MutationObserver((records) => {
-    for (const record of records) for (const node of record.addedNodes) pending.add(node);
-    if (queued) return; queued = true;
-    requestAnimationFrame(() => { queued = false; for (const node of pending) sweep(node); pending.clear(); });
-  }).observe(document.body, { childList: true, subtree: true });
-  sweep(document.body);
+    for (const record of records) {
+      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      const host = target?.closest(selector);
+      if (host) pending.add(host);
+      for (const node of record.addedNodes) collect(node);
+    }
+    if (queued || !pending.size) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; flush(); });
+  }).observe(document.body, {
+    childList: true, subtree: true, characterData: true, attributes: true,
+    attributeFilter: ['data-button-icon', 'data-no-icon', 'role'],
+  });
+  collect(document.body);
+  flush();
 }
