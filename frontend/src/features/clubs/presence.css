@@ -1,0 +1,12 @@
+[data-club-presence-state] { position: relative; }
+.club-presence-dot {
+  position: absolute; inset: auto -2px -2px auto; z-index: 1;
+  width: 9px; height: 9px; box-sizing: content-box;
+  border: 2px solid var(--bg); border-radius: 50%;
+  background: var(--mut);
+}
+[data-club-presence-state="online"] > .club-presence-dot {
+  background: #1c9c5d; box-shadow: 0 0 6px #29c97c88;
+}
+:root.dark [data-club-presence-state="online"] > .club-presence-dot { background: #39d88a; }
+.club-presence-switch { white-space: nowrap; }

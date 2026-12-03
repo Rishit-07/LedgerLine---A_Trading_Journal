@@ -23,6 +23,7 @@ import { createLayoutApi } from './dashboard-layout.js';
 import { createPlanHandler } from './plan.js';
 import { createWorkspaceApi } from './workspace.js';
 import { groupHandler } from './group-api.js';
+import { createClubPresenceHandler } from './club-presence.js';
 import { createCalendarHandlers } from './calendar.js';
 import { createOnboardingHandler } from './onboarding.js';
 import { createNewsletterApi } from './newsletter.js';
@@ -259,6 +260,7 @@ const routes = new Map([
   }}],
   ['/api/mentor-verification',{methods:['GET','POST'],handler:mentorVerification(pool,authenticateRequest,auth)}],
   ['/api/mentor-review',{methods:['GET','POST'],handler:mentorVerification(pool,authenticateRequest,auth,true)}],
+  ['/api/clubs/presence', {methods:['POST'],handler:createClubPresenceHandler(pool,authenticateRequest)}],
   ['/api/clubs', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'club')}],
   ['/api/community-feed', {methods:['GET','POST'],handler:createCommunityFeedHandler(pool,authenticateRequest)}],
   ['/api/spaces', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'space')}],

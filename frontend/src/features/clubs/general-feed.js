@@ -33,6 +33,7 @@ const numeral=new Intl.NumberFormat('en');
 const tally=(value,single,plural=single+'s')=>numeral.format(Number(value)||0)+' '+(Number(value)===1?single:plural);
 const query=params=>endpoint+'?'+new URLSearchParams(params);
 const postId=id=>String(id??'');
+const pageEvent=(uid,following)=>window.dispatchEvent(new CustomEvent('ledgerline:author-follow',{detail:{uid,following}}));
 const own=(item,viewer)=>Boolean(item.you||(viewer?.uid&&item.authorUid===viewer.uid));
 
 export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvailability}){
@@ -104,15 +105,18 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     const details=node('div','','general-author-box');
     const name=memberName(item.author,item.portfolioSlug);
     const date=node('small',when(item.createdAt));
-    details.append(name,date);header.append(memberAvatar(item.author,item.avatar,item.portfolioSlug),details);
+    const identityLine=node('div','','club-byline-identity');identityLine.append(name);
+    details.append(identityLine,date);header.append(memberAvatar(item.author,item.avatar,item.portfolioSlug),details);
     if(authorActions&&!own(item,viewer)&&item.authorUid){
       const label=item.following?'Following':'Follow';
       const follow=operation(item,'follow',async()=>{
         await request(endpoint,'POST',{action:'follow',authorUid:item.authorUid,enabled:!item.following});
+        pageEvent(item.authorUid,!item.following);
         return item.following?'Author unfollowed.':'Author followed.';
       },null,item.following,label);
       follow.setAttribute('aria-label',(item.following?'Unfollow ':'Follow ')+(item.author||'this author'));
-      header.append(follow);
+      follow.classList.add('club-follow');
+      identityLine.append(follow);
     }
     return header;
   }

@@ -20,16 +20,19 @@ export function memberName(name, slug) {
   return link;
 }
 
-export function memberAvatar(name, photo, slug) {
+export function memberAvatar(name, photo, slug, presenceUid) {
   const label=memberDisplayName(name);
   const face=communityAvatar(label,photo);
   const path=sharedPath(slug);
-  if(!path)return face;
-  const link=node('a','','club-portfolio-avatar');
-  link.href=path;
-  link.setAttribute('aria-label','Open '+label+'’s shared portfolio');
-  link.append(face);
-  return link;
+  if(!path&&!presenceUid)return face;
+  const control=node(path?'a':'span','','club-portfolio-avatar');
+  if(path){
+    control.href=path;
+    control.setAttribute('aria-label','Open '+label+'’s shared portfolio');
+  }
+  if(presenceUid)control.dataset.clubPresence=presenceUid;
+  control.append(face);
+  return control;
 }
 
 export function clubAvatarStack({group,roster=[],onOpen,compact=false}) {
@@ -49,6 +52,7 @@ export function clubAvatarStack({group,roster=[],onOpen,compact=false}) {
     const path=sharedPath(member.portfolioSlug);
     const control=node(path?'a':'button','','club-avatar-control');
     control.setAttribute('aria-label',path?'Open '+label+'’s shared portfolio':label);
+    if(!compact&&group?.joined&&member.uid)control.dataset.clubPresence=member.uid;
     if(path)control.href=path;
     else {
       control.type='button';

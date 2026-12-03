@@ -13,7 +13,7 @@ const roleName = member => member.host ? 'Owner' : member.roleName || 'Member';
 const labeled = (label, control) => { const host=node('label',label); host.append(control); return host; };
 const danger = (label, callback) => { const control=button(label,callback); control.classList.replace('btn-secondary','btn-danger'); return control; };
 
-export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid,update,render,status}) {
+export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid,update,render,status,followButton}) {
   const panel=node('section','','club-governance');
   if (!group?.joined) {
     panel.append(node('p','Join this club to see its members.'));
@@ -96,7 +96,8 @@ export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid
     const identity=node('div','','community-byline club-roster-person');
     const copy=node('div','','club-roster-copy');
     copy.append(memberName(name,member.portfolioSlug),node('small',roleName(member),'club-role-badge'));
-    identity.append(memberAvatar(member.name,member.avatar,member.portfolioSlug),copy);
+    identity.append(memberAvatar(member.name,member.avatar,member.portfolioSlug,member.uid),copy);
+    const follow=followButton?.(member);if(follow)identity.append(follow);
     item.append(identity);
     if (moderatable(member)) {
       const actions=node('div','','ws-actions club-roster-actions');

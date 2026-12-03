@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { groupStore } from '../src/community.js';
+import { communityFeedStore } from '../src/community-feed.js';
 import { groupHandler } from '../src/group-api.js';
 
 const engine=process.env.CLUB_GOVERNANCE_PGLITE;
@@ -37,7 +38,7 @@ test('Club Discover member preview requires authentication, validates the club I
   assert.deepEqual(good.result,{members:[person]});
 });
 
-test('Public portfolio links respect member scope, visibility, the sample cap and photo sharing', {skip:!engine},async()=>{
+test('Club visitor access, visibility-based joins, profiles and scoped follows respect membership', {skip:!engine},async()=>{
   const {PGlite}=await import(pathToFileURL(engine).href);
   const db=new PGlite();
   const privateClub=randomUUID(),unknownClub=randomUUID();
@@ -84,5 +85,76 @@ test('Public portfolio links respect member scope, visibility, the sample cap an
     const outsider=await store.groups('visitor');
     assert.deepEqual(outsider.members,[]);
     assert.deepEqual(outsider.topics,[]);
+    assert.equal(outsider.followEnabled,false);
+    assert.ok(!outsider.groups.some(g=>g.id===privateClub));
+
+    // Legacy join_mode values cannot bypass the real visibility policy.
+    await query("UPDATE clubs SET join_mode='invite' WHERE id=$1",[clubId]);
+    await query("UPDATE clubs SET join_mode='open' WHERE id=$1",[privateClub]);
+    const [[{code:privateCode}],[{id:privateTopic}]]=await Promise.all([
+      query("SELECT invite_code::text AS code FROM clubs WHERE id=$1",[privateClub]),
+      query("INSERT INTO club_posts(club_id,author_id,kind,body) VALUES ($1,'owner','discussion','Private discussion') RETURNING id::text",[privateClub]),
+    ]);
+    await query("INSERT INTO club_posts(club_id,author_id,kind,body) VALUES ($1,'owner','goal','Member-only challenge')",[clubId]);
+    const conn={query:(...args)=>db.query(...args),release(){}};
+    const handle=groupHandler({connect:async()=>conn},async()=>({uid:'visitor'}),'club');
+    const get=async queryString=>{
+      let status,result;
+      await handle({method:'GET',url:'/api/clubs?'+queryString},{
+        writeHead(code){status=code;},end(raw){result=JSON.parse(raw);},
+      });
+      return {status,result};
+    };
+    const {status:publicStatus,result:publicVisitor}=await get('id='+clubId);
+    assert.equal(publicStatus,200);
+    assert.equal(publicVisitor.groups.find(g=>g.id===clubId).joinMode,'open');
+    assert.deepEqual(publicVisitor.members,[]);
+    assert.deepEqual(publicVisitor.topics.map(t=>t.id),[topic]);
+    assert.equal(publicVisitor.topics[0].authorUid,null);
+    assert.equal(publicVisitor.topics[0].replies.find(r=>r.author==='no-photo').avatar,null);
+    assert.deepEqual((await get('id='+privateClub)).result.topics,[]);
+    await db.exec(await readFile(new URL('../../database/migrations/069_club_feed_media.sql',import.meta.url),'utf8'));
+    await query(`INSERT INTO club_post_details(post_id,uploaded_by,format,media_type,media_data)
+      VALUES($1,'owner','photo','image/jpeg',decode('616263','hex')),($2,'owner','photo','image/jpeg',decode('616263','hex'))`,[topic,privateTopic]);
+    assert.equal((await get('id='+clubId+'&media='+topic)).result.data,'YWJj');
+    assert.equal((await get('id='+privateClub+'&media='+privateTopic)).status,404);
+    assert.equal((await get('id='+clubId+'&media='+privateTopic)).status,404);
+    await assert.rejects(store.change('visitor',{action:'reply',id:clubId,topicId:topic,body:'No access yet'}),{status:403});
+    await assert.rejects(store.change('visitor',{action:'discussion',id:privateClub,body:'No access yet'}),{status:403});
+    const joined=await store.change('visitor',{action:'join',id:clubId});
+    assert.equal(joined.joinedClubId,clubId);
+    assert.equal(joined.groups.find(g=>g.id===clubId).joined,true);
+    await store.change('visitor',{action:'reply',id:clubId,topicId:topic,body:'Joined and can reply'});
+    const requested=await store.change('visitor',{action:'join',code:privateCode});
+    assert.equal(requested.requestedClubId,privateClub);
+    const selected=requested.groups.find(g=>g.id===privateClub);
+    assert.equal(selected.joinMode,'request');
+    assert.equal(selected.pending,true);
+    assert.equal(selected.joined,false);
+    assert.ok(!requested.topics.some(t=>t.id===privateTopic));
+    assert.ok(!requested.members.some(m=>m.groupId===privateClub));
+    await assert.rejects(store.change('visitor',{action:'approve',id:privateClub,member:'visitor'}),{status:403});
+    await store.change('owner',{action:'decline',id:privateClub,member:'visitor'});
+    assert.equal((await store.groups('visitor',privateClub)).groups[0].pending,false);
+    assert.equal((await store.change('visitor',{action:'join',id:privateClub})).requestedClubId,privateClub);
+    await store.change('owner',{action:'approve',id:privateClub,member:'visitor'});
+    assert.ok((await store.groups('visitor',privateClub)).topics.some(t=>t.id===privateTopic));
+    assert.equal((await store.change('visitor',{action:'join',code:privateCode})).joinedClubId,privateClub);
+
+    await db.exec(await readFile(new URL('../../database/migrations/071_general_community_feed.sql',import.meta.url),'utf8'));
+    const feed=communityFeedStore(query);
+    const follow={action:'follow',authorUid:'owner',enabled:true};
+    await assert.rejects(feed.change('visitor',follow),{status:404});
+    await assert.rejects(feed.change('visitor',{...follow,clubId:'invalid'}),{status:400});
+    await assert.rejects(feed.change('link',{...follow,clubId:privateClub}),{status:403});
+    await assert.rejects(feed.change('visitor',{...follow,authorUid:'link',clubId:privateClub}),{status:403});
+    await feed.change('visitor',{...follow,clubId:privateClub});
+    const followed=await store.groups('visitor',privateClub);
+    assert.equal(followed.followEnabled,true);
+    assert.equal(followed.topics.find(t=>t.id===privateTopic).following,true);
+    assert.equal(followed.members.find(m=>m.groupId===privateClub&&m.uid==='owner').following,true);
+    assert.equal(followed.topics.find(t=>t.id===topic).replies.find(r=>r.author==='link').authorUid,'link');
+    await feed.change('visitor',{...follow,clubId:privateClub,enabled:false});
+    assert.equal((await store.groups('visitor',privateClub)).topics.find(t=>t.id===privateTopic).following,false);
   }finally{await db.close();}
 });

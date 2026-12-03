@@ -1,3 +1,4 @@
+import { bindClubPresence } from './presence.js';
 import { bindClubInvite, clubInviteMarkup } from './invite-card.js';
 import { watchClubViews } from './motion.js';
 import { clubLocationPicker } from './location-picker.js';
@@ -36,8 +37,7 @@ const createPanel = `<section class="n-out ws-card community-create club-create"
     </section>
     <section class="club-create-step" data-create-step="1" aria-labelledby="club-access-title" hidden>
       <h3 id="club-access-title" tabindex="-1">Choose who can find and join</h3>
-      <div class="club-create-access"><div><label for="club-join-mode">How people join</label><select id="club-join-mode" name="joinMode"><option value="open">Open</option><option value="request">Request</option><option value="invite">Invite only</option></select></div>
-      <div><label for="club-visibility">Visibility</label><select id="club-visibility" name="visibility"><option value="public">Public listed</option><option value="private">Private unlisted</option></select></div></div>
+      <label for="club-visibility">Visibility<select id="club-visibility" name="visibility"><option value="public">Public · instant join</option><option value="private">Private · approval required</option></select></label>
       <div class="club-access-summary n-in"><h4>Access summary</h4><p data-club-access-summary></p></div>
     </section>
     <section class="club-create-step" data-create-step="2" aria-labelledby="club-cover-step" hidden>
@@ -68,7 +68,7 @@ const directory = `<section class="club-directory" data-directory aria-labelledb
     </div>
     <form class="ws-form club-code-form" data-code-form>
       <label>Join with code<input name="code" required autocomplete="off" placeholder="Paste invite code"></label>
-      <button class="btn btn-secondary">Join</button>
+      <button class="btn btn-secondary">Continue</button>
     </form>
   </div>
   <div class="community-grid club-directory-grid" data-clubs></div>
@@ -105,8 +105,8 @@ const room = `<section class="club-room" data-room aria-labelledby="club-room-he
       <div class="club-mark" data-club-mark aria-hidden="true"></div>
       <div class="club-head-row">
         <div class="club-head-copy"><p class="club-kicker">Club</p><h2 id="club-room-heading" data-room-title tabindex="-1"></h2>
-          <div class="club-identity-tags" data-club-identity-tags></div><p class="club-meta" data-club-meta></p><div class="club-about" data-room-about></div></div>
-        <div class="club-room-actions"><div class="club-switch"><label for="club-switch">Your clubs</label><select id="club-switch" data-room-select class="n-in"></select></div>
+          <div class="club-identity-tags" data-club-identity-tags></div><p class="club-meta" data-club-meta></p><div class="club-about" data-room-about></div><div class="club-header-members" data-club-header-members></div></div>
+        <div class="club-room-actions"><div class="club-join-actions" data-club-join-actions></div><div data-club-presence-settings></div><div class="club-switch"><label for="club-switch">Your clubs</label><select id="club-switch" data-room-select class="n-in"></select></div>
         <button class="btn btn-secondary" type="button" data-edit-club-banner hidden>Edit banner</button></div>
       </div>
     </div>
@@ -130,7 +130,7 @@ const room = `<section class="club-room" data-room aria-labelledby="club-room-he
       </section>
     </div>
     <aside class="club-aside" aria-label="Club information">
-      <section class="n-out ws-card club-context" data-club-context></section>
+      <section class="n-out ws-card club-context" data-club-context hidden></section>
       <section class="n-out ws-card club-context">
         <h3>Club rules</h3><div data-club-room-rules></div>
       </section>
@@ -150,9 +150,11 @@ export const clubs = {
   bind(page,context) {
     const roomPanels=bindClubPanels(page,context.request);
     const memberPreviews=bindClubMemberPreviews(context.request);
+    const presence=bindClubPresence(page,{request:context.request});
     const pick=selector=>page.querySelector(selector);
     const postId=value=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(String(value))?String(value):null;
-    let selectedThread=null,homeActive=false;
+    let selectedThread=null,homeActive=false,followDirty=false;
+    window.addEventListener('ledgerline:author-follow',event=>{if(event.detail?.club)followDirty=true;});
     function showThread(id,updateAddress){
       selectedThread=id;
       pick('[data-gc-strip]').hidden=Boolean(id);
@@ -175,6 +177,7 @@ export const clubs = {
     const panels={...roomPanels,shareInvite:bindClubInvite(page),memberPreviews,avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel,leaderboard:group=>clubLeaderboard({group,request:context.request}),
       paint(state){
         roomPanels.paint(state);
+        presence.update(state.group?.joined?state.group:null);
         const viewer=state.data.viewer??{};
         composer.setViewer(viewer.name||pick('[data-account-name]')?.textContent?.trim(),viewer.avatar);
         homeActive=state.view==='Home';
@@ -184,12 +187,13 @@ export const clubs = {
           showThread(id,false);
           if(id)void feed.openThread(id,{notify:false});
           else void feed.leaveThread({notify:false});
-        }else void feed.render();
+        }else if(followDirty){followDirty=false;void feed.refresh();}
+        else void feed.render();
       }};
     window.addEventListener('pagehide',event=>{if(!event.persisted)feed.destroy();},{once:true});
     bindRoom(page,context,{
       label:'club',plural:'clubs',title:'Clubs',hostLabel:'Host',goals:'Challenges',clubFeed:true,clubUI:panels,
-      views:['Home','Discover','My clubs','Create','Feed','Forum','Challenges','Leaderboard','Members'],
+      views:['Home','Discover','My clubs','Create','Feed','Forum','Challenges','Leaderboard','Members','Requests'],
       bindCreate({form,status,data,update,created}) {
         const location=clubLocationPicker(form);
         const banner=form.querySelector('[data-create-banner-file]'),option=form.querySelector('[data-create-banner-option]');
@@ -207,8 +211,9 @@ export const clubs = {
         const sync=()=>{
           void location.ensure();
           const publicClub=form.elements.visibility.value==='public';
-          const joins={open:'Anyone who finds the club can join.',request:'New join requests need host approval.',invite:'Only people with an invite code can join.'};
-          form.querySelector('[data-club-access-summary]').textContent=(publicClub?'Listed in Discover. ':'Not listed in Discover. ')+joins[form.elements.joinMode.value];
+          form.querySelector('[data-club-access-summary]').textContent=publicClub
+            ?'Listed in Discover. People can read public discussions and join instantly to participate.'
+            :'Unlisted. Share an invitation so people can request to join. Only approved members can read or post.';
           option.hidden=!data.mediaEnabled;
           form.querySelector('[data-create-default-cover]').hidden=Boolean(data.mediaEnabled);
         };
@@ -222,7 +227,7 @@ export const clubs = {
           if(invalid){invalid.reportValidity();return;}
           if(step<steps.length-1){go(step+1,true);return;}
           return submit(e,status,async values=>{
-            const payload={...values,location:location.value(),action:'create'};
+            const payload={...values,location:location.value(),joinMode:values.visibility==='private'?'request':'open',action:'create'};
             if(data.mediaEnabled&&banner.files[0])payload.banner=await encodeUpload(banner.files[0],'photo');
             await update(payload);created();return 'Created '+values.name+'.';
           });

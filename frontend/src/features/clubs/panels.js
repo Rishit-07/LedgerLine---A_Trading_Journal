@@ -180,12 +180,12 @@ export function bindClubPanels(page,request){
       const suggestions=pick('[data-club-home-discover]');suggestions.replaceChildren();
       for(const group of (state.data.groups??[]).filter(g=>!g.joined&&g.visibility==='public').slice(0,3)){
         const row=node('li'),caption=node('div');
-        caption.append(node('strong',group.name),node('small',group.members+' '+(group.members===1?'member':'members')));
+        caption.append(button(group.name,()=>state.openClub(group)),node('small','Public · '+group.members+' '+(group.members===1?'member':'members')));
         row.append(communityAvatar(group.name),caption);suggestions.append(row);
       }
       pick('[data-club-home-discover-empty]').hidden=Boolean(suggestions.children.length);
       for(const tools of page.querySelectorAll('[data-club-post-tools]')){
-        tools.hidden=!['Feed','Forum'].includes(state.view)||!state.group||state.group.readOnly;
+        tools.hidden=!['Feed','Forum'].includes(state.view)||!state.group?.joined||state.group.readOnly;
         const available=joined().length>0;
         tools.querySelector('[data-post-format="text"]').disabled=!available;
         tools.querySelector('[data-post-format="text"]').textContent=available?'Start a post':'Join a club to post';

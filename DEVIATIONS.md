@@ -206,3 +206,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Club member avatars
 - The reference’s overlapping portraits appear directly in Club Members and on Discover cards. Outside the club, previews include only members with a public portfolio and respect the portfolio photo setting.
+
+## Club access and presence
+- Public clubs are listed and readable before joining. Private clubs remain unlisted and require approval before posts or replies are visible, including when joining by code. Club presence is opt-in and is shown only to eligible members.

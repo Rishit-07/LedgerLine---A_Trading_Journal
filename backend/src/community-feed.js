@@ -203,14 +203,25 @@ export function communityFeedStore(query) {
       const author = input.authorUid;
       requireField(typeof author === 'string' && author.length > 0 && author.length <= 128 && !author.includes('\0') && author !== uid, 'Choose another Community author.');
       requireField(typeof input.enabled === 'boolean', 'Choose whether to follow this author.');
-      if (input.enabled) {
-        // Following is possible only for an author who has intentionally published in Community.
+      const clubId=input.clubId;
+      if(clubId!=null){
+        requireField(typeof clubId==='string'&&uuid.test(clubId),'Choose a club.');
+        const [shared]=await query(`SELECT 1 FROM club_members viewer
+          JOIN club_members target ON target.club_id=viewer.club_id AND target.user_id=$2
+          JOIN user_profile u ON u.user_id=target.user_id AND u.onboarded_at IS NOT NULL
+          WHERE viewer.club_id=$3 AND viewer.user_id=$1`,[uid,author,clubId]);
+        requireField(shared,'Only members of this club can follow one another here.',403);
+      }
+      if (input.enabled && clubId==null) {
+        // General Community follows require intentional publication in that feed.
         const [target] = await query(`SELECT 1 FROM user_profile u WHERE u.user_id=$1 AND u.onboarded_at IS NOT NULL
           AND (EXISTS(SELECT 1 FROM community_feed_posts WHERE author_uid=u.user_id)
           OR EXISTS(SELECT 1 FROM community_feed_replies r JOIN community_feed_posts p ON p.id=r.post_id
             JOIN user_profile owner ON owner.user_id=p.author_uid AND owner.onboarded_at IS NOT NULL
             WHERE r.author_uid=u.user_id))`, [author]);
         requireField(target, 'This Community author is unavailable.', 404);
+      }
+      if(input.enabled) {
         await query('INSERT INTO community_feed_follows(user_id,author_uid) VALUES($1,$2) ON CONFLICT DO NOTHING', [uid, author]);
       } else await query('DELETE FROM community_feed_follows WHERE user_id=$1 AND author_uid=$2', [uid, author]);
       return { ok: true };

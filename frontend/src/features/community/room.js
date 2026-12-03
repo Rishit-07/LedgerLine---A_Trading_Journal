@@ -8,6 +8,7 @@ import '../../pages/community.css';
 function tabs(root, labels, onChange, roomRoot, roomViews=[]) {
   const controls=labels.map(label=>{
     const control=button(label,()=>activate(label,true));
+    if(roomViews.includes(label))control.dataset.roomView=label;
     (roomRoot&&roomViews.includes(label)?roomRoot:root).append(control);
     return control;
   });
@@ -29,24 +30,79 @@ export function roomMarkup(label){
         <label data-text-label>Message<textarea name="body" maxlength="600" rows="3" required></textarea></label><button class="btn btn-primary">Publish</button></form><p data-compose-note></p></div></section>`;
 }
 
-export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabel,views,bindCreate,memberControls,clubFeed=false,clubUI}){
+export function bindRoom(page,{data,save,uid,request},{label,plural,title,goals,hostLabel,views,bindCreate,memberControls,clubFeed=false,clubUI}){
   const discover="Discover",mine="My "+plural,landingView=clubFeed?'Feed':goals;
-  const clubSections=['Feed','Forum',goals,'Leaderboard','Members'];
+  const clubSections=['Feed','Forum',goals,'Leaderboard','Members','Requests'];
   const openThreads=new Set();
   let records=data.groups,topics=data.topics??[],members=data.members??[],view=views[0],roomId;
   const find=q=>select(page,q),list=find('[data-clubs]'),status=find('[data-club-status]'),search=find('[data-club-search]'),reach=find('[data-reach]'),room=find('[data-room-select]');
   const form=find('[data-club-form]'),topicForm=find('[data-topic-form]');
   function moveRoom(id,targetView=landingView){
     roomId=id;
-    const target='/'+plural+'/'+id+(clubUI&&targetView==='Leaderboard'?'?view=leaderboard':'');
+    const target='/'+plural+'/'+id+(clubUI&&['Leaderboard','Requests'].includes(targetView)?'?view='+targetView.toLowerCase():'');
     if(!clubFeed||location.pathname+location.search!==target)window.history.pushState(null,'',target);
   }
   function openClub(group,targetView=landingView){
+    if(clubFeed&&!group.joined && group.id!==roomId){location.assign('/clubs/'+encodeURIComponent(group.id));return;}
     moveRoom(group.id,targetView);activate(targetView);
     if(clubFeed)find('[data-room-title]').focus();
   }
   async function update(payload) {
     const next=await save(payload);Object.assign(data,next);records=next.groups;topics=next.topics??[];members=next.members??[];
+    return next;
+  }
+  const following=new Map();
+  const followControls=new Map();
+  function followButton(group,person){
+    const target=person.authorUid??person.uid, viewer=data.viewer?.uid??uid;
+    if(!clubFeed||!group?.joined||!request||!data.followEnabled||!target||target===viewer)return null;
+    const name=person.name??person.author??'this member';
+    if(!following.has(target))following.set(target,Boolean(person.following));
+    const control=button('Follow',async()=>{
+      const enabled=!following.get(target);
+      const adjacent=()=>[...(followControls.get(target)??[])].filter(b=>b.isConnected);
+      adjacent().forEach(b=>b.disabled=true);
+      try{
+        await request('/api/community-feed','POST',{action:'follow',clubId:group.id,authorUid:target,enabled});
+        following.set(target,enabled);
+        window.dispatchEvent(new CustomEvent('ledgerline:author-follow',{detail:{uid:target,following:enabled,club:true}}));
+        adjacent().forEach(b=>b.paintFollow());
+        say(enabled?'Now following '+name+'.':'Unfollowed '+name+'.');
+      }catch(error){say(error.message||'Could not update Follow.');}
+      finally{adjacent().forEach(b=>b.disabled=false);}
+    });
+    control.classList.add('btn-sm','club-follow');control.dataset.noIcon='';
+    control.paintFollow=()=>{
+      const active=following.get(target);
+      control.textContent=active?'Following':'Follow';
+      control.setAttribute('aria-pressed',String(active));
+      control.setAttribute('aria-label','Follow '+name);
+    };
+    control.paintFollow();
+    let controls=followControls.get(target);
+    if(!controls){controls=new Set();followControls.set(target,controls);}
+    controls.add(control);
+    return control;
+  }
+  if(clubFeed)window.addEventListener('ledgerline:author-follow',event=>{
+    if(event.detail?.uid&&!event.detail.club)following.set(event.detail.uid,Boolean(event.detail.following));
+  });
+  const mayReview=group=>Boolean(group?.joined&&group.visibility==='private'&&(group.owner||data.governance?.[group.id]?.permissions?.includes('requests')));
+  function joinControl(group) {
+    const isPrivate=group.visibility==='private';
+    const control=button(group.pending?'Request pending':isPrivate?'Request to join':'Join',async event=>{
+      const trigger=event.currentTarget;trigger.disabled=true;
+      try{
+        const next=await update({action:'join',id:group.id});
+        const joined=records.find(item=>item.id===(next.joinedClubId??group.id)&&item.joined);
+        if(joined)openClub(joined);
+        else render();
+        say(joined?'Joined '+group.name+'.':'Request sent. Wait for approval to enter '+group.name+'.');
+      }catch(error){say(error.message);trigger.disabled=false;}
+    });
+    control.classList.replace('btn-secondary','btn-primary');
+    control.disabled=Boolean(group.pending);
+    return control;
   }
   function action(text,payload,success) {
     return button(text,async e=>{
@@ -57,7 +113,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
   }
   function directory() {
     const term=search.value.trim().toLowerCase();
-    const rows=records.filter(g=>(view!==mine||g.joined) && (reach.value==='All'||(reach.value==='Local')===Boolean(g.location)) && (g.name+' '+g.location).toLowerCase().includes(term));
+    const rows=records.filter(g=>(!clubFeed||view!==discover||g.visibility==='public'||g.joined||g.pending) && (view!==mine||g.joined) && (reach.value==='All'||(reach.value==='Local')===Boolean(g.location)) && (g.name+' '+g.location).toLowerCase().includes(term));
     if(clubUI){
       const personal=view===mine;
       const owned=rows.filter(g=>g.owner).length;
@@ -76,8 +132,8 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
         article.dataset.clubCardState=g.owner?'managed':g.joined?'joined':'discover';
         const cover=node('div','','club-card-banner');
         const tags=node('div','','club-card-tags');
-        tags.append(node('span',g.owner?'You manage':g.joined?'Joined':g.visibility==='private'?'Private':g.joinMode==='invite'?'Invite only':'Discover','club-pill'));
-        tags.append(node('span',g.joinMode==='request'?'Approval needed':g.joinMode==='invite'&&g.visibility==='private'?'Invite only':g.location||'Global','club-pill club-pill-surface'));
+        tags.append(node('span',g.visibility==='private'?'Private':'Public','club-pill club-visibility'));
+        if(g.owner||g.joined)tags.append(node('span',g.owner?'You manage':'Joined','club-pill'));
         cover.append(tags);article.append(cover);
         clubUI.decorateCover?.(cover,g);
       }
@@ -88,6 +144,13 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
         article.append(preview);
       }
       const actions=node('div','','ws-actions');
+      if(clubFeed&&!g.joined){
+        const open=button('View club',()=>openClub(g));
+        open.setAttribute('aria-label','View club: '+g.name);
+        actions.append(open,joinControl(g));
+        if(g.pending)actions.append(node('small','Waiting for owner approval.'));
+        article.append(actions);return article;
+      }
       if(g.joined) {
         const open=button('Open '+label,()=>openClub(g));
         if(clubFeed)open.setAttribute('aria-label','Open club: '+g.name);
@@ -113,11 +176,16 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
     if(clubUI){
       const badges=find('[data-club-identity-tags]');
       badges.replaceChildren();
-      if(group)badges.append(node('span',group.owner?'You manage this club':'Club member','club-pill'),node('span',group.visibility==='private'?'Private':'Public','club-pill club-pill-surface'));
+      if(group)badges.append(node('span',group.owner?'You manage this club':group.joined?'Joined':group.pending?'Request pending':'Visitor','club-pill'),node('span',group.visibility==='private'?'Private':'Public','club-pill club-pill-surface'));
     }
-    const openMembers=view==='Members'?null:()=>{activate('Members');find('[data-club-stream-title]').focus();};
+    const openMembers=!group?.joined||view==='Members'?null:()=>{activate('Members');find('[data-club-stream-title]').focus();};
     if(clubUI?.avatarStack){
-      context.replaceChildren(clubUI.avatarStack({group,roster,onOpen:openMembers}));
+      const header=find('[data-club-header-members]');
+      header.replaceChildren();
+      if(group?.joined)header.append(clubUI.avatarStack({group,roster,onOpen:openMembers}));
+      else if(group?.visibility==='public')clubUI.memberPreviews?.decorate(header,group,[]);
+      context.replaceChildren();
+      context.hidden=!group?.code;
       const rules=find('[data-club-room-rules]');
       const custom=data.governance?.[group?.id]?.rules??[];
       rules.replaceChildren();
@@ -154,9 +222,11 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
   }
   function paintRoom() {
     const mine=records.filter(g=>g.joined);
-    const group=mine.find(g=>g.id===roomId)??mine[0];roomId=group?.id;
-    room.replaceChildren(...mine.map(g=>new Option(g.name,g.id)));if(group)room.value=group.id;
-    room.disabled=!group;
+    const group=(clubFeed&&roomId?records.find(g=>g.id===roomId):mine.find(g=>g.id===roomId))??mine[0];roomId=group?.id;
+    room.replaceChildren(...mine.map(g=>new Option(g.name,g.id)));
+    if(group&&!group.joined&&clubFeed)room.add(new Option(group.name,group.id),0);
+    if(group)room.value=group.id;
+    room.disabled=!group||mine.length===0;
     find('[data-room-title]').textContent=group?.name??'Join a '+label+' first';
     find('[data-room-about]').textContent=group?.description??'Your shared discussions and goals appear here.';
     const feed=find('[data-topics]');
@@ -166,6 +236,15 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
     if(group && memberControls)memberControls({group,about,action});
     const roster=members.filter(m=>m.groupId===roomId);
     if(clubUI){
+      const acts=find('[data-club-join-actions]');
+      acts.replaceChildren();
+      if(group?.joined)acts.append(node('span','Joined','club-pill club-pill-surface'));
+      else if(group)acts.append(joinControl(group));
+      if(group?.code&&clubUI.shareInvite)acts.append(button('Invite',()=>clubUI.shareInvite(group)));
+      for(const control of page.querySelectorAll('[data-room-view]')){
+        const key=control.dataset.roomView;
+        control.hidden=key==='Requests'?!mayReview(group):(!group?.joined&&(key!=='Feed'&&(key!=='Forum'||group?.visibility!=='public')));
+      }
       const board=find('[data-club-leaderboard]');
       const showing=view==='Leaderboard';
       board.hidden=!showing;
@@ -178,16 +257,21 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
     if(clubFeed){
       const streamTitle=find('[data-club-stream-title]');
       streamTitle.tabIndex=-1;
-      streamTitle.textContent={Feed:'Club feed',Forum:'Discussions',[goals]:'Club challenges',Leaderboard:'Club leaderboard',Members:'Members and requests'}[view];
-      find('[data-club-stream-note]').textContent=view==='Feed'?'Most recent first':'';
+      streamTitle.textContent={Feed:'Club feed',Forum:'Discussions',[goals]:'Club challenges',Leaderboard:'Club leaderboard',Members:'Members',Requests:'Join requests'}[view];
+      find('[data-club-stream-note]').textContent=view==='Feed'?(group?.joined?'Most recent first':group?.visibility==='public'?'Read-only until you join':''):(view==='Forum'&&!group?.joined?'Read-only until you join':'');
       clubContext(group,roster);
     }
     if(view==='Leaderboard')return;
-    find('[data-compose]').hidden=view==='Members';
-    if(view==='Members'){
+    find('[data-compose]').hidden=view==='Members'||view==='Requests'||(clubFeed&&!group?.joined);
+    if(clubFeed&&!group?.joined&&group?.visibility!=='public'){
+      feed.replaceChildren(message(group?.pending?'Your request is pending. Only approved members can see this club’s discussions.':'This club is private. Request to join to read discussions and post.'));
+      return;
+    }
+    if(view==='Members'||view==='Requests'){
       const governance=data.governance?.[group?.id];
-      if(clubUI?.governancePanel){
-        feed.replaceChildren(clubUI.governancePanel({group,roster,governance,enabled:data.governanceEnabled,uid,update,render,status:say}));
+      if(view==='Requests')feed.replaceChildren();
+      else if(clubUI?.governancePanel){
+        feed.replaceChildren(clubUI.governancePanel({group,roster,governance,enabled:data.governanceEnabled,uid,update,render,status:say,followButton:member=>followButton(group,member)}));
       }else{
         feed.replaceChildren(...roster.map(member=>{
           const item=node('article','','community-member n-in');
@@ -196,26 +280,27 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
           return item;
         }));
       }
-      const canReview=!clubUI||group?.owner||governance?.permissions?.includes('requests');
+      const canReview=!clubUI||(view==='Requests'&&mayReview(group));
       const pendingRequests=canReview?(data.requests??[]).filter(r=>r.groupId===roomId):[];
       for(const pending of pendingRequests){
         const row=node('article','','community-request-card n-in');
         const info=node('div','','community-request-info');
         info.append(communityAvatar(pending.name),node('strong',pending.name),node('span','Request pending','community-status-pill'));
         const btns=node('div','','ws-actions');
-        const approveBtn=action('Approve',{action:'approve',id:roomId,member:pending.member},'Request approved.');
+        const approveBtn=action(clubFeed?'Accept':'Approve',{action:'approve',id:roomId,member:pending.member},'Request approved.');
         approveBtn.className='btn btn-primary';
-        const declineBtn=action('Decline',{action:'decline',id:roomId,member:pending.member},'Request declined.');
+        const declineBtn=action(clubFeed?'Reject':'Decline',{action:'decline',id:roomId,member:pending.member},'Request declined.');
         declineBtn.className='btn btn-danger';
         btns.append(approveBtn,declineBtn);
         row.append(info,btns);
         feed.append(row);
       }
       if(clubFeed&&!clubUI?.governancePanel&&!roster.length&&!pendingRequests.length)feed.append(message('No members to show.'));
-      paginate(feed,'Members',6,roomId+view);return;
+      if(view==='Requests'&&!pendingRequests.length)feed.append(message('No pending requests.'));
+      paginate(feed,view,6,roomId+view);return;
     }
     const isGoal=view===goals,isFeed=clubFeed&&view==='Feed';
-    const canPost=Boolean(group && !group.readOnly && (isFeed||view==='Forum'||group.owner));
+    const canPost=Boolean(group && (!clubFeed||group.joined) && !group.readOnly && (isFeed||view==='Forum'||group.owner));
     topicForm.hidden=!canPost;find('[data-compose-title]').textContent=isGoal?'Set a process goal':view==='Announcements'?'Announcement':isFeed?'Start a post':'Start a discussion';
     find('[data-compose-note]').textContent=!group?'Join from Discover to take part.':clubFeed&&group.readOnly?'You can read club updates, but posting is unavailable.':isGoal&&!group.owner?'The host sets goals. Members can check in on each one.':'';
     if(clubUI)topicForm.hidden=!isGoal||!canPost;
@@ -235,12 +320,16 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
       const group=records.find(g=>g.id===t.groupId);
       const card=node('article','',clubFeed?'n-out ws-card community-topic':'n-in community-topic');
       const author=node('div','','community-byline');
-      author.append(clubFeed?memberAvatar(t.author,t.avatar,t.portfolioSlug):communityAvatar(t.author,t.avatar));
+      author.append(clubFeed?memberAvatar(t.author,t.avatar,t.portfolioSlug,group?.joined?t.authorUid:null):communityAvatar(t.author,t.avatar));
       if(clubFeed){
         card.dataset.clubTopic=t.id;
         card.tabIndex=-1;
         const byline=node('div','','club-topic-meta');
-        byline.append(memberName(t.author,t.portfolioSlug),node('small',formatDate(t.createdAt)));
+        const identity=node('div','','club-byline-identity');
+        identity.append(memberName(t.author,t.portfolioSlug));
+        const follow=followButton(group,t);
+        if(follow)identity.append(follow);
+        byline.append(identity,node('small',formatDate(t.createdAt)));
         author.append(byline);
         if(t.kind==='goal'||t.format==='article')card.append(node('span',t.kind==='goal'?'Challenge':'Article','club-topic-kind'));
       }else author.append(node('small',t.author+' · '+formatDate(t.createdAt)));
@@ -248,7 +337,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
       if(clubUI&&t.format==='article'&&t.title)card.append(node('h3',t.title,'club-article-title'));
       if(t.body)card.append(node('p',t.body));
       if(clubUI)clubUI.decorate(card,t);
-      if(t.kind==='goal' && group && !group.readOnly) {
+      if(t.kind==='goal' && group && (!clubFeed||group.joined) && !group.readOnly) {
         const progress=node('progress');progress.max=group.members||1;progress.value=t.completions;progress.setAttribute('aria-label','Member check-ins');
         const checkLabel=node('label','','community-check-row');
         const checkInput=node('input');checkInput.type='checkbox';checkInput.checked=Boolean(t.checked);
@@ -257,7 +346,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
         checkLabel.append(checkInput,node('span',t.checked?'Checked in':'Mark complete'));
         card.append(progress,node('small',t.completions+' of '+group.members+' checked in'),checkLabel);
       } else if(t.kind==='discussion') {
-        if(clubUI&&group&&!group.readOnly&&t.authorUid){
+        if(clubUI&&group?.joined&&!group.readOnly&&t.authorUid){
           const viewer=data.viewer?.uid??uid, governance=data.governance?.[group.id];
           const roster=members.filter(member=>member.groupId===group.id);
           const author=roster.find(member=>member.uid===t.authorUid);
@@ -277,7 +366,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
             remove.classList.add('club-remove-post');card.append(remove);
           }
         }
-        if(clubFeed&&data.likesEnabled){
+        if(clubFeed&&group?.joined&&data.likesEnabled){
           const like=button('Like · '+t.likes,async event=>{
             const control=event.currentTarget;control.disabled=true;
             try{
@@ -294,13 +383,19 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
         }
         const thread=node('details');
         const repliesLabel=clubFeed?t.replies.length+' '+(t.replies.length===1?'reply':'replies'):'Replies ('+t.replies.length+')';
-        thread.append(node('summary',clubFeed&&!t.replies.length&&!group.readOnly?'Write a reply':repliesLabel));
+        thread.append(node('summary',clubFeed&&group?.joined&&!t.replies.length&&!group.readOnly?'Write a reply':repliesLabel));
         if(clubFeed){
           thread.open=openThreads.has(t.id);
           thread.addEventListener('toggle',()=>{if(thread.isConnected)thread.open?openThreads.add(t.id):openThreads.delete(t.id);});
         }
         const replies=node('div');thread.append(replies);
-        t.replies.forEach(r=>{const line=node('p');line.classList.add('community-byline');line.append(clubFeed?memberAvatar(r.author,r.avatar,r.portfolioSlug):communityAvatar(r.author,r.avatar),clubFeed?memberName(r.author,r.portfolioSlug):node('strong',r.author),' · '+r.body);replies.append(line);});
+        t.replies.forEach(r=>{
+          const line=node('p','','community-byline');
+          const avatar=clubFeed?memberAvatar(r.author,r.avatar,r.portfolioSlug,group?.joined?r.authorUid:null):communityAvatar(r.author,r.avatar);
+          line.append(avatar,clubFeed?memberName(r.author,r.portfolioSlug):node('strong',r.author));
+          const follow=followButton(group,r);if(follow)line.append(follow);
+          line.append(' · '+r.body);replies.append(line);
+        });
         paginate(replies,'Discussion replies',4);
         const reply=node('form','','ws-form');const field=node('textarea');field.name='body';field.required=true;field.maxLength=600;field.setAttribute('aria-label','Reply');const send=node('button','Reply','btn btn-secondary');reply.append(field,send);
         reply.addEventListener('submit',e=>submit(e,status,async v=>{
@@ -309,13 +404,14 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
           render();
           if(clubFeed&&roomId===t.groupId)Array.from(feed.children).find(x=>x.dataset.clubTopic===String(t.id))?.querySelector('summary')?.focus();
           return 'Reply added.';
-        }));if(!group.readOnly)thread.append(reply);card.append(thread);
+        }));if(!group.readOnly&&(!clubFeed||group.joined))thread.append(reply);card.append(thread);
       }
       return card;
     }));
   }
   function say(text){status.textContent=text;}
   function render(){
+    followControls.clear();
     if(view==='Create')syncGate();
     if(view!==discover&&view!==mine)clubUI?.memberPreviews?.clear();
     const listing=view===discover||view===mine,creating=view==='Create',home=clubUI&&view==='Home';
@@ -327,7 +423,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
   const activate=tabs(find('[data-tabs]'),views,(v,fromControl)=>{
     if(clubFeed&&fromControl&&!clubSections.includes(v)&&(location.pathname.split('/')[2]||new URLSearchParams(location.search).has('post')))window.history.pushState(null,'','/'+plural);
     else if(clubUI&&fromControl&&roomId&&clubSections.includes(v)){
-      const target='/'+plural+'/'+roomId+(v==='Leaderboard'?'?view=leaderboard':'');
+      const target='/'+plural+'/'+roomId+(['Leaderboard','Requests'].includes(v)?'?view='+v.toLowerCase():'');
       if(location.pathname+location.search!==target)window.history.pushState(null,'',target);
     }
     view=v;render();
@@ -355,10 +451,16 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
   const codeForm=find('[data-code-form]');
   const codeField=codeForm.elements.code;
   codeForm.onsubmit=e=>submit(e,status,async v=>{
-    await update({action:'join',code:v.code.trim()});
+    const next=await update({action:'join',code:v.code.trim()});
     if(clubFeed&&clubInviteCode(location.hash)){
       history.replaceState(null,'',location.pathname+location.search);
       codeField.value=lastLinkCode='';
+    }
+    if(clubFeed){
+      const joined=records.find(g=>g.id===next.joinedClubId&&g.joined);
+      if(joined){openClub(joined);return 'Joined '+joined.name+'.';}
+      const pending=records.find(g=>g.id===next.requestedClubId&&g.pending);
+      if(pending){moveRoom(pending.id);activate(landingView);return 'Request sent. The owner needs to approve it.';}
     }
     activate(mine);return 'Membership updated.';
   });
@@ -369,21 +471,22 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
     if(invite){
       codeField.value=lastLinkCode=invite;
       activate(discover);
-      status.textContent='Club invite ready. Select Join to confirm.';
+      status.textContent='Club invite ready. Select Continue to proceed.';
       codeField.focus({preventScroll:true});
       return;
     }
     if(lastLinkCode&&codeField.value===lastLinkCode){
       codeField.value='';
-      if(status.textContent==='Club invite ready. Select Join to confirm.')status.textContent='';
+      if(status.textContent==='Club invite ready. Select Continue to proceed.')status.textContent='';
     }
     lastLinkCode='';
     const id=location.pathname.split('/')[2];
     const matched=records.find(g=>g.id===id);
     roomId=matched?.id;
-    const linkedBoard=clubUI&&new URLSearchParams(location.search).get('view')==='leaderboard';
-    activate(matched?.joined?(linkedBoard?'Leaderboard':landingView):id&&clubUI?discover:views[0]);
-    if(id&&!matched?.joined)status.textContent=matched?.pending ? 'Your request is pending. The host needs to approve it.' : matched?.readOnly ? 'This '+label+' is read-only.' : matched?.joinMode==='invite' ? 'This '+label+' is invite only. Ask the host for an invite.' : matched ? 'Join this '+label+' from Discover to open it.' : 'This '+label+' is private or unavailable. Check the link or ask the host for access.';
+    const linked=new URLSearchParams(location.search).get('view');
+    activate(matched&&(clubFeed||matched.joined)?(matched.joined&&linked==='leaderboard'?'Leaderboard':linked==='requests'&&mayReview(matched)?'Requests':landingView):id&&clubUI?discover:views[0]);
+    if(id&&!matched)status.textContent='This '+label+' is private or unavailable. Check the link or ask the host for access.';
+    else if(clubFeed&&matched&&!matched.joined&&matched.visibility==='public')status.textContent='Public discussions are open to read. Join the club to post or reply.';
   }
   window.addEventListener('popstate',openPath);
   openPath();
