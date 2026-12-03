@@ -45,6 +45,7 @@ import { createBillingAdminApi } from './billing-admin.js';
 import { createRewardsApi } from './rewards.js';
 import { createAdminUsersApi } from './admin-users.js';
 import { createAdminHubApi } from './admin-hub.js';
+import { createSiteAnalytics } from './site-analytics.js';
 
 const projectId = process.env.FIREBASE_PROJECT_ID;
 const connectionString = process.env.DATABASE_URL;
@@ -214,6 +215,8 @@ const billingAdmin = createBillingAdminApi(pool, { authenticate: authenticateReq
 const rewards = createRewardsApi(pool, { authenticate: authenticateRequest });
 const adminHub = createAdminHubApi(pool, { authenticate: authenticateRequest });
 const adminUsers = createAdminUsersApi(pool, { authenticate: authenticateRequest, auth });
+const siteAnalytics = createSiteAnalytics();
+let analyticsHealth = { database: 'unknown', checkedAt: null };
 const routes = new Map([
   ...['overview','invoice','status'].map(key=>['/api/billing/'+key,{methods:['GET'],handler:billing}]),
   ['/api/billing/profile',{methods:['GET','PUT'],handler:billingProfile(pool,authenticateRequest)}],
@@ -224,6 +227,13 @@ const routes = new Map([
   ['/api/rewards',{methods:['GET','POST'],handler:rewards.handler}],
   ['/api/rewards/certificate',{methods:['GET'],handler:rewards.handler}],
   ['/api/admin',{methods:['GET'],handler:adminHub.handler}],
+  ['/api/analytics/page-view', {methods:['POST'],handler:siteAnalytics.handlePageView}],
+  ['/api/admin/analytics', {methods:['GET'],handler:async (request, response) => {
+    const claims = await authenticateRequest(request, response);
+    if (!claims) return;
+    if (!eligibleReviewer(claims)) return send(response, 403, { error: 'Reviewers only.' });
+    return siteAnalytics.handleAnalytics(request, response, analyticsHealth);
+  }}],
   ['/api/admin-users',{methods:['GET','POST'],handler:adminUsers.handler}],
   ['/api/admin-audit',{methods:['GET'],handler:adminUsers.audit}],
   ['/api/billing/nowpayments/webhook',{methods:['POST'],handler:billing}],
@@ -326,16 +336,27 @@ configureErrorReport();
 async function health(request, response) {
   try {
     await pool.query('SELECT 1');
+    analyticsHealth = { database: 'ok', checkedAt: new Date().toISOString() };
     send(response, 200, { status: 'ok' });
   } catch {
+    analyticsHealth = { database: 'unavailable', checkedAt: new Date().toISOString() };
     send(response, 503, { status: 'database unavailable' });
   }
 }
 routes.set('/api/health', { methods: ['GET'], handler: health });
+siteAnalytics.registerApiRoutes(routes.keys());
 
 const server = createServer(async (request, response) => {
   const url = request.url ?? '/';
   const pathname = url.split('?', 1)[0];
+  if (pathname.startsWith('/api/') && pathname !== '/api/health' &&
+      pathname !== '/api/admin/analytics' && pathname !== '/api/analytics/page-view') {
+    const started = performance.now();
+    response.once('finish', () => {
+      try { siteAnalytics.observeApi({ method: request.method, path: pathname, status: response.statusCode, latencyMs: performance.now() - started }); }
+      catch { /* Telemetry must not interfere with serving requests. */ }
+    });
+  }
   const route = routes.get(pathname);
   if (!route) {
     send(response, 404, { error: 'Route not found.' });

@@ -16,6 +16,7 @@ import './styles/skeleton.css';
 import { initControls } from './controls.js';
 import { initButtonIcons } from './button-icons.js';
 import { startErrorCapture } from './diagnostics.js';
+import { startSiteAnalytics } from './site-analytics.js';
 startErrorCapture();
 import { installTwoStep } from './mfa.js';
 import { installDeviceSession } from './device-session.js';
@@ -35,7 +36,8 @@ initControls();
 initButtonIcons();
 installTwoStep();
 installDeviceSession();
-if (import.meta.env.VITE_APPCHECK_SITE_KEY) void import('./app-check.js').then((module) => module.startAppCheck());
+const appCheckReady = import.meta.env.VITE_APPCHECK_SITE_KEY
+  ? import('./app-check.js').then((module) => module.startAppCheck()).catch(() => {}) : Promise.resolve();
 const landing = document.querySelector('#landing');
 const root = document.documentElement;
 const themeToggle = document.querySelector('[data-action="toggleTheme"]');
@@ -81,6 +83,9 @@ const renderLoadError = () => renderPending('Page unavailable', 'Reload the page
 
 applySeo(path);
 const communityDestination=communityRedirect(new URL(location.href));
+if (!communityDestination && !legacyBillingRoute(path, location.search) && !['/replay','/ai-reports','/legal'].includes(path)) {
+  void appCheckReady.then(() => startSiteAnalytics());
+}
 if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
@@ -127,7 +132,10 @@ if(legacyBillingRoute(path,location.search)){location.replace('/billing');}else 
   import('./pages/support.js').then(({ renderSupport }) => bindPublicAccount(renderSupport(landing))).catch(renderLoadError);
 } else if (path === '/terms' || path === '/privacy' || path === '/cookies' || path === '/legal') {
   landing.hidden = true;
-  if (path === '/legal') history.replaceState(null, '', '/privacy' + location.hash);
+  if (path === '/legal') {
+    history.replaceState(null, '', '/privacy' + location.hash);
+    void appCheckReady.then(() => startSiteAnalytics());
+  }
   import('./pages/legal.js').then(({ renderLegal }) => bindPublicAccount(renderLegal(landing))).catch(renderLoadError);
 } else if (path.startsWith('/p/')) {
   landing.hidden = true;

@@ -63,7 +63,9 @@ export const adminPage = {
     root.append(list);
 
     root.append(node('h3', 'Admin tools'));
-    const tools = cardList(data.tools, (tool) => link(tool.title, tool.detail, tool.href));
+    const analyticsTool = { title: 'Site analytics', detail: 'Page views, API performance and application health', href: '/admin/analytics' };
+    const toolList = data.tools.some(t => t.href === analyticsTool.href) ? data.tools : [...data.tools, analyticsTool];
+    const tools = cardList(toolList, (tool) => link(tool.title, tool.detail, tool.href));
     root.append(tools);
 
     const platformTitle = node('h2', 'Platform overview');

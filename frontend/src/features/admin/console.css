@@ -131,3 +131,16 @@
   outline: 3px solid var(--acc); outline-offset: 2px;
 }
 .ad-proof-button { display: block; width: 100%; border: 0; padding: 0; border-radius: 14px; background: transparent; cursor: zoom-in; }
+
+.ad-analytics-controls { justify-content: space-between; }
+.ad-analytics-status:empty { margin: 0; }
+.ad-analytics-meta { color: var(--sub); font-size: .875rem; }
+.ad-analytics-results { min-width: 0; }
+.ad-analytics-results p { margin-block: 0; }
+.ad-analytics-panel { min-width: 0; padding-block-start: 16px; border-top: 1px solid var(--track); }
+.ad-analytics-panel h3 { margin-block: 0; }
+.ad-analytics-panel label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ad-analytics-panel .ad-table-wrap { width: 100%; }
+.ad-analytics-panel .ad-table td:first-child { overflow-wrap: anywhere; }
+.ad-analytics, .ad-analytics-results, .ad-analytics-panel { grid-template-columns: minmax(0, 1fr); }
+.ad-analytics-endpoints { min-width: 0; }

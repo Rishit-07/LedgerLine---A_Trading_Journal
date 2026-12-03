@@ -8,7 +8,7 @@ import './page.css';
 
 export const NAV = [
   ['/admin', 'Home'], ['/admin/users', 'Users'], ['/admin/mentors', 'Mentor verification'],
-  ['/admin/tickets', 'Support tickets'], ['/admin/chat', 'Message reports'], ['/admin/billing', 'Billing'], ['/admin/newsletter', 'Newsletter'], ['/admin/audit', 'Audit log'],
+  ['/admin/tickets', 'Support tickets'], ['/admin/chat', 'Message reports'], ['/admin/billing', 'Billing'], ['/admin/newsletter', 'Newsletter'], ['/admin/audit', 'Audit log'], ['/admin/analytics', 'Site analytics'],
 ];
 
 const screens = {
@@ -20,6 +20,7 @@ const screens = {
   '/admin/billing': () => import('../billing-admin/page.js').then((m) => m.billingAdminPage),
   '/admin/newsletter': () => import('../newsletter/admin.js').then((m) => m.newsletterAdminPage),
   '/admin/audit': () => import('./audit.js').then((m) => m.auditPage),
+  '/admin/analytics': () => import('./analytics.js').then((m) => m.analyticsPage),
 };
 
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -47,7 +48,7 @@ export async function renderAdminConsole(path, landing) {
   const { authenticatedRequest } = await import('../../auth.js');
   const request = (route, method, body) => authenticatedRequest(user, route, method, body);
   const screen = await screens[path]();
-  const endpoint = screen.endpoint;
+  const endpoint = screen.initialEndpoint?.() ?? screen.endpoint;
   let data;
   let failure;
   loading.textContent = 'Loading ' + screen.title + '…';

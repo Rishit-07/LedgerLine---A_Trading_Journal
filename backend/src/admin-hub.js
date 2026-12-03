@@ -5,6 +5,7 @@ import { send } from './http.js';
 import { GRACE_DAYS } from './billing-config.js';
 
 export const TOOLS = [
+  { key: 'analytics', title: 'Site analytics', detail: 'Page usage, endpoint errors and timing', href: '/admin/analytics' },
   { key: 'users', title: 'Users', detail: 'Every account, filter by plan, plan controls, notes', href: '/admin/users' },
   { key: 'billing', title: 'Billing', detail: 'Payments, orders to review, refunds', href: '/admin/billing' },
   { key: 'tickets', title: 'Support tickets', detail: 'Answer and resolve customer messages', href: '/admin/tickets' },
