@@ -91,7 +91,8 @@ function fillDashboard(page, data, name) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }).format(new Date()));
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = (data.displayName || name || '').trim().split(/\s+/)[0];
-  set('#dash-greeting', firstName ? greeting + ', ' + firstName + '.' : greeting + '.');
+  set('#dash-greeting', firstName ? greeting+',' : greeting+'.');
+  if(firstName) one('#dash-greeting').append(document.createElement('br'),firstName+'.');
   set('[data-dash-date]', `${date.format(new Date(data.day))} · IST`);
   const monthly = dashboardMonthResult(data.monthlyBooked);
   const result = one('[data-month-result]');
@@ -105,7 +106,8 @@ function fillDashboard(page, data, name) {
     : score.coverage < 100 ? `Of 100 · ${score.coverage}% of weights available` : 'Of 100 · Last 42 days');
   const scoreRing = one('.dash-score-ring');
   scoreRing.style.setProperty('--score-fill', (score?.value ?? 0) + '%');
-
+  if (score?.value != null) scoreRing.setAttribute('aria-label', 'Trader Score ' + score.value + ' out of 100');
+  else scoreRing.removeAttribute('aria-label');
   const lossBudget = `${number.format(data.dailyLoss)}R of ${data.dailyLossLimit}R used`;
   set('[data-loss-budget]', lossBudget);
   one('[data-loss-meter]').max = data.dailyLossLimit;

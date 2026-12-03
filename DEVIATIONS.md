@@ -201,5 +201,5 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - The reference's illustrated square and share sheet are adapted to LedgerLine's indigo palette and a candlestick illustration. The QR retains a plain white quiet zone and opens only the existing confirmation flow; system sharing targets depend on the device.
 
 ## Dashboard overview
-- The greeting, monthly result, and existing process metrics form a compact grid instead of floating over a dotted canvas. The monthly result uses signed semantic colors; the rest of the dashboard is unchanged.
+- The original dotted overview and floating cards are retained. The monthly result uses signed semantic colors.
 - The trading ticker below the overview uses private per-account metrics, with pause controls and a static scrollable strip for reduced-motion settings.

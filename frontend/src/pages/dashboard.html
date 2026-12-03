@@ -47,26 +47,15 @@
       <div class="dash-hero-copy">
         <p class="dash-label" data-dash-date></p>
         <h1 id="dash-greeting">Dashboard</h1>
-        <div class="n-in dash-month-summary">
-          <p class="dash-month-label">This month</p>
-          <p class="dash-month" data-month-result>—</p>
-          <p class="dash-muted" data-month-note></p>
-        </div>
+        <p class="dash-month-label">This month</p>
+        <p class="dash-month" data-month-result>—</p>
         <div class="dash-actions"><button class="btn btn-primary" type="button" data-log-trade><span aria-hidden="true">＋</span> Log a trade</button><a class="btn btn-secondary" href="#today">Review today</a></div>
+        <p class="dash-muted" data-month-note></p>
       </div>
       <div class="dash-hero-tiles">
-        <section class="n-out dash-score-tile" aria-labelledby="dash-score-title">
-          <div class="dash-score-copy"><h2 id="dash-score-title">Trader Score</h2><small data-hero-level></small><p class="dash-muted" data-score-detail></p></div>
-          <div class="dash-score-ring"><strong data-trader-score>—</strong></div>
-        </section>
-        <a class="btn btn-secondary dash-mini-tile dash-streak-badge" href="/streak" data-open-streak>
-          <svg class="dash-overview-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3c2 6-3 6-2 10 2 0 4-2 4-4 4 4 4 11-3 11-6 0-8-6-4-11 0 3 1 4 2 4-1-5 4-6 3-10Z"/></svg>
-          <span>Journal streak</span><strong data-streak>—</strong>
-        </a>
-        <div class="n-out dash-mini-tile">
-          <svg class="dash-overview-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/></svg>
-          <span>Rules followed</span><strong data-adherence>—</strong>
-        </div>
+        <section class="n-out dash-score-tile"><h2>Trader Score</h2><div class="dash-score-ring"><div><strong data-trader-score>—</strong><small data-hero-level></small></div></div><p class="dash-muted" data-score-detail></p></section>
+        <a class="btn btn-secondary dash-mini-tile dash-streak-badge" href="/streak" data-open-streak><strong data-streak>—</strong><span>Journal streak</span></a>
+        <div class="n-out dash-mini-tile"><strong data-adherence>—</strong><span>Rules followed</span></div>
       </div>
     </section>
     <section class="dash-ticker" data-dash-ticker hidden aria-label="Your trading activity">
