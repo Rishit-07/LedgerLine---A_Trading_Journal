@@ -2,7 +2,7 @@ import { localDay } from './streak-logic.js';
 import { createStreakStore } from './streak-store.js';
 import { branded } from './email-layout.js';
 
-export const streakReminder = 'Log or review one trade, or note a rest day. Your streak is safe until midnight.';
+export const streakReminder = 'Journal one trade, or note a rest day. Your streak is safe until midnight.';
 
 async function sendReminder(config, email, idempotencyKey) {
   const message = {

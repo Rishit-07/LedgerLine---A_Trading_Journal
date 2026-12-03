@@ -18,7 +18,7 @@ test('Community unavailable fallback is explicit and requires a current onboarde
     if (sql.includes('FROM user_profile')) return args[0] === 'new' ? [] : [{uid:args[0], name:'Viewer', avatar:null}];
     assert.fail('A gated endpoint queried unmigrated feed tables');
   });
-  assert.deepEqual(await store.list('member'), { available:false, mediaEnabled:false, viewer:{uid:'member',name:'Viewer',avatar:null},posts:[],page:1,hasMore:false });
+  assert.deepEqual(await store.list('member'), { available:false, mediaEnabled:false, socialEnabled:false, viewer:{uid:'member',name:'Viewer',avatar:null},posts:[],page:1,hasMore:false });
   assert.deepEqual(await store.thread('member', randomUUID(), '2'), {available:false,post:null,replies:[],replyPage:2,hasMoreReplies:false});
   await assert.rejects(store.media('member',randomUUID()), {status:404});
   await assert.rejects(store.change('member',testPost), {status:409});

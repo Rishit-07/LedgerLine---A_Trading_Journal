@@ -2,10 +2,11 @@ import {node,button} from '../../pages/workspace-ui.js';
 
 const photoTypes=['image/jpeg','image/png','image/webp'];
 const videoTypes=['video/mp4','video/webm'];
-const typesFor=kind=>kind==='video'?videoTypes:photoTypes;
-const bytesFor=kind=>(kind==='video'?3:2)*1024*1024;
+const documentTypes=['application/pdf'];
+const typesFor=kind=>kind==='video'?videoTypes:kind==='document'?documentTypes:photoTypes;
+const bytesFor=kind=>(kind==='video'||kind==='document'?3:2)*1024*1024;
 export const uploadAccept=kind=>typesFor(kind).join(',');
-const hintFor=kind=>kind==='video'?'Choose an MP4 or WebM under 3 MB.':'Choose a JPEG, PNG or WebP under 2 MB.';
+const hintFor=kind=>kind==='video'?'Choose an MP4 or WebM under 3 MB.':kind==='document'?'Choose a PDF under 3 MB.':'Choose a JPEG, PNG or WebP under 2 MB.';
 
 export function fileProblem(file,kind){
   if(!file||!typesFor(kind).includes(file.type)||!file.size||file.size>bytesFor(kind))return hintFor(kind);
@@ -35,8 +36,9 @@ export function filePreview(input,preview,status,kind,alt){
     const file=input.files[0];if(!file)return;
     const problem=fileProblem(file,kind);
     if(problem){input.setCustomValidity(problem);status.textContent=problem;return;}
+    status.textContent=file.name+(kind==='document'?' · '+(file.size/1048576).toFixed(1)+' MB':'');
+    if(kind==='document')return;
     previous=URL.createObjectURL(file);preview.append(mediaElement(kind,previous,alt));
-    status.textContent=file.name;
   };
   input.accept=uploadAccept(kind);
   input.addEventListener('change',paint);

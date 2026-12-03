@@ -13,6 +13,7 @@ const paths={
   question:'M21 11.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0zM10 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5m0 3h.01',
   photo:'M4 5h16v14H4zM4 15l5-5 4 4 3-3 4 4M15 8h.01',
   video:'M4 5h16v14H4zM10 9l5 3-5 3z',
+  document:'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6m-6 3h6',
 };
 const icon=key=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
 const tabsMarkup=Object.keys(modeLabels).map(mode=>`<button class="btn btn-secondary" type="button" role="tab" id="community-compose-tab-${mode}" aria-controls="community-compose-${mode}" aria-selected="false" tabindex="-1" data-gc-mode="${mode}">${icon(mode)}${modeLabels[mode]}</button>`).join('');
@@ -32,8 +33,8 @@ export const communityComposerDialog=`<dialog class="gc-dialog n-out" data-gc-di
   <div class="gc-tabs" role="tablist" aria-label="Community post format">${tabsMarkup}</div>
   <div class="gc-author"><span data-gc-avatar></span><div><strong data-gc-author-name>LedgerLine member</strong><p class="gc-audience">Posting to the LedgerLine community, not to a club.</p></div></div>
   ${tabPanel('post',`<label>Post text<textarea name="body" required maxlength="4000" rows="5" placeholder="What did you learn that another trader could use?"></textarea></label>
-    <p class="gc-count" data-gc-count></p><div class="gc-attach-actions" data-gc-media-choice hidden><button class="btn btn-secondary" type="button" data-gc-pick="photo">${icon('photo')} Add photo</button><button class="btn btn-secondary" type="button" data-gc-pick="video">${icon('video')} Add video</button></div>
-    ${upload('sr-only','Choose photo','photo')}${upload('sr-only','Choose video','video')}`)}
+    <p class="gc-count" data-gc-count></p><div class="gc-attach-actions" data-gc-media-choice hidden><button class="btn btn-secondary" type="button" data-gc-pick="photo">${icon('photo')} Add photo</button><button class="btn btn-secondary" type="button" data-gc-pick="video">${icon('video')} Add video</button><button class="btn btn-secondary" type="button" data-gc-pick="document">${icon('document')} Add PDF</button></div>
+    ${upload('sr-only','Choose photo','photo')}${upload('sr-only','Choose video','video')}${upload('sr-only','Choose PDF','document')}`)}
   ${tabPanel('blog',` ${upload('gc-dropzone','Add a 16:9 cover image (optional)','photo')}
     <label>Headline<input name="title" required maxlength="120" placeholder="e.g. What changed when I reviewed every trade" /></label>
     <label>Subtitle <span>(optional)</span><input name="subtitle" maxlength="200" placeholder="Summarize the main takeaway in one sentence" /></label>
@@ -48,13 +49,13 @@ export function bindCommunityComposer(page,{request,onPublished}){
   const strip=page.querySelector('[data-gc-strip]'),dialog=page.querySelector('[data-gc-dialog]');
   const panels=[...dialog.querySelectorAll('[data-gc-panel]')],tabs=[...dialog.querySelectorAll('[data-gc-mode]')];
   const openers=[...strip.querySelectorAll('[data-gc-open]')];
-  let kind='post',busy=false,enabled=false,mediaEnabled=false,trigger;
+  let kind='post',busy=false,enabled=false,mediaEnabled=false,socialEnabled=false,trigger;
   const fileGroups=new Map();
 
   for(const input of dialog.querySelectorAll('[data-gc-file]')){
     const group=input.closest('[data-gc-upload]'),format=input.dataset.gcFile;
     const preview=group.querySelector('[data-gc-preview]'),remove=group.querySelector('[data-gc-remove]');
-    const controller=filePreview(input,preview,group.querySelector('[data-gc-media-status]'),format,format==='photo'?'Selected image preview':'Selected video preview');
+    const controller=filePreview(input,preview,group.querySelector('[data-gc-media-status]'),format,format==='photo'?'Selected image preview':format==='video'?'Selected video preview':'Selected document');
     fileGroups.set(input,{group,controller,remove});
     input.addEventListener('change',()=>{
       remove.hidden=!input.files.length;
@@ -81,6 +82,7 @@ export function bindCommunityComposer(page,{request,onPublished}){
     const blog=dialog.querySelector('[data-gc-panel=blog] [data-gc-upload]');
     blog.hidden=!mediaEnabled;
     dialog.querySelector('[data-gc-media-choice]').hidden=!mediaEnabled;
+    const docPick=dialog.querySelector('[data-gc-pick=document]');if(docPick)docPick.hidden=!socialEnabled;
     for(const [input,{group}] of fileGroups){
       input.disabled=!mediaEnabled;
       if(input.closest('[data-gc-panel]').dataset.gcPanel==='post')group.hidden=!mediaEnabled||!input.files.length;
@@ -148,7 +150,7 @@ export function bindCommunityComposer(page,{request,onPublished}){
         if(subtitle)payload.subtitle=subtitle;
         if(values.get('topic'))payload.topic=values.get('topic');
         const file=mediaEnabled&&[...form.querySelectorAll('[data-gc-file]')].find(input=>input.files.length);
-        if(file){payload.mediaKind=file.dataset.gcFile;payload.media=await encodeUpload(file.files[0],payload.mediaKind);}
+        if(file){payload.mediaKind=file.dataset.gcFile;payload.media=await encodeUpload(file.files[0],payload.mediaKind);if(payload.mediaKind==='document')payload.fileName=file.files[0].name;}
         const result=await request('/api/community-feed','POST',payload);
         id=result?.id;
       }catch(error){
@@ -172,6 +174,7 @@ export function bindCommunityComposer(page,{request,onPublished}){
     setAvailability(options){
       enabled=Boolean(options?.enabled);
       mediaEnabled=enabled&&Boolean(options?.mediaEnabled);
+      socialEnabled=mediaEnabled&&Boolean(options?.socialEnabled);
       paintAvailability();
     },
     setViewer(name,avatar){

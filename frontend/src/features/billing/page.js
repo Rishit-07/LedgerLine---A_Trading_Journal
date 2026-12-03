@@ -74,7 +74,7 @@ export const billing={
   function paint(){
    choices(el('period'),[['monthly','Monthly'],['yearly','Yearly · 2 months free']],term,termChange);
    const cards=Object.entries(labels).map(([key,label])=>{
-    const card=node('article','','ws-card n-out bill-plan');card.dataset.selected=String(key===plan);
+    const card=node('article','','ws-card n-out bill-plan');card.dataset.selected=String(key===plan);card.dataset.plan=key;
     const head=node('header');head.append(node('h2',label));if(key!=='free')head.append(node('small',key==='pro'?'Most chosen':'Verified mentors only'));
     const quote=price(key,term==='monthly'?1:12),intro=key!=='free'&&quote.intro;
     if(intro){const deal=node('div','','bill-deal'),was=node('s',money(quote.full),'bill-was');deal.append(was,node('span',(quote.reward?data.discount.percent:30)+'% off','bill-off'));card.append(head,deal);}else card.append(head);

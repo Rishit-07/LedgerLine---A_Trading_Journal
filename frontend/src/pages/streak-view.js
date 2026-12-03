@@ -3,7 +3,7 @@ import { shareBadge } from '../features/rewards/share.js';
 import './streak.css';
 import { mountInline, mountDeclared } from '../features/ledger-bot/index.js';
 
-export const streakRule = 'Log or review a trade, or note that you sat out. A scheduled market closure protects an active streak.';
+export const streakRule = 'Journal a trade, or note that you sat out. Logging a trade alone does not count. A scheduled market closure protects an active streak.';
 export const badgeMarkup = `
   <dialog class="n-out streak-badge-dialog" data-streak-badge aria-labelledby="streak-badge-title">
     <span data-ledger="cheer" data-size="130" data-decor></span>
@@ -26,7 +26,7 @@ export function stateMessage(state) {
   if (state.kindToday === 'rest') return 'Rest day logged. You kept your streak going!';
   if (state.skippedToday) return 'A rule was skipped. Your streak still counts.';
   if (state.todayCounted) return 'Yay, today counts! Keep it going.';
-  if (!state.current) return 'Log or review a trade to start a new streak.';
+  if (!state.current) return 'Journal a trade to start a new streak.';
   return 'Your streak is safe until midnight.';
 }
 

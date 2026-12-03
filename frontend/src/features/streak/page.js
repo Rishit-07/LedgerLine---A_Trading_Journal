@@ -112,7 +112,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
     const col=(first+d-1)%7,kind=kinds.get(ymd(view.y,view.m,d)),cell=node('span',String(d),'sk-day');
     if(kind){cell.classList.add('sk-on','sk-'+kind);
      if(!(col>0&&d>1&&counted(d-1)))cell.classList.add('sk-start');if(!(col<6&&d<len&&counted(d+1)))cell.classList.add('sk-end');
-     cell.setAttribute('aria-label',d+' '+MONTHS[view.m]+': '+({trade:'trade logged',review:'trade reviewed',rest:'rest day',freeze:'market closed, streak protected'}[kind]));}
+     cell.setAttribute('aria-label',d+' '+MONTHS[view.m]+': '+({trade:'trade journaled',review:'trade journaled',rest:'rest day',freeze:'market closed, streak protected'}[kind]));}
     if(ymd(view.y,view.m,d)===state.today)cell.classList.add('sk-today');
     grid.append(cell);
    }
@@ -139,7 +139,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
    mileCard.append(links);
    countCard.replaceChildren(node('h3','What counts toward your streak'));
    const ul=node('ul','','sk-checks');
-   for(const t of ['You log a trade on the day','You review a past trade on the day','You log a rest day when you sit out','A scheduled market closure keeps an active streak safe','Badges, certificates and rewards need real journaling: at least 40% of a milestone\u2019s days must be a logged or reviewed trade. Rest days alone do not earn them.'])ul.append(node('li',t));
+   for(const t of ['You journal a trade on the day: save a review, a note or your mood on it','Logging a trade on its own does not count until you journal it','You log a rest day when you sit out','A scheduled market closure keeps an active streak safe','Badges, certificates and rewards need real journaling: at least 40% of a milestone\u2019s days must have a journaled trade. Rest days alone do not earn them.'])ul.append(node('li',t));
    countCard.append(ul);
   }
 

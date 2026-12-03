@@ -51,6 +51,8 @@ export function calculateStreak({ today, activity, isClosed = () => false }) {
   for (let day = first; day && day <= today; day = shiftDay(day, 1)) {
     const entries = actual.get(day);
     let kind = entries?.kind;
+    // Logging a trade alone does not keep a streak. The day counts once a trade is journaled (reviewed), or as a rest day.
+    if (kind === 'trade' && !entries.reviews) kind = undefined;
     if (!kind && day === today) break;
     if (!kind && current && isClosed(day)) kind = 'rest';
     if (!kind && current && lastKind !== 'freeze' && freezes) {

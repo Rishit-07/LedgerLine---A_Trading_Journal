@@ -84,6 +84,19 @@ function webm(bytes) {
   return webmType&&at===end;
 }
 
+// Documents are PDF only, stored as-is and only ever offered as a download. Anything that can run or launch something is refused.
+function pdf(bytes) {
+  if(bytes.length<64||bytes.toString('latin1',0,5)!=='%PDF-')return false;
+  const text=bytes.toString('latin1');
+  if(!text.slice(-2048).includes('%%EOF'))return false;
+  if(/\/(?:JavaScript|JS|Launch|EmbeddedFile|OpenAction|AA|RichMedia|XFA|SubmitForm|ImportData)(?![A-Za-z0-9])/.test(text))return false;
+  return !/\/[A-Za-z]*#[0-9A-Fa-f]{2}/.test(text);
+}
+export function cleanFileName(value) {
+  const base=String(value??'').split(/[\\/]/).pop().replace(/[^\w .()+-]/g,'').trim().slice(0,100);
+  return /\.pdf$/i.test(base)&&base.length>4?base:'document.pdf';
+}
+
 // The server never serves the original image bytes, and only serves videos as allow-listed MIME over authenticated JSON.
 export async function prepareClubUploads(input) {
   const {action,format,banner,media}=input;
@@ -92,6 +105,11 @@ export async function prepareClubUploads(input) {
     return {...input,banner:banner===null?null:await normalizedImage(banner,true)};
   }
   if(action==='discussion'&&format==='photo')return {...input,media:await normalizedImage(media,false)};
+  if(action==='discussion'&&format==='document'){
+    const bytes=decode(media,3*MiB);
+    if(!pdf(bytes))invalid('Choose a valid PDF without scripts or embedded files.');
+    return {...input,media:{type:'application/pdf',bytes}};
+  }
   if(action==='discussion'&&format==='video'){
     const bytes=decode(media,3*MiB);
     const type=mp4(bytes)?'video/mp4':webm(bytes)?'video/webm':null;

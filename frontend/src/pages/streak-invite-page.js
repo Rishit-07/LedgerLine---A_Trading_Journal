@@ -18,7 +18,7 @@ const markup = `
         <span class="invite-tally" data-ledger="cheer" data-size="122" data-decor></span>
         <section data-invite-greeting>
           <h1>You’ve been invited to streak together.</h1>
-          <p>Connect with a friend and keep each other on track. Logging a trade, reviewing one, or taking a rest day can all count.</p>
+          <p>Connect with a friend and keep each other on track. Journaling a trade or taking a rest day counts for the day.</p>
         </section>
       </div>
       <div class="invite-actions">

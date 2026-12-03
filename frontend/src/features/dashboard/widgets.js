@@ -56,7 +56,7 @@ const signedR = (v) => `${v > 0 ? '+' : ''}${number.format(v)}R`;
 const COMPACT = {
   streak(body, data, size) {
     body.append(figure(String(data.streak ?? 0), data.streak === 1 ? 'day streak' : 'day streak'));
-    if (size !== 'S') { body.append(el('p', 'dw-line', 'A day counts when you log and follow your rules.')); body.append(link('/streak', 'Open streak page')); }
+    if (size !== 'S') { body.append(el('p', 'dw-line', 'A day counts when you journal a trade. Following your rules earns bonus points.')); body.append(link('/streak', 'Open streak page')); }
   },
   plan(body, data, size) {
     const plan = data.plan;
@@ -133,7 +133,7 @@ function note(d) {
   if (!d.plan || !d.plan.locked) return ['Your plan for today is not locked.', 'Write the plan and lock it before your first trade. That is the habit your streak rests on.'];
   if (d.rulesFollowed != null && d.rulesFollowed < 70) return [`You followed ${number.format(d.rulesFollowed)}% of your rules.`, 'Pick the one you break most and tick it before every entry today.'];
   if ((d.streak ?? 0) > 0) return [`${d.streak}-day streak, and today’s plan is locked.`, 'Keep the next trade the same as the last clean one. Nothing new today.'];
-  return ['Your plan is locked.', 'Log a trade and keep your rules to start a streak.'];
+  return ['Your plan is locked.', 'Journal your first trade to start a streak. Logging alone does not count.'];
 }
 function figure(big, unit, small) { const f = el('div', 'dw-fig'); f.append(el('strong', small ? 'is-text' : '', big), el('span', '', unit)); return f; }
 function link(href, text) { const a = el('a', 'dash-card-link', text); a.href = href; return a; }

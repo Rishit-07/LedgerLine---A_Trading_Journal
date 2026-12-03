@@ -95,12 +95,18 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
     }),
     journalNote: endpoint(async ({uid}, {tradeId,note}) => {
       if (typeof note !== 'string' || note.length>1000) throw new StreakError(400,'Keep the review note under 1,000 characters.');
-      const { rows } = await pool.query(`INSERT INTO journal_entries (user_id,trade_id,date,note,tags)
-        SELECT user_id,id,(opened_at AT TIME ZONE 'Asia/Kolkata')::date,$3,ARRAY['review'] FROM trades WHERE user_id=$1 AND id=$2
-        ON CONFLICT (user_id,trade_id) WHERE tags @> ARRAY['review']::text[] DO UPDATE SET note=excluded.note RETURNING note`,
-      [uid,requiredId(tradeId),note.trim()]);
-      if (!rows.length) throw new StreakError(404,'Trade unavailable.');
-      return rows[0];
+      // Writing a review note is journaling the trade, so it counts for the streak.
+      const { result, streak } = await recomputeStreak(uid, async (db, profile, now) => {
+        const id = requiredId(tradeId), text = note.trim();
+        const { rows } = await db.query(`INSERT INTO journal_entries (user_id,trade_id,date,note,tags)
+          SELECT user_id,id,(opened_at AT TIME ZONE $4)::date,$3,ARRAY['review'] FROM trades WHERE user_id=$1 AND id=$2
+          ON CONFLICT (user_id,trade_id) WHERE tags @> ARRAY['review']::text[] DO UPDATE SET note=excluded.note RETURNING note`,
+        [uid,id,text,profile.timezone]);
+        if (!rows.length) throw new StreakError(404,'Trade unavailable.');
+        if (text) await db.query('UPDATE trades SET reviewed_at=coalesce(reviewed_at,$3) WHERE user_id=$1 AND id=$2',[uid,id,now]);
+        return rows[0];
+      });
+      return { ...result, streak };
     },true),
     inboxReview: endpoint(({uid},{tradeId,setup,mood}) => {
       if ((setup !== undefined && (typeof setup !== 'string' || setup.length > 100)) ||

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateStreak, localDay, normalizeTradeTime, scoreBattle, shiftDay } from '../src/streak-logic.js';
 
-const trade = (day, extra = {}) => ({ day, kind: 'trade', ...extra });
+const trade = (day, extra = {}) => ({ day, kind: 'trade', reviews: 1, ...extra });
 
 test('a new account has no streak, best, or XP even when its markets are closed', () => {
   const state = calculateStreak({ today: '2026-11-22', activity: [], isClosed: () => true });
@@ -60,13 +60,14 @@ test('automatic closures continue an existing run while manual rest and review c
 
 test('XP counts each date once, awards every distinct review, and ignores profitability', () => {
   const activity = [
-    trade('2026-11-20', { checks: 3, kept: 3, profit: -500 }),
+    trade('2026-11-20', { reviews: 0, checks: 3, kept: 3, profit: -500 }),
     { day: '2026-11-20', kind: 'review', reviews: 2 },
     { day: '2026-11-20', kind: 'rest' },
-    trade('2026-11-21', { checks: 2, kept: 1, profit: 900 }),
+    trade('2026-11-21', { reviews: 0, checks: 2, kept: 1, profit: 900 }),
+    { day: '2026-11-21', kind: 'review', reviews: 1 },
   ];
   const state = calculateStreak({ today: '2026-11-21', activity });
-  assert.equal(state.xp, 50);
+  assert.equal(state.xp, 55);
   assert.equal(state.current, 2);
   assert.equal(state.perfectBest, 1);
   assert.equal(state.kindToday, 'trade');
@@ -95,4 +96,13 @@ test('rest-day-only streaks earn no milestones, real journaling does', () => {
   assert.deepEqual(earnedMilestones(30, 12), [7, 14, 30]);
   assert.equal(activeDaysNeeded(100), 40);
   assert.deepEqual(earnedMilestones(14, 20), [7, 14]);
+});
+
+test('logging a trade alone does not count; journaling it does', () => {
+  const logged = calculateStreak({ today: '2026-11-21', activity: [{ day: '2026-11-21', kind: 'trade', reviews: 0, checks: 2, kept: 2 }] });
+  assert.deepEqual([logged.current, logged.todayCounted, logged.kindToday], [0, false, null]);
+  const journaled = calculateStreak({ today: '2026-11-21', activity: [{ day: '2026-11-21', kind: 'trade', reviews: 0, checks: 2, kept: 2 }, { day: '2026-11-21', kind: 'review', reviews: 1 }] });
+  assert.deepEqual([journaled.current, journaled.todayCounted], [1, true]);
+  const gap = calculateStreak({ today: '2026-11-22', activity: [{ day: '2026-11-20', kind: 'review', reviews: 1 }, { day: '2026-11-21', kind: 'trade', reviews: 0, checks: 1, kept: 1 }, { day: '2026-11-22', kind: 'review', reviews: 1 }] });
+  assert.equal(gap.days.find((d) => d.day === '2026-11-21').kind, 'freeze', 'an unjournaled day is a miss, covered here by the one stored freeze');
 });

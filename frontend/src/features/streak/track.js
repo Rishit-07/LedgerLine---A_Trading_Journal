@@ -30,7 +30,7 @@ export function milestoneTrack({current=0,best=0,earnedDays=null,activeDays=null
   return list;
 }
 
-const needText=(days,active)=>{const need=Math.ceil(days*0.4);return active==null?'Streak reached. Log or review more trades to earn it':'Streak reached. Log or review '+Math.max(1,need-active)+' more trades to earn it';};
+const needText=(days,active)=>{const need=Math.ceil(days*0.4);return active==null?'Streak reached. Journal more trades to earn it':'Streak reached. Journal '+Math.max(1,need-active)+' more trades to earn it';};
 const when=(v)=>new Date(v).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
 
 /** The short label under each milestone that carries a reward, from the rewards rule the server sends. */

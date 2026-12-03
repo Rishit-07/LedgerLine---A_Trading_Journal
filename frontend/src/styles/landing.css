@@ -1315,3 +1315,32 @@
 @keyframes lp-roll { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-width: 960px) { .lp-plans { grid-template-columns: 1fr; max-width: 520px; } .lp-plan-blurb, .lp-plan-note { min-height: 0; } }
 @media (prefers-reduced-motion: reduce) { .lp-plan-hot::after { animation: none; } .lp-plan.in:hover { transform: none; } .lp-amt.roll { animation: none; } .lp-plan li::before { transition: none; } }
+
+/* Pricing: Pro is the featured plan. Raised, filled with the accent, white text; Free and Mentor stay flat. */
+@media (min-width: 961px) {
+  .lp-plans { align-items: stretch; gap: 0; max-width: 1080px; margin-inline: auto; }
+  .lp-plan:not(.lp-plan-hot) { background: var(--bg); box-shadow: none; border: 1px solid var(--track); padding-block: 36px; }
+  .lp-plan:not(.lp-plan-hot):first-child { border-radius: 32px 0 0 32px; border-right: 0; }
+  .lp-plan:not(.lp-plan-hot):last-child { border-radius: 0 32px 32px 0; border-left: 0; }
+  .lp-plan-hot { z-index: 1; padding-block: 56px; margin-block: -20px; }
+}
+.lp-plan-hot { background: linear-gradient(160deg, color-mix(in srgb, var(--acc) 82%, #fff) 0%, var(--acc) 55%, color-mix(in srgb, var(--acc) 80%, #000) 100%); color: #fff; border: 0; box-shadow: 0 28px 50px -18px color-mix(in srgb, var(--acc) 60%, transparent); }
+.lp-plan-hot::after { display: none; }
+.lp-plan-hot h3, .lp-plan-hot .lp-price, .lp-plan-hot .lp-plan-blurb, .lp-plan-hot .lp-plan-note, .lp-plan-hot li { color: #fff; }
+.lp-plan-hot .lp-plan-blurb, .lp-plan-hot .lp-plan-note { opacity: 0.86; }
+.lp-plan-hot .lp-plan-tag { background: rgb(255 255 255 / 0.22); color: #fff; }
+.lp-plan-hot li::before { color: #fff; }
+.lp-plan-hot .btn-primary { background: #fff; color: var(--acc); box-shadow: none; }
+.lp-plan:not(.lp-plan-hot) .lp-plan-tag { background: var(--track); color: var(--ink); }
+@media (max-width: 960px) { .lp-plan:not(.lp-plan-hot) { background: var(--bg); box-shadow: none; border: 1px solid var(--track); } }
+
+/* Pricing motion: a slow light sweep and glow on Pro, a pop on its tag, a lift on the flat cards. */
+.lp-plan-hot { overflow: hidden; animation: lp-glow 4.5s ease-in-out infinite; }
+.lp-plan-hot::after { display: block; inset: 0; border: 0; border-radius: inherit; mask: none; -webkit-mask: none; background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.22) 50%, transparent 65%); background-size: 250% 100%; background-position: 160% 0; animation: lp-sweep 5.5s ease-in-out 1.2s infinite; }
+.lp-plan-hot .lp-plan-tag { animation: lp-pop 0.7s 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.lp-plan:not(.lp-plan-hot) { transition: transform 0.35s ease, border-color 0.35s ease; }
+.lp-plan:not(.lp-plan-hot):hover { border-color: var(--acc); }
+@keyframes lp-sweep { 0% { background-position: 160% 0; } 55%, 100% { background-position: -60% 0; } }
+@keyframes lp-glow { 0%, 100% { box-shadow: 0 28px 50px -18px color-mix(in srgb, var(--acc) 55%, transparent); } 50% { box-shadow: 0 34px 64px -14px color-mix(in srgb, var(--acc) 80%, transparent); } }
+@keyframes lp-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lp-plan-hot, .lp-plan-hot::after, .lp-plan-hot .lp-plan-tag { animation: none; } }
