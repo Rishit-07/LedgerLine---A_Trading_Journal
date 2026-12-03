@@ -79,6 +79,12 @@
   font-size: 0.875rem;
   margin: 10px 0 0;
 }
+.legal-heading [data-legal-summary] {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--sub);
+}
+.legal-heading .legal-date { margin-top: 6px; }
 .legal-tabs {
   position: relative;
   display: grid;

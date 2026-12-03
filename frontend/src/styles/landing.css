@@ -244,6 +244,35 @@
   color: var(--sub);
   width: max-content;
 }
+.lp-process {
+  --d: 1s;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  align-self: start;
+  margin: 26px 0 0;
+  padding: 14px 0 0;
+  list-style: none;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.lp-process li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--sub);
+  font: 650 13px/1.4 var(--font-sans);
+}
+.lp-process svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--acc);
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#landing .lp-chip { width: fit-content; max-width: 100%; }
 .lp-h1 {
   margin: 26px 0 0;
   font: 700 clamp(40px, 4.3vw, 62px)/1.06 var(--font-sans);
