@@ -62,7 +62,8 @@ export function classify(payment, orderId, expectedCents) {
     const price = Number(payment.price_amount), paid = Number(payment.actually_paid), due = Number(payment.pay_amount);
     if (String(payment.price_currency ?? '').toLowerCase() !== 'usd' || !Number.isFinite(price) || Math.round(price * 100) !== expectedCents) return { state: 'needs_review', note: 'Payment price does not match the order.' };
     if (Number.isFinite(paid) && Number.isFinite(due) && due > 0 && paid < due) return { state: 'needs_review', note: 'Paid less than the amount due.' };
-    return { state: 'paid' };
+    const coin = String(payment.pay_currency ?? '').toUpperCase().slice(0, 12);
+    return { state: 'paid', paid: Number.isFinite(paid) && coin ? `${paid} ${coin}` : null };
   }
   if (status === 'waiting') return { state: 'waiting' };
   if (['confirming', 'confirmed', 'sending'].includes(status)) return { state: 'confirming' };

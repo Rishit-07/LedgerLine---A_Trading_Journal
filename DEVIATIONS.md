@@ -14,7 +14,7 @@ Things built differently from the design boards, or not built. Each needs your d
 
 ## Billing
 - Crypto only, through NOWPayments (changed from CoinPayments on your instruction). Razorpay (UPI, card, net banking) and the old crypto provider were removed on your instruction.
-- Prices are USD and were raised a little from the sample: Pro $5.99 / $59, Mentor $17.99 / $179, intro $2.99 / $8.99. The intro price is for one-month purchases only.
+- Prices are USD and were raised a little from the sample: Pro $10 / $59, Mentor $17.99 / $179, intro $7 / $12.59. The intro price is for one-month purchases only.
 - The invoice request, the update signature check and the payment lookup follow NOWPayments' public guides and are tested with a pretend NOWPayments, but have not run against a real or sandbox account. Run a sandbox payment for each plan first (docs/billing-nowpayments.md).
 - NOWPayments holds paid funds in its own balance until it pays out to the wallet you set. Ledgerline never holds or sees wallet keys. Check NOWPayments' current fees and payout rules in its dashboard.
 - The billing intro card is matt black with champagne accents instead of the pink and blue gradient.

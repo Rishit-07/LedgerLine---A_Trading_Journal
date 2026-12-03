@@ -56,8 +56,10 @@ export const billingAdminPage = {
       const stats = node('div', '', 'ws-stats');
       for (const [label, value, detail] of [
         ['Paid, last 30 days', String(t.paid_30d), usd(t.paid_30d_cents)],
+        ['Paid, all time', String(t.paid_all), usd(t.paid_all_cents)],
+        ['Waiting for payment', String(t.open_orders), 'Started in the last 2 days'],
         ['Needs review', String(t.needs_review), 'Orders to check by hand'],
-        ['Refunds owed', String(t.refunds_owed), usd(t.refunds_owed_cents)],
+        ['Returns owed', String(t.refunds_owed), usd(t.refunds_owed_cents) + ' · sent so far ' + usd(t.refunds_sent_cents)],
       ]) {
         const item = node('div', '', 'n-in ws-stat');
         item.append(node('span', label), node('strong', value), node('small', detail));
@@ -70,7 +72,7 @@ export const billingAdminPage = {
       const go = () => { query = search.value.trim(); pageNumber = 1; list().catch(fail); };
       search.addEventListener('keydown', (event) => { if (event.key === 'Enter') go(); });
       const bar = node('div', '', 'btn-row');
-      for (const [value, label] of [['all', 'All'], ['paid', 'Paid'], ['review', 'Needs review'], ['refunded', 'Refunded']]) {
+      for (const [value, label] of [['all', 'All'], ['paid', 'Paid'], ['open', 'Waiting'], ['review', 'Needs review'], ['refunded', 'Returns']]) {
         const b = button(label, () => { filter = value; pageNumber = 1; list().catch(fail); });
         if (filter === value) b.setAttribute('aria-pressed', 'true');
         bar.append(b);
@@ -108,8 +110,8 @@ export const billingAdminPage = {
       })), pagination('payments', pageNumber, data.paymentCount, n => { pageNumber = n; list().catch(fail); }));
 
       const owed = data.refunds.filter((r) => r.status === 'owed');
-      root.append(node('h3', `Refunds owed (${t.refunds_owed})`));
-      if (!owed.length) root.append(node('p', 'Nothing owed.', 'ws-empty'));
+      root.append(node('h3', `Returns owed (${t.refunds_owed})`));
+      if (!owed.length) root.append(node('p', 'No returns are waiting. A return is money you owe back to a customer; it appears here after you record a refund on a paid order.', 'ws-empty'));
       if (owed.length) root.append(table(['Account','Amount','Reason','Wallet','Order'], owed.map(r => [
         r.email ?? r.recipient ?? '—', usd(r.amount_usd_cents), reasonLabel[r.reason] ?? r.reason,
         r.refund_to ? 'Address on file' : 'Address needed', openOrder(r.checkout_id),
@@ -121,7 +123,16 @@ export const billingAdminPage = {
       const { order, events, refunds } = await request(path + '?order=' + encodeURIComponent(id), 'GET');
       root.replaceChildren(actionIcon(button('Back to payments', () => list().catch(fail)), 'previous'), node('h2', `${order.plan} ${order.months}m · ${usd(order.price_usd_cents)}`));
       root.append(node('p', `${order.email ?? order.user_id} · ${stateLabel[order.payment_state] ?? order.payment_state} · opened ${when(order.created_at)} · access to ${when(order.paid_until)}`));
-      root.append(node('p', 'Order ' + order.id, 'ws-empty'));
+      const facts = node('div', '', 'n-in ws-stat');
+      for (const line of [
+        'Order ' + order.id,
+        'Account ' + order.user_id,
+        order.provider_payment_id ? 'NOWPayments payment ' + order.provider_payment_id : 'No payment has been made on this checkout yet',
+        order.provider_ref ? 'NOWPayments invoice ' + order.provider_ref : null,
+        order.intro_months > 0 ? 'Second-payment 30% off applied' : null,
+        order.invoice_id ? 'Receipt LL-' + String(order.invoice_id).padStart(6, '0') : null,
+      ].filter(Boolean)) facts.append(node('small', line));
+      root.append(facts);
 
       if (order.needs_review) {
         const box = node('div', '', 'n-in ws-stat');

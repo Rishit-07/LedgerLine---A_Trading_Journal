@@ -2,7 +2,7 @@
    The prices below must match backend/src/billing-config.js (a backend test checks this). */
 const PRICES = {
   free: { monthly: 0, yearly: 0 },
-  pro: { monthly: 5.99, yearly: 59, intro: 4.19 },
+  pro: { monthly: 10, yearly: 59, intro: 7 },
   mentor: { monthly: 17.99, yearly: 179, intro: 12.59 },
 };
 const money = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));

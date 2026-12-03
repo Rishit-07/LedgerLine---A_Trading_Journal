@@ -28,11 +28,15 @@ export function createBillingAdminApi(pool, { authenticate, now = () => new Date
     const offset = key => (Math.min(2147483647, Math.max(1, parseInt(query.get(key), 10) || 1)) - 1) * size;
     const q = clean(query.get('q'), 80);
     const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
-    const filter = ['all', 'paid', 'review', 'refunded'].includes(query.get('filter')) ? query.get('filter') : 'all';
+    const filter = ['all', 'paid', 'open', 'review', 'refunded'].includes(query.get('filter')) ? query.get('filter') : 'all';
     const [totals, payments, refunds] = await Promise.all([
       pool.query(`SELECT
           (SELECT count(*) FROM report_checkouts WHERE payment_state='paid' AND created_at > now() - interval '30 days')::int paid_30d,
           (SELECT coalesce(sum(price_usd_cents),0) FROM report_checkouts WHERE payment_state='paid' AND created_at > now() - interval '30 days')::int paid_30d_cents,
+          (SELECT count(*) FROM report_checkouts WHERE payment_state='paid')::int paid_all,
+          (SELECT coalesce(sum(price_usd_cents),0) FROM report_checkouts WHERE payment_state='paid')::int paid_all_cents,
+          (SELECT coalesce(sum(amount_usd_cents),0) FROM billing_refunds WHERE status='sent')::int refunds_sent_cents,
+          (SELECT count(*) FROM report_checkouts WHERE payment_state IN ('waiting','confirming','underpaid') AND paid_until IS NULL AND created_at > now() - interval '2 days')::int open_orders,
           (SELECT count(*) FROM report_checkouts WHERE needs_review)::int needs_review,
           (SELECT count(*) FROM billing_refunds WHERE status='owed')::int refunds_owed,
           (SELECT coalesce(sum(amount_usd_cents),0) FROM billing_refunds WHERE status='owed')::int refunds_owed_cents`),
@@ -40,7 +44,8 @@ export function createBillingAdminApi(pool, { authenticate, now = () => new Date
           o.created_at, o.paid_until, coalesce((SELECT sum(amount_usd_cents) FROM billing_refunds r WHERE r.checkout_id=o.id AND r.status<>'cancelled'),0)::int refunded_cents
         FROM report_checkouts o
         WHERE ($1 = '' OR o.recipient ILIKE $2 ESCAPE '\\' OR o.id::text = $1 OR o.user_id = $1)
-          AND ($3 = 'all' OR ($3 = 'paid' AND o.payment_state='paid') OR ($3 = 'review' AND o.needs_review)
+          AND ($3 = 'all' OR ($3 = 'paid' AND o.payment_state='paid') OR ($3 = 'open' AND o.payment_state IN ('waiting','confirming','underpaid') AND o.paid_until IS NULL AND o.created_at > now() - interval '2 days')
+               OR ($3 = 'review' AND o.needs_review)
                OR ($3 = 'refunded' AND EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=o.id AND r.status<>'cancelled')))
         ORDER BY o.created_at DESC, o.id DESC LIMIT $4 OFFSET $5`, [q, like, filter, size, offset('page')]),
       pool.query(`SELECT r.id, r.checkout_id, r.amount_usd_cents, r.reason, r.note, r.ends_access, r.refund_to, r.status, r.tx_ref, r.created_at, r.sent_at, o.recipient AS email
@@ -52,7 +57,8 @@ export function createBillingAdminApi(pool, { authenticate, now = () => new Date
 
   async function detail(id) {
     const { rows: [order] } = await pool.query(
-      `SELECT id, recipient AS email, user_id, plan, months, price_usd_cents, payment_state, needs_review, review_note, created_at, paid_until, provider_ref
+      `SELECT id, recipient AS email, user_id, plan, months, price_usd_cents, payment_state, needs_review, review_note, created_at, paid_until, provider_ref, provider_payment_id, intro_months, expires_at,
+         (SELECT i.id FROM billing_invoices i WHERE i.checkout_id = report_checkouts.id LIMIT 1) AS invoice_id
        FROM report_checkouts WHERE id::text=$1`, [id]);
     if (!order) fail(404, 'Order not found.');
     const [events, refunds] = await Promise.all([

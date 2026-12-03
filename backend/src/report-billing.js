@@ -17,14 +17,14 @@ const log=(db,id,source,state,note=null)=>db.query('INSERT INTO payment_events(c
 
 /** Add the paid months to whatever the account already has, then record the invoice.
  *  Runs inside the caller's transaction, so access, invoice and log either all happen or none do. */
-async function credit(db,order,transactionId,now,source){
+async function credit(db,order,transactionId,now,source,paidNote=''){
  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,21))',[order.user_id]);
  const {rows:[s]}=await db.query(`SELECT greatest($3::timestamptz,coalesce((SELECT valid_until FROM report_subscriptions WHERE user_id=$1),$3::timestamptz),
    coalesce((SELECT expires_at FROM mentor_entitlements WHERE user_id=$1 AND active),$3::timestamptz))+make_interval(months=>$2) until`,[order.user_id,order.months,now]);
  await grant(db,order,s.until);
  await db.query("UPDATE report_checkouts SET paid_until=$2,payment_state='paid',needs_review=false,review_note=NULL WHERE id=$1",[order.id,s.until]);
  await invoice(db,order,transactionId,order.price_usd_cents);
- await log(db,order.id,source,'paid','Access until '+fmt(s.until));
+ await log(db,order.id,source,'paid','Access until '+fmt(s.until)+paidNote);
  return s.until;
 }
 // Sent only after the transaction commits, so a rolled-back payment never produces a notice.
@@ -47,7 +47,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    ({rows:[order]}=await db.query("SELECT * FROM report_checkouts WHERE id=$1 FOR UPDATE",[orderId]));
    if(order.paid_until){await db.query('COMMIT');return 'paid';}   // another delivery got here first
    if(order.provider_payment_id!==pid)await db.query('UPDATE report_checkouts SET provider_payment_id=$2 WHERE id=$1',[order.id,pid]);
-   if(result.state==='paid')until=await credit(db,order,'np-'+pid,now(),source);
+   if(result.state==='paid')until=await credit(db,order,'np-'+pid,now(),source,result.paid?` · payment ${pid} · ${result.paid}`:` · payment ${pid}`);
    else{
     const flag=['needs_review','underpaid'].includes(result.state);
     if(order.payment_state!==result.state||order.needs_review!==flag){
@@ -92,6 +92,8 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    const {rows:[open]}=await db.query("SELECT id,hosted_url FROM report_checkouts WHERE user_id=$1 AND plan=$2 AND months=$3 AND method='Crypto' AND payment_state IN ('waiting','confirming') AND expires_at>$4 AND hosted_url IS NOT NULL",[claims.uid,plan,months,now()]);
    if(open){await db.query('COMMIT');return send(res,200,{id:open.id,url:open.hosted_url});}
    // Payments already made for this plan (refunded ones do not count), plus an open quote that already holds the 30% off, so two tabs cannot both get it.
+   const {rows:[recent]}=await db.query("SELECT count(*)::int n FROM report_checkouts WHERE user_id=$1 AND created_at>$2",[claims.uid,new Date(now().getTime()-36e5)]);
+   if(recent.n>=12){await db.query('ROLLBACK');return send(res,429,{error:'Too many checkouts just now. Please wait a little and try again.'});}
    const {rows:[u]}=await db.query(`SELECT
      (SELECT count(*) FROM report_checkouts c WHERE c.user_id=$1 AND c.plan=$2 AND c.payment_state='paid'
         AND NOT EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled'))
@@ -139,9 +141,13 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     return send(res,200,{cancelled:true});
    }
    if(url.pathname.endsWith('/status')){
-    const {rows:[order]}=await pool.query('SELECT id,plan,months,hosted_url,payment_state,expires_at,coalesce(paid_until>now(),false) confirmed FROM report_checkouts WHERE id::text=$1 AND user_id=$2',[url.searchParams.get('id'),claims.uid]);
+    const look=()=>pool.query('SELECT id,plan,months,hosted_url,payment_state,expires_at,provider_payment_id,coalesce(paid_until>now(),false) confirmed FROM report_checkouts WHERE id::text=$1 AND user_id=$2',[url.searchParams.get('id'),claims.uid]).then(r=>r.rows[0]);
+    let order=await look();
     if(!order)return send(res,404,{error:'Checkout not found.'});
-    return send(res,200,order);
+    // Coming back to the page asks NOWPayments directly, so a late or missed notification never leaves a paid order waiting.
+    if(!order.confirmed&&order.provider_payment_id){await settle(order.id,'status').catch(()=>{});order=await look();}
+    const {provider_payment_id,...safe}=order;
+    return send(res,200,safe);
    }
    if(url.pathname.endsWith('/needs-review')){
     if(!eligibleReviewer(claims))return send(res,403,{error:'Reviewers only.'});
@@ -151,7 +157,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     const db=await pool.connect();let until=null,order;
     try{
      await db.query('BEGIN');
-     ({rows:[order]}=await db.query('SELECT * FROM report_checkouts WHERE id::text=$1 AND needs_review FOR UPDATE',[String(data.id)]));
+     ({rows:[order]}=await db.query('SELECT * FROM report_checkouts WHERE id::text=$1 AND needs_review AND paid_until IS NULL FOR UPDATE',[String(data.id)]));
      if(!order){await db.query('ROLLBACK');return send(res,404,{error:'Nothing to review.'});}
      if(data.action==='credit')until=await credit(db,order,'manual-'+order.id,now(),'reviewer');
      else{await db.query("UPDATE report_checkouts SET needs_review=false,payment_state='cancelled' WHERE id=$1",[order.id]);await log(db,order.id,'reviewer','cancelled','Dismissed');}
@@ -163,13 +169,13 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    }
    if(req.method==='POST')return await checkout(req,res,claims);
    send(res,200,{ready:nowpaymentsReady(env),periods:PERIODS});
-  }catch{send(res,503,{error:'Billing is temporarily unavailable.'});}
+  }catch(e){console.error('Billing failed:',e?.message);send(res,503,{error:'Billing is temporarily unavailable.'});}
  };
 
  /** Scheduled: close unpaid checkouts, re-check ones stuck confirming, remind before a period ends, say when grace starts. */
  async function sweep(){
   const t=now();
-  const {rows:gone}=await pool.query("UPDATE report_checkouts SET payment_state='expired' WHERE method='Crypto' AND payment_state='waiting' AND expires_at<$1 AND paid_until IS NULL RETURNING id",[new Date(t.getTime()-30*60000)]);
+  const {rows:gone}=await pool.query("UPDATE report_checkouts SET payment_state='expired' WHERE method='Crypto' AND payment_state='waiting' AND paid_until IS NULL AND ((provider_payment_id IS NULL AND expires_at<$1) OR created_at<$2) RETURNING id",[new Date(t.getTime()-30*60000),new Date(t.getTime()-24*36e5)]);
   for(const g of gone)await log(pool,g.id,'sweep','expired','Checkout window closed');
   const {rows:stuck}=await pool.query("SELECT id FROM report_checkouts WHERE method='Crypto' AND payment_state IN ('waiting','confirming','underpaid') AND provider_payment_id IS NOT NULL AND paid_until IS NULL AND created_at>$1 LIMIT 20",[new Date(t.getTime()-24*36e5)]);
   for(const o of stuck)await settle(o.id,'sweep').catch(()=>{});

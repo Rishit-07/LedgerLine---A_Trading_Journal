@@ -4,10 +4,10 @@ Prices are in US dollars and live in `backend/src/billing-config.js`. The landin
 
 | Plan | 1 month | Yearly | 1 month on the second payment (30% off) |
 |---|---|---|---|
-| Pro | $5.99 | $59 | $4.19 |
+| Pro | $10 | $59 | $7 |
 | Mentor | $17.99 | $179 | $12.59 |
 
-**Payment rule (per account, per plan):** the first payment is full price, the second payment is 30% off (any period: 1 month $4.19, 3 months, or a year), and the third and later payments are full price again. There are no free bonus months. Refunded payments do not count. An open quote that already holds the 30% off stops a second tab getting it too. Prepaid periods stack on what the account already has; nothing renews by itself.
+**Payment rule (per account, per plan):** the first payment is full price, the second payment is 30% off (any period: 1 month $7, 3 months, or a year), and the third and later payments are full price again. There are no free bonus months. Refunded payments do not count. An open quote that already holds the 30% off stops a second tab getting it too. Prepaid periods stack on what the account already has; nothing renews by itself.
 
 **When a plan ends:** a notification 7 days and 1 day before the end date; "plan has ended" when the date passes (3 grace days to extend); then "You are back on the Free plan" once the grace is over, if nothing else keeps the account on a paid plan. The Billing page and the plan-ready screen show "Active until <date>".
 
@@ -75,3 +75,14 @@ My tickets has a New ticket form (topic, priority, subject, message) that create
 ## Cancelling and coins
 - While a checkout is waiting, the payment dialog has **Open secure payment** and **Cancel payment** (`POST /api/billing/cancel`). A payment the network has already seen can't be cancelled. If funds arrive for a cancelled order they are still checked against NOWPayments and credited.
 - The coins offered on the NOWPayments page are the ones enabled on your NOWPayments account. Enable the coins you want in the dashboard, and use the sandbox for test coins.
+
+## Checks and safeguards
+
+- A payment is credited only after the server fetches it from NOWPayments and finds it `finished`, for our order, in USD, at the exact price, and paid in full. The notification itself is never trusted.
+- Each notification is signed (HMAC-SHA512) and checked in constant time; repeats are ignored, and a repeated or second payment on a paid order cannot extend access twice.
+- Buying again adds to the end date you already have (for example 10 Dec plus 1 month plus 3 months). Mentor needs an approved verification first.
+- Coming back to the Billing page asks NOWPayments about a started payment, so a late notification never leaves a paid order waiting. The 5-minute sweep does the same for 24 hours.
+- A person can open at most 12 checkouts an hour. An open checkout for the same plan and period is reused.
+- A reviewer's "Credit the plan" works only on an order that has not already been credited, and is written to the audit log.
+- Admin: `/billing-admin` shows paid, waiting, needs-review and returns, each order's NOWPayments payment id, coin paid, receipt and full history.
+- `backend/test/billing-flow.test.js` runs the whole flow on a real Postgres when `BILLING_TEST_DATABASE_URL` is set.
