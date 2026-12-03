@@ -58,7 +58,7 @@ export const legalDocuments = {
       ],
       [
         'Grievance officer',
-        'Name: [grievance officer name]. Email: [grievance email]. We acknowledge complaints within [number] days and resolve them within [number] days. If you are not satisfied you can complain to the Data Protection Board of India.',
+        'If you have a complaint about how we handle your personal data or your account, contact our Grievance Officer.\nName: Supreeth KR\nEmail: ledgerline.team@gmail.com\nAddress: Bengaluru, Karnataka, India\nYou can also open a support ticket with the topic Grievance from the Support page; you can attach screenshots or a PDF to it. We acknowledge a complaint within 48 hours and aim to resolve it within 15 days. Please include the email on your Ledgerline account, what happened, and what you would like us to do. If you are not satisfied you can complain to the Data Protection Board of India.',
       ],
       [
         'Adults only',

@@ -4,7 +4,7 @@ import { isEmail, readJson, send } from './http.js';
 import { reviewer } from './mentor-verification.js';
 
 export const inbox = 'ledgerline.team@gmail.com';
-export const topics = ['Bug', 'Billing', 'Feature idea', 'Data request'];
+export const topics = ['Bug', 'Billing', 'Feature idea', 'Data request', 'Grievance'];
 const priorities = ['Low', 'Normal', 'Urgent'];
 const statuses = ['open', 'in_progress', 'resolved'];
 const text = (value) => typeof value === 'string' ? value.trim() : '';

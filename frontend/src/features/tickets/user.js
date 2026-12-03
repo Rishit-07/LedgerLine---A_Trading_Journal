@@ -20,7 +20,7 @@ export const ticketsPage={title:'My tickets',description:'Follow your support re
   }
   function field(label,control){const wrap=node('label','','ws-stack');wrap.append(node('span',label),control);return wrap;}
   function compose(){
-   const topic=node('select','','n-in');for(const t of ['Bug','Billing','Feature idea','Data request'])topic.append(new Option(t,t));
+   const topic=node('select','','n-in');for(const t of ['Bug','Billing','Feature idea','Data request','Grievance'])topic.append(new Option(t,t));
    const priority=node('select','','n-in');for(const t of ['Low','Normal','Urgent'])priority.append(new Option(t,t));priority.value='Normal';
    const subject=node('input','','n-in');subject.maxLength=100;subject.required=true;
    const message=node('textarea','','n-in');message.maxLength=1200;message.required=true;message.rows=6;
