@@ -56,12 +56,13 @@ function bindTradePlan(host){
   paint();
 }
 export const sizing={
-  title:'Sizing lab',description:'Kelly sizing and a sequence plan, worked from your own numbers.',
+  title:'Sizing lab',description:'A sequence plan and Kelly sizing, worked from your own numbers.',
   content:`<div class="ws-notice"><strong>Planning tools</strong><p>Estimates use your inputs and assume independent outcomes. They do not predict trades.</p></div>
-  <div class="n-in ws-segments" data-sizing-tabs><button type="button" class="btn btn-ghost" data-tool="kelly">Kelly</button>
-    <button type="button" class="btn btn-ghost" data-tool="sequence">Sequence</button></div>
-  <div data-sizing-sequence hidden></div>
-  <div class="ws-columns" data-sizing-columns><section class="n-out ws-card"><h2>Your numbers</h2>
+  <div class="n-in ws-segments" data-sizing-tabs role="group" aria-label="Sizing tools">
+    <button type="button" class="btn btn-ghost" data-tool="sequence" aria-controls="sizing-sequence" aria-pressed="true">Sequence</button>
+    <button type="button" class="btn btn-ghost" data-tool="kelly" aria-controls="sizing-kelly" aria-pressed="false">Kelly</button></div>
+  <div id="sizing-sequence" data-sizing-sequence></div>
+  <div id="sizing-kelly" class="ws-columns" data-sizing-columns hidden><section class="n-out ws-card"><h2>Your numbers</h2>
     <form class="ws-form" data-sizing-form>
       <div class="sizing-adjust"><label for="sizing-win">Win chance (%)</label><div>
         <button class="btn btn-secondary" type="button" data-size-field="win" data-size-step="-1" aria-label="Decrease win chance">−</button>
@@ -82,23 +83,27 @@ export const sizing={
     <section class="n-out ws-card ws-sizing-result"><h2>Kelly fraction</h2><div data-sizing-results></div></section></div>`,
   bind(page,{data,save}){
     const form=select(page,'[data-sizing-form]');
-    const controls=[...page.querySelectorAll('[data-tool]')];
+    const controls=[...select(page,'[data-sizing-tabs]').querySelectorAll('[data-tool]')];
     const result=select(page,'[data-sizing-results]');
     const gauge=document.createElement('template');
     gauge.innerHTML=`<div class="n-in sizing-gauge"><svg viewBox="0 0 230 230" aria-hidden="true"><circle cx="115" cy="115" r="96" />
       <circle cx="115" cy="115" r="96" pathLength="100" data-sizing-arc /></svg><div><strong data-sizing-percent></strong><small>of account per trade</small></div></div>`;
-    const planHost=select(page,'[data-sizing-sequence]');let planBound=false;
+    const planHost=select(page,'[data-sizing-sequence]');
+    const kellyHost=select(page,'[data-sizing-columns]');
+    bindTradePlan(planHost);
     for(const [name,value] of Object.entries(data.preset??{})) {
       if(name==='fraction')form.elements.fraction.value=({1:'1',0.5:'.5',0.25:'.25'})[value];
       else if(form.elements[name]&&name!=='fraction')form.elements[name].value=value;
     }
-    let tool='kelly';
+    let tool='sequence';
     function render(){
+      const isSequence=tool==='sequence';
+      controls.forEach((control)=>control.setAttribute('aria-pressed',String(control.dataset.tool===tool)));
+      planHost.hidden=!isSequence;
+      kellyHost.hidden=isSequence;
+      if(isSequence)return;
       const {win,payoff,fraction}=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,Number(value)]));
       const p=win/100;
-      controls.forEach((control)=>control.setAttribute('aria-pressed',String(control.dataset.tool===tool)));
-      planHost.hidden=tool!=='sequence';select(page,'[data-sizing-columns]').hidden=tool==='sequence';
-      if(tool==='sequence'){if(!planBound){planBound=true;bindTradePlan(planHost);}return;}
       const ready=form.elements.win.value!=='' && form.elements.win.validity.valid && form.elements.payoff.validity.valid;
       result.replaceChildren();
       if(!ready){
