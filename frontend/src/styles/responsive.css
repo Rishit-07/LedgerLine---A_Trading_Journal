@@ -27,25 +27,27 @@ button:focus-visible {
 .lp-pane {
   overflow-x: clip;
 }
-.lp-pane,
+.lp-pane {
+  cursor: auto;
+}
 .lp-pane * {
-  cursor: auto !important;
+  cursor: inherit;
 }
 .lp-pane :is(a, button),
 .lp-pane :is(a, button) * {
-  cursor: pointer !important;
+  cursor: pointer;
 }
-.custom-cursor .lp-pane,
-.custom-cursor .lp-pane * {
-  cursor: none !important;
-}
-#lp-cur,
-#lp-cur2 {
-  visibility: hidden;
-}
-.custom-cursor #lp-cur,
-.custom-cursor #lp-cur2 {
-  visibility: visible;
+/* Use a browser cursor with a centered hotspot. A painted overlay can drift from
+   the hit target during page zoom, scrolling, or an animation. */
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #landing .lp-pane {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='7' fill='none' stroke='%234f5bd5' stroke-width='1.5'/%3E%3Ccircle cx='10' cy='10' r='2' fill='%234f5bd5'/%3E%3C/svg%3E") 10 10, auto;
+  }
+  #landing .lp-pane :is(a, button, summary, [role='button']),
+  #landing .lp-pane :is(a, button, summary, [role='button']) * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='%234f5bd5' fill-opacity='.13' stroke='%234f5bd5' stroke-width='1.5'/%3E%3Ccircle cx='12' cy='12' r='2.5' fill='%234f5bd5'/%3E%3C/svg%3E") 12 12, pointer;
+  }
+  #landing .lp-pane :is(input, textarea, [contenteditable='true']) { cursor: text; }
 }
 .lp-pane section {
   scroll-margin-top: 80px;

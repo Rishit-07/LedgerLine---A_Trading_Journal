@@ -97,9 +97,6 @@ export function initMotion() {
     const tilt = one('#lp-hero [data-tilt]');
     const tiltX = gsap.quickTo(tilt, 'rotationX', { duration: 0.55, ease: 'power2.out' });
     const tiltY = gsap.quickTo(tilt, 'rotationY', { duration: 0.55, ease: 'power2.out' });
-    const cursor = one('#lp-cur');
-    const cursorRing = one('#lp-cur2');
-    const root = document.documentElement;
     let mouseX = 0.5;
     let mouseY = 0.5;
     let scroll = 0;
@@ -120,23 +117,8 @@ export function initMotion() {
     }
 
     function trackPointer(event) {
-      if (event.pointerType !== 'mouse') {
-        hideCursor();
-        return;
-      }
+      if (event.pointerType !== 'mouse') return;
       const { clientX, clientY } = event;
-      const target = event.target.closest('[data-hover], a, button, summary');
-      const inPage = Boolean(event.target.closest('.lp-pane'));
-      if (inPage) {
-        // Pointer events use viewport pixels; CSS transforms are also scaled by the app's CSS zoom.
-        const zoom = cursor.currentCSSZoom || parseFloat(getComputedStyle(root).zoom) || 1;
-        const position = `translate3d(${clientX / zoom}px, ${clientY / zoom}px, 0)`;
-        cursor.style.transform = position;
-        cursorRing.style.transform = position;
-        cursor.classList.toggle('on', Boolean(target));
-        cursor.dataset.l = target?.dataset.hover || '';
-      }
-      root.classList.toggle('custom-cursor', inPage);
       if (scroll < hero.clientHeight) {
         mouseX = clientX / innerWidth;
         mouseY = clientY / innerHeight;
@@ -153,14 +135,7 @@ export function initMotion() {
       }
     }
 
-    function hideCursor() {
-      root.classList.remove('custom-cursor');
-    }
-
     document.addEventListener('pointermove', trackPointer);
-    root.addEventListener('pointerleave', hideCursor);
-    window.addEventListener('blur', hideCursor);
-    window.addEventListener('resize', hideCursor);
     ScrollTrigger.create({
       trigger: hero,
       start: 'top top',
@@ -173,10 +148,6 @@ export function initMotion() {
 
     return () => {
       document.removeEventListener('pointermove', trackPointer);
-      root.removeEventListener('pointerleave', hideCursor);
-      window.removeEventListener('blur', hideCursor);
-      window.removeEventListener('resize', hideCursor);
-      hideCursor();
       [heroText, veil, ...layers].forEach((element) => {
         ['opacity', 'transform', 'filter'].forEach((property) => element.style.removeProperty(property));
       });

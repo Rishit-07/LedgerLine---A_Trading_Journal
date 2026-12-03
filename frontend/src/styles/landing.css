@@ -184,42 +184,6 @@
   background: var(--acc);
   width: 0;
 }
-#lp-cur {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 99;
-  pointer-events: none;
-  width: 0;
-  height: 0;
-}
-#lp-cur::before {
-  content: '';
-  position: absolute;
-  left: -5px;
-  top: -5px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--acc);
-}
-#lp-cur::after {
-  content: attr(data-l);
-  position: absolute;
-  left: 0;
-  top: -26px;
-  transform: translate(-50%, -100%);
-  font: 700 9px var(--font-sans);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--acc);
-  opacity: 0;
-  transition: opacity 0.2s;
-  white-space: nowrap;
-}
-#lp-cur.on::after {
-  opacity: 1;
-}
 .lp-hero {
   position: relative;
   height: calc(100vh / var(--ui-zoom, 1));
@@ -698,32 +662,6 @@
 
 .lp-mq {
   animation: none !important;
-}
-#lp-cur2 {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 98;
-  pointer-events: none;
-  width: 0;
-  height: 0;
-}
-#lp-cur2::before {
-  content: '';
-  position: absolute;
-  left: -22px;
-  top: -22px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 1.5px solid var(--acc);
-  opacity: 0.35;
-  transform: scale(0.75);
-  transition: transform 0.25s ease-out, opacity 0.25s ease-out;
-}
-#lp-cur.on + #lp-cur2::before {
-  transform: scale(1);
-  opacity: 0.65;
 }
 .lp-bob {
   animation: none;

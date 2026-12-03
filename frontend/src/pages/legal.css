@@ -1,11 +1,11 @@
 .legal-page {
   overflow: visible;
 }
-.legal-page a {
+.legal-page a:not(.btn) {
   color: inherit;
   text-decoration: none;
 }
-.legal-page a:hover {
+.legal-page a:not(.btn):hover {
   color: var(--acc);
 }
 .legal-header,
