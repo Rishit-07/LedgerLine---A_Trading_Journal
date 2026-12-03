@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { tourReplayDestination, tourRequestFor } from '../src/tour-replay.js';
+import { setTourReplay, tourReplayDestination, tourReplayEnabled, tourRequestFor } from '../src/tour-replay.js';
 
 const dashboard = '/api/dashboard-tour';
 const workspace = '/api/workspace-tour';
@@ -32,6 +32,16 @@ test('preview is scoped to the enabled account, persists through refresh and res
   wrapped = tourRequestFor(user,request);
   assert.deepEqual(await wrapped(dashboard,'POST',{}), { show:false });
   assert.equal(calls.length,0);
+  assert.equal(tourReplayEnabled(user.uid),true);
+  assert.equal(tourReplayEnabled(other.uid),false);
+  location.search='?view=example&tour-replay=on';
+  wrapped = tourRequestFor(user,request);
+  assert.deepEqual(await wrapped(dashboard,'POST',{}), replay);
+  assert.deepEqual(await wrapped(dashboard,'POST',{}), { show:false });
+  assert.deepEqual(await wrapped(workspace,'POST',{page:'/journal'}), { show:false });
+  setTourReplay(other.uid,true);
+  assert.equal(tourReplayEnabled(other.uid),true);
+  setTourReplay(other.uid,false);
 
   assert.equal((await tourRequestFor(other,request)(dashboard,'POST',{})).production,true);
   await wrapped('/api/trades','POST',{note:'unchanged'});

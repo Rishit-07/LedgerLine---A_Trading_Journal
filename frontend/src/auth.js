@@ -417,7 +417,8 @@ export async function renderAccountPage(path, landing, appPages) {
     return;
   }
   if (!account.onboardingCompleted) {
-    location.replace(club?'/onboarding'+club:requestedSubscription?'/onboarding?'+new URLSearchParams({next:requestedSubscription}):streakInvitePath('/onboarding',invite));
+    const afterSetup = requestedSubscription ?? tourReplayDestination(path, location.search);
+    location.replace(club?'/onboarding'+club:afterSetup?'/onboarding?'+new URLSearchParams({next:afterSetup}):streakInvitePath('/onboarding',invite));
     return;
   }
 
@@ -446,7 +447,7 @@ export async function renderAccountPage(path, landing, appPages) {
 
   if (['/journal', '/profile', '/badges', '/settings'].includes(path)) {
     const { renderStreakPage } = await import('./pages/streak-pages.js');
-    await renderStreakPage(landing, { path, request, name: account.displayName || user.displayName, email:user.email, plan:account.plan, photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
+    await renderStreakPage(landing, { path, request, uid:user.uid, name: account.displayName || user.displayName, email:user.email, plan:account.plan, photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }

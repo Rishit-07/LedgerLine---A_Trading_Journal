@@ -1,3 +1,4 @@
+import { setTourReplay, tourReplayEnabled } from '../tour-replay.js';
 import { bindClubPresenceSetting } from '../features/clubs/presence.js';
 import { togglePageTheme } from './shared.js';
 import {screenshotData} from '../components/trade-screenshots.js';
@@ -85,6 +86,12 @@ export function settingsMarkup(notifications) {
     </aside>
     <div class="account-settings-panels">
     ${panel('account','Account',`<p>Your display name, picture, and market choices.</p><div class="account-action-list">${profileDetails}${profilePicture}</div><p class="account-inline-status" role="status" data-account-edit-state></p>
+      <div class="account-panel-divider" data-tour-preferences hidden><h3>Tour preview</h3>
+        <p>Test the Dashboard tour and page guides on this browser.</p>
+        <label><input type="checkbox" data-tour-replay-toggle> Replay guides after each sign-in</label>
+        <p><a class="btn btn-secondary" href="/dashboard?tour-replay=on">Start Dashboard tour</a></p>
+        <p role="status" data-tour-replay-status></p>
+      </div>
       <div class="account-panel-divider"><h3>Account access</h3><div class="account-action-list">
         ${accountAction({ title:'Sign-in and security', detail:'Review your two-step sign-in preferences.', icon:'security', href:'#security' })}
         ${accountAction({ title:'Signed-in devices', detail:'See and manage your active sessions.', icon:'device', href:'#devices' })}
@@ -111,7 +118,23 @@ export function settingsMarkup(notifications) {
     </div>${editProfileDialog()}</div>`;
 }
 
-export async function bindAccountSettings(page,request,{photoUrl}={}) {
+export async function bindAccountSettings(page,request,{photoUrl,uid}={}) {
+  if (uid) {
+    const replay = page.querySelector('[data-tour-replay-toggle]');
+    const status = page.querySelector('[data-tour-replay-status]');
+    page.querySelector('[data-tour-preferences]').hidden = false;
+    try { replay.checked = tourReplayEnabled(uid); }
+    catch { replay.disabled = true; status.textContent = 'Browser storage is unavailable.'; }
+    replay.addEventListener('change', () => {
+      try {
+        setTourReplay(uid, replay.checked);
+        status.textContent = replay.checked ? 'Tour replay is on for this browser.' : 'Tour replay is off.';
+      } catch {
+        replay.checked = !replay.checked;
+        status.textContent = 'Could not save this setting in this browser.';
+      }
+    });
+  }
 
   const editor=page.querySelector('#account-edit-dialog');
   const details=editor.querySelector('[data-edit="account"]');

@@ -111,7 +111,7 @@ const settings = `
     </form>
   </section>`;
 
-export async function renderStreakPage(landing, { path, request, name, email, plan, photoUrl, signOut }) {
+export async function renderStreakPage(landing, { path, request, uid, name, email, plan, photoUrl, signOut }) {
   const mode = path.slice(1);
   document.title = captions[mode] + ' — Ledgerline';
   const shell = document.createElement('template');
@@ -155,7 +155,7 @@ export async function renderStreakPage(landing, { path, request, name, email, pl
     if (mode === 'journal') await bindJournal(page, request, showBadge);
     else if (mode === 'settings') {
       void request('/api/streak','GET').then(state=>paintTradingShell(page,{},state.current)).catch(()=>{});
-      await Promise.all([bindAccountSettings(page, request, {photoUrl}),bindSettings(page, request, showBadge)]);
+      await Promise.all([bindAccountSettings(page, request, {photoUrl, uid}),bindSettings(page, request, showBadge)]);
     }
     else {
       const [state,dashboard,portfolio,friends,battles] = await Promise.all([
