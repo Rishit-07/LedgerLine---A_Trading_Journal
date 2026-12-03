@@ -75,6 +75,7 @@ export function limitClassFor(pathname, method) {
   if (pathname === '/api/ai/report' || pathname.startsWith('/api/billing/checkout') || pathname === '/api/mentor-verification'
     || pathname === '/api/account/export' || (pathname === '/api/account' && method === 'DELETE')
     || pathname === '/api/profile-picture') return 'costly';
+  if (pathname === '/api/community-feed' && method === 'POST') return 'costly';
   if ((pathname === '/api/mentorship' || pathname === '/api/mentor-tools') && method === 'POST') return 'costly';
   if (pathname === '/api/not-found') return 'strict';
   if (pathname === '/api/analytics/page-view') return 'costly';

@@ -109,7 +109,7 @@ export function settingsMarkup(notifications) {
     </div>${editProfileDialog()}</div>`;
 }
 
-export async function bindAccountSettings(page,request) {
+export async function bindAccountSettings(page,request,{photoUrl}={}) {
 
   const editor=page.querySelector('#account-edit-dialog');
   const details=editor.querySelector('[data-edit="account"]');
@@ -261,12 +261,21 @@ export async function bindAccountSettings(page,request) {
   const avatarInput=avatarForm.elements.picture;
   const avatarLabel=avatarInput.closest('label');
   const avatarPreview=editor.querySelector('[data-account-preview-image]');
-  let currentPhoto=avatarPreview.getAttribute('src') || '';
+  const identityPhoto=page.querySelector('.account-settings-identity [data-account-photo]');
+  let currentPhoto=typeof photoUrl==='string'&&/^(https:\/\/|data:image\/jpeg;base64,)/i.test(photoUrl) ? photoUrl : '';
   let previewUrl='';
-  function showPhoto(url) {
-    if(url){avatarPreview.src=url;avatarPreview.hidden=false;}
-    else{avatarPreview.removeAttribute('src');avatarPreview.hidden=true;}
+  function paintPhoto(image,url) {
+    image.hidden=true;
+    if(!url){image.removeAttribute('src');return;}
+    image.src=url;
+    if(image.complete&&image.naturalWidth)image.hidden=false;
   }
+  for(const image of [identityPhoto,avatarPreview]){
+    image.addEventListener('load',()=>{image.hidden=!image.naturalWidth;});
+    image.addEventListener('error',()=>{image.hidden=true;});
+    paintPhoto(image,currentPhoto);
+  }
+  const showPhoto=url=>paintPhoto(avatarPreview,url);
   function clearPreviewPhoto() {
     if(previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl='';
@@ -289,10 +298,7 @@ export async function bindAccountSettings(page,request) {
     try{
       const {avatar}=await request('/api/profile-picture','PUT',{image:remove?null:await screenshotData(file)});
       currentPhoto=avatarUrl(avatar);
-      for(const photo of page.querySelectorAll('[data-account-photo]')){
-        if(currentPhoto){photo.src=currentPhoto;photo.hidden=false;}
-        else{photo.removeAttribute('src');photo.hidden=true;}
-      }
+      for(const photo of page.querySelectorAll('[data-account-photo]:not([data-account-preview-image])'))paintPhoto(photo,currentPhoto);
       avatarUpload.clear();
       avatarStatus.textContent=remove?'Profile picture removed.':'Profile picture saved.';
     }catch(error){avatarStatus.textContent=error.message;}

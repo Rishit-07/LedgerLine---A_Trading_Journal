@@ -7,3 +7,5 @@ The native Club dialogs and cover chooser use a local implementation of the head
 The roster uses the overlapping ring and overflow treatment of [shadcn's Avatar Group on 21st.dev](https://21st.dev/@shadcn/components/avatar/avatar-group). Opening a club or composer uses a short reveal through the existing Motion package. The motion is skipped when reduced motion is set, and never hides the content while the animation loads.
 
 The Leaderboard is scoped to the active club. It shows real display names/avatars and points from eligible discussion and reply activity: +3 per published discussion, +1 per reply to another author. It does not use trade or journal data. The API requires current club membership and reports only aggregate scores, including the viewer's own rank when outside the top list.
+
+Clubs Home is a general feed for signed-in LedgerLine members, not an aggregation of private club rooms. Post, Blog, and Ask Other Traders publish only after showing their general audience. General replies can attach to another reply and preserve a shareable thread URL. Existing club discussions retain their membership rules.

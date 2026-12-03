@@ -60,7 +60,7 @@ export const sizing={
   content:`<div class="ws-notice"><strong>Planning tools</strong><p>Estimates use your inputs and assume independent outcomes. They do not predict trades.</p></div>
   <div class="n-in ws-segments" data-sizing-tabs><button type="button" class="btn btn-ghost" data-tool="kelly">Kelly</button>
     <button type="button" class="btn btn-ghost" data-tool="sequence">Sequence</button></div>
-  <div data-plan hidden></div>
+  <div data-sizing-sequence hidden></div>
   <div class="ws-columns" data-sizing-columns><section class="n-out ws-card"><h2>Your numbers</h2>
     <form class="ws-form" data-sizing-form>
       <div class="sizing-adjust"><label for="sizing-win">Win chance (%)</label><div>
@@ -87,7 +87,7 @@ export const sizing={
     const gauge=document.createElement('template');
     gauge.innerHTML=`<div class="n-in sizing-gauge"><svg viewBox="0 0 230 230" aria-hidden="true"><circle cx="115" cy="115" r="96" />
       <circle cx="115" cy="115" r="96" pathLength="100" data-sizing-arc /></svg><div><strong data-sizing-percent></strong><small>of account per trade</small></div></div>`;
-    const planHost=select(page,'[data-plan]');let planBound=false;
+    const planHost=select(page,'[data-sizing-sequence]');let planBound=false;
     for(const [name,value] of Object.entries(data.preset??{})) {
       if(name==='fraction')form.elements.fraction.value=({1:'1',0.5:'.5',0.25:'.25'})[value];
       else if(form.elements[name]&&name!=='fraction')form.elements[name].value=value;

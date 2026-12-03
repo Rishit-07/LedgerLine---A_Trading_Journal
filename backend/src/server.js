@@ -1,3 +1,4 @@
+import {createCommunityFeedHandler} from './community-feed.js';
 import {activePlan} from './entitlements.js';
 import {createProfilePictureHandler} from './profile-picture.js';
 import {startBillingMail} from './billing-mail.js';
@@ -259,6 +260,7 @@ const routes = new Map([
   ['/api/mentor-verification',{methods:['GET','POST'],handler:mentorVerification(pool,authenticateRequest,auth)}],
   ['/api/mentor-review',{methods:['GET','POST'],handler:mentorVerification(pool,authenticateRequest,auth,true)}],
   ['/api/clubs', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'club')}],
+  ['/api/community-feed', {methods:['GET','POST'],handler:createCommunityFeedHandler(pool,authenticateRequest)}],
   ['/api/spaces', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'space')}],
   ['/api/account', { methods: ['PUT', 'DELETE'], handler: (request, response) => (request.method === 'DELETE' ? accountData.remove : loadAccount)(request, response) }],
   ['/api/mfa/status', { methods: ['GET'], handler: (request, response) => twoStep.status(request, response) }],

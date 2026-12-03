@@ -3,6 +3,8 @@ import { clubLocationPicker } from './location-picker.js';
 import { clubLeaderboard } from './leaderboard.js';
 import { bindRoom } from '../community/room.js';
 import { dialogs, postTools, bindClubPanels } from './panels.js';
+import { bindGeneralFeed } from './general-feed.js';
+import { bindCommunityComposer, communityComposerDialog, communityComposerStrip } from './general-composer.js';
 import { clubAvatarStack, clubGovernancePanel } from './governance.js';
 import { encodeUpload, filePreview } from './media.js';
 import { submit } from '../../pages/workspace-ui.js';
@@ -79,9 +81,9 @@ const home = `<section class="club-home" data-club-home aria-label="Clubs home">
     <section class="n-out ws-card club-context"><h3>Your clubs</h3><div class="club-home-shortcuts" data-club-home-mine></div><button class="btn btn-secondary" type="button" data-club-go-mine>View my clubs</button></section>
   </aside>
   <section class="club-home-main" aria-labelledby="club-home-feed-title">
-    <section class="n-out ws-card club-compose"><h2 class="sr-only">Create a club post</h2>${postTools}</section>
-    <section class="club-stream"><header class="club-stream-head"><h2 id="club-home-feed-title" tabindex="-1">Your club feed</h2><small>Most recent first</small></header>
-      <div class="ws-stack club-topics" data-club-home-topics></div></section>
+    ${communityComposerStrip}
+    <section class="club-stream"><header class="club-stream-head" data-gc-stream-title><h2 id="club-home-feed-title" tabindex="-1">Community feed</h2><small>For all LedgerLine members</small></header>
+      <div data-community-feed></div></section>
   </section>
   <aside class="club-home-aside" aria-label="Club discovery and guidance">
     <section class="n-out ws-card club-context"><p class="club-kicker">Trading community</p><h3>Discover clubs</h3>
@@ -141,10 +143,47 @@ export const clubs = {
   content:`<div class="clubs-hub">
     <nav class="community-tabs club-directory-nav" data-tabs aria-label="Clubs"></nav>
     <p class="club-status" role="status" data-club-status></p>
-    ${home}${directory}${room}${createPanel}${dialogs}
+    ${home}${directory}${room}${createPanel}${dialogs}${communityComposerDialog}
   </div>`,
   bind(page,context) {
-    const panels={...bindClubPanels(page,context.request),avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel,leaderboard:group=>clubLeaderboard({group,request:context.request})};
+    const roomPanels=bindClubPanels(page,context.request);
+    const pick=selector=>page.querySelector(selector);
+    const postId=value=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(String(value))?String(value):null;
+    let selectedThread=null,homeActive=false;
+    function showThread(id,updateAddress){
+      selectedThread=id;
+      pick('[data-gc-strip]').hidden=Boolean(id);
+      pick('[data-gc-stream-title]').hidden=Boolean(id);
+      if(updateAddress){
+        const target=new URL(location.href);target.pathname='/clubs';target.hash='';
+        if(id)target.searchParams.set('post',id);else target.searchParams.delete('post');
+        if(location.pathname+location.search!==target.pathname+target.search)window.history.pushState(null,'',target.pathname+target.search);
+      }
+    }
+    const composer=bindCommunityComposer(page,{request:context.request,onPublished(id){
+      pick('[data-club-status]').textContent='Published to the community.';
+      if(homeActive&&postId(id)){
+        showThread(id,true);void feed.openThread(id,{notify:false});
+      }else void feed.refresh();
+    }});
+    const feed=bindGeneralFeed({host:pick('[data-community-feed]'),request:context.request,
+      openComposer:composer.openComposer,onAvailability:composer.setAvailability,
+      onThreadChange:id=>showThread(id,true)});
+    const panels={...roomPanels,avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel,leaderboard:group=>clubLeaderboard({group,request:context.request}),
+      paint(state){
+        roomPanels.paint(state);
+        const viewer=state.data.viewer??{};
+        composer.setViewer(viewer.name||pick('[data-account-name]')?.textContent?.trim(),viewer.avatar);
+        homeActive=state.view==='Home';
+        if(!homeActive){composer.closeComposer();return;}
+        const id=postId(new URLSearchParams(location.search).get('post'));
+        if(id!==selectedThread){
+          showThread(id,false);
+          if(id)void feed.openThread(id,{notify:false});
+          else void feed.leaveThread({notify:false});
+        }else void feed.render();
+      }};
+    window.addEventListener('pagehide',event=>{if(!event.persisted)feed.destroy();},{once:true});
     bindRoom(page,context,{
       label:'club',plural:'clubs',title:'Clubs',hostLabel:'Host',goals:'Challenges',clubFeed:true,clubUI:panels,
       views:['Home','Discover','My clubs','Create','Feed','Forum','Challenges','Leaderboard','Members'],

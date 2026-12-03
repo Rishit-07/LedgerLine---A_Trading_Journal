@@ -1,0 +1,248 @@
+import { clubJsonLimit, clubMediaQuota, prepareClubUploads } from './club-uploads.js';
+import { createRateLimiter } from './guard.js';
+import { readJson, send } from './http.js';
+
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const supported = new Set(['latest', 'following', 'popular', 'unanswered', 'saved', 'mine']);
+const kinds = new Set(['post', 'blog', 'question']);
+const PAGE_SIZE = 20;
+const REPLY_SIZE = 30;
+const MAX_PAGE = 500;
+const POST_LIMIT = 30;
+const REPLY_LIMIT = 120;
+
+function requireField(ok, message, status = 400) {
+  if (!ok) throw Object.assign(new Error(message), { status });
+}
+function idOf(value, label = 'post') {
+  requireField(typeof value === 'string' && uuid.test(value), 'Choose a valid ' + label + '.');
+  return value;
+}
+function pageOf(value) {
+  if (value === null || value === undefined) return 1;
+  const page = Number(value);
+  requireField(/^\d{1,3}$/.test(value) && Number.isInteger(page) && page >= 1 && page <= MAX_PAGE, 'Choose a valid page.');
+  return page;
+}
+function text(value, cap, label, required = false) {
+  requireField(value === null || value === undefined || (typeof value === 'string' && value.length <= cap && !value.includes('\0')), label + ' is too long or invalid.');
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  requireField(!required || trimmed.length > 0, 'Enter ' + label.toLowerCase() + '.');
+  return trimmed || null;
+}
+
+export function communityFeedStore(query) {
+  let capabilities;
+  function ready() {
+    return capabilities ??= query(`WITH requirements AS (
+      SELECT rel, permission, is_media FROM (VALUES
+        (to_regclass('community_feed_posts'), ARRAY['SELECT','INSERT','DELETE'], false),
+        (to_regclass('community_feed_replies'), ARRAY['SELECT','INSERT','DELETE'], false),
+        (to_regclass('community_feed_likes'), ARRAY['SELECT','INSERT','DELETE'], false),
+        (to_regclass('community_feed_saves'), ARRAY['SELECT','INSERT','DELETE'], false),
+        (to_regclass('community_feed_follows'), ARRAY['SELECT','INSERT','DELETE'], false),
+        (to_regclass('community_feed_media'), ARRAY['SELECT','INSERT'], true)
+      ) t(rel, grants, is_media) CROSS JOIN LATERAL unnest(grants) p(permission)
+    )
+    SELECT bool_and(coalesce(has_table_privilege(rel,permission),false)) FILTER(WHERE NOT is_media) AS available,
+      bool_and(coalesce(has_table_privilege(rel,permission),false)) FILTER(WHERE is_media) AS "mediaEnabled"
+    FROM requirements`, []).then(([row]) => ({ available: row?.available === true, mediaEnabled: row?.available === true && row?.mediaEnabled === true }));
+  }
+
+  async function viewerProfile(uid, includeAvatar = true) {
+    const [viewer] = await query(`SELECT user_id AS uid, coalesce(nullif(display_name,''),'Member') AS name,
+      ${includeAvatar ? "encode(profile_picture,'base64')" : 'NULL::text'} AS avatar
+      FROM user_profile WHERE user_id=$1 AND onboarded_at IS NOT NULL`, [uid]);
+    requireField(viewer, 'Finish setting up your account to open Community.', 403);
+    return viewer;
+  }
+
+  function selectPost(mediaEnabled, tail = '') {
+    return `SELECT p.id::text, p.kind, p.title, p.subtitle, p.body, p.topic, p.created_at AS "createdAt",
+      p.author_uid AS "authorUid", coalesce(nullif(a.display_name,''),'Member') AS author, encode(a.profile_picture,'base64') AS avatar,
+      EXISTS(SELECT 1 FROM community_feed_likes l WHERE l.post_id=p.id AND l.user_id=$1) AS liked,
+      EXISTS(SELECT 1 FROM community_feed_saves s WHERE s.post_id=p.id AND s.user_id=$1) AS saved,
+      EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=p.author_uid) AS following,
+      (SELECT count(*)::int FROM community_feed_likes l WHERE l.post_id=p.id) AS likes,
+      (SELECT count(*)::int FROM community_feed_replies r WHERE r.post_id=p.id) AS "replyCount",
+      ${mediaEnabled ? 'm.media_type' : 'NULL::text'} AS "mediaType", p.author_uid=$1 AS you
+      FROM community_feed_posts p JOIN user_profile a ON a.user_id=p.author_uid AND a.onboarded_at IS NOT NULL
+      ${mediaEnabled ? 'LEFT JOIN community_feed_media m ON m.post_id=p.id' : ''} ${tail}`;
+  }
+
+  async function list(uid, { filter = 'latest', page = 1 } = {}) {
+    requireField(supported.has(filter), 'Choose a valid Community feed filter.');
+    page = pageOf(page);
+    const viewer = await viewerProfile(uid);
+    const state = await ready();
+    if (!state.available) return { ...state, viewer, posts: [], page, hasMore: false };
+    const where = {
+      mine: 'p.author_uid=$1',
+      following: 'EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=p.author_uid)',
+      saved: 'EXISTS(SELECT 1 FROM community_feed_saves s WHERE s.user_id=$1 AND s.post_id=p.id)',
+      unanswered: "p.kind='question' AND NOT EXISTS(SELECT 1 FROM community_feed_replies r WHERE r.post_id=p.id)",
+    }[filter] || 'true';
+    const rank = filter === 'popular' ? 'likes DESC, "replyCount" DESC,' : '';
+    // Score only the visible window for ordinary lists. Popular needs the aggregate to choose its first page.
+    const tail = `WHERE ${where} ORDER BY ${rank} p.created_at DESC,p.id DESC LIMIT $2 OFFSET $3`;
+    const posts = await query(selectPost(state.mediaEnabled, tail), [uid, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE]);
+    return { ...state, viewer, posts: posts.slice(0, PAGE_SIZE), page, hasMore: posts.length > PAGE_SIZE && page < MAX_PAGE };
+  }
+
+  async function thread(uid, id, replyPage) {
+    idOf(id);
+    replyPage = pageOf(replyPage);
+    await viewerProfile(uid, false);
+    const { available, mediaEnabled } = await ready();
+    if (!available) return { available, post: null, replies: [], replyPage, hasMoreReplies: false };
+    const [post] = await query(selectPost(mediaEnabled, 'WHERE p.id=$2'), [uid, id]);
+    requireField(post, 'This post is unavailable.', 404);
+    const rows = await query(`SELECT r.id::text,r.parent_id::text AS "parentId",r.body,r.created_at AS "createdAt",
+      r.author_uid AS "authorUid",coalesce(nullif(a.display_name,''),'Member') AS author,
+      encode(a.profile_picture,'base64') AS avatar,r.author_uid=$1 AS you
+      FROM community_feed_replies r JOIN user_profile a ON a.user_id=r.author_uid AND a.onboarded_at IS NOT NULL
+      WHERE r.post_id=$2 ORDER BY r.created_at,r.id LIMIT $3 OFFSET $4`, [uid, id, REPLY_SIZE + 1, (replyPage - 1) * REPLY_SIZE]);
+    return { post, replies: rows.slice(0, REPLY_SIZE), replyPage, hasMoreReplies: rows.length > REPLY_SIZE && replyPage < MAX_PAGE };
+  }
+
+  async function media(uid, id) {
+    idOf(id);
+    await viewerProfile(uid, false);
+    const { mediaEnabled } = await ready();
+    requireField(mediaEnabled, 'This attachment is unavailable.', 404);
+    const [result] = await query(`SELECT m.media_type AS type,encode(m.content,'base64') AS data
+      FROM community_feed_media m JOIN community_feed_posts p ON p.id=m.post_id
+      JOIN user_profile a ON a.user_id=p.author_uid AND a.onboarded_at IS NOT NULL WHERE m.post_id=$1`, [id]);
+    requireField(result, 'This attachment is unavailable.', 404);
+    return result;
+  }
+
+  async function existsPost(id) {
+    const [post] = await query(`SELECT 1 FROM community_feed_posts p
+      JOIN user_profile a ON a.user_id=p.author_uid AND a.onboarded_at IS NOT NULL WHERE p.id=$1`, [id]);
+    requireField(post, 'This post is unavailable.', 404);
+  }
+
+  async function change(uid, input) {
+    await viewerProfile(uid, false);
+    const state = await ready();
+    requireField(state.available, 'The Community feed is not available yet.', 409);
+    const action = input.action;
+    if (action === 'publish') {
+      requireField(kinds.has(input.kind), 'Choose a post, blog, or question.');
+      const kind = input.kind;
+      const title = text(input.title, 120, 'Title', kind !== 'post');
+      const subtitle = text(input.subtitle, 200, 'Subtitle');
+      const body = text(input.body, kind === 'blog' ? 16000 : 4000, 'Body', true);
+      const topic = text(input.topic, 40, 'Topic');
+      requireField(!subtitle || kind === 'blog', 'A subtitle is available only for blogs.');
+      const hasMedia = input.media !== null && input.media !== undefined;
+      let file;
+      // Rate/shape/account checks precede this work; media shares the same trusted sanitizer as Clubs.
+      if (hasMedia) {
+        requireField(state.mediaEnabled, 'Community media is not available yet.', 409);
+        requireField(kind !== 'question' && (input.mediaKind === 'photo' || (kind === 'post' && input.mediaKind === 'video')), 'Choose a supported attachment for this post.');
+        ({ media: file } = await prepareClubUploads({ action: 'discussion', format: input.mediaKind, media: input.media }));
+      } else requireField(input.mediaKind == null, 'Choose an attachment, or remove its format.');
+      await query("SELECT pg_advisory_xact_lock(hashtextextended('community-feed-publish:'||$1,0))", [uid]);
+      const [recent] = await query("SELECT count(*)::int AS n FROM community_feed_posts WHERE author_uid=$1 AND created_at>now()-interval '24 hours'", [uid]);
+      requireField(recent.n < POST_LIMIT, 'You have reached the daily Community post limit.', 429);
+      if (file) {
+        const [used] = await query('SELECT coalesce(sum(octet_length(content)),0) AS bytes FROM community_feed_media WHERE author_uid=$1', [uid]);
+        requireField(Number(used.bytes) + file.bytes.length <= clubMediaQuota, 'Your Community media limit is 30 MB. Remove an older attachment by deleting its post.', 413);
+      }
+      const [{ id }] = await query(`INSERT INTO community_feed_posts(author_uid,kind,title,subtitle,body,topic) VALUES($1,$2,$3,$4,$5,$6)
+        RETURNING id::text`, [uid, kind, title, subtitle, body, topic]);
+      if (file) await query('INSERT INTO community_feed_media(post_id,author_uid,media_type,content) VALUES($1,$2,$3,$4)', [id, uid, file.type, file.bytes]);
+      return { ok: true, id };
+    }
+    if (action === 'follow') {
+      const author = input.authorUid;
+      requireField(typeof author === 'string' && author.length > 0 && author.length <= 128 && !author.includes('\0') && author !== uid, 'Choose another Community author.');
+      requireField(typeof input.enabled === 'boolean', 'Choose whether to follow this author.');
+      if (input.enabled) {
+        // Following is possible only for an author who has intentionally published in Community.
+        const [target] = await query(`SELECT 1 FROM user_profile u WHERE u.user_id=$1 AND u.onboarded_at IS NOT NULL
+          AND (EXISTS(SELECT 1 FROM community_feed_posts WHERE author_uid=u.user_id)
+          OR EXISTS(SELECT 1 FROM community_feed_replies r JOIN community_feed_posts p ON p.id=r.post_id
+            JOIN user_profile owner ON owner.user_id=p.author_uid AND owner.onboarded_at IS NOT NULL
+            WHERE r.author_uid=u.user_id))`, [author]);
+        requireField(target, 'This Community author is unavailable.', 404);
+        await query('INSERT INTO community_feed_follows(user_id,author_uid) VALUES($1,$2) ON CONFLICT DO NOTHING', [uid, author]);
+      } else await query('DELETE FROM community_feed_follows WHERE user_id=$1 AND author_uid=$2', [uid, author]);
+      return { ok: true };
+    }
+
+    requireField(['reply','like','save','delete_post','delete_reply'].includes(action), 'Choose a valid Community action.');
+    const id = idOf(input.id, action === 'delete_reply' ? 'reply' : 'post');
+    if (action === 'delete_post' || action === 'delete_reply') {
+      const target = action === 'delete_post' ? 'community_feed_posts' : 'community_feed_replies';
+      const [removed] = await query(`DELETE FROM ${target} WHERE id=$1 AND author_uid=$2 RETURNING id`, [id, uid]);
+      requireField(removed, 'This item is unavailable or does not belong to you.', 404);
+      return { ok: true, id };
+    }
+    await existsPost(id);
+    if (action === 'reply') {
+      const body = text(input.body, 2000, 'Reply', true);
+      const parent = input.parentId == null ? null : idOf(input.parentId, 'parent reply');
+      if (parent) {
+        const [row] = await query('SELECT 1 FROM community_feed_replies WHERE post_id=$1 AND id=$2', [id, parent]);
+        requireField(row, 'This reply does not belong to this post.', 404);
+      }
+      await query("SELECT pg_advisory_xact_lock(hashtextextended('community-feed-reply:'||$1,0))", [uid]);
+      const [recent] = await query("SELECT count(*)::int AS n FROM community_feed_replies WHERE author_uid=$1 AND created_at>now()-interval '24 hours'", [uid]);
+      requireField(recent.n < REPLY_LIMIT, 'You have reached the daily Community reply limit.', 429);
+      const [row] = await query(`INSERT INTO community_feed_replies(post_id,parent_id,author_uid,body) VALUES($1,$2,$3,$4)
+        RETURNING id::text`, [id, parent, uid, body]);
+      return { ok: true, id: row.id };
+    }
+
+    requireField(typeof input.enabled === 'boolean', 'Choose whether to keep this action enabled.');
+    const target = action === 'like' ? 'community_feed_likes' : 'community_feed_saves';
+    if (input.enabled) await query(`INSERT INTO ${target}(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, [id, uid]);
+    else await query(`DELETE FROM ${target} WHERE post_id=$1 AND user_id=$2`, [id, uid]);
+    return { ok: true, id };
+  }
+
+  return { ready, list, thread, media, change };
+}
+
+export function createCommunityFeedHandler(pool, authenticate) {
+  const writes = createRateLimiter({ windowMs: 60_000, max: 45 });
+  const uploads = createRateLimiter({ windowMs: 60_000, max: 5 });
+  const files = createRateLimiter({ windowMs: 60_000, max: 90 });
+  const store = db => communityFeedStore(async (sql, values) => (await db.query(sql, values)).rows);
+  return async function handle(request, response) {
+    const claims = await authenticate(request, response);
+    if (!claims) return;
+    const { uid } = claims;
+    let db;
+    try {
+      if (request.method === 'GET') {
+        const params = new URL(request.url, 'http://localhost').searchParams;
+        if (params.has('media')) {
+          requireField(files(uid).allowed, 'Too many media requests. Try again in a minute.', 429);
+          return send(response, 200, await store(pool).media(uid, params.get('media')));
+        }
+        if (params.has('id')) return send(response, 200, await store(pool).thread(uid, params.get('id'), params.get('replyPage')));
+        return send(response, 200, await store(pool).list(uid, { filter: params.get('filter') ?? 'latest', page: params.get('page') ?? 1 }));
+      }
+      requireField(request.method === 'POST', 'Method not allowed.', 405);
+      requireField(writes(uid).allowed, 'Too many Community changes. Try again in a minute.', 429);
+      const { error, data } = await readJson(request, clubJsonLimit);
+      requireField(!error && data && typeof data === 'object' && !Array.isArray(data), 'Check the Community form details.', error || 400);
+      if (data.media != null) requireField(uploads(uid).allowed, 'Too many uploads. Try again in a minute.', 429);
+      db = await pool.connect();
+      await db.query('BEGIN');
+      const result = await store(db).change(uid, data);
+      await db.query('COMMIT');
+      return send(response, 200, result);
+    } catch (error) {
+      if (db) await db.query('ROLLBACK').catch(() => {});
+      const raced = error.code === '23503';
+      return send(response, error.status ?? (raced ? 404 : 503), {
+        error: error.status ? error.message : raced ? 'This Community item is no longer available.' : 'The Community feed is temporarily unavailable.',
+      });
+    } finally { db?.release(); }
+  };
+}

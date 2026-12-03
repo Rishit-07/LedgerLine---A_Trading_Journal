@@ -185,8 +185,7 @@ export function bindClubPanels(page,request){
       }
       pick('[data-club-home-discover-empty]').hidden=Boolean(suggestions.children.length);
       for(const tools of page.querySelectorAll('[data-club-post-tools]')){
-        const home=Boolean(tools.closest('[data-club-home]'));
-        tools.hidden=home?state.view!=='Home':!['Feed','Forum'].includes(state.view)||!state.group||state.group.readOnly;
+        tools.hidden=!['Feed','Forum'].includes(state.view)||!state.group||state.group.readOnly;
         const available=joined().length>0;
         tools.querySelector('[data-post-format="text"]').disabled=!available;
         tools.querySelector('[data-post-format="text"]').textContent=available?'Start a post':'Join a club to post';

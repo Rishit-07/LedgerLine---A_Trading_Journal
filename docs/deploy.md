@@ -13,6 +13,8 @@ Chat quotes and club post likes use migrations 067 and 068. Test on an isolated 
 
 Club cover uploads, post formats, and governance use migrations 069 and 070. The existing text feed and owner approvals continue working without them. With a separate API role, grant SELECT/INSERT/UPDATE/DELETE on `club_banners`, `club_roles` and `club_member_roles`; SELECT/INSERT on `club_post_details`; SELECT/INSERT/UPDATE on `club_governance_rules`; and SELECT/INSERT/DELETE on `club_bans`. Images are resized to JPEG and videos are limited to 3 MB, with 30 MB total media per uploader. Private club covers and all attachments require current membership.
 
+Migration 071 adds the general community feed to Clubs Home. Only explicitly published general posts are shown there; existing club posts are not copied. If the API uses a separate database role, grant SELECT, INSERT, and DELETE on `community_feed_posts`, `community_feed_replies`, `community_feed_likes`, `community_feed_saves`, and `community_feed_follows`, plus SELECT and INSERT on `community_feed_media`. Existing private club rooms remain available while 071 is pending.
+
 ## 2. API: a container or a Node host
 The root `Dockerfile` builds only the API (`docker build -t ledgerline-api .`). It runs as a non-root user, listens on `0.0.0.0:8787`, and has a health check on `/api/health`. It has not been built in this repo's CI yet, so run one build and one start before relying on it. Hosts that build Node directly (Render, Railway) can skip Docker: build command `npm ci --omit=dev -w @ledgerline/backend`, start command `node backend/src/server.js`.
 

@@ -53,6 +53,6 @@
   margin-inline-start:auto;flex:none;border-radius:999px;padding:3px 7px;
   background:var(--inset-bg,var(--track));color:var(--sub);font-weight:750;
 }
-.am-plan[data-plan=pro],.am-plan[data-plan=mentor] {
+.am-plan[data-account-plan-tier=pro],.am-plan[data-account-plan-tier=mentor] {
   background:var(--acc-fill,var(--acc));color:var(--on-acc-fill,#fff);
 }

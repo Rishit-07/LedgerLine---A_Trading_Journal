@@ -56,7 +56,7 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
     const label=typeof value==='string'&&Object.hasOwn(plans,value)?plans[value]:'';
     chip.textContent=label;
     chip.hidden=!label;
-    if(label)chip.dataset.plan=value;else delete chip.dataset.plan;
+    if(label)chip.dataset.accountPlanTier=value;else delete chip.dataset.accountPlanTier;
     chip.parentElement.setAttribute('aria-label',label?'Subscriptions, current plan: '+label:'Subscriptions');
   };
   paintPlan(plan);
