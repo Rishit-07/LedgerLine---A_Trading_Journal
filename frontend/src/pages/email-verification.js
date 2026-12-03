@@ -1,7 +1,7 @@
 import { sendEmailVerification, signOut } from 'firebase/auth';
 import { mountPage } from './shared.js';
 
-export function renderEmailVerification(previous, auth, user, { authPath, sendAutomatically, onVerified }) {
+export function renderEmailVerification(previous, auth, user, { authPath, verificationReturnPath = authPath, sendAutomatically, onVerified }) {
   document.title = 'Verify your email — Ledgerline';
   const page = mountPage(previous, `
     <main class="n-root auth-page pending-page verification-page">
@@ -35,7 +35,7 @@ export function renderEmailVerification(previous, auth, user, { authPath, sendAu
     status.textContent = 'Sending your verification email…';
     try {
       try {
-        await sendEmailVerification(user, { url: new URL(authPath, location.origin).href });
+        await sendEmailVerification(user, { url: new URL(verificationReturnPath, location.origin).href });
       } catch (error) {
         if (error.code !== 'auth/unauthorized-continue-uri') throw error;
         // The Firebase-hosted verification page can still verify the address.

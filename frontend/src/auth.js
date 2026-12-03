@@ -1,4 +1,5 @@
 import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
+import {clubInviteDestination,clubInvitePageHash} from './features/clubs/invite-route.js';
 import {avatarUrl} from './pages/profile-picture.js';
 import {
   createUserWithEmailAndPassword,
@@ -52,11 +53,15 @@ const errorFields = {
   'auth/user-not-found': ['email', 'password'],
 };
 
-const signInPath = (next) => '/auth?' + new URLSearchParams({ next });
+const signInPath = (next) => {
+  const club = clubInviteDestination(next);
+  return '/auth?' + new URLSearchParams({ next: club ? '/clubs' : next }) + (club?.slice('/clubs'.length) ?? '');
+};
 
 function verifyEmail(page, user, next, sendAutomatically) {
   renderEmailVerification(page, auth, user, {
     authPath: signInPath(next),
+    verificationReturnPath: clubInviteDestination(next) ? signInPath('/clubs') : undefined,
     sendAutomatically,
     onVerified: (verificationPage) => void enterVerified(verificationPage, user, next),
   });
@@ -339,8 +344,9 @@ async function enterVerified(page, user, next) {
   const account = await requestAccount(user).catch(() => null);
   const invite = next.startsWith('/dashboard?') ? streakInviteCode(next.slice('/dashboard'.length)) : '';
   const subscription=subscriptionNext(next);
+  const club=clubInviteDestination(next);
   const destination = account?.admin === true ? '/admin' : account?.onboardingCompleted === false
-    ? (subscription?'/onboarding?'+new URLSearchParams({next:subscription}):streakInvitePath('/onboarding',invite)) : (subscription??next);
+    ? (club?'/onboarding'+club.slice('/clubs'.length):subscription?'/onboarding?'+new URLSearchParams({next:subscription}):streakInvitePath('/onboarding',invite)) : (subscription??next);
   showWelcome(page, { displayName: account?.displayName || user.displayName }, destination);
 }
 
@@ -356,7 +362,8 @@ export async function renderAccountPage(path, landing, appPages) {
     const parameters = new URLSearchParams(location.search);
     const destination = parameters.get('next');
     const invite = destination?.startsWith('/dashboard?') ? streakInviteCode(destination.slice('/dashboard'.length)) : '';
-    const next = subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
+    const club = destination==='/clubs'?clubInvitePageHash(destination,location.hash):'';
+    const next = club?'/clubs'+club:subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
       ? destination : streakInvitePath('/dashboard',invite));
     if (user?.emailVerified === true) location.replace(next);
     else if (user) verifyEmail(landing, user, next, false);
@@ -366,11 +373,12 @@ export async function renderAccountPage(path, landing, appPages) {
 
   const invite = ['/dashboard', '/onboarding'].includes(path) ? streakInviteCode(location.search) : '';
   const setupNext=path==='/onboarding'?new URLSearchParams(location.search).get('next'):null;
-  const dashboardDestination=subscriptionNext(setupNext)??(['billing','subscriptions'].includes(setupNext)?subscriptionsPath:streakInvitePath('/dashboard',invite));
+  const club = clubInvitePageHash(path,location.hash);
+  const dashboardDestination=(club?'/clubs'+club:null)??subscriptionNext(setupNext)??(['billing','subscriptions'].includes(setupNext)?subscriptionsPath:streakInvitePath('/dashboard',invite));
   const requestedSubscription=path===subscriptionsPath?subscriptionNext(path+location.search+location.hash):null;
   if (user?.emailVerified !== true) {
     const next = requestedSubscription ?? (invite ? dashboardDestination : path === '/dashboard' && location.hash === '#streak' ? '/dashboard#streak' : path);
-    location.replace(signInPath(next));
+    location.replace(signInPath(club?'/clubs'+club:next));
     return;
   }
 
@@ -404,7 +412,7 @@ export async function renderAccountPage(path, landing, appPages) {
     return;
   }
   if (!account.onboardingCompleted) {
-    location.replace(requestedSubscription?'/onboarding?'+new URLSearchParams({next:requestedSubscription}):streakInvitePath('/onboarding',invite));
+    location.replace(club?'/onboarding'+club:requestedSubscription?'/onboarding?'+new URLSearchParams({next:requestedSubscription}):streakInvitePath('/onboarding',invite));
     return;
   }
 

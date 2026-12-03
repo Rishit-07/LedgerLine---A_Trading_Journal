@@ -1,3 +1,4 @@
+import {clubInvitePageHash} from './features/clubs/invite-route.js';
 import { applySeo } from './seo.js';
 import {subscriptionRedirect} from './features/billing/route.js';
 import {initConsent,remember} from './consent.js';
@@ -170,9 +171,10 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
         label: 'Sign in again',
         run: async (event) => {
           event.currentTarget.disabled = true;
-          const next = path + location.search + location.hash;
+          const club = clubInvitePageHash(path,location.hash);
+          const next = club?'/clubs':path + location.search + location.hash;
           try { const { auth } = await import('./firebase-session.js'); await auth.signOut(); } catch { /* go on to the sign-in page */ }
-          location.replace('/auth?' + new URLSearchParams({ next }));
+          location.replace('/auth?' + new URLSearchParams({ next }) + club);
         },
       } : retryPage;
       renderPending(path === '/auth' ? 'Sign-in unavailable' : 'Account could not load', why + (status ? ' (code ' + status + ')' : ''), recovery);

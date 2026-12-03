@@ -1,3 +1,4 @@
+import { bindClubInvite, clubInviteMarkup } from './invite-card.js';
 import { watchClubViews } from './motion.js';
 import { clubLocationPicker } from './location-picker.js';
 import { clubLeaderboard } from './leaderboard.js';
@@ -143,7 +144,7 @@ export const clubs = {
   content:`<div class="clubs-hub">
     <nav class="community-tabs club-directory-nav" data-tabs aria-label="Clubs"></nav>
     <p class="club-status" role="status" data-club-status></p>
-    ${home}${directory}${room}${createPanel}${dialogs}${communityComposerDialog}
+    ${home}${directory}${room}${createPanel}${dialogs}${communityComposerDialog}${clubInviteMarkup}
   </div>`,
   bind(page,context) {
     const roomPanels=bindClubPanels(page,context.request);
@@ -169,7 +170,7 @@ export const clubs = {
     const feed=bindGeneralFeed({host:pick('[data-community-feed]'),request:context.request,
       openComposer:composer.openComposer,onAvailability:composer.setAvailability,
       onThreadChange:id=>showThread(id,true)});
-    const panels={...roomPanels,avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel,leaderboard:group=>clubLeaderboard({group,request:context.request}),
+    const panels={...roomPanels,shareInvite:bindClubInvite(page),avatarStack:clubAvatarStack,governancePanel:clubGovernancePanel,leaderboard:group=>clubLeaderboard({group,request:context.request}),
       paint(state){
         roomPanels.paint(state);
         const viewer=state.data.viewer??{};

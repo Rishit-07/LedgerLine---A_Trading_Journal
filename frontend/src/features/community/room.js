@@ -1,3 +1,4 @@
+import {clubInviteCode} from '../clubs/invite-route.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
 import { node, select, button, message, submit, formatDate } from '../../pages/workspace-ui.js';
 import { paginate } from '../../pages/pagination.js';
@@ -140,6 +141,7 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
         catch {status.textContent='Select and copy the invite code shown in Club members.';}
       });
       invite.append(node('strong','Club invite code'),code,copy);
+      if(clubUI?.shareInvite)invite.append(button('Share invite',()=>clubUI.shareInvite(group)));
       context.append(invite);
     }
   }
@@ -342,9 +344,32 @@ export function bindRoom(page,{data,save,uid},{label,plural,title,goals,hostLabe
   }
   const syncGate=bindCreate({page,form,status,data,update,created:()=>{form.reset();activate(mine);}}) ?? (()=>{});
   topicForm.onsubmit=e=>submit(e,status,async v=>{await update({action:view===goals?'goal':view==='Announcements'?'announcement':'discussion',id:roomId,body:v.body});topicForm.reset();render();return 'Published.';});
-  find('[data-code-form]').onsubmit=e=>submit(e,status,async v=>{await update({action:'join',code:v.code.trim()});activate(mine);return 'Membership updated.';});
+  const codeForm=find('[data-code-form]');
+  const codeField=codeForm.elements.code;
+  codeForm.onsubmit=e=>submit(e,status,async v=>{
+    await update({action:'join',code:v.code.trim()});
+    if(clubFeed&&clubInviteCode(location.hash)){
+      history.replaceState(null,'',location.pathname+location.search);
+      codeField.value=lastLinkCode='';
+    }
+    activate(mine);return 'Membership updated.';
+  });
   find('[data-close-create]').onclick=()=>activate(mine);
+  let lastLinkCode='';
   function openPath(){
+    const invite=clubFeed&&location.pathname==='/clubs'?clubInviteCode(location.hash):'';
+    if(invite){
+      codeField.value=lastLinkCode=invite;
+      activate(discover);
+      status.textContent='Club invite ready. Select Join to confirm.';
+      codeField.focus({preventScroll:true});
+      return;
+    }
+    if(lastLinkCode&&codeField.value===lastLinkCode){
+      codeField.value='';
+      if(status.textContent==='Club invite ready. Select Join to confirm.')status.textContent='';
+    }
+    lastLinkCode='';
     const id=location.pathname.split('/')[2];
     const matched=records.find(g=>g.id===id);
     roomId=matched?.id;

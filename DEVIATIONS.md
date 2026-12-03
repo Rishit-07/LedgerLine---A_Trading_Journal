@@ -196,3 +196,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - The Dashboard layout action uses an indigo outline and a sliders icon; while the editor is open it becomes a filled Done button. It retains a full-size touch target.
 - Shared secondary buttons have a visible edge in dark mode. Chat actions and selected pricing controls use the shared accent/foreground pair instead of fixed black or white.
 - Icons remain decorative and compact. General navigation and filter choices stay text-first; a specific action can request a glyph with `data-button-icon` or opt out with `data-no-icon`.
+
+## Club invitation sharing
+- The reference's illustrated square and share sheet are adapted to LedgerLine's indigo palette and a candlestick illustration. The QR retains a plain white quiet zone and opens only the existing confirmation flow; system sharing targets depend on the device.
