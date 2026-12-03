@@ -48,8 +48,10 @@ const themeToggle = document.querySelector('[data-action="toggleTheme"]');
 
 function setTheme(dark) {
   root.classList.toggle('dark', dark);
-  themeToggle.textContent = dark ? 'Light mode' : 'Dark mode';
-  themeToggle.setAttribute('aria-pressed', String(dark));
+  for (const button of [themeToggle, landing.querySelector('[data-letter-theme]')].filter(Boolean)) {
+    button.textContent = dark ? 'Light mode' : 'Dark mode';
+    button.setAttribute('aria-pressed', String(dark));
+  }
 }
 
 setTheme(root.classList.contains('dark'));
@@ -104,13 +106,12 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   openingReveal();
   animatePageEntry(landing);
   bindPublicAccount(landing);
-  themeToggle.addEventListener('click', (event) =>
-    transitionTheme(event, () => {
-      const dark = !root.classList.contains('dark');
-      setTheme(dark);
-      remember('ledgerline-theme', dark ? 'dark' : 'light');
-    }),
-  );
+  const toggleLandingTheme = (event) => transitionTheme(event, () => {
+    const dark = !root.classList.contains('dark');
+    setTheme(dark);
+    remember('ledgerline-theme', dark ? 'dark' : 'light');
+  });
+  themeToggle.addEventListener('click', toggleLandingTheme);
 
   const questions = [...document.querySelectorAll('.lp-faq button')];
   questions.forEach((button) =>
@@ -125,7 +126,8 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   );
 
   const smoothScroll = initSmoothScroll(landing);
-  initLetterPortal(landing, smoothScroll);
+  initLetterPortal(landing, smoothScroll, toggleLandingTheme);
+  setTheme(root.classList.contains('dark'));
   initMotion();
   initPendulum();
   initSectionRail();

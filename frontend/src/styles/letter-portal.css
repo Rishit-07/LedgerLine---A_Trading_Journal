@@ -30,8 +30,11 @@
 }
 .letter-series { position:absolute; inset:clamp(20px,5vh,54px) auto auto clamp(18px,5vw,80px); margin:0; }
 .letter-series span { color:var(--acc); }
-.letter-cover .letter-skip {
+.letter-cover-actions {
   position:absolute; inset:clamp(16px,4.5vh,48px) clamp(18px,5vw,80px) auto auto;
+  display:flex; gap:8px;
+}
+.letter-cover-actions .btn {
   pointer-events:auto; border-color:var(--field-border); min-height:42px;
 }
 .letter-cue {
@@ -45,4 +48,8 @@
 }
 .letter-cue p { margin:0; }
 @media (max-width:700px) { .letter-runway { padding-bottom:clamp(240px,56svh,430px); } }
-@media (max-width:380px) { .letter-series { max-width:150px; } }
+@media (max-width:540px) {
+  .letter-cover-actions { inset:16px 18px auto auto; }
+  .letter-cover-actions .btn { padding-inline:10px; }
+  .letter-series { inset:70px 18px auto auto; text-align:right; }
+}

@@ -3,8 +3,11 @@ import './styles/letter-portal.css';
 const clamp = value => Math.max(0, Math.min(1, value));
 const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
 const glyph = 'M0 0H24V73H78V96H0Z';
+const secondL = 329;
+const wordWidth = 526;
+const strokeCenter = secondL + 12;
 
-export function initLetterPortal(landing, lenis) {
+export function initLetterPortal(landing, lenis, toggleTheme) {
   const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const hero = landing.querySelector('#lp-hero');
   if (!hero || prefersReduced.matches || location.hash || window.scrollY > 8
@@ -38,14 +41,21 @@ export function initLetterPortal(landing, lenis) {
         <rect width="100%" height="100%" fill="url(#letter-grid)"/>
       </g>
       <g class="letter-wordmark">
-        <path class="letter-outline" d="${glyph}" fill="none" vector-effect="non-scaling-stroke"/>
-        <text class="letter-word-rest" x="84" y="96" textLength="397" lengthAdjust="spacingAndGlyphs">edgerLine</text>
+        <path class="letter-outline" d="${glyph}" transform="translate(${secondL} 0)" fill="none" vector-effect="non-scaling-stroke"/>
+        <g class="letter-word-rest">
+          <path class="letter-solid" d="${glyph}"/>
+          <text x="84" y="96" textLength="239" lengthAdjust="spacingAndGlyphs">edger</text>
+          <text x="413" y="96" textLength="113" lengthAdjust="spacingAndGlyphs">ine</text>
+        </g>
       </g>
     </svg>
     <div class="letter-cover-ui">
       <p class="letter-series">LedgerLine <span> / </span> Trading journal</p>
-      <button type="button" class="btn btn-secondary letter-skip">Skip intro</button>
-      <div class="letter-cue"><span aria-hidden="true">↓</span><p>Scroll through the L</p></div>
+      <div class="letter-cover-actions">
+        <button type="button" class="btn btn-secondary" data-letter-theme>Dark mode</button>
+        <button type="button" class="btn btn-secondary letter-skip">Skip intro</button>
+      </div>
+      <div class="letter-cue"><span aria-hidden="true">↓</span><p>Scroll through the second L</p></div>
     </div>`;
 
   hero.before(runway);
@@ -56,10 +66,11 @@ export function initLetterPortal(landing, lenis) {
   const cutout = mask.querySelector('path');
   const rects = [...svg.querySelectorAll('rect')];
   const wordmark = svg.querySelector('.letter-wordmark');
-  const rest = svg.querySelector('text');
+  const rest = svg.querySelector('.letter-word-rest');
   const outline = svg.querySelector('.letter-outline');
   const ui = cover.querySelector('.letter-cover-ui');
-  const skip = cover.querySelector('button');
+  const skip = cover.querySelector('.letter-skip');
+  cover.querySelector('[data-letter-theme]').addEventListener('click', toggleTheme);
   const coveredElements = [hero, landing.querySelector('.lp-top'), landing.querySelector('.si')].filter(Boolean);
   const priorInert = coveredElements.map(el => el.inert);
   let held = false, frame = 0, ended = false, lastWidth = 0, lastHeight = 0;
@@ -98,8 +109,8 @@ export function initLetterPortal(landing, lenis) {
       mask.setAttribute('height', height);
       for (const rect of rects) { rect.setAttribute('width', width); rect.setAttribute('height', height); }
     }
-    const fit = Math.min(width * .86 / 481, height * .32 / 96, 2.55);
-    const initialX = (width - 481 * fit) / 2 + 12 * fit;
+    const fit = Math.min(width * .86 / wordWidth, height * .32 / 96, 2.55);
+    const initialX = (width - wordWidth * fit) / 2 + strokeCenter * fit;
     const initialY = height * .455;
     const center = smooth(progress / .43);
     const x = initialX + (width / 2 - initialX) * center;
@@ -107,8 +118,8 @@ export function initLetterPortal(landing, lenis) {
     // Zoom into the middle of the vertical stroke, so the mask fully clears the viewport.
     const finalScale = Math.max(width / 24, height / 90) * 1.2;
     const scale = fit * Math.pow(finalScale / fit, Math.pow(progress, 1.46));
-    const t = `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(-12 -45)`;
-    cutout.setAttribute('transform', t);
+    const t = `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(-${strokeCenter} -45)`;
+    cutout.setAttribute('transform', `${t} translate(${secondL} 0)`);
     wordmark.setAttribute('transform', t);
     rest.style.opacity = 1 - smooth((progress - .08) / .42);
     outline.style.opacity = 1 - smooth((progress - .27) / .62);
