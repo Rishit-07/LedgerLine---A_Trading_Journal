@@ -89,7 +89,9 @@
 .ch-side-head h2{font-size:1.2rem;letter-spacing:-.03em}
 .ch-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch}
 .ch-tab{height:auto;min-height:32px;padding:3px;line-height:1.1;opacity:1;color:var(--sub)}
-.ch-tab.is-on{color:var(--acc)}
+.ch-tab.is-on{color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.ch-search{border-color:var(--field-border)}
+.ch-row-text small,.ch-empty{color:var(--sub);opacity:1}
 .ch-row{border-inline-start:3px solid transparent}
 .ch-row.ch-on{border-inline-start-color:var(--acc)}
 .ch-row-text .ch-draft{color:var(--acc);opacity:1;font-weight:600}
@@ -136,6 +138,7 @@
 .ch-older{display:flex;margin:.1rem auto .55rem}
 .ch-error .ch-pill{margin:.2rem}
 .ch :is(.ch-tab,.ch-row,.ch-quote,.ch-msg-action,.ch-result,.ch-act-row,.ch-search):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.ch-row:focus-visible{outline-offset:-3px}
 .ch-info:not([hidden]){background:var(--bg);box-shadow:none}
 @media(max-width:760px){
  .ch-shell{height:max(31rem,calc(100dvh - 10.5rem));min-height:0;grid-template-columns:minmax(0,1fr)}

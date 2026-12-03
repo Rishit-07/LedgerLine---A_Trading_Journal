@@ -19,3 +19,9 @@ The shared style applies across the other routes, but their live feature flows a
 - Shared workspace drawer: the current route is underlined; keyboard focus stays inside the scroll area, and other links no longer fade out. The drawer layout and motion are unchanged.
 - Trade history: table separators are clearer, and the horizontal table can be focused by keyboard. The table region is not focusable when no rows match. Selected controls in shared workspace action rows keep a visible border.
 - Local fixture checks on desktop light and mobile dark: opened the Dashboard editor, changed a preset, verified the existing save request, navigated to Trade history, confirmed current-route and keyboard focus styles, and checked Wins/Losses filters and the focused table. No production accounts, trades, or settings were changed.
+
+## Messages and Notifications polish
+
+- Messages: the selected filter has a clear edge, the search field uses the shared field border, and chat previews and empty states use the existing readable secondary text color. Keyboard focus on a conversation row stays inside the list.
+- Notifications: selected tabs and filters have a visible edge, checked switches use the existing accent fill for legibility, and the tab bar can wrap on narrow screens.
+- Browser fixtures at 1440 px in light mode and 390/320 px in dark mode covered chat search and filters, notification filtering, keyboard tab navigation, and a local settings-save request. The save did not touch live data.
