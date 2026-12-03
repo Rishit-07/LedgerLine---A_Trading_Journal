@@ -19,19 +19,24 @@
 /* Desktop: reveal the serif drawer from the toolbar button. */
 @media (min-width: 761px) {
   .dashboard-page .dash-sidebar {
-    position: fixed; z-index: 100; top: var(--nav-trigger-top, 16px); left: var(--nav-trigger-left, 16px);
-    width: min(470px, calc(100vw / var(--ui-zoom, 1) - var(--nav-trigger-left, 16px) - 16px));
-    height: min(780px, calc(100dvh / var(--ui-zoom, 1) - var(--nav-trigger-top, 16px) - 16px));
+    position: fixed; z-index: 100; inset: 0 auto auto 0;
+    width: min(470px, 90vw);
+    height: calc(100dvh / var(--ui-zoom, 1));
     padding: 24px clamp(24px, 3vw, 40px); gap: 0; background: var(--bg); overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
-    border-radius: 28px;
-    clip-path: inset(0 calc(100% - var(--nav-trigger-width, 96px)) calc(100% - var(--nav-trigger-height, 48px)) 0 round 24px);
+    border-inline-end: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+    border-radius: 0 28px 28px 0;
+    clip-path: inset(var(--nav-trigger-top, 16px)
+      max(0px, calc(100% - var(--nav-trigger-left, 16px) - var(--nav-trigger-width, 96px)))
+      max(0px, calc(100% - var(--nav-trigger-top, 16px) - var(--nav-trigger-height, 48px)))
+      var(--nav-trigger-left, 16px) round 24px);
+    transform: translateX(var(--nav-trigger-overflow, 0px));
     visibility: hidden;
     opacity: 0;
-    transition: clip-path .52s cubic-bezier(.19,.85,.25,1), opacity .26s .16s ease, visibility 0s linear .52s;
+    transition: clip-path .52s cubic-bezier(.19,.85,.25,1), transform .52s cubic-bezier(.19,.85,.25,1),
+      opacity .26s .16s ease, visibility 0s linear .52s;
   }
   .dashboard-page[data-menu-open] .dash-sidebar {
-    clip-path: inset(0 round 28px); visibility: visible; opacity: 1; transition-delay: 0s;
+    clip-path: inset(0 round 0 28px 28px 0); transform: none; visibility: visible; opacity: 1; transition-delay: 0s;
   }
   .dashboard-page .dash-sidebar-header { order: 1; margin-bottom: 30px; }
   .dashboard-page .dash-sidebar .dash-navigation { order: 2; flex: 1; gap: 26px; padding: 3px; margin: -3px; align-content: start; }
@@ -42,12 +47,12 @@
   .dashboard-page .dash-sidebar .dash-navigation div { gap: 0; }
   .dashboard-page .dash-sidebar .dash-navigation p { padding: 0; margin: 0 0 8px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
   .dashboard-page .dash-sidebar .dash-navigation a {
-    min-height: 0; padding: 3px 0; border-radius: 0; gap: 10px; color: var(--ink);
+    min-height: 0; padding: 3px 10px; border-radius: 14px; gap: 10px; color: var(--ink);
     font: 400 clamp(30px, 3.6vw, 40px)/1.14 'Instrument Serif', Georgia, serif; letter-spacing: -.005em;
     transition: opacity .25s ease, transform .25s ease, color .2s ease;
   }
   .dashboard-page .dash-sidebar .dash-nav-collapsible { grid-template-columns: 1fr 1fr; column-gap: 18px; }
-  .dashboard-page .dash-sidebar .dash-nav-collapsible a { font-size: 22px; line-height: 1.25; padding: 3px 0; }
+  .dashboard-page .dash-sidebar .dash-nav-collapsible a { font-size: 22px; line-height: 1.25; padding-block: 3px; }
   .dashboard-page .dash-sidebar .dash-navigation a[aria-current] { color: var(--acc); font-style: italic; }
   .dashboard-page .dash-sidebar .dash-navigation a:is(:hover, :focus-visible) { transform: translateX(6px); color: var(--ink); }
   .dashboard-page .dash-sidebar .dash-navigation:has(a:is(:hover, :focus-visible)) a:not(:is(:hover, :focus-visible)) { opacity: .28; }

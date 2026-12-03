@@ -101,12 +101,18 @@ export function bindWorkspaceMenu(page) {
     if (phone.matches) return;
     const bounds = trigger.getBoundingClientRect();
     const zoom = trigger.currentCSSZoom || parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
-    const viewportHeight = document.documentElement.clientHeight / zoom;
-    const px = (n) => n / zoom + 'px';
-    sidebar.style.setProperty('--nav-trigger-top', Math.max(8, Math.min(bounds.top / zoom, viewportHeight - 216)) + 'px');
-    sidebar.style.setProperty('--nav-trigger-left', px(bounds.left));
-    sidebar.style.setProperty('--nav-trigger-width', px(bounds.width));
-    sidebar.style.setProperty('--nav-trigger-height', px(bounds.height));
+    const width = bounds.width / zoom;
+    const height = bounds.height / zoom;
+    const x = Math.max(0, bounds.left / zoom);
+    const y = Math.max(0, bounds.top / zoom);
+    const left = Math.min(x, Math.max(0, sidebar.offsetWidth - width));
+    const top = Math.min(y, Math.max(0, sidebar.offsetHeight - height));
+    sidebar.style.setProperty('--nav-trigger-top', top + 'px');
+    sidebar.style.setProperty('--nav-trigger-left', left + 'px');
+    sidebar.style.setProperty('--nav-trigger-width', width + 'px');
+    sidebar.style.setProperty('--nav-trigger-height', height + 'px');
+    // On ultrawide screens only, bridge the gap from the centered toolbar to the drawer.
+    sidebar.style.setProperty('--nav-trigger-overflow', (x - left) + 'px');
   };
   const parts = [...sidebar.children].filter((el) => el !== header);
   /* Closed, the drawer (or the pill's card) must not be reachable with the keyboard. */
