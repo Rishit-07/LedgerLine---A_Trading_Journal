@@ -202,4 +202,4 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Dashboard overview
 - The original dotted overview and floating cards are retained. The monthly result uses signed semantic colors.
-- The trading ticker below the overview uses private per-account metrics, with pause controls and a static scrollable strip for reduced-motion settings.
+- The trading ticker below the overview uses private per-account metrics, with compact spacing, hover and keyboard pause, and static scrolling for reduced-motion settings.

@@ -60,9 +60,11 @@
     </section>
     <section class="dash-ticker" data-dash-ticker hidden aria-label="Your trading activity">
       <div class="dash-ticker-viewport" role="group" tabindex="0" aria-label="Trading metrics">
-        <div class="dash-ticker-track" data-ticker-track><ul role="list"></ul><ul aria-hidden="true"></ul></div>
+        <div class="dash-ticker-track" data-ticker-track>
+          <div class="dash-ticker-cycle" data-ticker-cycle><ul role="list"></ul></div>
+          <div class="dash-ticker-cycle" data-ticker-repeat aria-hidden="true"></div>
+        </div>
       </div>
-      <button class="btn btn-secondary btn-sm dash-ticker-toggle" type="button" aria-label="Pause activity ticker" data-no-icon>Pause</button>
     </section>
     <section class="dash-kpis" aria-label="Trading metrics" data-dash-kpis></section>
     <div class="dw-head">

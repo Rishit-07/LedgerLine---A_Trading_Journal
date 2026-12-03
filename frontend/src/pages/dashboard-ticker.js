@@ -34,21 +34,56 @@ export function dashboardTickerItems(data, streak = data.streak) {
 export function bindDashboardTicker(page) {
   const ticker = page.querySelector('[data-dash-ticker]');
   const track = ticker.querySelector('[data-ticker-track]');
-  const original = track.querySelector('ul');
-  const toggle = ticker.querySelector('button');
+  const cycle = track.querySelector('[data-ticker-cycle]');
+  const repeat = track.querySelector('[data-ticker-repeat]');
+  const original = cycle.querySelector('ul');
   const viewport = track.parentElement;
-  if (typeof ResizeObserver === 'function') {
-    // Match each repeated set to at least one viewport, including desktop CSS zoom.
-    const resize = new ResizeObserver(() => {
-      track.style.setProperty('--ticker-width', viewport.clientWidth + 'px');
-    });
-    resize.observe(viewport);
-    window.addEventListener('pagehide', event => { if (!event.persisted) resize.disconnect(); });
+  const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+  let copies = 0;
+  function fillCopies(refresh = false) {
+    const width = original.getBoundingClientRect().width;
+    const count = motion.matches && ticker.hasAttribute('data-scrolls') && width
+      ? Math.min(64, Math.max(1, Math.ceil(viewport.getBoundingClientRect().width / width)))
+      : 0;
+    if (count) track.style.setProperty('--ticker-duration', Math.max(8, width * count / 38) + 's');
+    if (!refresh && count === copies) return;
+    copies = count;
+    cycle.replaceChildren(original, ...Array.from({length: Math.max(0, count - 1)}, () => {
+      const clone = original.cloneNode(true);
+      clone.setAttribute('aria-hidden', 'true');
+      return clone;
+    }));
+    repeat.replaceChildren(...Array.from({length: count}, () => original.cloneNode(true)));
   }
-  toggle.addEventListener('click', () => {
-    const paused = ticker.toggleAttribute('data-paused');
-    toggle.textContent = paused ? 'Play' : 'Pause';
-    toggle.setAttribute('aria-label', paused ? 'Play activity ticker' : 'Pause activity ticker');
+  function syncMotion() {
+    const animated = motion.matches && ticker.hasAttribute('data-scrolls');
+    if (animated) {
+      viewport.setAttribute('aria-keyshortcuts', 'Space Enter');
+      viewport.setAttribute('aria-description', 'Press Space or Enter to pause or resume scrolling.');
+    } else {
+      viewport.removeAttribute('aria-keyshortcuts');
+      viewport.removeAttribute('aria-description');
+    }
+    fillCopies(true);
+  }
+  function toggle() {
+    if (motion.matches && ticker.hasAttribute('data-scrolls')) ticker.toggleAttribute('data-paused');
+  }
+  viewport.addEventListener('click', toggle);
+  viewport.addEventListener('keydown', event => {
+    if (event.repeat || !motion.matches || !ticker.hasAttribute('data-scrolls') || ![' ', 'Enter'].includes(event.key)) return;
+    event.preventDefault();
+    toggle();
+  });
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fillCopies()) : null;
+  resize?.observe(viewport);
+  resize?.observe(original);
+  motion.addEventListener?.('change', syncMotion);
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) {
+      resize?.disconnect();
+      motion.removeEventListener?.('change', syncMotion);
+    }
   });
   return (data, streak) => {
     const items = dashboardTickerItems(data, streak);
@@ -62,10 +97,8 @@ export function bindDashboardTicker(page) {
       row.append(caption, ' ', amount);
       return row;
     }));
-    const duplicate = original.cloneNode(true);
-    duplicate.setAttribute('aria-hidden', 'true');
-    track.lastElementChild.replaceWith(duplicate);
     ticker.hidden = !items.length;
-    ticker.toggleAttribute('data-scrolls', items.length > 1);
+    ticker.toggleAttribute('data-scrolls', Boolean(items.length));
+    syncMotion();
   };
 }
