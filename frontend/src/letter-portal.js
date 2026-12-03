@@ -1,0 +1,162 @@
+import './styles/letter-portal.css';
+
+const clamp = value => Math.max(0, Math.min(1, value));
+const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
+const glyph = 'M0 0H24V73H78V96H0Z';
+
+export function initLetterPortal(landing, lenis) {
+  const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const hero = landing.querySelector('#lp-hero');
+  if (!hero || prefersReduced.matches || location.hash || window.scrollY > 8
+      || performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
+      || !CSS.supports('transform', 'translateY(1px)')) return;
+
+  const runway = document.createElement('div');
+  runway.className = 'letter-runway';
+  const stage = document.createElement('div');
+  stage.className = 'letter-stage';
+  const cover = document.createElement('div');
+  cover.className = 'letter-cover';
+  cover.hidden = true;
+  cover.innerHTML = `
+    <svg class="letter-film" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id="letter-ambient" cx="50%" cy="44%" r="74%">
+          <stop class="letter-stop-center"/>
+          <stop class="letter-stop-edge" offset="1"/>
+        </radialGradient>
+        <pattern id="letter-grid" width="44" height="44" patternUnits="userSpaceOnUse">
+          <path class="letter-grid-line" d="M44 0H0V44" fill="none"/>
+        </pattern>
+        <mask id="letter-iris" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
+          <rect width="100%" height="100%" fill="white"/>
+          <path d="${glyph}" fill="black"/>
+        </mask>
+      </defs>
+      <g mask="url(#letter-iris)">
+        <rect width="100%" height="100%" fill="url(#letter-ambient)"/>
+        <rect width="100%" height="100%" fill="url(#letter-grid)"/>
+      </g>
+      <g class="letter-wordmark">
+        <path class="letter-outline" d="${glyph}" fill="none" vector-effect="non-scaling-stroke"/>
+        <text class="letter-word-rest" x="84" y="96" textLength="397" lengthAdjust="spacingAndGlyphs">edgerLine</text>
+      </g>
+    </svg>
+    <div class="letter-cover-ui">
+      <p class="letter-series">LedgerLine <span> / </span> Trading journal</p>
+      <button type="button" class="btn btn-secondary letter-skip">Skip intro</button>
+      <div class="letter-cue"><span aria-hidden="true">↓</span><p>Scroll through the L</p></div>
+    </div>`;
+
+  hero.before(runway);
+  runway.append(stage);
+  stage.append(hero, cover);
+  const svg = cover.querySelector('svg');
+  const mask = svg.querySelector('mask');
+  const cutout = mask.querySelector('path');
+  const rects = [...svg.querySelectorAll('rect')];
+  const wordmark = svg.querySelector('.letter-wordmark');
+  const rest = svg.querySelector('text');
+  const outline = svg.querySelector('.letter-outline');
+  const ui = cover.querySelector('.letter-cover-ui');
+  const skip = cover.querySelector('button');
+  const coveredElements = [hero, landing.querySelector('.lp-top'), landing.querySelector('.si')].filter(Boolean);
+  const priorInert = coveredElements.map(el => el.inert);
+  let held = false, frame = 0, ended = false, lastWidth = 0, lastHeight = 0;
+
+  function setCovered(value) {
+    if (value === held) return;
+    held = value;
+    cover.hidden = !value;
+    stage.toggleAttribute('data-covered', value);
+    coveredElements.forEach((el, index) => { el.inert = value || priorInert[index]; });
+  }
+
+  function paint() {
+    frame = 0;
+    if (ended || !runway.isConnected) return;
+    const stageRect = stage.getBoundingClientRect();
+    const runwayRect = runway.getBoundingClientRect();
+    const distance = Math.max(1, runwayRect.height - stageRect.height);
+    const progress = clamp(-runwayRect.top / distance);
+    // Page zoom and the landing pane's overflow clamp make sticky positioning unreliable.
+    const zoom = runwayRect.width / Math.max(1, runway.clientWidth);
+    stage.style.transform = 'translateY(' + (Math.min(-runwayRect.top, distance) / zoom).toFixed(2) + 'px)';
+    setCovered(progress < .995);
+    if (!held) return;
+
+    const width = cover.clientWidth;
+    const height = cover.clientHeight;
+    if (!width || !height) return;
+    if (width !== lastWidth || height !== lastHeight) {
+      lastWidth = width;
+      lastHeight = height;
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      mask.setAttribute('x', 0);
+      mask.setAttribute('y', 0);
+      mask.setAttribute('width', width);
+      mask.setAttribute('height', height);
+      for (const rect of rects) { rect.setAttribute('width', width); rect.setAttribute('height', height); }
+    }
+    const fit = Math.min(width * .86 / 481, height * .32 / 96, 2.55);
+    const initialX = (width - 481 * fit) / 2 + 12 * fit;
+    const initialY = height * .455;
+    const center = smooth(progress / .43);
+    const x = initialX + (width / 2 - initialX) * center;
+    const y = initialY + (height / 2 - initialY) * center;
+    // Zoom into the middle of the vertical stroke, so the mask fully clears the viewport.
+    const finalScale = Math.max(width / 24, height / 90) * 1.2;
+    const scale = fit * Math.pow(finalScale / fit, Math.pow(progress, 1.46));
+    const t = `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(-12 -45)`;
+    cutout.setAttribute('transform', t);
+    wordmark.setAttribute('transform', t);
+    rest.style.opacity = 1 - smooth((progress - .08) / .42);
+    outline.style.opacity = 1 - smooth((progress - .27) / .62);
+    svg.style.opacity = 1 - smooth((progress - .91) / .085);
+    ui.style.setProperty('--letter-cue-opacity', 1 - smooth(progress / .42));
+  }
+
+  function requestPaint() {
+    if (!ended && !frame) frame = requestAnimationFrame(paint);
+  }
+
+  function skipIntro({ focus = false, jump = true } = {}) {
+    if (ended) return;
+    ended = true;
+    const target = window.scrollY + runway.getBoundingClientRect().top;
+    setCovered(false);
+    window.removeEventListener('scroll', requestPaint);
+    window.removeEventListener('resize', requestPaint);
+    prefersReduced.removeEventListener('change', reduce);
+    landing.removeEventListener('focusin', uncoverForFocus);
+    cancelAnimationFrame(frame);
+    runway.before(hero);
+    runway.remove();
+    if (jump) {
+      if (lenis) lenis.scrollTo(target, { immediate:true });
+      else window.scrollTo({ top: target, behavior:'instant' });
+    }
+    if (focus) {
+      const title = hero.querySelector('h1');
+      title?.setAttribute('tabindex', '-1');
+      title?.focus({ preventScroll:true });
+    }
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  function uncoverForFocus(event) {
+    if (held && !cover.contains(event.target)) skipIntro({ jump:false });
+  }
+  function reduce(event) {
+    if (event.matches) skipIntro({ jump:held });
+  }
+  skip.addEventListener('click', () => skipIntro({ focus:true }));
+  cover.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); skipIntro({ focus:true }); }
+  });
+  window.addEventListener('scroll', requestPaint, { passive:true });
+  window.addEventListener('resize', requestPaint);
+  prefersReduced.addEventListener('change', reduce);
+  landing.addEventListener('focusin', uncoverForFocus);
+  paint();
+}

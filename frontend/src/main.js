@@ -23,6 +23,7 @@ startErrorCapture();
 import { installTwoStep } from './mfa.js';
 import { installDeviceSession } from './device-session.js';
 import { initMotion } from './motion.js';
+import { initLetterPortal } from './letter-portal.js';
 import { initSmoothScroll } from './smooth-scroll.js';
 import { initPendulum } from './pendulum.js';
 import './pendulum.css';
@@ -123,8 +124,9 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     }),
   );
 
+  const smoothScroll = initSmoothScroll(landing);
+  initLetterPortal(landing, smoothScroll);
   initMotion();
-  initSmoothScroll(landing);
   initPendulum();
   initSectionRail();
   initLandingPricing();
