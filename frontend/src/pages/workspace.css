@@ -149,7 +149,7 @@
 .plan-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
 .plan-steps button { display:flex; align-items:center; gap:8px; min-height:55px; padding:9px 12px; border-radius:18px; font-weight:750; }
 .plan-steps button span { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:50%; background:var(--track); }
-.plan-steps button[aria-current=step] { box-shadow:var(--surface-inset); color:var(--acc); }
+.plan-steps button[aria-current=step] { border-color:var(--acc); box-shadow:var(--surface-inset); color:var(--acc); }
 .plan-steps button[aria-current=step] span { color:white; background:var(--acc); }
 .plan-step [data-plan-pane] > label { margin:14px 0 0; }
 .plan-step [data-plan-pane] > p { color:var(--mut); margin:3px 0 18px; font-size:14px; font-weight:600; }
@@ -158,7 +158,7 @@
 .plan-bias :is(strong,small) { display:block; line-height:1.35; }
 .plan-bias strong { color:var(--ink); font-size:17px; }
 .plan-bias small { color:var(--mut); margin-top:5px; }
-.plan-bias label:has(:checked) { box-shadow:var(--surface-inset); }
+.plan-bias label:has(:checked) { box-shadow:inset 0 0 0 1px var(--acc), var(--surface-inset); }
 .plan-bias label:has(:checked) strong { color:var(--acc); }
 .plan-bias input { position:absolute; opacity:0; }
 .plan-bias label:has(:focus-visible) { outline:2px solid var(--acc); outline-offset:3px; }

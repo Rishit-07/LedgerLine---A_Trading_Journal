@@ -60,3 +60,13 @@ These are local fixture checks; this pass did not send prompts, alter accounts o
 - Mentorship: selected tabs look different from keyboard focus, touch targets are larger, and field errors use a simple border instead of a glow.
 
 Local fixtures cover trader search, the Connections view, mentor-space search and reach filters, and keyboard navigation between Mentorship tabs. No real invitation, join, or sharing preference was sent.
+
+## Final pass and review boundaries
+
+- Pre-market Plan: the current step and selected bias are visible without relying on the shadow alone.
+- Streak and Badges: the active tab and filter are easier to see. Streak supports arrow-key focus and Enter or Space to activate a tab.
+- Rewards: locked certificate descriptions stay readable. Card and action rows can wrap without widening the page.
+- My tickets: long subjects wrap, contact links are underlined, and the existing return focus is preserved.
+- Site analytics: time ranges are easier to distinguish and hit on touch screens. No change to measurement, permissions, or counter collection.
+
+The final targeted fixture pass verified these six surfaces at desktop and 360px touch widths. The frontend build and regression suite passed (156 passing, 22 environment-dependent skips). Review the screenshots as a cumulative preview, not as evidence that every signed-in or reviewer-only data state ran in production. No deployment, signup, transaction, reward claim, verified mentoring action, or privileged production access was performed. The original landing and its existing wordmark reveal stay in place. The separate intro-polish, hero, and component experiment branches are not included.
