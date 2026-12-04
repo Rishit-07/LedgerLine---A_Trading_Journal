@@ -88,6 +88,8 @@ const home = `<section class="club-home" data-club-home aria-label="Clubs home">
       <div class="club-cover"></div><div class="club-profile-body"><div data-club-home-avatar></div>
       <h2 data-club-home-name></h2><p data-club-home-count></p><a class="btn btn-secondary" href="/profile">View profile</a></div>
     </section>
+    <nav class="n-out ws-card club-context club-shortcuts" aria-label="Community shortcuts"><h3>Community shortcuts</h3>
+      <div class="club-shortcut-list">${[['My posts','my-posts'],['Saved discussions','saved'],['Following','following'],['Popular','popular'],['My communities','mine'],['Explore clubs','discover'],['Create a club','create'],['Leaderboard','leaderboard']].map(([label,key])=>`<button type="button" class="btn btn-ghost" data-club-shortcut="${key}">${label}</button>`).join('')}</div></nav>
     <section class="n-out ws-card club-context"><h3>Your clubs</h3><div class="club-home-shortcuts" data-club-home-mine></div><button class="btn btn-secondary" type="button" data-club-go-mine>View my clubs</button></section>
   </aside>
   <section class="club-home-main" aria-labelledby="club-home-feed-title">
@@ -139,6 +141,8 @@ const room = `<section class="club-room" data-room aria-labelledby="club-room-he
       </section>
     </div>
     <aside class="club-aside" aria-label="Club information">
+      <nav class="n-out ws-card club-context club-shortcuts" aria-label="Club shortcuts"><h3>Club shortcuts</h3>
+        <div class="club-shortcut-list">${['Feed','Forum','Challenges','Leaderboard','Members'].map(label=>`<button type="button" class="btn btn-ghost" data-club-room-shortcut="${label}">${label}</button>`).join('')}</div></nav>
       <section class="n-out ws-card club-context" data-club-context hidden></section>
       <section class="n-out ws-card club-context">
         <h3>Club rules</h3><div data-club-room-rules></div>
@@ -162,6 +166,19 @@ export const clubs = {
     const presence=bindClubPresence(page,{request:context.request,viewerUid:context.uid,signal:context.signal});
     const myPosts=bindMyPosts(page.querySelector('[data-club-my-posts]'),{request:context.request});
     const pick=selector=>page.querySelector(selector);
+    const press=(root,text)=>[...root.querySelectorAll('button')].find(item=>item.textContent.trim().startsWith(text))?.click();
+    page.addEventListener('click',event=>{
+      const key=event.target.closest('[data-club-shortcut]')?.dataset.clubShortcut;
+      if(key){
+        const feedFilter={saved:'Saved',following:'Following',popular:'Popular'}[key];
+        if(feedFilter)press(pick('[data-community-feed]'),feedFilter);
+        else if(key==='my-posts')press(pick('[data-tabs]'),'My posts');
+        else pick('[data-club-go-'+key+']')?.click();
+        return;
+      }
+      const view=event.target.closest('[data-club-room-shortcut]')?.dataset.clubRoomShortcut;
+      if(view)press(pick('[data-room-tabs]'),view);
+    },{signal:context.signal});
     const postId=value=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(String(value))?String(value):null;
     let selectedThread=null,homeActive=false,followDirty=false;
     window.addEventListener('ledgerline:author-follow',event=>{if(event.detail?.club)followDirty=true;},{signal:context.signal});
