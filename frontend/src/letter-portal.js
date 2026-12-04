@@ -1,11 +1,11 @@
+import '@fontsource/dm-serif-display/latin-400.css';
 import './styles/letter-portal.css';
+import { serifWordmark } from './letter-wordmark.js';
 
 const clamp = value => Math.max(0, Math.min(1, value));
 const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
-const glyph = 'M0 0H24V73H78V96H0Z';
-const secondL = 329;
-const wordWidth = 526;
-const strokeCenter = secondL + 12;
+const { aperture: glyph, secondL, width: wordWidth, height: wordHeight, bottom, stem } = serifWordmark;
+const strokeCenter = secondL + stem.centerX;
 
 export function initLetterPortal(landing, lenis, toggleTheme) {
   const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -51,9 +51,8 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
       <g class="letter-wordmark">
         <path class="letter-reveal-glyph" d="${glyph}" transform="translate(${secondL} 0)"/>
         <g class="letter-word-rest">
-          <path class="letter-brand" d="${glyph}"/>
-          <text class="letter-brand" x="84" y="96" textLength="239" lengthAdjust="spacingAndGlyphs">edger</text>
-          <text x="413" y="96" textLength="113" lengthAdjust="spacingAndGlyphs">ine</text>
+          <path class="letter-brand" d="${serifWordmark.ledger}"/>
+          <path d="${serifWordmark.ine}"/>
         </g>
       </g>
     </svg>
@@ -120,7 +119,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
       mask.setAttribute('height', height);
       for (const rect of rects) { rect.setAttribute('width', width); rect.setAttribute('height', height); }
     }
-    const fit = Math.min(width * .86 / wordWidth, height * .32 / 96, 2.55);
+    const fit = Math.min(width * .86 / wordWidth, height * .30 / wordHeight, .28);
     const initialX = (width - wordWidth * fit) / 2 + strokeCenter * fit;
     const initialY = height * .455;
     // Hold the complete wordmark briefly, then fade the second L into the aperture.
@@ -130,9 +129,9 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const x = initialX + (width / 2 - initialX) * center;
     const y = initialY + (height / 2 - initialY) * center;
     // Zoom into the middle of the vertical stroke, so the mask fully clears the viewport.
-    const finalScale = Math.max(width / 24, height / 90) * 1.2;
+    const finalScale = Math.max(width / stem.width, height / stem.height) * 1.2;
     const scale = fit * Math.pow(finalScale / fit, Math.pow(travel, 1.5));
-    const t = `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(-${strokeCenter} -45)`;
+    const t = `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(${-strokeCenter} ${-stem.centerY})`;
     cutout.setAttribute('transform', `${t} translate(${secondL} 0)`);
     wordmark.setAttribute('transform', t);
     cutout.setAttribute('opacity', opening.toFixed(4));
@@ -140,7 +139,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     rest.style.opacity = 1 - smooth((progress - .11) / .37);
     svg.style.opacity = 1 - smooth((progress - .91) / .085);
     ui.style.setProperty('--letter-cue-opacity', 1 - smooth(progress / .42));
-    ui.style.setProperty('--letter-tagline-top', (initialY + fit * 86 + 20).toFixed(1) + 'px');
+    ui.style.setProperty('--letter-tagline-top', (initialY + (bottom - stem.centerY) * fit + 24).toFixed(1) + 'px');
     ui.style.setProperty('--letter-progress', progress.toFixed(4));
     ui.style.setProperty('--letter-progress-opacity', 1 - smooth((progress - .92) / .075));
   }
