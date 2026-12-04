@@ -20,21 +20,21 @@ test('mentor view of a student respects consent levels and is logged', { skip: !
   const api = createMentorToolsApi(pool, { authenticate: async () => null, plans: { hasPlan: async () => true } });
   try {
     // Level 1 only: process numbers, no journal.
-    let v = await api.studentView({ id: space, status: 'active' }, mentor, student);
+    let v = await api.studentView({ id: space, status: 'active' }, mentor, membership);
     assert.equal(v.journal, 'not_shared');
     assert.equal(v.stats.results, 'not_shared');
     assert.ok(Array.isArray(v.stats.journal_dates_30));
 
     // Level 3 without Level 2: trades and notes, but no R.
     await q('UPDATE space_memberships SET level3=true WHERE id=$1', [membership]);
-    v = await api.studentView({ id: space, status: 'active' }, mentor, student);
+    v = await api.studentView({ id: space, status: 'active' }, mentor, membership);
     assert.equal(v.journal.trades[0].symbol, 'NIFTY');
     assert.equal('r' in v.journal.trades[0], false);
     assert.equal(v.journal.entries[0].note, 'Waited for the retest');
 
     // Level 2 too: R appears.
     await q('UPDATE space_memberships SET level2=true WHERE id=$1', [membership]);
-    v = await api.studentView({ id: space, status: 'active' }, mentor, student);
+    v = await api.studentView({ id: space, status: 'active' }, mentor, membership);
     assert.equal(v.journal.trades[0].r, 1.5);
 
     // Every view is logged where the student can read it.
@@ -42,9 +42,9 @@ test('mentor view of a student respects consent levels and is logged', { skip: !
     assert.deepEqual(seen.map((r) => r.what), ['student', 'journal', 'journal']);
 
     // Someone who is not a sharing student of this space is refused, and so is a student who stops sharing.
-    await assert.rejects(api.studentView({ id: space, status: 'active' }, mentor, other), /not sharing/);
+    await assert.rejects(api.studentView({ id: space, status: 'active' }, mentor, randomUUID()), /not sharing/);
     await q("UPDATE space_memberships SET status='left' WHERE id=$1", [membership]);
-    await assert.rejects(api.studentView({ id: space, status: 'active' }, mentor, student), /not sharing/);
+    await assert.rejects(api.studentView({ id: space, status: 'active' }, mentor, membership), /not sharing/);
   } finally {
     await q('DELETE FROM spaces WHERE id=$1', [space]);
     await q('DELETE FROM mentor_verifications WHERE user_id=$1', [mentor]);

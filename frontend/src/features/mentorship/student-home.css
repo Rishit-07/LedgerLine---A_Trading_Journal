@@ -1,0 +1,60 @@
+/* The screen a student lands on after being accepted: pills, a big green card, rounded rows. */
+.sh { --lime: #c8f58f; --lime-ink: #16200a; display: grid; gap: 18px; }
+.sh-top { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.sh-mentor { display: flex; gap: 12px; align-items: center; }
+.sh-mentor div { display: grid; }
+.sh-mentor small { color: var(--sub); }
+.sh-avatar { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: #fff; font-weight: 650; }
+.sh-title { margin: 4px 0 0; font: 650 clamp(30px, 5vw, 44px)/1.05 var(--font-sans, sans-serif); letter-spacing: -.03em; display: flex; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
+.sh-scribble { width: clamp(90px, 16vw, 150px); height: 22px; fill: none; stroke: #e58fe8; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 340; stroke-dashoffset: 340; animation: sh-draw 1.1s .25s ease forwards; margin-bottom: 6px; }
+.sh-filters { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; }
+.sh-filter { flex: none; border: 0; border-radius: 999px; min-height: 42px; padding: 0 20px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: 600 15px var(--font-sans, sans-serif); cursor: pointer; transition: background .25s ease, color .25s ease, transform .2s ease; }
+.sh-filter:hover { transform: translateY(-1px); }
+.sh-filter[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.sh-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.sh-sections > [hidden] { display: none; }
+.sh-hero { grid-column: 1 / -1; display: grid; gap: 10px; padding: clamp(18px, 3vw, 28px); border-radius: 28px; background: linear-gradient(135deg, var(--lime), #a9ec6b); color: var(--lime-ink); position: relative; overflow: hidden; }
+.sh-hero h4 { margin: 4px 0 0; font: 650 clamp(24px, 4vw, 34px)/1.1 var(--font-sans, sans-serif); letter-spacing: -.025em; }
+.sh-hero p { margin: 0; max-width: 60ch; }
+.sh-hero .sh-when { font-weight: 650; }
+.sh-hero::after { content: ''; position: absolute; right: -40px; top: -40px; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, #ffffff66, transparent 65%); animation: sh-float 6s ease-in-out infinite; pointer-events: none; }
+.sh-hero .btn-secondary { background: #ffffffb0; color: var(--lime-ink); }
+.sh-pill { display: inline-flex; align-items: center; width: max-content; min-height: 26px; padding: 0 12px; border-radius: 999px; background: #ffffffb8; color: var(--lime-ink); font: 650 12px var(--font-sans, sans-serif); }
+.sh-pill-acc { background: var(--acc); color: #fff; }
+.sh-pill-done { background: var(--lime); color: var(--lime-ink); }
+.sh-hero .sh-pill-acc { background: #16200a; color: var(--lime); }
+.sh-group { display: grid; gap: 10px; align-content: start; }
+.sh-group h4 { margin: 0; font: 650 20px var(--font-sans, sans-serif); letter-spacing: -.02em; }
+.sh-row { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 22px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); text-decoration: none; transition: transform .25s cubic-bezier(.22,.8,.2,1), background .25s ease; }
+.sh-row:hover { transform: translateY(-2px); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.sh-row-main { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.sh-row-main small { color: var(--sub); }
+.sh-row-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.sh-row-head .sh-pill { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.sh-row-head .sh-pill-acc { background: var(--acc); color: #fff; }
+.sh-row-head .sh-pill-done { background: var(--lime); color: var(--lime-ink); }
+.sh-thumb { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 50%; background: #11131a; }
+.sh-thumb svg { width: 36px; height: 36px; fill: none; stroke: #b6f57a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sh-track { display: block; height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
+.sh-fill { display: block; height: 100%; width: var(--v, 0%); border-radius: 999px; background: repeating-linear-gradient(135deg, var(--lime) 0 6px, #a9ec6b 6px 12px); transform-origin: left; animation: sh-grow .9s .2s cubic-bezier(.22,.8,.2,1) both; }
+.sh-details summary { cursor: pointer; font-weight: 650; color: var(--acc); }
+.sh-details { display: grid; gap: 8px; }
+.sh-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sh-feedback { display: grid; gap: 8px; padding: 14px; border-radius: 22px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.sh-meter { display: grid; grid-template-columns: minmax(96px, 1fr) 2fr auto; gap: 10px; align-items: center; font-size: 14px; }
+.sh-about { padding: 18px; border-radius: 22px; animation: sh-rise .4s ease both; }
+.sh-in { animation: sh-rise .5s calc(var(--i, 0) * 70ms) cubic-bezier(.22,.8,.2,1) both; }
+@keyframes sh-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes sh-draw { to { stroke-dashoffset: 0; } }
+@keyframes sh-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes sh-float { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-18px, 14px); } }
+@media (prefers-reduced-motion: reduce) { .sh *, .sh-in { animation: none !important; transition: none !important; } .sh-scribble { stroke-dashoffset: 0; } }
+@media (max-width: 560px) { .sh-meter { grid-template-columns: 1fr auto; } .sh-meter .sh-track { grid-column: 1 / -1; order: 3; } }
+
+/* Mentor-side student view: the journaling grid. */
+.sv-days { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; max-width: 520px; }
+.sv-day { display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--sub); font: 650 13px var(--font-sans, sans-serif); }
+.sv-yes { background: #b6f57a; color: #16200a; }
+.sh-hero, .sh-hero p, .sh-hero h4 { color: var(--lime-ink); }
+a.sh-link, a.sh-link strong { color: var(--ink); text-decoration: none; }
+a.sh-link small { color: var(--sub); text-decoration: none; }

@@ -110,8 +110,10 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     return { trades: trades.rows, entries: entries.rows };
   }
   /** What a student sees on their own mentorship screen, plus their numbers, for the mentor who coaches them. */
-  async function studentView(space, mentorId, studentId) {
-    const m = await sharingStudent(space, studentId);
+  async function studentView(space, mentorId, membershipId) {
+    const m = await one("SELECT * FROM space_memberships WHERE id::text=$2 AND space_id=$1 AND status='active' AND level1", [space.id, String(membershipId)]);
+    if (!m) fail(404, 'That student is not sharing with you.');
+    const studentId = m.student_id;
     if (!await plans.hasPlan(pool, studentId, 'pro', now())) fail(404, 'That student is not sharing with you.');
     const profile = await one("SELECT coalesce(display_name,'Student') name FROM user_profile WHERE user_id=$1", [studentId]);
     const [home, stats] = await Promise.all([feedFor(studentId, { ...m, space_status: space.status }), cachedStats(pool, studentId, m)]);

@@ -3,7 +3,7 @@ import { progressRoster } from './progress.js';
 import { toast } from '../notifications/toast.js';
 
 const tp = '/api/mentor-tools';
-const dt = (v) => new Date(v).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+export const dt = (v) => new Date(v).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 const input = (type = 'text', ph = '') => { const i = el('input'); i.type = type; i.placeholder = ph; return i; };
 const area = (ph = '') => { const a = el('textarea'); a.rows = 3; a.placeholder = ph; return a; };
 const section = (title, ...kids) => { const s = el('section', 'mt-block'); s.append(el('h4', '', title), ...kids); return s; };
@@ -23,10 +23,10 @@ const stats = (pairs) => {
   return box;
 };
 const list = stack;
-function download({ file, type, text }) {
+export function download({ file, type, text }) {
   const a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` })); a.download = file; document.body.append(a); a.click(); a.remove();
 }
-const gcal = (s) => {
+export const gcal = (s) => {
   const f = (d) => new Date(d).toISOString().replace(/[-:]|\.\d{3}/g, '');
   const end = new Date(new Date(s.starts_at).getTime() + 36e5);
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(s.title)}&dates=${f(s.starts_at)}/${f(end)}&details=${encodeURIComponent('Open Ledgerline > Mentorship to get the join link. It opens 15 minutes before the start.')}`;

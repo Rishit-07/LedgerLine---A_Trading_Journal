@@ -1,4 +1,5 @@
 import { el, btn, check, path, fail } from './ui.js';
+import { mentorProfileCard, hasProfile } from './mentor-profile.js';
 
 /** Pull the token out of a pasted link or a bare token. */
 export const tokenFrom = (text) => {
@@ -22,6 +23,7 @@ export async function consentFlow(root, { token, request, onDone }) {
   root.replaceChildren();
   const title = el('h3', '', space.name); title.tabIndex = -1;
   root.append(el('p', 'mt-kicker', 'Mentor invitation'), title, el('p', '', `Led by ${space.mentor}${space.focus ? ' · ' + space.focus : ''} · ${space.size} of ${space.cap} members`));
+  if (hasProfile(card.mentor_profile)) { const d = el('details', 'n-in mt-block'); d.append(el('summary', '', `About ${space.mentor}`), mentorProfileCard(card.mentor_profile, { name: space.mentor })); root.append(d); }
   if (space.welcome) root.append(el('p', '', space.welcome));
   const ruleCard = el('section', 'mt-block');
   ruleCard.append(el('h4', '', 'House rules'), el('p', 'mt-prose', space.rules)); root.append(ruleCard);
