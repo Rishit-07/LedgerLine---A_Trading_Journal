@@ -3,6 +3,7 @@ import { memberAvatar, memberName } from './member-identity.js';
 import { appendFormattedText } from '../community/formatted-text.js';
 import { inlineReply, replyEditControl } from './inline-reply.js';
 import { renderReplyAttachment } from './media.js';
+import { clubVotes, clubReactions } from './club-social.js';
 
 const tally=count=>count+' '+(count===1?'reply':'replies');
 
@@ -14,7 +15,10 @@ export function clubDiscussions({request,update,render,say,isCurrent}){
   function paint(card,{topic,group,data,followButton,actions}){
     const {id,replies}=topic, clubId=group.id;
     const canReply=group.joined&&!group.readOnly;
+    const social=Boolean(data.socialEnabled&&group.joined);
+    const send=async payload=>{await update({...payload,id:clubId});if(isCurrent(clubId))render();};
     const actionRow=node('div','','general-actions');
+    if(social)actionRow.append(clubVotes({item:topic,target:'post',send,disabled:group.readOnly}));
     actionRow.append(...actions.filter(Boolean));
     const topSlot=node('div','','inline-reply-slot');
     const replyRegion=node('div','','general-replies club-inline-thread');
@@ -112,6 +116,7 @@ export function clubDiscussions({request,update,render,say,isCurrent}){
         item.append(appendFormattedText(node('p','','general-post-text'),reply.body,{hashtags:group.visibility==='public'}));
         if(reply.mediaType)item.append(renderReplyAttachment(reply,()=>request('/api/clubs?'+new URLSearchParams({id:clubId,replyMedia:reply.id}),'GET')));
         const buttons=node('div','','general-actions'),slot=node('div','','inline-reply-slot'),editSlot=node('div','','inline-reply-slot');
+        if(social)buttons.append(clubVotes({item:reply,target:'reply',send,disabled:group.readOnly}));
         if(canReply&&data.replyDetailsEnabled)buttons.append(linkReply(slot,reply));
         buttons.append(fold);
         if(canReply&&data.replyManagementEnabled&&(reply.you||data.viewer?.uid&&data.viewer.uid===reply.authorUid)){
@@ -139,6 +144,7 @@ export function clubDiscussions({request,update,render,say,isCurrent}){
           });
           buttons.append(remove);
         }
+        if(social)item.append(clubReactions({item:reply,target:'reply',send,disabled:group.readOnly}));
         item.append(buttons,slot,editSlot);
         if(depth<24&&branches.has(key)){
           const list=node('ol','','general-reply-tree');
@@ -154,6 +160,7 @@ export function clubDiscussions({request,update,render,say,isCurrent}){
     }
     if(canReply)actionRow.append(linkReply(topSlot));
     actionRow.append(summary);
+    if(social)card.append(clubReactions({item:topic,target:'post',send,disabled:group.readOnly}));
     card.append(actionRow,topSlot,replyRegion);toggle();
   }
   return {paint};

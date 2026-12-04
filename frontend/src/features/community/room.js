@@ -373,7 +373,7 @@ export function bindRoom(page,{data,save,uid,request,signal},{label,plural,title
             remove.classList.add('general-feed-action','club-remove-post');actions.push(remove);
           }
         }
-        if(clubFeed&&group?.joined&&data.likesEnabled){
+        if(clubFeed&&group?.joined&&data.likesEnabled&&!data.socialEnabled){
           const like=button('Like · '+t.likes,async event=>{
             const control=event.currentTarget;control.disabled=true;
             try{

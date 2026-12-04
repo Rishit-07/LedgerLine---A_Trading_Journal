@@ -31,3 +31,15 @@ The shared style applies across the other routes, but their live feature flows a
 - Discover: uploaded art still clips to the existing rounded banner, but the card no longer clips member name tooltips or keyboard focus rings.
 - Clubs home and club discussions: selected post actions have a visible indigo edge in addition to the existing tint. The general composer has a clearer launch control and selected Post, Blog, or Ask tab.
 - Local browser fixtures checked the general-feed filter, composer tabs, Discover search and reach filters, member portfolio link destinations, and keyboard-revealed member names. No club or post data was changed.
+
+## Settings, planning tools, Portfolio and Subscriptions
+
+This pass keeps the existing journal layout and accent. It lets results and charts draw the eye while making navigation and inputs easier to read.
+
+- Settings: the active section has a visible accent edge, separate from keyboard focus. The phone section picker is unchanged.
+- Sizing Lab: the active Sequence or Kelly tab and the chosen Kelly fraction have visible edges. This treatment also applies to other workspace controls using the same segmented button component.
+- Trading calendar: an inset edge marks the selected date without touching neighboring cells. Keyboard focus remains an outer ring, and the market selector is easier to pick out.
+- Portfolio: the current sharing option and selected visual style get visible edges, and profile fields have clearer boundaries. Sharing defaults, saved values, and the portfolio preview are unchanged.
+- Subscriptions: active tab treatment matches the other controls; touch tabs have at least 44 CSS pixels of height. Plan cards, prices, and checkout are unchanged.
+
+This preview incorporates the current main branch's Clubs updates and existing wordmark reveal. It does not include the separate serif intro preview or change the live site.

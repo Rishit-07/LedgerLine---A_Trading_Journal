@@ -43,6 +43,35 @@ export function groupStore(query,kind){
       FROM (SELECT to_regclass('club_post_likes') AS rel) target`,[]);
     return Boolean(row?.enabled);
   }
+  const reactionKinds = ['helpful','insightful','well_said','agree'];
+  async function socialReady() {
+    if(kind!=='club')return false;
+    const [row]=await query(`SELECT bool_and(has_table_privilege(rel,'SELECT') AND has_table_privilege(rel,'INSERT') AND has_table_privilege(rel,'DELETE') AND has_table_privilege(rel,'UPDATE')) AS enabled
+      FROM (SELECT to_regclass(name) AS rel FROM unnest(ARRAY['club_post_votes','club_reply_votes','club_post_reactions','club_reply_reactions']) AS name) target
+      WHERE rel IS NOT NULL HAVING count(*)=4`,[]);
+    return Boolean(row?.enabled);
+  }
+  /** Adds score, the viewer's vote and reaction counts to every post and reply in one pass. */
+  async function addSocial(uid,topics){
+    const posts=topics.filter(t=>t.kind==='discussion');
+    const postIds=posts.map(t=>t.id), replyIds=posts.flatMap(t=>t.replies.map(r=>r.id));
+    const [pv,rv,pr,rr]=await Promise.all([
+      query(`SELECT topic_id::text AS id,coalesce(sum(value),0)::int AS score,max(value) FILTER(WHERE user_id=$1) AS mine FROM club_post_votes WHERE topic_id::text=ANY($2::text[]) GROUP BY topic_id`,[uid,postIds]),
+      query(`SELECT reply_id::text AS id,coalesce(sum(value),0)::int AS score,max(value) FILTER(WHERE user_id=$1) AS mine FROM club_reply_votes WHERE reply_id::text=ANY($2::text[]) GROUP BY reply_id`,[uid,replyIds]),
+      query(`SELECT topic_id::text AS id,reaction,count(*)::int AS total,bool_or(user_id=$1) AS mine FROM club_post_reactions WHERE topic_id::text=ANY($2::text[]) GROUP BY topic_id,reaction`,[uid,postIds]),
+      query(`SELECT reply_id::text AS id,reaction,count(*)::int AS total,bool_or(user_id=$1) AS mine FROM club_reply_reactions WHERE reply_id::text=ANY($2::text[]) GROUP BY reply_id,reaction`,[uid,replyIds]),
+    ]);
+    const votes=new Map([...pv,...rv].map(r=>[r.id,r])), reacts=new Map();
+    for(const r of [...pr,...rr]){
+      const entry=reacts.get(r.id)??{counts:{},mine:[]};
+      entry.counts[r.reaction]=r.total;if(r.mine)entry.mine.push(r.reaction);reacts.set(r.id,entry);
+    }
+    const fill=item=>{
+      const v=votes.get(item.id), r=reacts.get(item.id);
+      Object.assign(item,{score:v?.score??0,myVote:v?.mine??0,reactions:r?.counts??{},myReactions:r?.mine??[]});
+    };
+    for(const t of posts){fill(t);t.replies.forEach(fill);}
+  }
   async function mediaReady() {
     if(kind!=='club')return false;
     const [row]=await query(`SELECT
@@ -133,7 +162,7 @@ export function groupStore(query,kind){
     return {members};
   }
   async function groups(uid,selectedId=null) {
-    const likesEnabled=await likesReady(),mediaEnabled=await mediaReady(),replyDetailsEnabled=await replyDetailsReady();
+    const likesEnabled=await likesReady(),mediaEnabled=await mediaReady(),replyDetailsEnabled=await replyDetailsReady(),socialEnabled=await socialReady();
     const clubImagesEnabled=mediaEnabled&&await clubImagesReady();
     const selected=uuid.test(selectedId??'')?selectedId:null;
     const followEnabled=kind==='club'&&(await communityFeedStore(query).ready()).available;
@@ -176,6 +205,7 @@ export function groupStore(query,kind){
       ${kind==='club'?"LEFT JOIN portfolios published ON published.user_id=t.author_id AND published.visibility='public'":''}
       ${kind==='club'?"WHERE m.user_id IS NOT NULL OR (c.id=$2 AND c.visibility='public' AND t.kind='discussion')":''}
       ORDER BY t.id DESC`,kind==='club'?[uid,selected]:[uid]);
+    if(socialEnabled)await addSocial(uid,topics);
     const members=await query(`SELECT cm.${fk}::text AS "groupId",${kind==='club'?'cm.user_id AS uid,published.slug::text AS "portfolioSlug",':''}p.display_name AS name,encode(p.profile_picture,'base64') AS avatar,
       ${followEnabled?'EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=cm.user_id) AS following,':''}
       cm.joined_at AS "joinedAt",
@@ -203,7 +233,7 @@ export function groupStore(query,kind){
     const [viewer]=kind==='club'?await query(`SELECT user_id AS uid,display_name AS name,encode(profile_picture,'base64') AS avatar
       FROM user_profile WHERE user_id=$1`,[uid]):[];
     return {groups:clubs,topics,members,requests,...(kind==='space'?{mentor:await mentorState(uid)}:{
-      likesEnabled,mediaEnabled,clubImagesEnabled,replyManagementEnabled:true,replyDetailsEnabled,replyMediaEnabled:mediaEnabled&&replyDetailsEnabled,followEnabled,viewer,governanceEnabled:tools.governanceEnabled,governance:tools.governance,
+      likesEnabled,socialEnabled,mediaEnabled,clubImagesEnabled,replyManagementEnabled:true,replyDetailsEnabled,replyMediaEnabled:mediaEnabled&&replyDetailsEnabled,followEnabled,viewer,governanceEnabled:tools.governanceEnabled,governance:tools.governance,
     })};
   }
   async function change(uid, input) {
@@ -353,6 +383,25 @@ export function groupStore(query,kind){
             ON CONFLICT(club_id) DO UPDATE SET uploaded_by=excluded.uploaded_by,image=excluded.image`,[id,uid,input.banner.bytes]);
         }else await query('DELETE FROM club_banners WHERE club_id=$1',[id]);
         return groups(uid,id);
+      } else if(kind==='club' && (action==='vote'||action==='react')) {
+        const reply=input.target==='reply';
+        requireField(['post','reply'].includes(input.target)&&/^[1-9]\d{0,17}$/.test(String(input.targetId)),'Choose a valid post or reply.');
+        requireField(await socialReady(),'Votes and reactions are not available yet.',409);
+        const targetTable=reply?'club_replies':'club_posts', key=reply?'reply_id':'topic_id', into=(reply?'club_reply_':'club_post_');
+        // The target must be in this club, the viewer must be a member, and the club must not be read-only.
+        const [target]=await query(`SELECT t.id FROM ${targetTable} t ${reply?'JOIN club_posts p ON p.id=t.topic_id':'JOIN club_posts p ON p.id=t.id'}
+          JOIN club_members m ON m.club_id=p.club_id AND m.user_id=$1 WHERE p.club_id=$2 AND p.kind='discussion' AND t.id=$3`,[uid,id,input.targetId]);
+        requireField(target,'This post or reply is unavailable.',404);
+        if(action==='vote'){
+          requireField([-1,0,1].includes(input.value),'Choose a valid vote.');
+          if(input.value===0)await query(`DELETE FROM ${into}votes WHERE ${key}=$1 AND user_id=$2`,[target.id,uid]);
+          else await query(`INSERT INTO ${into}votes(${key},user_id,value) VALUES($1,$2,$3) ON CONFLICT (${key},user_id) DO UPDATE SET value=EXCLUDED.value`,[target.id,uid,input.value]);
+        }else{
+          requireField(reactionKinds.includes(input.reaction)&&typeof input.enabled==='boolean','Choose a valid reaction.');
+          if(input.enabled)await query(`INSERT INTO ${into}reactions(${key},user_id,reaction) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[target.id,uid,input.reaction]);
+          else await query(`DELETE FROM ${into}reactions WHERE ${key}=$1 AND user_id=$2 AND reaction=$3`,[target.id,uid,input.reaction]);
+        }
+        rows=[target];
       } else if(kind==='club' && action==='reaction') {
         requireField(typeof input.liked==='boolean'&&/^[1-9]\d{0,17}$/.test(topicId),'Choose a valid discussion reaction.');
         requireField(await likesReady(),'Post likes are not available yet.',409);

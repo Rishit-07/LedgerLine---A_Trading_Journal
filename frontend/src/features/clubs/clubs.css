@@ -276,3 +276,19 @@
 .club-image-layer { position:absolute; inset:0; }
 .club-image-layer img,.club-image-preview img { display:block; width:100%; height:100%; object-fit:cover; }
 .club-image-preview:not(:empty) { width:76px; aspect-ratio:1; border-radius:15px; overflow:hidden; }
+
+/* Quick navigation, and side columns that stay put while the middle scrolls. */
+.club-shortcut-list { display:grid; gap:8px; }
+.club-shortcut-list .btn { justify-self:stretch; justify-content:flex-start; gap:10px; text-align:start; min-height:42px; padding-inline:14px; color:var(--ink); font-weight:600; }
+.club-shortcut-list .btn svg { width:18px; height:18px; flex:none; fill:none; stroke:var(--acc); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+@media (min-width:900px) {
+  .club-home-profile,.club-home-aside,.club-room .club-aside { position:sticky; top:16px; align-self:start;
+    max-height:calc(100svh / var(--ui-zoom,1) - 32px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:3px; margin:-3px; }
+}
+@media (max-width:899px) { .club-room .club-shortcuts .club-shortcut-list { grid-auto-flow:column; grid-auto-columns:max-content; overflow-x:auto; padding-bottom:4px; } }
+
+/* Votes and reactions inside club discussions use the same look as the community feed. */
+.club-topics .general-reaction { display:inline-flex; align-items:center; gap:6px; flex-direction:row; white-space:nowrap; min-height:30px; padding:2px 11px; font-size:12px; color:var(--sub); }
+.club-topics .general-reaction svg,.club-topics .general-votes svg { width:15px; height:15px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.club-topics .general-votes .general-feed-action { display:inline-flex; align-items:center; justify-content:center; width:32px; min-height:32px; padding:0; }
+.club-topics .general-reactions { margin:4px 0 2px; }

@@ -2,7 +2,6 @@ import {clubInvitePageHash} from './features/clubs/invite-route.js';
 import { applySeo } from './seo.js';
 import {subscriptionRedirect} from './features/billing/route.js';
 import {initConsent,remember} from './consent.js';
-import {openingReveal} from './components/file-actions.js';
 import {communityRedirect,roomPath} from './features/community/routes.js';
 import '@fontsource-variable/schibsted-grotesk';
 import '@fontsource/ibm-plex-mono/400.css';
@@ -24,6 +23,7 @@ import { installTwoStep } from './mfa.js';
 import { installDeviceSession } from './device-session.js';
 import { initMotion } from './motion.js';
 import { initSmoothScroll } from './smooth-scroll.js';
+import { initLetterPortal } from './letter-portal.js';
 import { initPendulum } from './pendulum.js';
 import './pendulum.css';
 import { initSectionRail } from './section-rail.js';
@@ -47,8 +47,10 @@ const themeToggle = document.querySelector('[data-action="toggleTheme"]');
 
 function setTheme(dark) {
   root.classList.toggle('dark', dark);
-  themeToggle.textContent = dark ? 'Light mode' : 'Dark mode';
-  themeToggle.setAttribute('aria-pressed', String(dark));
+  for (const button of [themeToggle, landing.querySelector('[data-letter-theme]')].filter(Boolean)) {
+    button.textContent = dark ? 'Light mode' : 'Dark mode';
+    button.setAttribute('aria-pressed', String(dark));
+  }
 }
 
 setTheme(root.classList.contains('dark'));
@@ -100,16 +102,14 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     if(link.textContent.trim()==='Open Billing')link.textContent='Open Subscriptions';
   }
   void fetch('/api/health').catch(() => {});
-  openingReveal();
   animatePageEntry(landing);
   bindPublicAccount(landing);
-  themeToggle.addEventListener('click', (event) =>
-    transitionTheme(event, () => {
-      const dark = !root.classList.contains('dark');
-      setTheme(dark);
-      remember('ledgerline-theme', dark ? 'dark' : 'light');
-    }),
-  );
+  const toggleLandingTheme = (event) => transitionTheme(event, () => {
+    const dark = !root.classList.contains('dark');
+    setTheme(dark);
+    remember('ledgerline-theme', dark ? 'dark' : 'light');
+  });
+  themeToggle.addEventListener('click', toggleLandingTheme);
 
   const questions = [...document.querySelectorAll('.lp-faq button')];
   questions.forEach((button) =>
@@ -123,8 +123,10 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     }),
   );
 
+  const smoothScroll = initSmoothScroll(landing);
+  initLetterPortal(landing, smoothScroll, toggleLandingTheme);
+  setTheme(root.classList.contains('dark'));
   initMotion();
-  initSmoothScroll(landing);
   initPendulum();
   initSectionRail();
   initLandingPricing();

@@ -88,6 +88,8 @@ const home = `<section class="club-home" data-club-home aria-label="Clubs home">
       <div class="club-cover"></div><div class="club-profile-body"><div data-club-home-avatar></div>
       <h2 data-club-home-name></h2><p data-club-home-count></p><a class="btn btn-secondary" href="/profile">View profile</a></div>
     </section>
+    <nav class="n-out ws-card club-context club-shortcuts" aria-label="Community shortcuts"><h3>Community shortcuts</h3>
+      <div class="club-shortcut-list">${[['My posts','my-posts','M5 4h14v16H5zM9 9h6M9 13h6M9 17h3'],['Saved discussions','saved','M6 4h12v16l-6-4-6 4z'],['Following','following','M16 19v-1a4 4 0 0 0-8 0v1M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 8v6M22 11h-6'],['Popular','popular','M4 17l5-5 4 4 7-8M15 8h5v5'],['My communities','mine','M4 20v-1a5 5 0 0 1 10 0v1M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM16 5.5a3.5 3.5 0 0 1 0 6.5M20 20v-1a5 5 0 0 0-3-4.6'],['Explore clubs','discover','M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4'],['Create a club','create','M12 5v14M5 12h14'],['Leaderboard','leaderboard','M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3']].map(([label,key,path])=>`<button type="button" class="btn btn-secondary" data-club-shortcut="${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${label}</button>`).join('')}</div></nav>
     <section class="n-out ws-card club-context"><h3>Your clubs</h3><div class="club-home-shortcuts" data-club-home-mine></div><button class="btn btn-secondary" type="button" data-club-go-mine>View my clubs</button></section>
   </aside>
   <section class="club-home-main" aria-labelledby="club-home-feed-title">
@@ -139,6 +141,8 @@ const room = `<section class="club-room" data-room aria-labelledby="club-room-he
       </section>
     </div>
     <aside class="club-aside" aria-label="Club information">
+      <nav class="n-out ws-card club-context club-shortcuts" aria-label="Club shortcuts"><h3>Club shortcuts</h3>
+        <div class="club-shortcut-list">${[['Feed','M5 4h14v16H5zM9 9h6M9 13h6M9 17h3'],['Forum','M20 12a8 8 0 0 1-8 7.5 8.7 8.7 0 0 1-3.5-.8L4 20l1.1-4.2A7.4 7.4 0 0 1 4 12a8 8 0 0 1 16 0z'],['Challenges','M5 21V4M5 4h12l-2 4 2 4H5'],['Leaderboard','M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z'],['Members','M4 20v-1a5 5 0 0 1 10 0v1M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1a5 5 0 0 0-3-4.6']].map(([label,path])=>`<button type="button" class="btn btn-secondary" data-club-room-shortcut="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${label}</button>`).join('')}</div></nav>
       <section class="n-out ws-card club-context" data-club-context hidden></section>
       <section class="n-out ws-card club-context">
         <h3>Club rules</h3><div data-club-room-rules></div>
@@ -162,6 +166,19 @@ export const clubs = {
     const presence=bindClubPresence(page,{request:context.request,viewerUid:context.uid,signal:context.signal});
     const myPosts=bindMyPosts(page.querySelector('[data-club-my-posts]'),{request:context.request});
     const pick=selector=>page.querySelector(selector);
+    const press=(root,text)=>[...root.querySelectorAll('button')].find(item=>item.textContent.trim().startsWith(text))?.click();
+    page.addEventListener('click',event=>{
+      const key=event.target.closest('[data-club-shortcut]')?.dataset.clubShortcut;
+      if(key){
+        const feedFilter={saved:'Saved',following:'Following',popular:'Popular'}[key];
+        if(feedFilter)press(pick('[data-community-feed]'),feedFilter);
+        else if(key==='my-posts')press(pick('[data-tabs]'),'My posts');
+        else pick('[data-club-go-'+key+']')?.click();
+        return;
+      }
+      const view=event.target.closest('[data-club-room-shortcut]')?.dataset.clubRoomShortcut;
+      if(view)press(pick('[data-room-tabs]'),view);
+    },{signal:context.signal});
     const postId=value=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(String(value))?String(value):null;
     let selectedThread=null,homeActive=false,followDirty=false;
     window.addEventListener('ledgerline:author-follow',event=>{if(event.detail?.club)followDirty=true;},{signal:context.signal});

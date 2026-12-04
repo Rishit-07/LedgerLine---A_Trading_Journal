@@ -136,14 +136,23 @@ export function initMotion() {
     }
 
     document.addEventListener('pointermove', trackPointer);
+    // Keep the original hero motion at rest while the intro owns the first scroll.
+    // Measure the runway, not the temporarily translated hero, so returning to it is stable.
+    const heroStart = () => {
+      const runway = hero.closest('.letter-runway');
+      const rect = hero.getBoundingClientRect();
+      return window.scrollY + (runway ? runway.getBoundingClientRect().bottom - rect.height : rect.top);
+    };
+    function updateHero({ progress }) {
+      scroll = progress * hero.clientHeight;
+      paintHero();
+    }
     ScrollTrigger.create({
       trigger: hero,
-      start: 'top top',
-      end: 'bottom top',
-      onUpdate: ({ progress }) => {
-        scroll = progress * hero.clientHeight;
-        paintHero();
-      },
+      start: heroStart,
+      end: () => heroStart() + hero.getBoundingClientRect().height,
+      onUpdate: updateHero,
+      onRefresh: updateHero,
     });
 
     return () => {

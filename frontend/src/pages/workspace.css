@@ -71,13 +71,14 @@
 .ws-sizing-result { min-height:220px; }
 .ws-segments { display:grid; grid-auto-columns:1fr; grid-auto-flow:column; gap:5px; width:min(520px,100%); padding:5px; border-radius:21px; }
 .ws-segments button { color:var(--mut); background:transparent; border-radius:16px; min-height:38px; font-weight:750; }
-.ws-segments button[aria-pressed=true] { background:var(--bg); box-shadow:var(--surface-raised); color:var(--acc); }
+.ws-segments button[aria-pressed=true] { background:var(--bg); box-shadow:var(--surface-raised), inset 0 0 0 1px var(--acc); color:var(--acc); }
 .sizing-adjust > div { display:grid; grid-template-columns:46px minmax(0,1fr) 46px; gap:12px; margin-top:8px; }
 .sizing-adjust button { min-height:45px; border-radius:14px; font-size:20px; }
 .workspace-content .sizing-adjust input { text-align:center; color:var(--acc); font:650 18px var(--font-mono); }
 .ws-form .sizing-fraction { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:0; border:0; gap:8px; }
 .sizing-fraction label { position:relative; justify-items:center; align-items:center; min-height:40px; border-radius:13px; cursor:pointer; }
-.sizing-fraction label:has(:checked) { box-shadow:var(--surface-inset); color:var(--acc); }
+.sizing-fraction label { border:1px solid transparent; }
+.sizing-fraction label:has(:checked) { border-color:var(--acc); box-shadow:var(--surface-inset); color:var(--acc); }
 .sizing-fraction label:has(:focus-visible) { outline:2px solid var(--acc); outline-offset:2px; }
 .sizing-fraction input { position:absolute; opacity:0; }
 .sizing-formula { padding:12px 15px; border-radius:15px; font:600 13px/1.5 var(--font-mono); }
@@ -287,7 +288,8 @@
 .calendar-day-trade span { overflow-wrap:anywhere; }
 .calendar-event { font-size:13px; }
 .calendar-event a { color:var(--ink); font-weight:700; text-decoration-color:var(--acc); text-underline-offset:2px; }
-.ws-calendar-board .dash-calendar-day[aria-pressed=true] { outline:2px solid var(--acc); outline-offset:1px; }
+.ws-calendar-board .dash-calendar-day[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--acc); }
+.ws-calendar-board .dash-calendar-day:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
 .calendar-rule-marker,.calendar-rest-marker,.calendar-has-event::before { position:absolute; width:5px; height:5px; border-radius:50%; top:7px; left:6px; }
 .calendar-rule-marker { background:var(--down); }
 .calendar-rest-marker { background:var(--acc); top:auto; bottom:7px; }

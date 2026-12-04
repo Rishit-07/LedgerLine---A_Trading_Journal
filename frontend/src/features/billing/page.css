@@ -40,7 +40,7 @@
 .bill-summary small{font-size:12px;color:var(--mut)}
 .bill-tabs{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:14px}
 .bill-tabs button{box-shadow:none;min-height:38px;padding:8px 14px;border-radius:10px}
-.bill-tabs button[aria-selected=true]{background:var(--bg);color:var(--acc);box-shadow:var(--out)}
+.bill-tabs button[aria-selected=true]{background:var(--bg);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 [data-bill-panel]{display:grid;gap:20px}
 [data-bill-panel][hidden]{display:none}
 .bill-compare-wrap{padding:14px 18px;border-radius:18px}
@@ -58,6 +58,7 @@
 @media(prefers-reduced-motion:reduce){.bill-was::after,.bill-off,.bill-plan .bill-deal+strong{animation:none}}
 
 .bill-tabs button { min-height:40px; }
+@media (pointer:coarse) { .bill-tabs button { min-height:44px; } }
 @media (max-width:760px) { .bill-footer [data-bill=actions] .btn { width:100%; } .bill-payment .bill-pay-actions > .btn { min-height:44px; } }
 
 /* Pro keeps its signature fill independently of the selected/current plan. */

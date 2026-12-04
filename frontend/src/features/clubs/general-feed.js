@@ -29,7 +29,7 @@ const icons={
   file:'M7 3h7l5 5v13H7zM14 3v5h5',
 };
 const ns='http://www.w3.org/2000/svg';
-function actionIcon(key){
+export function actionIcon(key){
   const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
   const path=document.createElementNS(ns,'path');path.setAttribute('d',icons[key]);svg.append(path);return svg;
 }

@@ -134,3 +134,13 @@ span.formatted-hashtag{text-decoration:none}
 }
 
 .club-discussion-card .general-feed-action[hidden] { display:none; }
+
+/* Replies read as one flat thread: no card around each reply, just a line down the left that follows the nesting. */
+.general-reply.n-out,.general-reply{border:0;background:transparent;box-shadow:none;border-radius:0;padding:2px 0 2px;gap:6px}
+.general-reply-tree{gap:6px}
+.general-reply-row{position:relative;padding-inline-start:14px;border-inline-start:2px solid var(--track);transition:border-color .2s ease}
+.general-reply-row:hover,.general-reply-row:focus-within{border-inline-start-color:color-mix(in srgb,var(--acc) 55%,var(--track))}
+.general-reply-row:not([data-level="3"])>.general-reply-tree,.general-reply-row[data-level="3"]>.general-reply-tree,
+.general-reply-tree .general-reply-tree{padding-inline-start:0;margin-inline-start:0;border:0;margin-top:2px}
+.club-inline-thread .general-reply-tree{margin-top:4px}
+@media (max-width:640px){.general-reply-row{padding-inline-start:9px}}
