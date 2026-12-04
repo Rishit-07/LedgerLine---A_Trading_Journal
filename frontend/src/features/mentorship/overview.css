@@ -120,3 +120,24 @@
   .mt-view .mt-card .btn,.mt-consent .btn { min-height:44px; }
   .mt-disclosure summary { padding:8px 0; }
 }
+
+/* Mentor progress: exact values sit beside the chart marks, not behind hover. */
+.mt-progress-detail {
+  min-width:0; padding:clamp(12px,2vw,20px); border:1px solid var(--track); border-radius:16px;
+}
+.mt-progress-detail > h4 { font-size:clamp(18px,2vw,24px); }
+.mt-week-plot,.mt-bar-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; min-width:0; }
+.mt-week-plot { grid-template-columns:repeat(auto-fit,minmax(50px,1fr)); }
+.mt-week-point { display:grid; min-width:0; gap:6px; text-align:center; justify-items:center; font-variant-numeric:tabular-nums; }
+.mt-week-point strong { font-size:.85rem; }
+.mt-week-point .mt-note { font-size:.75rem; white-space:nowrap; }
+.mt-week-track,.mt-bar-track { background:var(--track); border-radius:6px; overflow:hidden; }
+.mt-week-track { display:flex; width:min(100%,28px); height:84px; align-items:flex-end; }
+.mt-week-track .mt-bar-fill { width:100%; height:var(--mt-value,0%); }
+.mt-bar-fill { display:block; background:var(--acc); border-radius:inherit; }
+.mt-bar-list li { display:grid; grid-template-columns:minmax(0,1fr) minmax(36px,1fr) minmax(20px,auto); align-items:center; gap:8px; font-size:.875rem; overflow-wrap:anywhere; }
+.mt-bar-list .mt-bar-track { height:7px; }
+.mt-bar-list .mt-bar-fill { width:var(--mt-value,0%); height:100%; }
+.mt-bar-list strong { text-align:end; font-variant-numeric:tabular-nums; }
+.mt-table .mt-heat-cell { background:color-mix(in srgb,var(--acc) var(--mt-heat,0%),transparent); }
+.mt-view .mt-disclosure > .mt-record + .mt-record { margin-top:8px; }

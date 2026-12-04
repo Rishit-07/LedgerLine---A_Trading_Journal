@@ -38,3 +38,22 @@ invite. Waitlisted students see their status and cannot open the learning feed.
 This extension uses the existing theme variables, fonts, components, and
 server permissions. No new data collection, migration, payment changes, or
 new permissions were added. Preview screenshots use fictional fixture data.
+
+## Progress and published materials
+
+Open **Members → View progress** or **Mentor tools → Students**. Progress uses
+the existing audited student-detail request, with weekly rule adherence, 30-day
+journal days and mistake tags, current and best streak, and optionally shared
+results and setup counts. A missing week is labelled N/A, never drawn as a zero.
+The cohort heat map keeps its existing minimum of three sharing students.
+Students who paused sharing or whose Pro plan ended do not appear in the progress
+picker. Frozen spaces do not load progress.
+
+The student’s **My learning** view now includes the welcome message and house
+rules, in addition to published announcements, agenda, resources, sessions,
+assignments, and their own feedback. Scheduled announcements remain hidden until
+publication. The recent-item limits for announcements, assignments, and sessions
+match the mentor view; the student can expand their own older feedback within
+the recent history. Private notes, reports, other students’ feedback and journal
+data, and unearned session links are not added to that view. No schema or billing
+changes are required.

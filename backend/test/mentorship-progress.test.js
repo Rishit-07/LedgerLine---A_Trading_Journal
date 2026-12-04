@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { createMentorToolsApi } from '../src/mentor-tools.js';
+import { createMentorshipApi } from '../src/mentorship.js';
+
+const driver = process.env.MENTOR_PGLITE;
+const sid = '00000000-0000-4000-8000-000000000001';
+const rosterId = '00000000-0000-4000-8000-000000000011';
+const now = new Date('2026-12-04T09:00:00Z');
+const publicNote = 'Focus on planning the exit';
+const privateNote = 'Private mentor note';
+const fixtureStats = { journal_days_30: 14, weekly_rules_pct: [{ week: '2026-11-30', pct: 82 }], rules_followed_pct: 82, streak: { current: 3, best: 6 }, results: 'not_shared' };
+const plans = { hasPlan: async (_pool, uid, plan) => plan === 'mentor' ? uid === 'mentor' : uid !== 'lapsed' };
+
+async function call(api, uid, url, payload) {
+  const req = payload ? Readable.from([Buffer.from(JSON.stringify(payload))]) : {};
+  Object.assign(req, { url, method:payload?'POST':'GET', headers:{'content-type':'application/json'}, uid });
+  const reply = {};
+  await api.handler(req, { writeHead(code) { reply.status = code; }, end(body) { reply.body = JSON.parse(body); } });
+  return reply;
+}
+
+test('read-only mentor tools refuse progress without querying student data', async () => {
+  for (const status of ['active', 'frozen']) {
+    const pool = { query: async sql => {
+      if (sql.includes('FROM spaces')) return { rows:[{id:sid,status}] };
+      if (sql.includes('FROM mentor_verifications')) return { rows:[{status:'approved'}] };
+      assert.fail('Student data must not be queried in a read-only space.');
+    } };
+    const api = createMentorToolsApi(pool, { authenticate: async req => ({uid:req.uid}), plans:{hasPlan:async()=>false} });
+    assert.deepEqual(await call(api, 'mentor', '/api/mentor-tools?view=students'), {status:200,body:{frozen:true}});
+  }
+});
+
+test('published mentor work reaches students without exposing private data, and progress respects consent', {skip:!driver}, async () => {
+  const {PGlite} = await import(pathToFileURL(driver).href);
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE ledgerline_accounts(firebase_uid text PRIMARY KEY);
+      CREATE TABLE spaces(id uuid PRIMARY KEY,name text,owner_id text,status text,space_rules text,welcome_message text);
+      CREATE TABLE space_memberships(id uuid PRIMARY KEY,space_id uuid,student_id text,status text,level1 bool,level2 bool,level3 bool,joined_at timestamptz,remove_after timestamptz,via_link_id uuid);
+      CREATE TABLE mentor_verifications(user_id text,status text);
+      CREATE TABLE user_profile(user_id text,display_name text);
+      CREATE TABLE space_links(id uuid,space_id uuid,label text,created_at timestamptz);
+      CREATE TABLE notification_prefs(user_id text,kind text,in_app bool);
+      CREATE TABLE student_rollups(student_id text,data jsonb,computed_at timestamptz);
+      CREATE TABLE mentor_view_audit(space_id uuid, mentor_id text, student_id text, what text, at timestamptz DEFAULT now());
+      INSERT INTO ledgerline_accounts VALUES ('reader'),('paused'),('lapsed'),('queued'),('someone-else');
+      INSERT INTO spaces VALUES ('${sid}','Process Desk','mentor','active','','');
+      INSERT INTO mentor_verifications VALUES ('mentor','approved');
+      INSERT INTO user_profile VALUES ('reader','Asha'),('paused','Paused'),('lapsed','Lapsed');
+      INSERT INTO space_memberships VALUES ('${rosterId}','${sid}','reader','active',true,false,false,now(),NULL,NULL),
+        (gen_random_uuid(),'${sid}','paused','paused',false,false,false,now(),NULL,NULL),
+        (gen_random_uuid(),'${sid}','lapsed','active',true,false,false,now(),NULL,NULL),
+        (gen_random_uuid(),'${sid}','queued','waitlist',false,false,false,now(),NULL,NULL);
+      INSERT INTO notification_prefs SELECT firebase_uid, 'spaces', false FROM ledgerline_accounts;
+    `);
+    await db.exec(await readFile(new URL('../../database/migrations/032_mentor_tools.sql', import.meta.url), 'utf8'));
+    await db.query('INSERT INTO student_rollups VALUES($1,$2,now())',['reader',{key:'1',stats:fixtureStats}]);
+    const args = {authenticate:async req=>({uid:req.uid}),plans,now:()=>now};
+    const api = createMentorToolsApi(db,args);
+    const post = async (payload) => assert.equal((await call(api,'mentor','/api/mentor-tools',payload)).status,200);
+    await post({action:'rules',rules:'Discuss process, not calls.',welcome:'Welcome to the desk.'});
+    await post({action:'agenda',week_start:'2026-11-30',body:'Review the journal'});
+    await post({action:'announce',body:'Bring a journal entry'});
+    await post({action:'announce',body:'Still scheduled',publish_at:'2026-12-05T09:00:00Z'});
+    await post({action:'resource',folder:'Checklists',title:'The close checklist',url:'https://example.com/checklist'});
+    await post({action:'session',title:'Friday review',starts_at:'2026-12-04T10:00:00Z',link:'https://meet.google.com/abc-defg-hij'});
+    await post({action:'assignment',title:'Review a trade',body:'Explain your exit.'});
+    await post({action:'rubric',student_id:'reader',plan_quality:3,risk_rules:4,review_depth:3,consistency:4,note:publicNote});
+    await db.query('INSERT INTO mentor_notes(space_id,student_id,body) VALUES($1,$2,$3)',[sid,'reader',privateNote]);
+    await db.query('INSERT INTO space_rubrics(space_id,student_id,plan_quality,risk_rules,review_depth,consistency,note) VALUES($1,$2,3,3,3,3,$3)',[sid,'someone-else','Their personal rubric']);
+    const feed = await call(api,'reader','/api/mentor-tools?view=feed');
+    assert.equal(feed.status,200);
+    const d = feed.body;
+    assert.equal(d.welcome,'Welcome to the desk.');
+    assert.equal(d.rules,'Discuss process, not calls.');
+    assert.equal(d.agenda.body,'Review the journal');
+    assert.deepEqual(d.announcements.map(a=>a.body),['Bring a journal entry']);
+    assert.equal(d.resources[0].title,'The close checklist');
+    assert.equal(d.sessions[0].title,'Friday review');
+    assert.equal(d.assignments[0].title,'Review a trade');
+    assert.deepEqual(d.feedback.map(f=>f.note),[publicNote]);
+    assert.doesNotMatch(JSON.stringify(d), /Private mentor note|Their personal rubric|meet\.google\.com/);
+    for (const uid of ['queued','someone-else']) assert.equal((await call(api,uid,'/api/mentor-tools?view=feed')).status,404);
+    assert.equal((await call(api,'paused','/api/mentor-tools?view=feed')).body.welcome,d.welcome);
+
+    const roster = (await call(api,'mentor','/api/mentor-tools?view=students')).body;
+    assert.deepEqual(roster.roster,[{id:rosterId,name:'Asha',journal_days_30:14,rules_followed_pct:82}]);
+    assert.deepEqual(roster.heatmap,{hidden:'needs_3'});
+    const mentor = createMentorshipApi(db,args);
+    const dash = await call(mentor,'mentor','/api/mentorship?view=dashboard&id='+rosterId);
+    assert.equal(dash.status,200);
+    assert.deepEqual(dash.body.students.find(s=>s.id===rosterId).stats,fixtureStats);
+    assert.equal((await db.query("SELECT count(*)::int n FROM mentor_view_audit WHERE what='profile'")).rows[0].n,1);
+    await db.query("UPDATE space_memberships SET level1=false,status='paused' WHERE student_id='reader'");
+    const revoked = await call(mentor,'mentor','/api/mentorship?view=dashboard&id='+rosterId);
+    assert.equal(revoked.body.students.find(s=>s.id===rosterId).stats,'not_sharing');
+    await db.query("UPDATE spaces SET status='frozen'");
+    assert.deepEqual((await call(api,'mentor','/api/mentor-tools?view=students')).body,{frozen:true});
+  } finally { await db.close(); }
+});

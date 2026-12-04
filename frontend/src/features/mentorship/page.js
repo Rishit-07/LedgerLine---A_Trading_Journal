@@ -166,16 +166,21 @@ export const mentorshipPage = {
       if (s.space.status !== 'active') wrap.append(el('p', 'n-in mt-row', s.space.status === 'closing' ? `Your space is closed to new members and read-only until ${when(s.space.closing_until)}.` : 'Your mentor plan is not active, so your space is read-only. Members keep their journals.'));
       const tabs = el('div', 'mt-tabs'); tabs.setAttribute('role', 'tablist');
       const panels = { space: el('section', 'n-out ws-card mt-card'), members: el('section', 'n-out ws-card mt-card'), tools: el('section', 'n-out ws-card mt-card') };
+      const openProgress = (studentId) => {
+        const out = panels[cur]; cur = mentorTab = 'tools'; selectTab(cur); swapPanels(out, panels.tools);
+        mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active', studentId });
+        panels.tools.focus();
+      };
       const labels = { space: 'My space', members: 'Members', tools: 'Mentor tools' }; let cur = mentorTab; const bs = {};
       for (const k of Object.keys(panels)) {
         const b = el('button', 'btn btn-secondary', labels[k]); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(k === cur));
-        b.addEventListener('click', async () => { if (k === cur) return; const out = panels[cur]; cur = mentorTab = k; selectTab(cur); swapPanels(out, panels[k]); if (k === 'members') await members(panels.members); if (k === 'tools') mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active' }); });
+        b.addEventListener('click', async () => { if (k === cur) return; const out = panels[cur]; cur = mentorTab = k; selectTab(cur); swapPanels(out, panels[k]); if (k === 'members') await members(panels.members, openProgress); if (k === 'tools') mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active' }); });
         bs[k] = b; tabs.append(b); panels[k].hidden = k !== cur;
       }
       const selectTab = connectTabs(tabs, bs, panels, 'mentor', cur);
       wrap.append(tabs, panels.space, panels.members, panels.tools);
       void space(panels.space);
-      if (cur === 'members') void members(panels.members);
+      if (cur === 'members') void members(panels.members, openProgress);
       if (cur === 'tools') mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active' });
       return wrap;
     }
@@ -265,7 +270,7 @@ export const mentorshipPage = {
       }
       try { await refreshLinks(); } catch (e) { hasLinks.append(el('p', 'mt-msg', e.message)); }
     }
-    async function members(root) {
+    async function members(root, openProgress) {
       root.replaceChildren(el('h3', '', 'Members'), el('p', 'mt-note', 'Manage the waitlist and see the progress each student has chosen to share.'));
       let d; try { d = await request(path + '?view=dashboard', 'GET'); } catch (e) { root.append(el('p', 'mt-msg', e.message)); return; }
       if (d.frozen) { root.append(el('p', '', 'Your space is read-only, so student data is hidden.')); return; }
@@ -288,9 +293,10 @@ export const mentorshipPage = {
         }
         row.append(info);
         const bt = el('div', 'btn-row');
-        if (st.status === 'waitlist') bt.append(btn('Let in', 'btn-primary', async () => { await request(path, 'POST', { action: 'let_in', membership_id: st.id }); toast('Let in.'); await members(root); }));
+        if (sx && typeof sx === 'object') bt.append(btn('View progress', 'btn-secondary', () => openProgress(st.id)));
+        if (st.status === 'waitlist') bt.append(btn('Let in', 'btn-primary', async () => { await request(path, 'POST', { action: 'let_in', membership_id: st.id }); toast('Let in.'); await members(root, openProgress); }));
         if (st.remove_after) bt.append(el('small', '', 'Removal on ' + when(st.remove_after)));
-        else bt.append(btn('Remove', 'btn-secondary', async () => { const reason = prompt('Why are you removing this student? They get 7 days notice.'); if (!reason?.trim()) { toast('Choose a reason first.'); return; } await request(path, 'POST', { action: 'remove', membership_id: st.id, reason }); toast('The student has been told.'); await members(root); }));
+        else bt.append(btn('Remove', 'btn-secondary', async () => { const reason = prompt('Why are you removing this student? They get 7 days notice.'); if (!reason?.trim()) { toast('Choose a reason first.'); return; } await request(path, 'POST', { action: 'remove', membership_id: st.id, reason }); toast('The student has been told.'); await members(root, openProgress); }));
         row.append(bt); root.append(row);
       }
       root.append(el('p', 'mt-note', 'Everything you see is only what each student chose to share, and every view is logged where the student can read it. Win rate and risk to reward are for coaching only.'));

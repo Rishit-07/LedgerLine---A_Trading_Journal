@@ -1,4 +1,5 @@
 import { el, btn, field, fail, connectTabs } from './ui.js';
+import { progressRoster } from './progress.js';
 import { toast } from '../notifications/toast.js';
 
 const tp = '/api/mentor-tools';
@@ -32,7 +33,7 @@ const gcal = (s) => {
 };
 
 /** Mentor side: Cohort, Students, Feedback, Admin. */
-export function mentorTools(root, { request, readOnly }) {
+export function mentorTools(root, { request, readOnly, studentId }) {
   const names = ['Cohort', 'Students', 'Feedback', 'Admin']; let cur = 'Cohort';
   const tabs = el('div', 'mt-tabs mt-tools-tabs'); const body = stack();
   const bs = {}, panels = {}; let version = 0;
@@ -127,15 +128,28 @@ export function mentorTools(root, { request, readOnly }) {
   }
 
   async function students() {
-    const d = await request(tp + '?view=students', 'GET'); const wrap = el('div'); wrap.style.display = 'grid'; wrap.style.gap = '12px';
+    const wrap = stack();
+    if (readOnly) { wrap.append(empty('Student progress is unavailable while this space is read-only.')); return wrap; }
+    const d = await request(tp + '?view=students', 'GET');
+    if (d.frozen) { wrap.append(empty('Student progress is unavailable while this space is read-only.')); return wrap; }
     wrap.append(el('p', 'n-in mt-row', `You can see ${d.banner.seen} of ${d.banner.total} students. The rest chose not to share, or their Pro plan lapsed.`));
     if (d.tiles) wrap.append(stats([['Average rules kept', d.tiles.avg_rules_pct == null ? 'Not enough data' : d.tiles.avg_rules_pct + '%'], ['Average journal days (30 days)', d.tiles.avg_journal_days], ['Could use a check-in', d.tiles.needs_nudge]]));
+    wrap.append(progressRoster(d.roster ?? [], request, studentId));
     if (d.nudge.length) wrap.append(section('Check in with these students', ...d.nudge.map((n) => el('p', 'mt-note', `${n.name}: ${n.reason}`))));
     if (d.heatmap.hidden) wrap.append(el('p', 'mt-note', 'The mistake heat map shows once 3 students share, so no one can be picked out.'));
     else {
       const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; const t = el('table', 'mt-table'); t.append(Object.assign(el('caption', '', 'Mistakes by tag and weekday, last 8 weeks')));
       const kinds = [...new Set(d.heatmap.cells.map((c) => c.kind))]; const hr = el('tr'); hr.append(el('th', '', 'Tag'), ...days.map((x) => el('th', '', x))); t.append(hr);
-      for (const k of kinds) { const r = el('tr'); r.append(el('td', '', k)); for (let i = 0; i < 7; i++) r.append(el('td', '', String(d.heatmap.cells.find((c) => c.kind === k && c.dow === i)?.n ?? 0))); t.append(r); }
+      const max = Math.max(1, ...d.heatmap.cells.map(c => Number(c.n)));
+      for (const k of kinds) {
+        const r = el('tr'); const rowhead = el('th', '', k); rowhead.scope = 'row'; r.append(rowhead);
+        for (let i = 0; i < 7; i++) {
+          const n = Number(d.heatmap.cells.find((c) => c.kind === k && Number(c.dow) === i)?.n ?? 0);
+          const cell = el('td', 'mt-heat-cell', String(n)); cell.style.setProperty('--mt-heat', (n / max * 38) + '%'); r.append(cell);
+        }
+        t.append(r);
+      }
+      if (!kinds.length) { t.hidden = true; wrap.append(empty('No mistakes tagged in the last 8 weeks.')); }
       const scroller = el('div', 'mt-table-scroll'); scroller.tabIndex = 0; scroller.setAttribute('role', 'region'); scroller.setAttribute('aria-label', 'Mistake heat map'); scroller.append(t); wrap.append(scroller);
     }
     if (d.banner.seen) wrap.append(btn('Export CSV', 'btn-secondary', async () => { download(await request(tp + '?view=export', 'GET')); toast('Exported. This is logged.'); }));
@@ -168,7 +182,7 @@ export function mentorTools(root, { request, readOnly }) {
     const rl = list(); for (const i of r.items) rl.append(el('p', 'mt-note', `${dt(i.created_at)}: ${i.category}. Status ${i.status}. Who reported is never shown.`)); if (!r.items.length) rl.append(el('p', 'mt-note', 'No reports.'));
     wrap.append(section('Activity log', al), section('Reports about your space', rl)); return wrap;
   }
-  void show('Cohort');
+  void show(studentId ? 'Students' : 'Cohort');
 }
 
 /** Student side: what the mentor shared, plus register and join for live sessions. */
@@ -180,7 +194,16 @@ export async function fromMentor(root, { request }) {
     let d; try { d = await request(tp + '?view=feed', 'GET'); } catch { box.replaceChildren(el('p', 'mt-note', 'Mentor updates are unavailable right now.'), btn('Try again', 'btn-secondary', load)); return; }
     box.replaceChildren();
     if (d.read_only) box.append(el('p', 'n-in mt-row', 'This space is read-only. You can view updates and cancel existing registrations, but you cannot register for or join sessions or submit assignments.'));
-    const updates = section('This week', d.agenda ? el('p', 'mt-prose', d.agenda.body) : empty('No weekly agenda yet.'));
+    if (d.welcome || d.rules) {
+      const guide = section('Space guide');
+      if (d.welcome) guide.append(el('p', 'mt-prose', d.welcome));
+      if (d.rules) guide.append(compose('House rules', el('p', 'mt-prose', d.rules)));
+      box.append(guide);
+    }
+    const updates = section('Weekly agenda', ...(d.agenda ? [
+      ...(d.agenda.week_start ? [el('p', 'mt-note', 'Week of ' + new Date(String(d.agenda.week_start).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' }))] : []),
+      el('p', 'mt-prose', d.agenda.body),
+    ] : [empty('No weekly agenda yet.')]));
     const announcements = section('Announcements');
     for (const a of d.announcements) {
       const article = el('article', 'n-in mt-record');
@@ -230,12 +253,14 @@ export async function fromMentor(root, { request }) {
     {
       const f = section('Feedback on your process');
       if (!d.feedback.length) f.append(empty('Feedback from your mentor will appear here.'));
-      for (const r of d.feedback) {
+      const older = compose('Show earlier feedback');
+      for (const [index, r] of d.feedback.entries()) {
         const article = el('article', 'mt-record');
         article.append(el('p', 'mt-note', dt(r.created_at)), stats([['Plan quality', r.plan_quality + '/5'], ['Risk rules', r.risk_rules + '/5'], ['Review depth', r.review_depth + '/5'], ['Consistency', r.consistency + '/5']]));
         if (r.note) article.append(el('p', 'mt-prose', r.note));
-        f.append(article);
+        (index < 5 ? f : older).append(article);
       }
+      if (d.feedback.length > 5) f.append(older);
       box.append(f);
     }
   };
