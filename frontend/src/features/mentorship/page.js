@@ -3,27 +3,46 @@ import { consentFlow, tokenFrom } from './join.js';
 import { swapPanels, popIn } from '../notifications/motion.js';
 import { toast } from '../notifications/toast.js';
 import { mentorTools, fromMentor } from './tools.js';
+import './overview.css';
 
-const HEADS = (s) => (s.role === 'none' ? ['Mentorship', 'Join a mentor, or become one. Pick one. You cannot be both at once.'] : s.role === 'student' ? ['Your mentor', 'One mentor at a time. You choose what they can see.'] : s.checklist?.space ? ['Your mentor space', 'You lead it, you see how each student grows.'] : ['Become a mentor', 'Three steps: get verified, activate your plan, create your space.']);
+const HEADS = (s) => {
+  if (s.role === 'none') return ['Work on your trading process', 'Get feedback on your journal or lead a space for traders who want to build better habits.', 'Choose a role', 'One role at a time'];
+  if (s.role === 'student') return s.membership
+    ? ['Your mentor', 'See your space, what you share, and who has viewed it.', 'Student', 'Your sharing is in your control']
+    : ['Join your mentor', 'Open the link your mentor sent you, then review the rules and choose what to share.', 'Student', 'An invite is required'];
+  if (s.checklist?.space) return ['Your mentor space', 'Manage invites, review member progress, and run your cohort.', 'Mentor', s.space?.status === 'active' ? 'Space active' : 'Space read-only'];
+  return ['Set up your mentor space', 'Get verified, activate the Mentor plan, then open your space.', 'Mentor', 'Setup in progress'];
+};
+const planLink = (label, plan, variant = 'primary') => {
+  const a = el('a', 'btn btn-' + variant, label);
+  a.href = '/subscriptions?plan=' + plan + '&from=mentorship';
+  return a;
+};
 const when = (v) => new Date(v).toLocaleDateString('en-IN', { dateStyle: 'medium' });
 
 export const mentorshipPage = {
   title: 'Mentorship',
   description: 'Join a mentor, or become one.',
   endpoint: path,
-  content: '<section class="n-out ws-card mt-card" data-mt-head></section><div data-mt-body></div>',
+  content: '<section class="n-out ws-card mt-overview" data-mt-head></section><div class="mt-view" data-mt-body></div>',
   bind(page, { data, request }) {
     let s = data;
     const head = page.querySelector('[data-mt-head]');
     const body = page.querySelector('[data-mt-body]');
-    const act = async (payload) => { const out = await request(path, 'POST', payload); s = out.state; render(); return out; };
+    const act = async (payload) => { const out = await request(path, 'POST', payload); s = out.state; render(); if (['choose_role','create_space'].includes(payload.action)) { const h = head.querySelector('h2'); h.tabIndex = -1; h.focus({ preventScroll: true }); } return out; };
     const reload = async () => { s = await request(path, 'GET'); render(); };
 
     function header() {
-      const [title, sub] = HEADS(s);
+      const [title, sub, role, context] = HEADS(s);
       head.replaceChildren();
-      const row = el('div', 'mt-head'); const left = el('div'); left.append(el('h2', '', title), el('p', '', sub)); row.append(left);
-      const browse = el('a', 'btn btn-secondary', 'Browse spaces'); browse.href = '/spaces'; row.append(browse);
+      const row = el('div', 'mt-overview-inner');
+      const left = el('div', 'mt-overview-copy');
+      left.append(el('p', 'mt-kicker', role), el('h2', '', title), el('p', '', sub));
+      const aside = el('div', 'mt-overview-aside');
+      const actions = el('div', 'mt-overview-actions');
+      const browse = el('a', 'btn btn-secondary', 'Browse spaces'); browse.href = '/spaces'; actions.append(browse);
+      aside.append(el('p', 'mt-context', context), actions);
+      row.append(left, aside);
       if (s.role !== 'none') {
         const rc = s.role_change ?? { state: 'free' };
         const label = rc.state === 'cooldown' ? `Change role in ${rc.days} days` : rc.state === 'cancel_plan' ? 'Cancel mentor plan' : 'Change role';
@@ -38,27 +57,36 @@ export const mentorshipPage = {
         });
         if (rc.state === 'cooldown') { b.disabled = true; b.setAttribute('aria-disabled', 'true'); b.title = 'Your space was created recently. This unlocks on ' + when(rc.unlocks_at); }
         b.dataset.keepDisabled = rc.state === 'cooldown' ? '1' : '';
-        row.append(b);
+        actions.append(b);
       }
       head.append(row);
     }
 
     function noneState() {
-      const grid = el('div', 'mt-two mt-rise');
-      const mk = (title, text, points, label, role) => {
-        const c = el('section', 'n-out ws-card mt-card'); c.append(el('h3', '', title), el('p', '', text));
-        const ul = el('ul', 'mt-list'); for (const p of points) ul.append(el('li', '', '✓ ' + p)); c.append(ul, btn(label, 'btn-primary', () => act({ action: 'choose_role', role })));
-        return c;
+      const section = el('section', 'mt-choice');
+      section.append(el('h3', '', 'How do you want to use Mentorship?'));
+      const grid = el('div', 'mt-two mt-role-grid');
+      const card = ({ title, detail, requirement, steps, label, role }) => {
+        const article = el('article', 'n-out ws-card mt-card mt-role-card');
+        article.append(el('h4', '', title), el('p', '', detail));
+        const list = el('ol', 'mt-role-steps');
+        for (const step of steps) list.append(el('li', '', step));
+        const action = el('div', 'mt-role-action');
+        action.append(el('span', 'mt-plan-note', requirement), btn(label, role === 'student' ? 'btn-primary' : 'btn-secondary', () => act({ action: 'choose_role', role })));
+        article.append(list, action);
+        return article;
       };
       grid.append(
-        mk('I want a mentor', 'Join a mentor you know. It needs the Pro plan, and your own journal stays yours.', ['Open the personal link your mentor sent you', 'Needs the Pro plan. You choose what your mentor can see', 'Leave any time, no waiting'], 'Join a mentor', 'student'),
-        mk('I want to be a mentor', 'Teach process. We check once, by hand, before you can create a space. Students never pay to join you.', ['Get verified', 'Activate the mentor plan', 'Create your space'], 'Become a mentor', 'mentor'));
-      return grid;
+        card({title:'Learn with a mentor',detail:'Get feedback on how you plan, follow your rules, and review your trades.',requirement:'Requires Pro and a mentor invite',steps:['Open a personal invite link','Review the rules and choose what to share','Get feedback on your process'],label:'Join a mentor',role:'student'}),
+        card({title:'Lead a mentor space',detail:'Guide a cohort through the habits you teach and see what students choose to share.',requirement:'Requires verification and the Mentor plan',steps:['Submit your teaching experience','Activate the Mentor plan after approval','Create your space and invite students'],label:'Become a mentor',role:'mentor'}),
+      );
+      section.append(grid, el('p', 'mt-privacy-note', 'Your journal stays yours. Mentors only see the information you choose to share.'));
+      return section;
     }
 
     /* ---- student ---- */
     function studentState() {
-      const wrap = el('div'); const tabs = el('div', 'mt-tabs'); const panels = {};
+      const wrap = el('div', 'mt-view-stack'); const tabs = el('div', 'mt-tabs'); const panels = {};
       const names = s.membership ? [['mentor', 'My mentor'], ['join', 'Join a mentor']] : [['join', 'Join a mentor']];
       let cur = names[0][0];
       const buttons = {};
@@ -69,12 +97,16 @@ export const mentorshipPage = {
         panels[key] = el('section', 'n-out ws-card mt-card'); panels[key].hidden = key !== cur;
       }
       const selectTab = connectTabs(tabs, buttons, panels, 'student', cur);
-      wrap.append(tabs, ...Object.values(panels)); wrap.style.display = 'grid'; wrap.style.gap = '16px';
+      wrap.append(tabs, ...Object.values(panels));
       // join panel
       const jp = panels.join; jp.append(el('h3', '', 'Join a mentor space'), el('p', '', 'Open the link your mentor gave you. You join at once, after you accept their rules and choose what they can see.'));
-      if (s.needs_pro) jp.append(el('p', 'mt-note', 'Joining a mentor needs the Pro plan.'));
+      if (s.needs_pro && !s.membership) {
+        const gate = el('div', 'n-in mt-join-gate');
+        gate.append(el('p', '', 'You can review an invite now. You’ll need Pro before joining.'), planLink('View Pro plan', 'pro', 'secondary'));
+        jp.append(gate);
+      }
       const input = el('input'); input.placeholder = 'Paste your link'; input.setAttribute('aria-label', 'Your mentor link');
-      const flow = el('div'); flow.style.display = 'grid'; flow.style.gap = '12px';
+      const flow = el('div', 'mt-view-stack mt-invite-result');
       jp.append(field('Your link', input, true), btn('Find space', 'btn-primary', async () => { const t = tokenFrom(input.value); if (!t) { input.closest('label').check(); toast('That does not look like a mentor link.'); return; } await consentFlow(flow, { token: t, request, onDone: () => reload() }); }), flow);
       const urlToken = new URLSearchParams(location.search).get('token');
       if (urlToken && !s.membership) { input.value = urlToken; void consentFlow(flow, { token: urlToken, request, onDone: () => reload() }); }
@@ -114,7 +146,7 @@ export const mentorshipPage = {
 
     /* ---- mentor ---- */
     function mentorState() {
-      const wrap = el('div'); wrap.style.display = 'grid'; wrap.style.gap = '16px';
+      const wrap = el('div', 'mt-view-stack');
       if (!s.checklist.space) { wrap.append(checklist()); return wrap; }
       if (s.space.status !== 'active') wrap.append(el('p', 'n-in mt-row', s.space.status === 'closing' ? `Your space is closed to new members and read-only until ${when(s.space.closing_until)}.` : 'Your mentor plan is not active, so your space is read-only. Members keep their journals.'));
       const tabs = el('div', 'mt-tabs'); tabs.setAttribute('role', 'tablist');
@@ -131,21 +163,27 @@ export const mentorshipPage = {
       return wrap;
     }
     function checklist() {
-      const c = s.checklist; const box = el('section', 'n-out ws-card mt-card mt-rise'); box.append(el('h3', '', 'Three steps'));
-      const steps = el('div', 'mnt-steps');
+      const c = s.checklist; const box = el('section', 'n-out ws-card mt-card mt-setup');
+      const next = !c.verified ? 1 : !c.plan ? 2 : 3;
+      box.append(el('h3', '', 'Your setup checklist'), el('p', 'mt-kicker', 'Step ' + next + ' of 3'));
+      const steps = el('ol', 'mnt-steps');
       const step = (n, done, title, text, action) => {
-        const r = el('div', 'n-in mnt-step'); r.dataset.done = String(done);
-        const l = el('div'); l.style.display = 'flex'; l.style.gap = '12px'; l.style.alignItems = 'center';
-        const t = el('div'); t.append(el('strong', '', title), el('p', 'mt-note', text)); l.append(el('span', 'mt-mark', done ? '✓' : String(n)), t); r.append(l);
+        const r = el('li', 'n-in mnt-step'); r.dataset.done = String(done);
+        if (n === next) r.setAttribute('aria-current', 'step');
+        const l = el('div', 'mt-step-main');
+        const t = el('div'); t.append(el('strong', '', title), el('p', 'mt-note', text));
+        const mark = el('span', 'mt-mark', done ? '✓' : String(n)); mark.setAttribute('aria-hidden', 'true');
+        l.append(mark, t); r.append(l);
+        if (done) r.append(el('span', 'mt-step-state', 'Complete'));
         if (action && !done) r.append(action); steps.append(r); return r;
       };
       const link = (text, href, primary) => { const a = el('a', 'btn ' + (primary ? 'btn-primary' : 'btn-secondary'), text); a.href = href; return a; };
       const status = s.verification;
       step(1, c.verified, 'Get verified', status === 'pending' ? 'Your application is in review. Check its status on the application page.' : status === 'rejected' ? 'Your last application was not approved. You can read the reason and reapply after 14 days.' : 'We check this once, by hand, before you can create a space.', link(status === 'none' || status === 'draft' ? 'Start verification' : 'Open application', '/mentor-verification', !c.verified));
-      step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Your mentor plan unlocks your space and every mentor tool. Students never pay to join you.' : 'Unlocks after you are verified.', c.verified ? link('See plans', '/subscriptions', true) : null);
+      step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Your mentor plan unlocks your space and every mentor tool. Students never pay to join you.' : 'Unlocks after you are verified.', c.verified ? planLink('View Mentor plan', 'mentor') : null);
       const third = step(3, c.space, 'Create your space', c.verified && c.plan ? 'You lead it, you approve how students join, and you see how each student grows.' : 'Unlocks after steps 1 and 2.');
       if (c.verified && c.plan) {
-        const form = el('form', 'ws-form'); form.noValidate = true; form.style.width = '100%'; form.style.display = 'grid'; form.style.gap = '12px';
+        const form = el('form', 'ws-form'); form.noValidate = true; form.classList.add('mt-create-form');
         const name = el('input'); name.maxLength = 60; const about = el('textarea'); about.maxLength = 400; about.rows = 3;
         const focus = el('input'); focus.maxLength = 100; const lim = el('input'); lim.type = 'number'; lim.min = 1; lim.max = 50; lim.value = 30;
         const f1 = field('Space name', name, true), f2 = field('About', about, true);
@@ -154,7 +192,7 @@ export const mentorshipPage = {
           const ok = [f1.check(), f2.check()].every(Boolean); if (!ok) { (f1.dataset.invalid === 'true' ? name : about).focus(); return; }
           await act({ action: 'create_space', name: name.value, about: about.value, focus: focus.value, member_limit: Number(lim.value) }); toast('Space created.');
         });
-        form.append(go); third.after(form);
+        form.append(go); third.append(form);
       }
       box.append(steps); return box;
     }

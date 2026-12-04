@@ -4,6 +4,7 @@ import {node,button,formatDate,formatResetCountdown} from '../../pages/workspace
 import {playBillingIntro} from '../../components/billing-ready.js';
 import {planReadyScreen} from './plan-ready.js';
 import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
+import {billingReturnDestination,billingSuccessPath} from './route.js';
 import './page.css';
 
 const labels={free:'Free',pro:'Pro',mentor:'Mentor'};
@@ -28,7 +29,7 @@ export const billing={
   const announcePlan=plan=>{if(Object.hasOwn(labels,plan))page.dispatchEvent(new CustomEvent('ledgerline:plan-changed',{detail:plan,bubbles:true}));};
   announcePlan(data.current);
   const params=new URLSearchParams(location.search);
-  const origin=params.get('from'),destination=origin==='reports'?'/reports':origin==='spaces'?'/spaces':'/subscriptions';
+  const destination=billingReturnDestination(params.get('from'));
   const orderKey='ledgerline.billing.'+uid;
   let plan=params.get('plan')==='mentor'?'mentor':'pro',term='monthly',months=1,busy=false,activeOrder=null,pollTimer;
   if(!morph&&!sessionStorage.getItem(orderKey)){const board=el('period').closest('.bill-board');board.hidden=true;await playBillingIntro();board.hidden=false;}
@@ -61,7 +62,8 @@ export const billing={
   const paymentStatus=el('payment-status');
   let latestNote = '';
   const note=text=>{latestNote=text;const target=payment.open?el('payment-message'):el('notice');if(target.textContent!==text)target.textContent=text;};
-  function openPayment(){if(payment.open||(!busy&&(!data.ready||plan==='free')))return;el('notice').textContent='';payment.showModal();if(busy)note(latestNote);}
+  const canCheckout=()=>data.ready&&plan!=='free'&&(plan!=='mentor'||data.verified);
+  function openPayment(){if(payment.open||(!busy&&!canCheckout()))return;el('notice').textContent='';payment.showModal();if(busy)note(latestNote);}
   payment.querySelector('[data-close-payment]').onclick=()=>payment.close();
   payment.addEventListener('close',()=>{if(busy)note(latestNote);el('actions').querySelector('.bill-start')?.focus({preventScroll:true});});
   function choices(container,options,value,change){
@@ -96,14 +98,14 @@ export const billing={
    }
    el('payment-plan').textContent=plan==='free'?'':labels[plan]+' · '+months+' month'+(months===1?'':'s')+' · '+money(price(plan,months).total);
    const confirm=button('Create payment link',checkout);
-   confirm.classList.replace('btn-secondary','btn-primary');confirm.classList.add('subscription-cta');confirm.disabled=busy||plan==='free'||!data.ready;
+   confirm.classList.replace('btn-secondary','btn-primary');confirm.classList.add('subscription-cta');confirm.disabled=busy||!canCheckout();
    el('confirm-payment').replaceChildren(...(busy?[]:[confirm]));
    const actions=el('actions');
    const start=button(busy?'View payment':labels[plan]===labels[data.current]?'Extend '+labels[plan]:'Start '+labels[plan],openPayment);
-   start.classList.replace('btn-secondary','btn-primary');start.classList.add('bill-start','subscription-cta');start.disabled=!busy&&(plan==='free'||!data.ready);
+   start.classList.replace('btn-secondary','btn-primary');start.classList.add('bill-start','subscription-cta');start.disabled=!busy&&!canCheckout();
    const availability=el('availability');
    availability.hidden=!start.disabled;
-   availability.textContent=!start.disabled?'':plan==='free'?'No payment is needed for the Free plan.':'Paid checkout isn’t available right now. You can still compare plans.';
+   availability.textContent=!start.disabled?'':plan==='free'?'No payment is needed for the Free plan.':plan==='mentor'&&!data.verified?'Verify as a mentor before starting this plan.':'Paid checkout isn’t available right now. You can still compare plans.';
    if(start.disabled)start.setAttribute('aria-describedby',availability.id);
    start.setAttribute('aria-haspopup','dialog');
    actions.replaceChildren(start);
@@ -117,7 +119,7 @@ export const billing={
    return link;
   }
   async function checkout(){
-   if(busy||!data.ready||plan==='free')return;
+   if(busy||!canCheckout())return;
    const transferFocus=payment.contains(document.activeElement);
    busy=true;paint();note('Preparing your payment link…');
    try{
@@ -137,7 +139,7 @@ export const billing={
    const id=activeOrder;if(!id||!page.isConnected)return;
    try{
     const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder||signal?.aborted)return;
-    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current));showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await overview;const go=()=>location.assign(saved.destination==='/reports'?'/reports?welcome=pro':saved.destination==='/spaces'?'/spaces':'/subscriptions');const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
+    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current));showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await overview;const go=()=>location.assign(billingSuccessPath(saved.destination));const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
     if(state.payment_state==='waiting'&&!payActions().children.length&&state.hosted_url){
      showPaymentLink(state.hosted_url,'Resume secure payment');
      note('Payment not completed. Open NOWPayments in a new tab to continue.');
