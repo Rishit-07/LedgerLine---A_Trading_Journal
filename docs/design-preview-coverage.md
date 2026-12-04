@@ -52,3 +52,11 @@ This preview incorporates the current main branch's Clubs updates and existing w
 - Forecast Ledger: the confidence badge keeps its width, while long instrument names can wrap. The calculation, probability limits and review dates are unchanged.
 
 These are local fixture checks; this pass did not send prompts, alter accounts or write trades to production.
+
+## People and mentorship
+
+- People: selected views have a visible edge, and the search field fits the available space on phones.
+- Mentor Spaces: search and reach controls are clearer. Joining by code has a distinct panel with the existing privacy explanation below the controls. No join rules changed.
+- Mentorship: selected tabs look different from keyboard focus, touch targets are larger, and field errors use a simple border instead of a glow.
+
+Local fixtures cover trader search, the Connections view, mentor-space search and reach filters, and keyboard navigation between Mentorship tabs. No real invitation, join, or sharing preference was sent.
