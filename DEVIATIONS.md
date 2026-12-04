@@ -226,3 +226,5 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 - The homepage adds a flat, two-tone LedgerLine wordmark and a scroll cue for the second-L reveal. The original hero, section order and shared theme colors are unchanged.
 - Club discussions now have the same up/down votes and four reactions as the community feed (migration 078). Existing club likes were copied in as upvotes, and the separate Like button is hidden once votes are available. Replies in both the community feed and club discussions are drawn as one flat thread with a line down the left instead of a card per reply. On wide screens the left and right columns on Clubs home and the right column in a club room stay in place while the middle scrolls. A "Community shortcuts" card (home) and a "Club shortcuts" card (club room) jump to existing views and feed filters. Removing a post or reply is still limited to its author or the club host; role-based moderation is not covered by this change.
+
+- Intro-only preview: pale blue paper and faint ledger rules frame the wordmark, with a tagline and a scroll-linked progress line. The landing page beneath the intro is unchanged.

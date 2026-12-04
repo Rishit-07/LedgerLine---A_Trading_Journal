@@ -26,12 +26,28 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   cover.innerHTML = `
     <svg class="letter-film" aria-hidden="true" focusable="false">
       <defs>
+        <linearGradient id="letter-paper" x1="0" y1="0" x2="0" y2="1">
+          <stop class="letter-paper-top"/>
+          <stop class="letter-paper-middle" offset=".54"/>
+          <stop class="letter-paper-bottom" offset="1"/>
+        </linearGradient>
+        <linearGradient id="letter-rule-ink" x1="0" y1="0" x2="1" y2="0">
+          <stop class="letter-rule-stop" stop-opacity="0"/>
+          <stop class="letter-rule-stop" offset=".24"/>
+          <stop class="letter-rule-stop" offset=".76"/>
+          <stop class="letter-rule-stop" offset="1" stop-opacity="0"/>
+        </linearGradient>
         <mask id="letter-iris" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
           <rect width="100%" height="100%" fill="white"/>
           <path class="letter-aperture" d="${glyph}" fill="black" opacity="0"/>
         </mask>
       </defs>
-      <rect class="letter-backdrop" width="100%" height="100%" mask="url(#letter-iris)"/>
+      <g mask="url(#letter-iris)">
+        <rect class="letter-backdrop" width="100%" height="100%"/>
+        <svg class="letter-paper-rules" x="0" y="69%" width="100%" height="23%" viewBox="0 0 1000 112" preserveAspectRatio="none">
+          <path d="M0 1H1000 M0 28H1000 M0 55H1000 M0 82H1000 M0 109H1000"/>
+        </svg>
+      </g>
       <g class="letter-wordmark">
         <path class="letter-reveal-glyph" d="${glyph}" transform="translate(${secondL} 0)"/>
         <g class="letter-word-rest">
@@ -46,6 +62,8 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
         <button type="button" class="btn btn-secondary" data-letter-theme>Dark mode</button>
         <button type="button" class="btn btn-secondary letter-skip">Skip intro</button>
       </div>
+      <p class="letter-tagline">A trading journal for better decisions</p>
+      <div class="letter-progress" aria-hidden="true"><span></span></div>
       <p class="letter-cue"><span aria-hidden="true">↓</span> Scroll to enter</p>
     </div>`;
 
@@ -122,6 +140,9 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     rest.style.opacity = 1 - smooth((progress - .11) / .37);
     svg.style.opacity = 1 - smooth((progress - .91) / .085);
     ui.style.setProperty('--letter-cue-opacity', 1 - smooth(progress / .42));
+    ui.style.setProperty('--letter-tagline-top', (initialY + fit * 86 + 20).toFixed(1) + 'px');
+    ui.style.setProperty('--letter-progress', progress.toFixed(4));
+    ui.style.setProperty('--letter-progress-opacity', 1 - smooth((progress - .92) / .075));
   }
 
   function requestPaint() {

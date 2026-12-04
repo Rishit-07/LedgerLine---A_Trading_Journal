@@ -3,7 +3,11 @@
 .letter-stage { position:relative; }
 .letter-stage[data-covered] { z-index:64; }
 .letter-cover {
-  --letter-bg:#f8f9fc;
+  --letter-bg:#f6f9ff;
+  --letter-paper-top:#eaf2ff;
+  --letter-paper-bottom:#dce9fd;
+  --letter-rule-ink:#536c94;
+  --letter-tagline:#3a4a62;
   --letter-ink:#141b25;
   --letter-brand:#4f5bd5;
   --letter-border:#8993a4;
@@ -11,14 +15,26 @@
   overflow:hidden; isolation:isolate; z-index:2;
 }
 .dark .letter-cover {
-  --letter-bg:#090d14;
+  --letter-bg:#0c1421;
+  --letter-paper-top:#0a101a;
+  --letter-paper-bottom:#122139;
+  --letter-rule-ink:#6684ac;
+  --letter-tagline:#bdcbe2;
   --letter-ink:#f5f8ff;
   --letter-brand:#86afff;
   --letter-border:#62728b;
 }
 .letter-film,.letter-cover-ui { position:absolute; inset:0; pointer-events:none; }
 .letter-film { width:100%; height:100%; }
-.letter-backdrop { fill:var(--letter-bg); }
+.letter-backdrop { fill:url(#letter-paper); }
+.letter-paper-top { stop-color:var(--letter-paper-top); }
+.letter-paper-middle { stop-color:var(--letter-bg); }
+.letter-paper-bottom { stop-color:var(--letter-paper-bottom); }
+.letter-rule-stop { stop-color:var(--letter-rule-ink); }
+.letter-paper-rules path {
+  fill:none; stroke:url(#letter-rule-ink); stroke-width:1;
+  vector-effect:non-scaling-stroke; opacity:.17;
+}
 .letter-reveal-glyph,.letter-word-rest { fill:var(--letter-ink); }
 .letter-brand { fill:var(--letter-brand); }
 .letter-word-rest { font:800 122px var(--font-sans); letter-spacing:-.065em; }
@@ -33,6 +49,19 @@
 }
 .letter-cover-actions .btn:hover { border-color:var(--letter-ink); transform:none; }
 .letter-cover-actions .btn:focus-visible { outline:2px solid var(--letter-brand); outline-offset:3px; }
+.letter-tagline {
+  position:absolute; inset:var(--letter-tagline-top,63%) 24px auto; margin:0;
+  color:var(--letter-tagline); text-align:center; opacity:var(--letter-cue-opacity,1);
+  font:500 clamp(15px,2vw,24px)/1.35 var(--font-sans);
+}
+.letter-progress {
+  position:absolute; inset:auto 0 0; height:2px; opacity:var(--letter-progress-opacity,1);
+  background:color-mix(in srgb,var(--letter-rule-ink) 22%,transparent);
+}
+.letter-progress span {
+  display:block; width:100%; height:100%; background:var(--letter-brand);
+  transform-origin:left center; transform:scaleX(var(--letter-progress,0));
+}
 .letter-cue {
   position:absolute; inset:auto 0 clamp(32px,10vh,96px); margin:0;
   opacity:var(--letter-cue-opacity,1); text-align:center;
