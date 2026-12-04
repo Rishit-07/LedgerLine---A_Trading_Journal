@@ -7,6 +7,7 @@ import { notify } from './notifications.js';
 import { cachedStats } from './mentorship-stats.js';
 import { readJson, send } from './http.js';
 import { clientAddress } from './guard.js';
+import { readProfile, saveProfile } from './mentor-profile.js';
 
 export const CONSENT_VERSION = '2026-11';
 const LINK_DAYS = [7, 14, 30];
@@ -51,6 +52,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     const out = { role: me.role, plan: plan.plan, verification: ver.status, role_change: { state: 'free' } };
     if (me.role === 'mentor') {
       out.checklist = { verified: ver.status === 'approved', plan: hasMentorPlan, space: Boolean(space) };
+      out.profile = await readProfile(pool, uid);
       if (space) {
         out.space = { id: space.id, name: space.name, status: space.status, focus: space.focus, links_paused: space.links_paused, cap: space.member_cap, closing_until: space.closing_until };
         const unlock = me.role_change_unlocks_at ? new Date(me.role_change_unlocks_at) : null;
@@ -58,7 +60,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
       } else if (hasMentorPlan) out.role_change = { state: 'cancel_plan' };
     }
     if (me.role === 'student') {
-      out.membership = membership ?? null;
+      out.membership = membership ? { ...membership, mentor_profile: await readProfile(pool, (await one(pool, 'SELECT owner_id FROM spaces WHERE id=$1', [membership.space_id])).owner_id) } : null;
       out.needs_pro = plan.plan === 'free';
     }
     return out;
@@ -200,6 +202,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     const { rows: [c] } = await pool.query("SELECT count(*)::int n FROM space_memberships WHERE space_id=$1 AND status IN ('active','paused')", [l.space_id]);
     const current = await one(pool, "SELECT s.name FROM space_memberships m JOIN spaces s ON s.id=m.space_id WHERE m.student_id=$1 AND m.status IN ('active','paused','waitlist') AND m.space_id<>$2", [uid, l.space_id]);
     return {
+      mentor_profile: await readProfile(pool, l.owner_id),
       space: { name: l.space_name, mentor: mentor.display_name ?? 'Mentor', focus: l.focus, size: c.n, cap: l.member_cap, rules: l.space_rules, welcome: l.welcome_message },
       shares: {
         level1: 'Process only: rules kept, journal days, streak, checklist use and mistake tags with counts. No prices, results or account size. Required to be coached.',
@@ -383,7 +386,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
         if (view === 'audit') return send(response, 200, await myAudit(uid));
         return send(response, 200, await state(uid));
       }
-      const { error, data } = await readJson(request, 8192);
+      const { error, data } = await readJson(request, 16384);
       if (error || !data || typeof data !== 'object') return send(response, error ?? 400, { error: 'Check the details.' });
       const a = data.action;
       let result = {};
@@ -401,6 +404,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
       else if (a === 'share') await setShare(uid, request, data);
       else if (a === 'let_in' || a === 'remove') await manage(uid, data);
       else if (a === 'report') await report(uid, data);
+      else if (a === 'save_profile') { if ((await role(uid)).role !== 'mentor') fail(403, 'Only mentors have a profile.'); await saveProfile(pool, uid, data.profile ?? {}); }
       else return send(response, 400, { error: 'Unknown action.' });
       send(response, 200, { ...result, state: await state(uid) });
     } catch (e) {
