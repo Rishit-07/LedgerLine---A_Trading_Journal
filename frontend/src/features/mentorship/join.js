@@ -28,7 +28,7 @@ export async function consentFlow(root, { token, request, onDone }) {
   root.append(el('strong', '', 'What your mentor will see'), el('p', 'mt-note', 'By joining, you share Level 1 so your mentor can coach you. Levels 2 and 3 are optional and off unless you choose them. You can change what you share later in Mentorship.'));
   const l1 = check('Level 1: your process. ' + shares.level1, true, true);
   const l2 = check('Level 2: results in R. ' + shares.level2, false);
-  const l3 = check('Level 3: notes and trades. ' + shares.level3, false);
+  const l3 = check('Level 3: your full journal. ' + shares.level3, false);
   const rules = check('I accept the house rules.', false);
   const adult = check('I am 18 or older.', false);
   const sharing = el('div', 'mt-stack');

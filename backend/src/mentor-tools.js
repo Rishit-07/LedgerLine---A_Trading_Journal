@@ -57,6 +57,9 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
   async function feed(uid) {
     const m = await memberOf(uid);
     if (!m) fail(404, 'You are not in a space.');
+    return feedFor(uid, m);
+  }
+  async function feedFor(uid, m) {
     const sid = m.space_id;
     const [ann, agenda, asg, res, sess, rub] = await Promise.all([
       pool.query('SELECT id, body, pinned, publish_at FROM mentor_announcements WHERE space_id=$1 AND publish_at<=$2 ORDER BY pinned DESC, publish_at DESC LIMIT 50', [sid, now()]),
@@ -96,6 +99,26 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     }
     for (const m of sharing) await pool.query("INSERT INTO mentor_view_audit(space_id,mentor_id,student_id,what) SELECT $1,$2,$3,'cohort' WHERE NOT EXISTS (SELECT 1 FROM mentor_view_audit WHERE space_id=$1 AND mentor_id=$2 AND student_id=$3 AND what='cohort' AND at>$4)", [space.id, uid, m.student_id, new Date(now().getTime() - 36e5)]);
     return out;
+  }
+  /** The student's journal, only when they chose Level 3. Results in R only when they also chose Level 2. */
+  async function journalFor(studentId, share) {
+    const [trades, entries] = await Promise.all([
+      pool.query(`SELECT symbol, side, coalesce(setup,'') setup, opened_at, closed_at${share.level2 ? ', r_multiple::float r' : ''} FROM trades WHERE user_id=$1 ORDER BY opened_at DESC LIMIT 60`, [studentId]),
+      pool.query(`SELECT j.date::text AS day, left(j.note, 1500) note, j.mood, j.tags, j.is_rest_day rest, t.symbol FROM journal_entries j LEFT JOIN trades t ON t.user_id=j.user_id AND t.id=j.trade_id
+        WHERE j.user_id=$1 ORDER BY j.date DESC, j.id DESC LIMIT 60`, [studentId]),
+    ]);
+    return { trades: trades.rows, entries: entries.rows };
+  }
+  /** What a student sees on their own mentorship screen, plus their numbers, for the mentor who coaches them. */
+  async function studentView(space, mentorId, studentId) {
+    const m = await sharingStudent(space, studentId);
+    if (!await plans.hasPlan(pool, studentId, 'pro', now())) fail(404, 'That student is not sharing with you.');
+    const profile = await one("SELECT coalesce(display_name,'Student') name FROM user_profile WHERE user_id=$1", [studentId]);
+    const [home, stats] = await Promise.all([feedFor(studentId, { ...m, space_status: space.status }), cachedStats(pool, studentId, m)]);
+    const journal = m.level3 ? await journalFor(studentId, m) : 'not_shared';
+    await pool.query("INSERT INTO mentor_view_audit(space_id,mentor_id,student_id,what) VALUES($1,$2,$3,$4)", [space.id, mentorId, studentId, m.level3 ? 'journal' : 'student']);
+    await audit(space.id, mentorId, m.level3 ? 'view_journal' : 'view_student', studentId);
+    return { student: { name: profile?.name ?? 'Student', joined_at: m.joined_at, level2: m.level2, level3: m.level3 }, home, stats, journal };
   }
   async function feedback(space) {
     const rub = await pool.query(`SELECT r.*, coalesce(p.display_name,'Student') name FROM space_rubrics r LEFT JOIN user_profile p ON p.user_id=r.student_id WHERE r.space_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [space.id]);
@@ -218,6 +241,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
           if (space.status !== 'active' || !await plans.hasPlan(pool, uid, 'mentor', now())) return send(response, 200, { frozen: true });
           return send(response, 200, await students(space, uid));
         }
+        if (view === 'student') return send(response, 200, await studentView(space, uid, String(url.searchParams.get('id') ?? '')));
         if (view === 'roster') return send(response, 200, { students: (await pool.query("SELECT m.student_id, coalesce(p.display_name,'Student') name FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active' AND m.level1 ORDER BY m.joined_at", [space.id])).rows });
         if (view === 'feedback') return send(response, 200, await feedback(space));
         if (view === 'audit') return send(response, 200, { items: (await pool.query('SELECT actor_id, action, target_id, detail, at FROM mentor_audit_log WHERE space_id=$1 ORDER BY at DESC LIMIT 100', [space.id])).rows });
@@ -279,5 +303,5 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
       send(response, 503, { error: 'Mentor tools are temporarily unavailable.' });
     }
   };
-  return { handler, sweep };
+  return { handler, sweep, studentView };
 }

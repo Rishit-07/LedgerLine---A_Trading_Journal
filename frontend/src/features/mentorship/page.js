@@ -125,7 +125,7 @@ export const mentorshipPage = {
       root.append(el('h3', '', 'What your mentor can see'), el('p', '', 'You control what is shared. Your journal stays yours.'));
       const levelsList = el('div', 'mt-stack');
       root.append(levelsList);
-      const levels = [[1, 'Level 1: your process', 'Rules kept, journaling, streak and mistake tags. No prices, no account size. Required to be coached.', m.status !== 'paused'], [2, 'Level 2: results in R', 'Win rate, risk to reward and cumulative R.', m.level2], [3, 'Level 3: notes and trades', 'Symbol, setup and your written reasons.', m.level3]];
+      const levels = [[1, 'Level 1: your process', 'Rules kept, journaling, streak and mistake tags. No prices, no account size. Required to be coached.', m.status !== 'paused'], [2, 'Level 2: results in R', 'Win rate, risk to reward and cumulative R.', m.level2], [3, 'Level 3: your full journal', 'Every trade with its symbol and setup, your journal notes, mood and tags. Results in R only if Level 2 is on too.', m.level3]];
       for (const [level, title, text, on] of levels) {
         const c = check('', Boolean(on)); c.classList.add('n-in', 'mt-sharing-level');
         c.lastElementChild.append(el('strong', '', title), el('small', '', text));

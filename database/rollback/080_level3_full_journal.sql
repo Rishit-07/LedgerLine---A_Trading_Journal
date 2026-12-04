@@ -1,0 +1,1 @@
+-- Not reversible: the old Level 3 grants ended on purpose and students must opt in again.

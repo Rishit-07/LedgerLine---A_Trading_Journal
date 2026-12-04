@@ -9,7 +9,7 @@ import { readJson, send } from './http.js';
 import { clientAddress } from './guard.js';
 import { readProfile, saveProfile } from './mentor-profile.js';
 
-export const CONSENT_VERSION = '2026-11';
+export const CONSENT_VERSION = '2026-12';
 const LINK_DAYS = [7, 14, 30];
 const SEATS = [5, 10, 25];
 const STUDENT_REPORTS = ['Not teaching well', 'Not showing up', 'Asked for trades or signals', 'Asked for money outside Ledgerline', 'Pressure or rude behaviour', 'Something else'];
@@ -207,7 +207,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
       shares: {
         level1: 'Process only: rules kept, journal days, streak, checklist use and mistake tags with counts. No prices, results or account size. Required to be coached.',
         level2: 'Results in R: win rate, average risk to reward and cumulative R. Never account size or currency.',
-        level3: 'Notes and trades: symbols, setups and your written reasons.',
+        level3: 'Your full journal: every trade with its symbol and setup, your journal notes, mood and tags. Results in R only if you also share Level 2.',
       },
       replaces: current?.name ?? null,
       consent_version: CONSENT_VERSION,
