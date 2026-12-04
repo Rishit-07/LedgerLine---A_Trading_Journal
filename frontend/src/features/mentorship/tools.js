@@ -86,15 +86,15 @@ export function mentorTools(root, { request, readOnly, studentId }) {
     for (const s of d.sessions) {
       const row = el('div', 'mt-row'); row.append(el('strong', '', s.title), el('p', 'mt-note', `${dt(s.starts_at)}. ${s.registered} registered${s.capacity ? ` of ${s.capacity} seats` : ''}, ${s.joined} joined`));
       if (s.guests.length) row.append(el('p', 'mt-note', 'Registered: ' + s.guests.map((g) => g.name + (g.joined ? ' (joined)' : '')).join(', ')));
-      const bt = el('div', 'btn-row'); const a = el('a', 'btn btn-secondary', 'Open Meet'); a.href = s.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; bt.append(a);
+      const bt = el('div', 'btn-row'); const a = el('a', 'btn btn-secondary', 'Open link'); a.href = s.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; bt.append(a);
       bt.append(btn('Add to calendar file', 'btn-secondary', async () => download(await request(`${tp}?view=ics&id=${s.id}`, 'GET'))));
       if (!readOnly) bt.append(btn('Cancel session', 'btn-secondary', async () => { if (confirm('Cancel this session? Registered students lose their seat.')) { await post({ action: 'delete_session', id: s.id }); await again(); } }));
       row.append(bt); sess.append(row);
     }
-    const sTitle = field('Title', input(), true), sWhen = field('Starts', input('datetime-local'), true), sLink = field('Google Meet link', input('url', 'https://meet.google.com/abc-defg-hij'), true), sSeats = field('Seats (empty for no limit)', input('number')), sDesc = field('What will you cover', area());
+    const sTitle = field('Title', input(), true), sWhen = field('Starts', input('datetime-local'), true), sLink = field('Meeting link (Meet, Teams, Zoom or Chat Space)', input('url', 'https://meet.google.com/abc-defg-hij'), true), sSeats = field('Seats (empty for no limit)', input('number')), sDesc = field('What will you cover', area());
     const meetBtn = el('a', 'btn btn-secondary', 'Create a Meet'); meetBtn.href = 'https://meet.new'; meetBtn.target = '_blank'; meetBtn.rel = 'noopener noreferrer';
     if (!d.sessions.length) sess.append(empty('No sessions scheduled.'));
-    wrap.append(section('Live sessions', el('p', 'mt-note', 'Students register for a session. The Meet link stays hidden until they have registered, and it opens 15 minutes before the start. You see who registered and who joined.'), sess,
+    wrap.append(section('Live sessions', el('p', 'mt-note', 'Students register for a session. The link stays hidden until they have registered, and it opens 15 minutes before the start. You see who registered and who joined.'), sess,
       ...(readOnly ? [] : [compose('Schedule a session', form([sTitle, sWhen, sLink, sSeats, sDesc], 'Schedule session', () => ({ action: 'session', title: sTitle.querySelector('input').value, starts_at: new Date(sWhen.querySelector('input').value).toISOString(), link: sLink.querySelector('input').value, capacity: sSeats.querySelector('input').value, description: sDesc.querySelector('textarea').value }), 'Session scheduled. Students were told.'), meetBtn, el('p', 'mt-note', 'Start an instant meeting and paste its link above.'))])));
     // Assignments
     const asg = list();
@@ -226,7 +226,7 @@ export async function fromMentor(root, { request }) {
       else {
         const start = new Date(s.starts_at).getTime(), open = Date.now() >= start - 15 * 60000;
         if (d.read_only) bt.append(el('p', 'mt-note', 'Joining is paused.'));
-        else bt.append(btn(open ? 'Join on Google Meet' : 'Registered. Link opens 15 min before', open ? 'btn-primary' : 'btn-secondary', async () => {
+        else bt.append(btn(open ? 'Join session' : 'Registered. Link opens 15 min before', open ? 'btn-primary' : 'btn-secondary', async () => {
           if (!open) { toast(`The link opens at ${new Date(start - 15 * 60000).toLocaleTimeString('en-IN', { timeStyle: 'short' })}.`); return; }
           const r = await request(tp, 'POST', { action: 'join_session', session_id: s.id }); window.open(r.link, '_blank', 'noopener,noreferrer');
         }));

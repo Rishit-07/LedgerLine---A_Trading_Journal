@@ -10,7 +10,8 @@ const FOLDERS = ['Checklists', 'Notes', 'Sample charts', 'Recordings'];
 const SIGNAL = /\b(buy|sell|long|short|target|stop ?loss|sl|tp)\b[^.]{0,30}\b\d{2,}/i;
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 const fail = (status, error, reason) => { throw Object.assign(new Error(error), { status, reason }); };
-const meet = (v) => { const u = clean(v, 500); if (!/^https:\/\/meet\.google\.com\/[a-z0-9-]{3,}(\?[^\s]*)?$/i.test(u)) fail(400, 'Paste a Google Meet link, like https://meet.google.com/abc-defg-hij. To make one, use Create a Meet.'); return u; };
+const MEETING_HOSTS = /^https:\/\/(meet\.google\.com\/[a-z0-9-]{3,}|chat\.google\.com\/room\/[\w-]+|spaces\.google\.com\/[\w/-]+|teams\.microsoft\.com\/[^\s]+|teams\.live\.com\/[^\s]+|[a-z0-9-]+\.zoom\.us\/j\/[0-9]+|zoom\.us\/j\/[0-9]+|(forms\.gle\/[\w-]+|docs\.google\.com\/forms\/[^\s]+))(\?[^\s]*)?$/i;
+const meet = (v) => { const u = clean(v, 500); if (!MEETING_HOSTS.test(u)) fail(400, 'Paste a meeting link from Google Meet, Google Chat Space, Microsoft Teams or Zoom (or a Google Forms link).'); return u; };
 const https = (v) => { const u = clean(v, 500); if (!/^https:\/\/[^\s]+$/.test(u)) fail(400, 'Use a full https link.'); return u; };
 const date = (v, what) => { const d = new Date(v); if (Number.isNaN(d.getTime())) fail(400, `Choose a valid ${what}.`); return d; };
 const ics = (s) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ledgerline//Mentor session//EN', 'BEGIN:VEVENT', `UID:${s.id}@ledgerline`,

@@ -226,3 +226,10 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 - The homepage adds a flat, two-tone LedgerLine wordmark and a scroll cue for the second-L reveal. The original hero, section order and shared theme colors are unchanged.
 - Club discussions now have the same up/down votes and four reactions as the community feed (migration 078). Existing club likes were copied in as upvotes, and the separate Like button is hidden once votes are available. Replies in both the community feed and club discussions are drawn as one flat thread with a line down the left instead of a card per reply. On wide screens the left and right columns on Clubs home and the right column in a club room stay in place while the middle scrolls. A "Community shortcuts" card (home) and a "Club shortcuts" card (club room) jump to existing views and feed filters. Removing a post or reply is still limited to its author or the club host; role-based moderation is not covered by this change.
+
+## Mentorship redesign (Dec 2026)
+- Student home uses a lime accent and scribble thumbnails to follow the reference image; the rest of the app keeps its own palette.
+- Level 3 consent now means the full journal (trades, notes, mood, tags). Migration 080 revokes earlier Level 3 grants so students re-confirm.
+- Mentors can open a student's own screen ("View as student"); every view is written to the audit log.
+- Session links accept Google Meet, Google Chat Space, Microsoft Teams, Zoom and Google Forms links, pasted by the mentor. Students get Google Calendar and .ics buttons.
+- NOT built yet: Google sign-in that creates Meet links and Calendar events automatically. It needs a Google Cloud OAuth client supplied through environment settings. Until then no "Connect Google" button is shown.
