@@ -38,7 +38,8 @@
         if (kind === 'landing') document.documentElement.removeAttribute('data-page-loading');
       })();
       try {
-        document.documentElement.classList.toggle('dark', localStorage.getItem('ledgerline-theme') === 'dark');
+        var savedTheme = localStorage.getItem('ledgerline-theme') || 'light';
+        document.documentElement.classList.toggle('dark', savedTheme === 'dark');
       } catch {}
       function showStartupRecovery() {
         var root = document.documentElement;
@@ -263,7 +264,7 @@
         ></header
       >
       <div class="lp-prog" id="lp-prog"></div>
-      ><main class="lp-pane" id="main-content">
+      <main class="lp-pane" id="main-content">
         <section class="lp-hero" id="lp-hero"
           ><div
             data-par="0.05"
