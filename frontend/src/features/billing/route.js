@@ -19,3 +19,13 @@ export function subscriptionNext(value) {
   if(url.origin!=='https://ledgerline.invalid'||!['/billing',subscriptionsPath].includes(url.pathname))return null;
   return subscriptionsPath+url.search+url.hash;
 }
+
+// Billing sources and saved order destinations are both checked against local routes.
+export function billingReturnDestination(source) {
+  return ['reports','spaces','mentorship'].includes(source) ? '/'+source : subscriptionsPath;
+}
+export function billingSuccessPath(destination) {
+  if (destination === '/reports') return '/reports?welcome=pro';
+  if (destination === '/spaces' || destination === '/mentorship') return destination;
+  return subscriptionsPath;
+}

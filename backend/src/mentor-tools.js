@@ -30,7 +30,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     if (writable && (space.status !== 'active' || !await plans.hasPlan(pool, uid, 'mentor', now()))) fail(403, 'Your space is read-only until your mentor plan is active.', 'needs_plan');
     return space;
   }
-  const memberOf = (uid) => one(`SELECT m.*, s.owner_id, s.status space_status FROM space_memberships m JOIN spaces s ON s.id=m.space_id WHERE m.student_id=$1 AND m.status IN ('active','paused') `, [uid]);
+  const memberOf = (uid) => one(`SELECT m.*, s.owner_id, s.status space_status, s.space_rules, s.welcome_message FROM space_memberships m JOIN spaces s ON s.id=m.space_id WHERE m.student_id=$1 AND m.status IN ('active','paused') `, [uid]);
   async function sharingStudent(space, studentId) {
     const m = await one("SELECT * FROM space_memberships WHERE space_id=$1 AND student_id=$2 AND status='active' AND level1", [space.id, studentId]);
     if (!m) fail(404, 'That student is not sharing with you.');
@@ -59,30 +59,31 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     if (!m) fail(404, 'You are not in a space.');
     const sid = m.space_id;
     const [ann, agenda, asg, res, sess, rub] = await Promise.all([
-      pool.query('SELECT id, body, pinned, publish_at FROM mentor_announcements WHERE space_id=$1 AND publish_at<=$2 ORDER BY pinned DESC, publish_at DESC LIMIT 20', [sid, now()]),
+      pool.query('SELECT id, body, pinned, publish_at FROM mentor_announcements WHERE space_id=$1 AND publish_at<=$2 ORDER BY pinned DESC, publish_at DESC LIMIT 50', [sid, now()]),
       pool.query('SELECT week_start, body FROM space_agenda WHERE space_id=$1 ORDER BY week_start DESC LIMIT 1', [sid]),
-      pool.query(`SELECT a.id, a.title, a.body, a.due_at, s.status, s.body my_answer, s.review_note FROM mentor_assignments a LEFT JOIN assignment_submissions s ON s.assignment_id=a.id AND s.student_id=$2 WHERE a.space_id=$1 ORDER BY a.created_at DESC LIMIT 20`, [sid, uid]),
+      pool.query(`SELECT a.id, a.title, a.body, a.due_at, s.status, s.body my_answer, s.review_note FROM mentor_assignments a LEFT JOIN assignment_submissions s ON s.assignment_id=a.id AND s.student_id=$2 WHERE a.space_id=$1 ORDER BY a.created_at DESC LIMIT 30`, [sid, uid]),
       pool.query('SELECT folder, title, url FROM space_resources WHERE space_id=$1 ORDER BY folder, created_at DESC', [sid]),
       pool.query(`SELECT s.id, s.title, s.starts_at, s.description, s.capacity, (SELECT count(*)::int FROM space_session_guests g WHERE g.session_id=s.id) registered,
         EXISTS (SELECT 1 FROM space_session_guests g WHERE g.session_id=s.id AND g.student_id=$3) is_registered
         FROM space_sessions s WHERE s.space_id=$1 AND s.starts_at>$2 ORDER BY s.starts_at LIMIT 10`, [sid, new Date(now().getTime() - 4 * 36e5), uid]),
-      pool.query('SELECT plan_quality, risk_rules, review_depth, consistency, note, created_at FROM space_rubrics WHERE space_id=$1 AND student_id=$2 ORDER BY created_at DESC LIMIT 5', [sid, uid]),
+      pool.query('SELECT plan_quality, risk_rules, review_depth, consistency, note, created_at FROM space_rubrics WHERE space_id=$1 AND student_id=$2 ORDER BY created_at DESC LIMIT 50', [sid, uid]),
     ]);
-    return { read_only: m.space_status !== 'active', announcements: ann.rows, agenda: agenda.rows[0] ?? null, assignments: asg.rows, resources: res.rows, sessions: sess.rows, feedback: rub.rows };
+    return { read_only: m.space_status !== 'active', rules: m.space_rules ?? '', welcome: m.welcome_message ?? '', announcements: ann.rows, agenda: agenda.rows[0] ?? null, assignments: asg.rows, resources: res.rows, sessions: sess.rows, feedback: rub.rows };
   }
   async function students(space, uid) {
-    const { rows: members } = await pool.query(`SELECT m.student_id, m.level2, m.level3, coalesce(p.display_name,'Student') name FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active'`, [space.id]);
+    const { rows: members } = await pool.query(`SELECT m.id, m.student_id, m.level2, m.level3, coalesce(p.display_name,'Student') name FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active'`, [space.id]);
     const sharing = [];
     for (const m of members) {
       if (!(await one('SELECT 1 FROM space_memberships WHERE space_id=$1 AND student_id=$2 AND level1', [space.id, m.student_id]))) continue;
       if (!await plans.hasPlan(pool, m.student_id, 'pro', now())) continue;
       sharing.push(m);
     }
-    const out = { banner: { seen: sharing.length, total: members.length }, tiles: null, heatmap: { hidden: 'needs_3' }, nudge: [] };
+    const out = { banner: { seen: sharing.length, total: members.length }, tiles: null, heatmap: { hidden: 'needs_3' }, nudge: [], roster: [] };
     if (!sharing.length) return out;
     let rules = 0, rn = 0, days = 0;
     for (const m of sharing) {
       const s = await cachedStats(pool, m.student_id, m);
+      out.roster.push({ id: m.id, name: m.name, journal_days_30: s.journal_days_30, rules_followed_pct: typeof s.rules_followed_pct === 'number' ? s.rules_followed_pct : null });
       if (typeof s.rules_followed_pct === 'number') { rules += s.rules_followed_pct; rn++; }
       days += s.journal_days_30;
       if (s.journal_days_30 < 3) out.nudge.push({ name: m.name, reason: `Journaled ${s.journal_days_30} of 30 days` });
@@ -213,7 +214,10 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
           return send(response, 200, { file: 'session.ics', type: 'text/calendar', text: ics(s) });
         }
         const space = await ownerGate(uid, { writable: false });
-        if (view === 'students') return send(response, 200, await students(space, uid));
+        if (view === 'students') {
+          if (space.status !== 'active' || !await plans.hasPlan(pool, uid, 'mentor', now())) return send(response, 200, { frozen: true });
+          return send(response, 200, await students(space, uid));
+        }
         if (view === 'roster') return send(response, 200, { students: (await pool.query("SELECT m.student_id, coalesce(p.display_name,'Student') name FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active' AND m.level1 ORDER BY m.joined_at", [space.id])).rows });
         if (view === 'feedback') return send(response, 200, await feedback(space));
         if (view === 'audit') return send(response, 200, { items: (await pool.query('SELECT actor_id, action, target_id, detail, at FROM mentor_audit_log WHERE space_id=$1 ORDER BY at DESC LIMIT 100', [space.id])).rows });
