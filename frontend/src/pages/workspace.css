@@ -413,8 +413,10 @@
 .timeline-trade:has(.is-loss)::before { background:var(--down); }
 .timeline-trade small,.habit-choice small { color:var(--mut); }
 .timeline-trade small { grid-column:1/-1; }
-.habit-choice { display:grid; grid-template-columns:1fr auto; gap:8px; border:0; padding:13px; border-radius:14px; text-align:left; color:var(--ink); font:inherit; cursor:pointer; }
-.habit-choice[aria-pressed=true] strong,.forecast-thesis-head { color:var(--acc); }
+.habit-choice { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; border:1px solid transparent; padding:12px; border-radius:14px; text-align:left; color:var(--ink); font:inherit; cursor:pointer; }
+.habit-choice[aria-pressed=true] { border-color:var(--acc); }
+.habit-choice[aria-pressed=true] strong { color:var(--acc); }
+.habit-choice strong { overflow-wrap:anywhere; }
 .habit-choice :is(progress,small) { grid-column:1/-1; }
 .habit-choice progress { width:100%; height:8px; --bar:var(--down); }
 .habit-weeks { display:flex; margin:16px 0; gap:7px; align-items:end; }
@@ -428,7 +430,8 @@
 .learn-page .ws-chat article { max-width:min(84%,750px); }
 .learn-page .ws-sizing-result { border:1px solid color-mix(in srgb,var(--acc) 40%,var(--track)); text-align:center; }
 .forecast-thesis-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.forecast-thesis-head b { border-radius:12px; padding:5px 9px; font:600 13px var(--font-mono); }
+.forecast-thesis-head strong { min-width:0; overflow-wrap:anywhere; }
+.forecast-thesis-head b { flex:none; border-radius:12px; padding:5px 9px; color:var(--acc); font:600 13px var(--font-mono); }
 .learn-page .replay-chart-well { border-radius:16px; }
 @media (min-width:761px) {
   .learn-page .dash-navigation a { min-height:34px; padding:6px 10px; gap:9px; font-size:13px; }

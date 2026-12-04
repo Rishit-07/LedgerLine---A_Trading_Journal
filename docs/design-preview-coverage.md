@@ -43,3 +43,12 @@ This pass keeps the existing journal layout and accent. It lets results and char
 - Subscriptions: active tab treatment matches the other controls; touch tabs have at least 44 CSS pixels of height. Plan cards, prices, and checkout are unchanged.
 
 This preview incorporates the current main branch's Clubs updates and existing wordmark reveal. It does not include the separate serif intro preview or change the live site.
+
+## Reports, Coach and review tools
+
+- AI Reports: period and review buttons have distinct groups, larger touch targets, and persistent keyboard focus when the report changes. Saved reviews retain their existing cited trade links.
+- AI Coach: the active chat has an accent edge and the composer has a clearer boundary. Selecting a past chat by keyboard keeps focus on its row.
+- Mistake Lab: the active habit has a visible border, and long habit labels wrap without crowding the result.
+- Forecast Ledger: the confidence badge keeps its width, while long instrument names can wrap. The calculation, probability limits and review dates are unchanged.
+
+These are local fixture checks; this pass did not send prompts, alter accounts or write trades to production.

@@ -44,8 +44,9 @@
 .coach-layout [data-coach-consent] { line-height:1.5; }
 .coach-sidebar nav button[aria-current="true"] {
   color: var(--acc);
-  box-shadow: var(--surface-inset);
+  box-shadow: var(--surface-inset), inset 3px 0 0 var(--acc);
 }
+.coach-sidebar nav button:focus-visible { outline-offset:-3px; }
 .coach-layout .ws-coach { display: flex; flex-direction: column; }
 .coach-layout .ws-chat { display: flex; flex: 1; flex-direction: column; gap: 14px; }
 .coach-layout :is(.coach-question, .coach-reply-body p, .coach-reply-body li) { overflow-wrap: anywhere; }
@@ -97,6 +98,7 @@
   border-radius: 22px;
   padding: 8px;
   background: var(--surface);
+  border:1px solid var(--field-border);
   box-shadow: var(--surface-inset);
 }
 .coach-composer:focus-within, .coach-composer.is-dragging { outline: 2px solid var(--acc); outline-offset: 2px; }
