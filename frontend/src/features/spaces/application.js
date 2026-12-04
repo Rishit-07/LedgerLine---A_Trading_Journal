@@ -19,7 +19,18 @@ export const application={title:'Verify you teach',description:'Apply for human 
   if(!editing&&['pending','needs_info','rejected','approved','revoked'].includes(data.status)){
    if(data.status==='approved')root.append(confirmationCard('mentor','Your application has been approved.'));
    else root.append(node('h2',({pending:'Submitted for review',needs_info:'More information requested',rejected:'Application declined',revoked:'Verification revoked'})[data.status]));
-   root.append(node('p',data.reviewer_note||(data.status==='pending'?'Your application is in review. We’ll email you when your status changes.':'')),link('Return to Spaces','/spaces'));
+   const decision = data.reviewer_note || (data.status === 'pending' ? 'Your application is in review. We’ll email you when your status changes.' : '');
+   if (decision) root.append(node('p',decision));
+   const actions = node('div','','mentor-outcome-actions');
+   if (data.status === 'approved') {
+    const next = link('Continue to Mentorship','/mentorship'); next.className = 'btn btn-primary';
+    root.append(node('p','Continue in Mentorship to check your plan and open your space.'));
+    actions.append(next);
+   } else {
+    actions.append(link('Back to Mentorship','/mentorship'));
+   }
+   actions.append(link('Browse Spaces','/spaces'));
+   root.append(actions);
    if(!['pending','approved'].includes(data.status))root.append(button('Reapply with changes',()=>{editing=true;step=0;draw();}));
   }else{
    const tracker=node('ol','','onboarding-progress mentor-progress');

@@ -9,7 +9,9 @@ export const tokenFrom = (text) => {
 
 /** Shows the community card and the consent screen for one link, and joins on confirm. Nothing is pre-ticked beyond Level 1. */
 export async function consentFlow(root, { token, request, onDone }) {
-  root.replaceChildren(el('p', '', 'Checking your link…'));
+  root.classList.add('mt-consent');
+  const loading = el('p', 'mt-note', 'Checking your link…'); loading.setAttribute('role', 'status');
+  root.replaceChildren(loading);
   let card;
   try { card = await request(path, 'POST', { action: 'preview', token }); }
   catch (error) {
@@ -18,16 +20,23 @@ export async function consentFlow(root, { token, request, onDone }) {
   }
   const { space, shares, replaces } = card;
   root.replaceChildren();
-  root.append(el('h3', '', space.name), el('p', '', `Led by ${space.mentor}${space.focus ? ' · ' + space.focus : ''} · ${space.size} of ${space.cap} members`));
+  const title = el('h3', '', space.name); title.tabIndex = -1;
+  root.append(el('p', 'mt-kicker', 'Mentor invitation'), title, el('p', '', `Led by ${space.mentor}${space.focus ? ' · ' + space.focus : ''} · ${space.size} of ${space.cap} members`));
   if (space.welcome) root.append(el('p', '', space.welcome));
-  root.append(el('strong', '', 'House rules'), el('p', '', space.rules));
+  const ruleCard = el('section', 'mt-block');
+  ruleCard.append(el('h4', '', 'House rules'), el('p', 'mt-prose', space.rules)); root.append(ruleCard);
   root.append(el('strong', '', 'What your mentor will see'), el('p', 'mt-note', 'By joining, you share Level 1 so your mentor can coach you. Levels 2 and 3 are optional and off unless you choose them. You can change what you share later in Mentorship.'));
   const l1 = check('Level 1: your process. ' + shares.level1, true, true);
   const l2 = check('Level 2: results in R. ' + shares.level2, false);
   const l3 = check('Level 3: notes and trades. ' + shares.level3, false);
   const rules = check('I accept the house rules.', false);
   const adult = check('I am 18 or older.', false);
-  root.append(l1, l2, l3, el('p', 'mt-note', 'Sharing above Level 1 is asked again every 90 days, so it never carries on by accident.'), rules, adult);
+  const sharing = el('div', 'mt-stack');
+  for (const level of [l1, l2, l3]) level.classList.add('n-in', 'mt-sharing-level');
+  sharing.append(l1, l2, l3);
+  const confirmations = el('section', 'mt-block');
+  confirmations.append(el('h4', '', 'Before you join'), rules, adult);
+  root.append(sharing, el('p', 'mt-note', 'We’ll ask you to confirm Levels 2 and 3 again after 90 days.'), confirmations);
   const msg = el('p', 'mt-msg'); msg.setAttribute('role', 'alert');
   if (replaces) root.append(el('p', '', `Joining ${space.name} will remove you from ${replaces}.`));
   const row = el('div', 'btn-row');
@@ -50,4 +59,5 @@ export async function consentFlow(root, { token, request, onDone }) {
   const stay = btn('Cancel', 'btn-secondary', () => onDone?.(null));
   row.append(stay, go);
   root.append(msg, row);
+  title.focus({ preventScroll: true });
 }

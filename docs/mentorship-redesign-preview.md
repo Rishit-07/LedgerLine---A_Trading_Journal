@@ -18,3 +18,23 @@ The redesign takes the role distinction and verification → plan → space prog
 - The gateway, price and backend entitlement rules are unchanged. The repository's `docs/billing-nowpayments.md` describes the provider test environment.
 
 Local browser fixtures cover roles, consent, the create-space form and the invoice handoff. The build and regression tests run with no production credentials. Live credentials, the hosted checkout, and live payment settlement were not tested. Use a dedicated NOWPayments sandbox environment before release, and confirm the payment callback and restored access.
+
+## Signed-in journeys
+
+The approval screen now returns mentors directly to Mentorship. Verified
+mentors see their existing plan and create-space steps, followed by a workspace
+for invitations, member progress and waitlist, and the existing Cohort,
+Students, Feedback, and Admin tools. List content leads; longer authoring forms
+open on demand. Student metrics and feedback scores are laid out for scanning
+without exposing anything the API previously hid.
+
+Learners without a mentor enter through an invitation, with rules and sharing
+choices grouped before confirmation. After joining, the default view puts
+announcements, agenda, sessions, assignments, resources, and feedback together.
+Sharing controls, access history, reporting, and leaving are under Sharing &
+privacy. Switching mentors still requires reviewing and confirming a new
+invite. Waitlisted students see their status and cannot open the learning feed.
+
+This extension uses the existing theme variables, fonts, components, and
+server permissions. No new data collection, migration, payment changes, or
+new permissions were added. Preview screenshots use fictional fixture data.
