@@ -21,6 +21,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   const cover = document.createElement('div');
   cover.className = 'letter-cover';
   cover.hidden = true;
+  cover.setAttribute('data-wordmark-entering', '');
   cover.setAttribute('role', 'region');
   cover.setAttribute('aria-label', 'LedgerLine introduction');
   cover.innerHTML = `
@@ -48,11 +49,13 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
           <path d="M0 1H1000 M0 28H1000 M0 55H1000 M0 82H1000 M0 109H1000"/>
         </svg>
       </g>
-      <g class="letter-wordmark">
-        <path class="letter-reveal-glyph" d="${glyph}" transform="translate(${secondL} 0)"/>
-        <g class="letter-word-rest">
-          <path class="letter-brand" d="${serifWordmark.ledger}"/>
-          <path d="${serifWordmark.ine}"/>
+      <g class="letter-wordmark-entry">
+        <g class="letter-wordmark">
+          <path class="letter-reveal-glyph" d="${glyph}" transform="translate(${secondL} 0)"/>
+          <g class="letter-word-rest">
+            <path class="letter-brand" d="${serifWordmark.ledger}"/>
+            <path d="${serifWordmark.ine}"/>
+          </g>
         </g>
       </g>
     </svg>
@@ -73,6 +76,9 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   const mask = svg.querySelector('mask');
   const cutout = mask.querySelector('path');
   const rects = [...svg.querySelectorAll('rect')];
+  const entry = svg.querySelector('.letter-wordmark-entry');
+  const finishEntry = () => cover.removeAttribute('data-wordmark-entering');
+  entry.addEventListener('animationend', finishEntry, { once:true });
   const wordmark = svg.querySelector('.letter-wordmark');
   const rest = svg.querySelector('.letter-word-rest');
   const revealGlyph = svg.querySelector('.letter-reveal-glyph');
@@ -98,6 +104,8 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const runwayRect = runway.getBoundingClientRect();
     const distance = Math.max(1, runwayRect.height - stageRect.height);
     const progress = clamp(-runwayRect.top / distance);
+    // Scrolling takes over immediately, without moving the letter away from its mask.
+    if (progress > .01 && cover.hasAttribute('data-wordmark-entering')) finishEntry();
     // Page zoom and the landing pane's overflow clamp make sticky positioning unreliable.
     const zoom = runwayRect.width / Math.max(1, runway.clientWidth);
     const offset = Math.max(0, Math.min(-runwayRect.top, distance)) / zoom;

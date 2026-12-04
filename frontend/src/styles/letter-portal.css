@@ -68,3 +68,23 @@
 }
 .letter-cue span { margin-inline-end:4px; }
 @media (max-width:700px) { .letter-runway { padding-bottom:clamp(220px,50svh,400px); } }
+
+/* The arrival is separate from the inner group's scroll-driven SVG transform. */
+@media (prefers-reduced-motion:no-preference) {
+  .letter-cover[data-wordmark-entering] .letter-wordmark-entry {
+    transform-box:fill-box;
+    animation:letter-ink-arrive 780ms cubic-bezier(.22,.72,.22,1) both;
+  }
+  .letter-cover[data-wordmark-entering] .letter-tagline {
+    animation:letter-tagline-arrive 780ms ease-out both;
+  }
+}
+@keyframes letter-ink-arrive {
+  from { clip-path:inset(100% -4% -4%); transform:translateY(14px); opacity:0; }
+  35% { opacity:1; }
+  to { clip-path:inset(-4%); transform:translateY(0); opacity:1; }
+}
+@keyframes letter-tagline-arrive {
+  0%, 36% { opacity:0; transform:translateY(5px); }
+  to { opacity:var(--letter-cue-opacity,1); transform:translateY(0); }
+}
