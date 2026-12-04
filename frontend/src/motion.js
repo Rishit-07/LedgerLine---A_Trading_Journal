@@ -2,6 +2,7 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import './styles/hero-parallax-preview.css';
 import './styles/premium-hero.css';
+import './styles/premium-chapters.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -24,6 +25,13 @@ function followSection(selector, update) {
 }
 
 export function initMotion() {
+  const header = one('.premium-landing .lp-top');
+  if (header && 'ResizeObserver' in window) {
+    const landing = header.closest('.premium-landing');
+    const syncHeader = () => landing.style.setProperty('--landing-nav-height', header.offsetHeight + 'px');
+    syncHeader();
+    new ResizeObserver(syncHeader).observe(header);
+  }
   const motion = gsap.matchMedia();
   motion.add('(prefers-reduced-motion: no-preference)', () => {
     const progressBar = one('#lp-prog');
@@ -47,7 +55,8 @@ export function initMotion() {
     const words = all('.lp-sw');
     followSection('#lp-mf', (progress) => {
       words.forEach((word, index) => {
-        word.style.opacity = (index + 1) / words.length <= progress * 1.12 + 0.02 ? 1 : 0.14;
+        const emphasis = clamp((progress * 1.1 + .045 - (index / words.length)) * 8);
+        word.style.opacity = (.35 + .65 * emphasis).toFixed(3);
       });
     });
 

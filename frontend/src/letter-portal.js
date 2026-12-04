@@ -33,7 +33,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
         </pattern>
         <mask id="letter-iris" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
           <rect width="100%" height="100%" fill="white"/>
-          <path d="${glyph}" fill="black"/>
+          <path class="letter-aperture" d="${glyph}" fill="black" opacity="0"/>
         </mask>
       </defs>
       <g mask="url(#letter-iris)">
@@ -41,10 +41,10 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
         <rect width="100%" height="100%" fill="url(#letter-grid)"/>
       </g>
       <g class="letter-wordmark">
-        <path class="letter-outline" d="${glyph}" transform="translate(${secondL} 0)" fill="none" vector-effect="non-scaling-stroke"/>
+        <path class="letter-reveal-glyph" d="${glyph}" transform="translate(${secondL} 0)"/>
         <g class="letter-word-rest">
-          <path class="letter-solid" d="${glyph}"/>
-          <text x="84" y="96" textLength="239" lengthAdjust="spacingAndGlyphs">edger</text>
+          <path class="letter-brand" d="${glyph}"/>
+          <text class="letter-brand" x="84" y="96" textLength="239" lengthAdjust="spacingAndGlyphs">edger</text>
           <text x="413" y="96" textLength="113" lengthAdjust="spacingAndGlyphs">ine</text>
         </g>
       </g>
@@ -67,7 +67,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   const rects = [...svg.querySelectorAll('rect')];
   const wordmark = svg.querySelector('.letter-wordmark');
   const rest = svg.querySelector('.letter-word-rest');
-  const outline = svg.querySelector('.letter-outline');
+  const revealGlyph = svg.querySelector('.letter-reveal-glyph');
   const ui = cover.querySelector('.letter-cover-ui');
   const skip = cover.querySelector('.letter-skip');
   cover.querySelector('[data-letter-theme]').addEventListener('click', toggleTheme);
@@ -93,6 +93,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     // Page zoom and the landing pane's overflow clamp make sticky positioning unreliable.
     const zoom = runwayRect.width / Math.max(1, runway.clientWidth);
     stage.style.transform = 'translateY(' + (Math.min(-runwayRect.top, distance) / zoom).toFixed(2) + 'px)';
+    stage.toggleAttribute('data-unfolding', progress >= .56);
     setCovered(progress < .995);
     if (!held) return;
 
@@ -112,17 +113,21 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const fit = Math.min(width * .86 / wordWidth, height * .32 / 96, 2.55);
     const initialX = (width - wordWidth * fit) / 2 + strokeCenter * fit;
     const initialY = height * .455;
-    const center = smooth(progress / .43);
+    // Hold the complete wordmark briefly, then fade the second L into the aperture.
+    const opening = smooth((progress - .035) / .24);
+    const travel = clamp((progress - .045) / .955);
+    const center = smooth(travel / .43);
     const x = initialX + (width / 2 - initialX) * center;
     const y = initialY + (height / 2 - initialY) * center;
     // Zoom into the middle of the vertical stroke, so the mask fully clears the viewport.
     const finalScale = Math.max(width / 24, height / 90) * 1.2;
-    const scale = fit * Math.pow(finalScale / fit, Math.pow(progress, 1.46));
+    const scale = fit * Math.pow(finalScale / fit, Math.pow(travel, 1.5));
     const t = `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(-${strokeCenter} -45)`;
     cutout.setAttribute('transform', `${t} translate(${secondL} 0)`);
     wordmark.setAttribute('transform', t);
-    rest.style.opacity = 1 - smooth((progress - .08) / .42);
-    outline.style.opacity = 1 - smooth((progress - .27) / .62);
+    cutout.setAttribute('opacity', opening.toFixed(4));
+    revealGlyph.style.opacity = 1 - opening;
+    rest.style.opacity = 1 - smooth((progress - .11) / .37);
     svg.style.opacity = 1 - smooth((progress - .91) / .085);
     ui.style.setProperty('--letter-cue-opacity', 1 - smooth(progress / .42));
   }

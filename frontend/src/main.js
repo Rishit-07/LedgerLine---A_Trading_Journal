@@ -2,7 +2,6 @@ import {clubInvitePageHash} from './features/clubs/invite-route.js';
 import { applySeo } from './seo.js';
 import {subscriptionRedirect} from './features/billing/route.js';
 import {initConsent,remember} from './consent.js';
-import {openingReveal} from './components/file-actions.js';
 import {communityRedirect,roomPath} from './features/community/routes.js';
 import '@fontsource-variable/schibsted-grotesk';
 import '@fontsource/ibm-plex-mono/400.css';
@@ -96,6 +95,7 @@ if (!communityDestination && !subscriptionDestination && !['/replay','/ai-report
 if(subscriptionDestination){location.replace(subscriptionDestination);}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
+  landing.classList.add('premium-landing');
   for(const link of landing.querySelectorAll('a[href^="/billing"]')){
     const target=new URL(link.href);
     const subscription=subscriptionRedirect(target.pathname,target.search,target.hash);
@@ -103,7 +103,6 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     if(link.textContent.trim()==='Open Billing')link.textContent='Open Subscriptions';
   }
   void fetch('/api/health').catch(() => {});
-  openingReveal();
   animatePageEntry(landing);
   bindPublicAccount(landing);
   const toggleLandingTheme = (event) => transitionTheme(event, () => {
