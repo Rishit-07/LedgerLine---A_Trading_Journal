@@ -130,9 +130,9 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const fit = Math.min(width * .86 / wordWidth, height * .30 / wordHeight, .28);
     const initialX = (width - wordWidth * fit) / 2 + strokeCenter * fit;
     const initialY = height * .455;
-    // Hold the complete wordmark briefly, then fade the second L into the aperture.
-    const opening = smooth((progress - .035) / .24);
-    const travel = clamp((progress - .045) / .955);
+    // Give the first bit of scroll to the solid L, without intercepting wheel or touch.
+    const opening = smooth((progress - .06) / .24);
+    const travel = clamp((progress - .07) / (1 - .07));
     const center = smooth(travel / .43);
     const x = initialX + (width / 2 - initialX) * center;
     const y = initialY + (height / 2 - initialY) * center;

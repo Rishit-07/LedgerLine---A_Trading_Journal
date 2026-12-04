@@ -1,5 +1,5 @@
 /* Public homepage intro only; the current hero remains beneath the mask. */
-.letter-runway { padding-bottom:clamp(260px,62svh,600px); }
+.letter-runway { padding-bottom:clamp(280px,68svh,650px); }
 .letter-stage { position:relative; }
 .letter-stage[data-covered] { z-index:64; }
 .letter-cover {
@@ -67,7 +67,7 @@
   font:600 13px/1.4 var(--font-sans);
 }
 .letter-cue span { margin-inline-end:4px; }
-@media (max-width:700px) { .letter-runway { padding-bottom:clamp(220px,50svh,400px); } }
+@media (max-width:700px) { .letter-runway { padding-bottom:clamp(240px,55svh,440px); } }
 
 /* The arrival is separate from the inner group's scroll-driven SVG transform. */
 @media (prefers-reduced-motion:no-preference) {
