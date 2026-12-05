@@ -7,6 +7,7 @@ import './editorial-hero-layout.css';
 import './editorial-viewport.css';
 import './editorial-flow.css';
 import './editorial-chapter-content.css';
+import './editorial-reading.css';
 import { chapterHandoff } from './editorial-flow.js';
 import { workflowArcProgress, workflowCardPose } from './editorial-arc.js';
 import { notebookPose, bindEditorialExhibits, collectScrollScenes } from './editorial-motion.js';
@@ -328,7 +329,7 @@ export function mountEditorialLanding(landing) {
     const pose = notebookPose(progress);
     const vars = {'--ed-open':pose.cover+'deg','--ed-leaf':pose.leaf+'deg','--ed-book-shift':pose.shift+'%',
       '--ed-book-pitch':pose.pitch+'deg','--ed-book-roll':pose.roll+'deg','--ed-type-alpha':pose.type,
-      '--ed-paper-rise':pose.paper+'px','--ed-open-shade':pose.shadow,'--ed-spread-opacity':pose.spread};
+      '--ed-paper-turn':pose.paper,'--ed-open-shade':pose.shadow};
     if (progress !== lastPose) {
       for (const [key,value] of Object.entries(vars)) sheet.style.setProperty(key,value);
       lastPose = progress;

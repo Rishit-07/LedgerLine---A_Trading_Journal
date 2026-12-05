@@ -7,7 +7,8 @@ test('the cover opens before the page turns, then the blue paper hands off to wo
   assert.equal(Math.abs(start.cover),0); assert.equal(Math.abs(start.leaf),0);
   assert.equal(open.cover,-155); assert.equal(Math.abs(open.leaf),0); assert.equal(open.paper,0);
   assert.ok(turn.leaf<0 && turn.leaf>end.leaf && turn.paper>0);
-  assert.equal(end.leaf,-146);
+  assert.equal(end.leaf,-146); assert.equal(end.paper,1);
+  assert.ok(turn.paper < end.paper);
   assert.deepEqual(notebookPose(-.4),start); assert.deepEqual(notebookPose(1.7),end);
 });
 

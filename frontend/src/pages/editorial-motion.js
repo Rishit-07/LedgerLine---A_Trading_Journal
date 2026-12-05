@@ -13,9 +13,8 @@ export function notebookPose(p) {
     pitch: -10 + 9*cover,
     roll: -12 + 11*cover,
     type: 1-.82*smooth(.10,.51,p),
-    paper: 120*handoff,
+    paper: handoff,
     shadow: .28 + .65*cover,
-    spread: 1-.72*smooth(.87,1,p),
   };
 }
 

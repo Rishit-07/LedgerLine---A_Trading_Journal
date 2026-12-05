@@ -25,8 +25,8 @@
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:auto minmax(0,1fr);
     align-items:center;
-    gap:clamp(28px,5svh,95px);
-    padding-block:clamp(24px,6svh,118px) clamp(18px,4svh,72px);
+    gap:clamp(24px,3svh,55px);
+    padding-block:clamp(22px,4svh,76px) clamp(16px,2svh,40px);
   }
   .ed-hero-copy h1 {
     font-size:clamp(90px,14vw,172px);
@@ -37,13 +37,16 @@
   .ed-hero-actions .ed-primary { font-size:clamp(16px,2.15vw,24px);min-height:58px; }
   .ed-hero-actions [data-open-book] { font-size:clamp(15px,1.8vw,21px); }
   .ed-hero-sheet .ed-hero-composition .ed-stage {
-    height:clamp(475px,54svh,1020px);
-    max-height:60svh;
+    height:clamp(475px,49svh,915px);
   }
   .ed-hero-sheet .ed-hero-composition .ed-object {
     left:49%;
     width:clamp(300px,min(45vw,38svh),540px);
   }
+  .ed-hero-sheet .ed-real-page strong { font-size:clamp(38px,5vw,61px); }
+  .ed-hero-sheet .ed-book-written { font-size:clamp(14px,1.65vw,19px); }
+  .ed-landing .ed-hero-ledger strong { font-size:clamp(19px,2.25vw,26px); }
+  .ed-landing .ed-hero-ledger p { font-size:clamp(16px,1.9vw,21px); }
   .ed-hero-sheet .ed-book-title { font-size:clamp(49px,19.3cqw,104px); }
   .ed-hero-sheet .ed-book-brand { font-size:clamp(11px,3.5cqw,20px); }
   .ed-hero-sheet .ed-book-foot { font-size:clamp(8px,2.2cqw,14px); }
@@ -63,6 +66,11 @@
 
 @media (max-width:780px), (min-width:781px) and (max-width:1200px) and (max-aspect-ratio:4/5) {
   .ed-hero-copy h1 span + span { margin-inline-start:.14em; }
+}
+@media (prefers-reduced-motion:no-preference) and (max-width:780px),
+       (prefers-reduced-motion:no-preference) and (min-width:781px) and (max-width:1200px) and (max-aspect-ratio:4/5) {
+  /* A thumb scroll should turn the book without lingering on a pinned spread. */
+  .ed-hero::after { height:clamp(210px,33svh,380px); }
 }
 
 #landing.ed-landing .ed-hero-sheet { min-block-size:var(--ed-screen-height); }

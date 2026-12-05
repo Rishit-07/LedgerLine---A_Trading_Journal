@@ -1,6 +1,6 @@
 /* The sheet holds its place during the first short part of native scroll. It never intercepts a wheel, touch, or keyboard event. */
 #landing.ed-landing .ed-hero { padding:0; overflow:clip; isolation:isolate;background:#1a3fc5; }
-.ed-hero-sheet { position:sticky; top:var(--ed-nav-live,var(--ed-nav-h)); isolation:isolate;background:var(--ed-paper);padding:clamp(18px,3vw,34px) var(--ed-pad) clamp(30px,5vw,60px); }
+.ed-hero-sheet { --ed-sheet-foot:clamp(30px,5vw,60px);position:sticky; top:var(--ed-nav-live,var(--ed-nav-h)); isolation:isolate;background:var(--ed-paper);padding:clamp(18px,3vw,34px) var(--ed-pad) var(--ed-sheet-foot); }
 .ed-hero::after { content:"";position:relative;z-index:-2;display:block;height:clamp(320px,56svh,515px);pointer-events:none; }
 .ed-hero-sheet .ed-stage { height:clamp(325px,53svh,515px); }
 .ed-stage h1 { opacity:var(--ed-type-alpha,1); }
@@ -9,7 +9,6 @@
   translate:-50% -50%;
   transform:translate(var(--ed-x,0px),var(--ed-y,0px)) translateX(var(--ed-book-shift,0%));
   transition:transform .075s linear;
-  opacity:var(--ed-spread-opacity,1);
 }
 .ed-hero-sheet .ed-book {
   transform-style:preserve-3d;
@@ -37,8 +36,9 @@
 .ed-leaf-front { transform:translateZ(.25px); }
 .ed-leaf-back,.ed-cover-in { transform:rotateY(180deg) translateZ(.4px);border-radius:10px 4px 4px 12px;background:linear-gradient(270deg,#c5cfe3 0,#e6edf7 6%,#f5f8fd 15%,#f9fbff 90%,#e7edf7 100%); }
 .ed-cover-in { box-shadow:inset 0 0 0 4px #243fb0; }
+/* Keep the turn in the paper gutter, below the last row of copy. */
 .ed-turn-edge {
-  pointer-events:none;position:absolute;inset:auto 0 -2px;z-index:-1;height:var(--ed-paper-rise,0px);overflow:hidden;
+  pointer-events:none;position:absolute;inset:auto 0 -2px;z-index:-1;height:calc(var(--ed-paper-turn,0) * var(--ed-sheet-foot));overflow:hidden;
   background:#1a3fc5;clip-path:polygon(0 97%,14% 74%,34% 56%,56% 34%,76% 18%,100% 0,100% 100%,0 100%);
 }
 .ed-hero .ed-hero-bottom { position:relative;z-index:2; }
@@ -54,7 +54,7 @@
 @media(max-height:640px) {
  .ed-hero-sheet .ed-stage { height:clamp(220px,46svh,340px); }
  .ed-hero-sheet .ed-object { width:clamp(127px,30svh,235px); }
- .ed-hero-sheet { padding-block:12px 25px; }
+ .ed-hero-sheet { --ed-sheet-foot:25px;padding-block-start:12px; }
 }
 @media(prefers-reduced-motion:reduce) {
  .ed-hero::after { display:none; }
