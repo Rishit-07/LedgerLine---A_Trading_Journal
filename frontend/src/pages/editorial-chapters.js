@@ -48,7 +48,7 @@ export function chapterMarkup(arrow) {
 <section class="ed-folio ed-atlas" id="lp-mf" aria-labelledby="ed-atlas">
   ${lead('03','THE TOOLS','EXPLORE THE APP')}
   <h2 id="ed-atlas">Open to any page.</h2>
-  <ol class="ed-atlas-list">
+  <ol class="ed-atlas-list" data-ed-scene="index">
     ${shortcuts.map(([label,href,desc],i)=>`<li data-ed-exhibit="index"><a href="${href}"><span class="ed-entry-no" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><span class="ed-entry-title">${label}</span><span class="ed-entry-note">${desc}</span>${arrow}</a></li>`).join('')}
   </ol>
 </section>
@@ -56,7 +56,7 @@ export function chapterMarkup(arrow) {
   ${lead('04','METATRADER','IMPORT → REVIEW')}
   <div class="ed-split">
     <div><h2 id="ed-import">Less typing.<br>More reviewing.</h2><p>Bring your closed trades into the journal from MetaTrader 4 or 5.</p>${link('/journal','Open the journal')}</div>
-    <div class="ed-import-desk" data-ed-exhibit="report">
+    <div class="ed-import-desk" data-ed-scene="report">
       <div class="ed-report-back" aria-hidden="true"></div>
       <div class="ed-report-jacket" aria-hidden="true"></div>
       <div class="ed-report-sheet">
@@ -72,7 +72,7 @@ export function chapterMarkup(arrow) {
     <div><h2 id="ed-clubs">Better with people who hold you to it.</h2>
     <p>Share routines in a club, compare process in weekly battles, or get feedback in a mentor space.</p>
     <div class="ed-section-actions">${link('/clubs','Explore clubs')}${link('/mentorship','Explore mentorship')}${link('/portfolio','Open portfolio')}</div></div>
-    <div class="ed-club-sheet" data-ed-exhibit="standings"><div class="ed-demo-head"><span>Club standings</span><small>Sample data</small></div>
+    <div class="ed-club-sheet" data-ed-scene="standings" data-ed-exhibit="standings"><div class="ed-demo-head"><span>Club standings</span><small>Sample data</small></div>
       <ol>${[['North Desk',86],['Open Range',81],['First Bell',76]].map(([name, score], i) =>
         `<li style="--ed-standing:${score}%;--ed-beat:${i * 115}ms"><span>${name}</span><b>${score}</b><span class="ed-standing-track" aria-hidden="true"><i></i></span></li>`
       ).join('')}</ol>
@@ -84,7 +84,7 @@ export function chapterMarkup(arrow) {
   ${lead('06','TRADER SCORE','FIVE PARTS OF THE SCORE')}
   <div class="ed-split">
     <div><h2 id="ed-score">Five parts.<br>No mystery.</h2><p>Select a part to see what it measures.</p>${link('/about','How scoring works')}</div>
-    <div class="ed-score-sheet">
+    <div class="ed-score-sheet" data-ed-scene="score">
       <div class="ed-score-gauge" data-ed-exhibit="score"><strong data-ed-weight>30%</strong><span>of total score</span></div>
       <div class="ed-score-rows" role="group" aria-label="Trader Score weights">
       ${weights.map(([name,w],i)=>`<button type="button" class="btn btn-secondary" data-ed-weight-pick="${i}" aria-pressed="${i===0}" aria-controls="ed-weight-help" data-no-icon><span>${name}</span><b>${w}%</b></button>`).join('')}
@@ -96,7 +96,7 @@ export function chapterMarkup(arrow) {
 <section class="ed-folio ed-for" id="ed-use-cases" aria-labelledby="ed-for-title">
   ${lead('07','BUILT FOR','DIFFERENT WAYS TO TRADE')}
   <h2 id="ed-for-title">Start with how you trade.</h2>
-  <div class="ed-index">
+  <div class="ed-index" data-ed-scene="tabs">
     ${useCases.map(([name,desc,href],i)=>`<article data-ed-exhibit="tab"><span class="ed-index-tab" aria-hidden="true">0${i+1}</span><h3>${name}</h3><p>${desc}</p>${link(href,'Explore this workflow')}</article>`).join('')}
   </div>
 </section>
@@ -104,7 +104,7 @@ export function chapterMarkup(arrow) {
   ${lead('08','PRIVACY','YOUR JOURNAL')}
   <div class="ed-split">
     <div><h2 id="ed-privacy">Your data. Your call.</h2>${link('/privacy','Read the privacy policy')}</div>
-    <div class="ed-private-sheet" data-ed-exhibit="privacy">
+    <div class="ed-private-sheet" data-ed-scene="privacy" data-ed-exhibit="privacy">
       <svg class="ed-private-seal" viewBox="0 0 82 82" fill="none" aria-hidden="true">
         <circle cx="41" cy="41" r="39" pathLength="1"/>
         <path pathLength="1" d="M41 18 60 25v15c0 10-8 18-19 24-11-6-19-14-19-24V25l19-7Z M33 41l6 6 11-13"/>
@@ -116,7 +116,7 @@ export function chapterMarkup(arrow) {
 <section class="ed-folio ed-example" id="lp-st" aria-labelledby="ed-example-title">
   ${lead('09','THE EXAMPLE ACCOUNT','ILLUSTRATIVE, NOT LIVE RESULTS')}
   <h2 id="ed-example-title">A month in the notebook.</h2>
-  <dl><div><dt aria-label="88%"><span aria-hidden="true" data-ed-stat="88" data-suffix="%">88%</span></dt><dd>of sample trades followed the plan</dd></div><div><dt aria-label="+14.6 R"><span aria-hidden="true" data-ed-stat="14.6" data-decimals="1" data-prefix="+" data-suffix="R">+14.6R</span></dt><dd>sample month in units of risk</dd></div><div><dt aria-label="12 days"><span aria-hidden="true" data-ed-stat="12" data-suffix=" days">12 days</span></dt><dd>sample journaling streak</dd></div><div><dt aria-label="2 minutes"><span aria-hidden="true" data-ed-stat="2" data-suffix=" min">2 min</span></dt><dd>to review a sample closed trade</dd></div></dl>
+  <dl data-ed-scene="month"><div><dt aria-label="88%"><span aria-hidden="true" data-ed-stat="88" data-suffix="%">88%</span></dt><dd>of sample trades followed the plan</dd></div><div><dt aria-label="+14.6 R"><span aria-hidden="true" data-ed-stat="14.6" data-decimals="1" data-prefix="+" data-suffix="R">+14.6R</span></dt><dd>sample month in units of risk</dd></div><div><dt aria-label="12 days"><span aria-hidden="true" data-ed-stat="12" data-suffix=" days">12 days</span></dt><dd>sample journaling streak</dd></div><div><dt aria-label="2 minutes"><span aria-hidden="true" data-ed-stat="2" data-suffix=" min">2 min</span></dt><dd>to review a sample closed trade</dd></div></dl>
 </section>`;
 }
 

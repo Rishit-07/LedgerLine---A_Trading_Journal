@@ -40,11 +40,13 @@ export function bindEditorialExhibits(main) {
     }
     border.append(path);
     pro.append(border);
-    pro.dataset.edExhibit = 'plan';
+    pro.dataset.edScene = 'plan';
   }
 
   const journal = main.querySelector('#signin .lp-lab + div em');
-  if (journal) journal.dataset.edExhibit = 'signature';
+  if (journal) journal.dataset.edScene = 'signature';
+  const faq = main.querySelector('#faq .lp-faq')?.parentElement;
+  if (faq) faq.dataset.edScene = 'faq';
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const exhibits = [...main.querySelectorAll('[data-ed-exhibit]')];
@@ -64,6 +66,31 @@ export function bindEditorialExhibits(main) {
   };
   sync();
   motion.addEventListener?.('change', sync);
+}
+
+export function sceneProgress(top, navBottom, height) {
+  const view = Math.max(1, height - navBottom);
+  const entry = navBottom + view * .93;
+  const rest = navBottom + view * .23;
+  return smooth(0, 1, (entry - top) / Math.max(1, entry - rest));
+}
+
+// Measure scene wrappers, not moving children. Return a separate write pass
+// so the home page can paint them in the same frame as the notebook.
+export function collectScrollScenes(main, motion) {
+  const scenes = [...main.querySelectorAll('[data-ed-scene]')].map(target => ({ target, last: NaN }));
+  return (navBottom, height) => {
+    const frames = scenes.map(scene => motion.matches ? 1
+      : sceneProgress(scene.target.getBoundingClientRect().top, navBottom, height));
+    return () => {
+      scenes.forEach((scene, i) => {
+        const p = frames[i];
+        if (scene.last === p) return;
+        scene.last = p;
+        scene.target.style.setProperty('--ed-scroll', p.toFixed(4));
+      });
+    };
+  };
 }
 
 export function statText(value, fraction, format) {

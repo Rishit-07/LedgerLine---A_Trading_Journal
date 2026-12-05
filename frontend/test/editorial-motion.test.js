@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { notebookPose, exhibitIsPlaying, statText } from '../src/pages/editorial-motion.js';
+import { notebookPose, exhibitIsPlaying, sceneProgress, statText } from '../src/pages/editorial-motion.js';
 
 test('the cover opens before the page turns, then the blue paper hands off to workflow', () => {
   const start=notebookPose(0), open=notebookPose(.62), turn=notebookPose(.82), end=notebookPose(1);
@@ -24,4 +24,16 @@ test('count-up preserves the visible units and exact final precision', () => {
  assert.equal(statText(14.6,.5,fmt),'+7.3R');
  assert.equal(statText(14.6,1.1,fmt),'+14.6R');
  assert.equal(statText(88,1,{suffix:'%'}),'88%');
+});
+
+
+test('the scroll scene holds, moves with scroll in both directions, and settles', () => {
+  for (const [nav, height] of [[65, 768], [108, 673]]) {
+    const middle = nav + (height - nav) * .58;
+    const p = top => sceneProgress(top,nav,height);
+    assert.equal(p(height),0);
+    assert.ok(p(middle - 15) > p(middle) && p(middle) > p(middle + 15));
+    assert.equal(p(nav),1);
+    assert.ok(Math.abs(p(middle) - .5) < 1e-10);
+  }
 });

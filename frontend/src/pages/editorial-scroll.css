@@ -1,0 +1,90 @@
+/* Scroll moves the objects in the scene, not the sections or the document. */
+@media (prefers-reduced-motion:no-preference) {
+  [data-ed-scene] {
+    --ed-pose:var(--ed-scroll,1);
+    --ed-distance:calc(1 - var(--ed-pose));
+  }
+  [data-ed-scene]:focus-within { --ed-pose:1; }
+
+  .ed-atlas-list[data-ed-scene] { isolation:isolate;position:relative; }
+  .ed-atlas-list[data-ed-scene]::before {
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+    background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--ed-paper) 16%,transparent),transparent);
+    mask-image:linear-gradient(to bottom, transparent max(0%,calc(var(--ed-pose) * 130% - 33%)), #000 calc(var(--ed-pose) * 130% - 16%),transparent calc(var(--ed-pose) * 130%));
+  }
+  .ed-atlas-list[data-ed-scene] .ed-entry-no {
+    transform:translateX(calc(var(--ed-distance) * -.42em));
+  }
+
+  .ed-import-desk[data-ed-scene] { perspective:960px; }
+  .ed-import-desk[data-ed-scene] .ed-report-sheet {
+    transform-origin:50% 0;
+    transform:translateY(calc(var(--ed-distance) * 26px)) rotateX(calc(var(--ed-distance) * -37deg)) rotateZ(calc(var(--ed-distance) * -5deg));
+    box-shadow:0 calc(12px + var(--ed-distance) * 18px) 36px color-mix(in srgb,var(--ed-ink) 20%,transparent);
+  }
+  .ed-import-desk[data-ed-scene] .ed-report-jacket {
+    transform:translateX(calc(var(--ed-distance) * -13px)) rotate(calc(7deg - var(--ed-distance) * 14deg));
+  }
+  .ed-import-desk[data-ed-scene] .ed-report-back {
+    transform:translateY(calc(var(--ed-distance) * -15px)) rotate(calc(-5deg + var(--ed-distance) * 12deg));
+  }
+
+  .ed-club-sheet[data-ed-scene] { perspective:900px; }
+  .ed-club-sheet[data-ed-scene] li {
+    transform-origin:center top;
+    transform:translate(calc(var(--ed-distance) * var(--ed-row-x, -12px)),calc(var(--ed-distance) * var(--ed-row-y,14px))) rotateX(calc(var(--ed-distance) * -24deg));
+  }
+  .ed-club-sheet[data-ed-scene] li:nth-child(2) { --ed-row-x:14px;--ed-row-y:25px; }
+  .ed-club-sheet[data-ed-scene] li:nth-child(3) { --ed-row-x:-8px;--ed-row-y:36px; }
+
+  .ed-score-sheet[data-ed-scene] .ed-score-gauge {
+    transform:perspective(540px) rotateY(calc(var(--ed-distance) * -42deg)) scale(calc(1 - var(--ed-distance) * .22));
+  }
+  .ed-score-sheet[data-ed-scene] .ed-score-rows {
+    transform-origin:left center;
+    transform:perspective(620px) rotateY(calc(var(--ed-distance) * 33deg)) translateX(calc(var(--ed-distance) * 12px));
+  }
+
+  .ed-index[data-ed-scene] article {
+    background:linear-gradient(90deg,color-mix(in srgb,var(--ed-link) 14%,transparent),transparent 55%) no-repeat;
+    background-size:calc(var(--ed-distance) * 100%) 100%;
+  }
+
+  .ed-private-sheet[data-ed-scene] .ed-private-seal {
+    transform:translateY(calc(var(--ed-distance) * -24px)) rotate(calc(var(--ed-distance) * -32deg)) scale(calc(1 + var(--ed-distance) * .27));
+  }
+
+  .ed-example dl[data-ed-scene] { perspective:1050px; }
+  .ed-example dl[data-ed-scene] > div {
+    --ed-panel-delay:0;
+    --ed-panel-pose:clamp(0,(var(--ed-pose) - var(--ed-panel-delay)) * 1.65,1);
+    --ed-panel-fold:calc(1 - var(--ed-panel-pose));
+    transform-origin:center top;
+    transform:translateY(calc(var(--ed-panel-fold) * 20px)) rotateX(calc(var(--ed-panel-fold) * -42deg));
+    background:linear-gradient(155deg,color-mix(in srgb,#a9c2ff 24%,transparent),transparent 80%);
+    background-size:100% calc(var(--ed-panel-fold) * 100%);
+    background-repeat:no-repeat;
+  }
+  .ed-example dl[data-ed-scene] > div:nth-child(2) { --ed-panel-delay:.12; }
+  .ed-example dl[data-ed-scene] > div:nth-child(3) { --ed-panel-delay:.24; }
+  .ed-example dl[data-ed-scene] > div:nth-child(4) { --ed-panel-delay:.36; }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  [data-ed-scene="plan"] > .ed-plan-trace { display:block; }
+  [data-ed-scene="plan"] > .ed-plan-trace rect {
+    stroke-dashoffset:var(--ed-distance);
+    opacity:calc(.4 + var(--ed-distance) * .6);
+  }
+
+  #signin [data-ed-scene="signature"]::after {
+    transform:scaleX(var(--ed-pose));
+  }
+
+  [data-ed-scene="faq"] { position:relative; }
+  [data-ed-scene="faq"]::before {
+    position:absolute;inset:0 auto 0 -9px;width:1px;content:"";pointer-events:none;
+    background:linear-gradient(var(--ed-link),transparent 78%);
+    transform-origin:top;transform:scaleY(var(--ed-pose));
+  }
+}

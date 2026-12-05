@@ -1,7 +1,8 @@
 import './editorial-landing.css';
 import './editorial-motion.css';
 import './editorial-exhibits.css';
-import { notebookPose, bindEditorialExhibits } from './editorial-motion.js';
+import './editorial-scroll.css';
+import { notebookPose, bindEditorialExhibits, collectScrollScenes } from './editorial-motion.js';
 import { initPendulum } from '../pendulum.js';
 import { chapterMarkup, bindEditorialChapters } from './editorial-chapters.js';
 
@@ -96,6 +97,7 @@ export function mountEditorialLanding(landing) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   bindEditorialChapters(main, motion);
   bindEditorialExhibits(main);
+  const scenes = collectScrollScenes(main, motion);
   pendulum.removeAttribute('id');
   pendulum.classList.add('ed-original-pendulum');
   main.querySelector('[data-ed-pendulum]').append(pendulum);
@@ -196,7 +198,9 @@ export function mountEditorialLanding(landing) {
     const flow = work.getBoundingClientRect();
     const runway = Math.max(1, heroRect.height - sheet.getBoundingClientRect().height);
     // Read the section positions together before writing any scroll-linked styles.
+    const drawScenes = scenes(viewport.top, viewport.height);
     const tops = new Map(sections.map(section => [section, section.getBoundingClientRect().top]));
+    drawScenes();
     hero.style.setProperty('--ed-nav-live', navRect.height+'px');
     // The intro owns the first scroll scene. Keep the book closed under its
     // lifting sheet so the underlying hero cannot pre-open and snap back.
