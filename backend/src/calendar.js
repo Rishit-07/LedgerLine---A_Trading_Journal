@@ -151,6 +151,9 @@ function selectedMarkets(query) {
 
 export function createCalendarHandlers(pool, authenticate, { now = () => new Date() } = {}) {
   const today = () => ist.format(now());
+  // A person's own trades follow the timezone in their profile (the market calendar below stays on India time).
+  const tzOf = async (uid) => (await pool.query('SELECT timezone FROM user_profile WHERE user_id=$1', [uid])).rows[0]?.timezone ?? 'Asia/Kolkata';
+  const dayIn = (tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(now());
   const economicKey = process.env.TRADING_ECONOMICS_KEY;
   const corporateKey = process.env.FMP_CALENDAR_KEY;
   const catalystSymbols = (process.env.FMP_CATALYST_SYMBOLS ?? '').split(',').map((value) => value.trim())
@@ -236,17 +239,18 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
       const query = new URL(request.url, 'http://localhost').searchParams;
       const month = query.get('month');
       const first = month + '-01';
-      if (!validDay(first) || first < '0001-01-01' || first > today()) {
+      const myToday = dayIn(await tzOf(claims.uid));
+      if (!validDay(first) || first < '0001-01-01' || first > myToday) {
         return send(response, 400, { error: 'Choose a valid calendar month.' });
       }
       try {
         const { rows: [summary] } = await pool.query(`
           WITH bounds AS (
-            SELECT $2::date::timestamp AT TIME ZONE 'Asia/Kolkata' AS start_time,
-              ($2::date + interval '1 month') AT TIME ZONE 'Asia/Kolkata' AS end_time
+            SELECT $2::date::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1) AS start_time,
+              ($2::date + interval '1 month') AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1) AS end_time
           ),
           closed AS (
-            SELECT (t.closed_at AT TIME ZONE 'Asia/Kolkata')::date AS day, t.symbol, t.r_multiple AS result,
+            SELECT (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS day, t.symbol, t.r_multiple AS result,
               rules.checks, rules.kept
             FROM trades t CROSS JOIN bounds b
             CROSS JOIN LATERAL (
@@ -260,7 +264,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
               (count(*) FILTER (WHERE result > 0))::int AS wins, sum(checks) AS checks, sum(kept) AS kept
             FROM closed GROUP BY day
           ), entries AS (
-            SELECT (opened_at AT TIME ZONE 'Asia/Kolkata')::date::text AS date, count(*)::int AS opened
+            SELECT (opened_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date::text AS date, count(*)::int AS opened
             FROM trades CROSS JOIN bounds WHERE user_id=$1 AND ($3::text[] IS NULL OR market=ANY($3)) AND opened_at>=start_time AND opened_at<end_time GROUP BY 1
           ), daily AS (
             SELECT date, coalesce(count,0) AS count, coalesce(opened,0) AS opened, result,wins,checks,kept
@@ -276,15 +280,15 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
             (sum(kept) * 100.0 / nullif(sum(checks), 0))::float AS adherence
           FROM closed
         `, [claims.uid, first, selectedMarkets(query)]);
-        if (query.get('includeNews') === '1' && summary.tradeCount && month === today().slice(0, 7)) {
+        if (query.get('includeNews') === '1' && summary.tradeCount && month === myToday.slice(0, 7)) {
           const { events: releases } = await economicReleases(today());
           const times = releases.filter((event)=>event.impact===3 && event.at).map(({at})=>at);
           if (times.length) {
             const { rows: [news] } = await pool.query(`
               SELECT avg(t.r_multiple)::float AS average, count(*)::int AS samples
               FROM trades t WHERE t.user_id=$1 AND t.closed_at IS NOT NULL
-                AND (t.closed_at AT TIME ZONE 'Asia/Kolkata')::date >= $2::date
-                AND (t.closed_at AT TIME ZONE 'Asia/Kolkata')::date < $2::date + interval '1 month'
+                AND (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date >= $2::date
+                AND (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date < $2::date + interval '1 month'
                 AND ($4::text[] IS NULL OR t.market=ANY($4))
                   AND EXISTS (SELECT 1 FROM unnest($3::timestamptz[]) AS event(at)
                   WHERE t.opened_at BETWEEN event.at - interval '30 minutes' AND event.at + interval '30 minutes')
@@ -342,7 +346,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
       const query = new URL(request.url, 'http://localhost').searchParams;
       const day = query.get('date');
       const market = query.get('view') === 'market';
-      const current = today();
+      const current = market ? today() : dayIn(await tzOf(claims.uid));
       if (!validDay(day) || day < (market ? shift(current, -34) : '0001-01-01') || day > (market ? shift(current, 14) : current)) {
         return send(response, 400, { error: 'Choose a day in the calendar range.' });
       }
@@ -370,8 +374,8 @@ async function loadJournal(pool, uid, day, markets) {
   const [trades, notes] = await Promise.all([
     pool.query(`
       WITH session_day AS (
-        SELECT $2::date::timestamp AT TIME ZONE 'Asia/Kolkata' AS start_time,
-          ($2::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata' AS end_time
+        SELECT $2::date::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1) AS start_time,
+          ($2::date + 1)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1) AS end_time
       )
       SELECT t.id::text, t.symbol, t.market, t.side, t.setup, t.qty::float, t.entry::float, t.exit::float,
         t.stop::float, t.target::float, t.r_multiple::float AS result,

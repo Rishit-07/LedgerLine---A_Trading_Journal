@@ -8,8 +8,15 @@ const dayMs = 86_400_000;
 const earlier = (day, days) => new Date(Date.parse(day) - days * dayMs).toISOString().slice(0, 10);
 const total = (trades) => trades.reduce((sum, trade) => sum + trade.result, 0);
 const percent = (a, b) => b ? Math.round(100 * a / b) : null;
-const weekday = new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' });
-const hour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' });
+const formatters = new Map();
+const zoned = (tz) => {
+  if (!formatters.has(tz)) formatters.set(tz, {
+    weekday: new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: tz }),
+    hour: new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: tz }),
+    label: tz === 'Asia/Kolkata' ? 'IST' : tz.split('/').pop().replaceAll('_', ' '),
+  });
+  return formatters.get(tz);
+};
 
 function groupPerformance(trades, label) {
   const groups = new Map();
@@ -25,7 +32,8 @@ function groupPerformance(trades, label) {
 }
 
 
-function metrics({ day, trades, maxTrades, forecastBrier }) {
+function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolkata' }) {
+  const zone = zoned(timezone);
   const closed = trades.filter((trade) => trade.result !== null);
   const month = closed.filter((trade) => trade.closedDay.startsWith(day.slice(0, 7)));
   const recent = closed.filter((trade) => trade.closedDay >= earlier(day, 6));
@@ -80,8 +88,8 @@ function metrics({ day, trades, maxTrades, forecastBrier }) {
     }),
     breakdown: {
       setup: groupPerformance(closed, (trade) => trade.setup || 'No setup recorded'),
-      weekday: groupPerformance(closed, (trade) => weekday.format(new Date(trade.closedAt))),
-      hour: groupPerformance(closed, (trade) => `${hour.format(new Date(trade.closedAt))}:00 IST`),
+      weekday: groupPerformance(closed, (trade) => zone.weekday.format(new Date(trade.closedAt))),
+      hour: groupPerformance(closed, (trade) => `${zone.hour.format(new Date(trade.closedAt))}:00 ${zone.label}`),
     },
   };
 }
@@ -92,12 +100,12 @@ export function createDashboardHandler(pool, authenticate) {
     if (!claims) return;
     try {
       const { rows: [data] } = await pool.query(`
-        WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS day),
+        WITH today AS (SELECT (now() AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS day),
         visible_trades AS (
           SELECT t.id::text, t.symbol, t.market, t.side, t.stop::float, t.target::float, t.setup,
             t.r_multiple::float AS result, t.opened_at AS "openedAt", t.closed_at AS "closedAt",
-            (t.opened_at AT TIME ZONE 'Asia/Kolkata')::date AS "openedDay",
-            (t.closed_at AT TIME ZONE 'Asia/Kolkata')::date AS "closedDay",
+            (t.opened_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS "openedDay",
+            (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS "closedDay",
             (t.reviewed_at IS NOT NULL OR EXISTS (SELECT 1 FROM journal_entries j WHERE j.user_id=$1 AND j.trade_id=t.id
               AND (btrim(j.note) <> '' OR j.mood IS NOT NULL OR cardinality(j.tags)>0))) AS journaled,
             (SELECT c.kept FROM trade_checks c JOIN rules r ON r.user_id=c.user_id AND r.id=c.rule_id
@@ -105,8 +113,8 @@ export function createDashboardHandler(pool, authenticate) {
             (SELECT count(*)::int FROM trade_checks c WHERE c.user_id = $1 AND c.trade_id = t.id) AS checks,
             (SELECT count(*)::int FROM trade_checks c WHERE c.user_id = $1 AND c.trade_id = t.id AND c.kept) AS kept
           FROM trades t CROSS JOIN today
-          WHERE t.user_id = $1 AND (t.closed_at IS NULL OR t.opened_at >= (today.day - 41)::timestamp AT TIME ZONE 'Asia/Kolkata'
-            OR t.closed_at >= (today.day - 41)::timestamp AT TIME ZONE 'Asia/Kolkata')
+          WHERE t.user_id = $1 AND (t.closed_at IS NULL OR t.opened_at >= (today.day - 41)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1)
+            OR t.closed_at >= (today.day - 41)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))
           ORDER BY t.opened_at DESC
         )
         SELECT today.day::text AS day, p.display_name AS "displayName", p.markets, p.timezone AS "streakTimezone",
@@ -120,7 +128,7 @@ export function createDashboardHandler(pool, authenticate) {
           coalesce(s.current,0) AS streak,
           (SELECT avg(power(probability / 100.0 - CASE WHEN outcome THEN 1 ELSE 0 END, 2))::float
             FROM forecasts WHERE user_id=$1 AND outcome IS NOT NULL AND resolved_at >=
-              (today.day - 41)::timestamp AT TIME ZONE 'Asia/Kolkata') AS "forecastBrier",
+              (today.day - 41)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1)) AS "forecastBrier",
           coalesce((SELECT json_agg(visible_trades ORDER BY "openedAt" DESC, id DESC) FROM visible_trades), '[]') AS trades
         FROM user_profile p CROSS JOIN today LEFT JOIN streak_state s ON s.user_id=p.user_id
         LEFT JOIN plans plan ON plan.user_id=p.user_id AND plan.date=today.day
@@ -128,7 +136,7 @@ export function createDashboardHandler(pool, authenticate) {
       `, [claims.uid]);
       if (!data) return send(response, 409, { error: 'Finish onboarding to open Dashboard.' });
       const { trades, forecastBrier, ...profile } = data;
-      send(response, 200, { ...profile, ...metrics({ day: data.day, trades, maxTrades: data.maxTrades, forecastBrier }) });
+      send(response, 200, { ...profile, ...metrics({ day: data.day, trades, maxTrades: data.maxTrades, forecastBrier, timezone: data.streakTimezone }) });
     } catch (error) {
       console.error('Could not load the dashboard (' + (error.code ?? 'unknown error') + ').');
       send(response, 503, { error: 'Dashboard is temporarily unavailable.' });
@@ -177,7 +185,7 @@ export function createTradeHandler(streaks, authenticate) {
             FROM saved CROSS JOIN rules WHERE rules.user_id = $1 AND rules.active
           ), feeling AS (
             INSERT INTO journal_entries (user_id, trade_id, date, note, mood)
-            SELECT $1, id, (opened_at AT TIME ZONE 'Asia/Kolkata')::date, '', $11::text
+            SELECT $1, id, (opened_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date, '', $11::text
             FROM saved WHERE $11::text IS NOT NULL
           ), screenshot AS (
             INSERT INTO trade_screenshots(user_id,trade_id,stage,image)

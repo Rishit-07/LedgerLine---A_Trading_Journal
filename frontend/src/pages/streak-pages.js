@@ -253,13 +253,15 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
         .map((value)=>new Option(value,value)));
       mood.append(new Option('Feeling',''),...['Calm','Rushed','Fearful','Confident'].map((value)=>new Option(value,value)));
       setup.value=trade.setup??'';mood.value=trade.mood??'';
+      const chips=!trade.checks.length&&dashboard?.rules?.length?ruleChips(dashboard.rules):null;
       const review=action('Mark reviewed',async()=>{
+        if(chips&&Object.keys(chips.decided()).length)await request('/api/streak/journal/rules','POST',{tradeId:trade.id,rules:chips.decided()});
         const result=await request('/api/streak/journal/review','POST',{tradeId:trade.id,
           ...(setup.value?{setup:setup.value}:{}),...(mood.value?{mood:mood.value}:{})});
         applyStreak(result);await loadJournal();
       },journalStatus);
       review.classList.replace('btn-secondary','btn-primary');
-      choices.append(setup,mood,review);row.append(info,choices);
+      choices.append(setup,mood,review);row.append(info,choices);if(chips)row.append(chips.element);
       return row;
     }));
     paginate(page.querySelector('[data-journal-inbox]'),'Reviews',4);
@@ -301,6 +303,14 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
       detail.append(metrics);
       detail.append(element('h3','Checklist'));
       if (trade.checks.length) for (const check of trade.checks) detail.append(element('p',(check.kept?'✓ ':'× ')+check.text,'n-in ws-list-card'));
+      else if (dashboard?.rules?.length && trade.closedAt) {
+        const chips=ruleChips(dashboard.rules);
+        detail.append(element('p','Imported or logged without rules. Mark each one kept or broken.'),chips.element);
+        actions.append(action('Save rules',async()=>{
+          if(!Object.keys(chips.decided()).length){journalStatus.textContent='Mark at least one rule first.';return;}
+          applyStreak(await request('/api/streak/journal/rules','POST',{tradeId:trade.id,rules:chips.decided()}));await loadJournal();
+        },journalStatus));
+      }
       else detail.append(element('p','No rule checks recorded.'));
       noteForm.elements.note.value=trade.note;
       if (!trade.closedAt) {
@@ -425,6 +435,24 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
     await loadJournal();
   });
   await loadJournal(false, firstPage);
+}
+
+// Rule checks for a trade that arrived without them (a MetaTrader import). Each chip cycles: not set, kept, broken.
+function ruleChips(rules){
+  const wrap=element('div','','journal-rules');wrap.setAttribute('role','group');wrap.setAttribute('aria-label','Rules for this trade');
+  const state=new Map();
+  for(const rule of rules){
+    const chip=element('button',rule.text,'n-in journal-rule');chip.type='button';chip.dataset.state='';
+    const label={'':'not set',kept:'kept',broken:'broken'};
+    const paint=()=>chip.setAttribute('aria-label',rule.text+', '+label[chip.dataset.state]+'. Press to change.');
+    paint();
+    chip.addEventListener('click',()=>{
+      const next={'':'kept',kept:'broken',broken:''}[chip.dataset.state];
+      chip.dataset.state=next;next?state.set(rule.id,next==='kept'):state.delete(rule.id);paint();
+    });
+    wrap.append(chip);
+  }
+  return {element:wrap,decided:()=>Object.fromEntries(state)};
 }
 
 function initialDashboard(data, state) {

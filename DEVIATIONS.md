@@ -288,3 +288,8 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - After the Pendulum and Trade Book, the homepage uses the original landing design, scroll animations and responsive behavior. Current authentication, pricing and legal links remain connected. The upright pendulum swings beneath its headlines. The Tool Wheel uses the original delayed fan-out and changes its caption as each card reaches the center.
 
 - The live landing uses chapter-sized, readable type and exhibits without changing the classic motions. The Trade Book shares the chapter backdrop, has a longer two-sided page turn, and the pendulum shows a single scroll cue with a keyboard-accessible pause.
+
+## MetaTrader trades across the app (Dec 2026)
+- Dashboard and Calendar now group a person's trades by the timezone in their profile (they were fixed to India time). The market news calendar stays on India time.
+- A MetaTrader import adds the markets it used (forex, crypto) to the person's markets, so "My markets" filters do not hide imported trades.
+- Trades that arrive without rule checks (imports) get a row of small kept / broken chips in the journal review and trade detail. Pressing a chip cycles not set, kept, broken; only chosen rules are saved. The streak pages otherwise avoid checkboxes, so these are buttons.

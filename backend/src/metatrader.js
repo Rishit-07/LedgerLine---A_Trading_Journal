@@ -24,6 +24,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,51))', [uid]);
       const room = cap === Infinity ? Infinity : Math.max(0, FREE_MT_IMPORTS_PER_MONTH - await used(uid, db));
       let imported = 0, duplicates = 0, limited = 0;
+      const stored = [];
       for (const t of trades) {
         const claim = await db.query('INSERT INTO mt_imported(user_id,ref,source,imported_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING ref', [uid, t.ref, source, now()]);
         if (!claim.rows.length) { duplicates++; continue; }
@@ -33,8 +34,11 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
           [uid, t.openedAt, t.closedAt, t.market, t.symbol, t.side, t.qty, t.entry, t.exit, t.stop, t.target, t.fees, t.result, t.ref]);
         await db.query('UPDATE mt_imported SET trade_id=$3 WHERE user_id=$1 AND ref=$2', [uid, t.ref, trade.id]);
-        imported++;
+        imported++; stored.push(t.market);
       }
+      // Imported trades must not vanish behind the "My markets" filter: add any market they used to the profile.
+      if (imported) await db.query(`UPDATE user_profile SET markets = ARRAY(SELECT DISTINCT m FROM unnest(markets || $2::text[]) AS m ORDER BY m)
+        WHERE user_id=$1 AND NOT (markets @> $2::text[])`, [uid, [...new Set(stored)]]);
       await db.query('COMMIT');
       return { imported, duplicates, limited };
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }

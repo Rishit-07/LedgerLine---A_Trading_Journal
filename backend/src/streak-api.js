@@ -108,6 +108,22 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
       });
       return { ...result, streak };
     },true),
+    journalRules: endpoint(({uid},{tradeId,rules}) => {
+      const entries = rules && typeof rules === 'object' && !Array.isArray(rules) ? Object.entries(rules) : [];
+      if (!entries.length || entries.length > 30 || entries.some(([id,kept]) => !numericId.test(id) || typeof kept !== 'boolean')) {
+        throw new StreakError(400,'Choose which rules you kept.');
+      }
+      return mutate(uid,async (db)=>{
+        const id=requiredId(tradeId);
+        const {rowCount}=await db.query('SELECT 1 FROM trades WHERE user_id=$1 AND id=$2',[uid,id]);
+        if(!rowCount)throw new StreakError(404,'Trade unavailable.');
+        for(const [ruleId,kept] of entries){
+          await db.query(`INSERT INTO trade_checks(user_id,trade_id,rule_id,kept)
+            SELECT $1,$2,r.id,$4 FROM rules r WHERE r.user_id=$1 AND r.id=$3
+            ON CONFLICT (user_id,trade_id,rule_id) DO UPDATE SET kept=excluded.kept`,[uid,id,ruleId,kept]);
+        }
+      });
+    },true),
     inboxReview: endpoint(({uid},{tradeId,setup,mood}) => {
       if ((setup !== undefined && (typeof setup !== 'string' || setup.length > 100)) ||
         (mood !== undefined && !['Calm','Rushed','Fearful','Confident'].includes(mood))) {

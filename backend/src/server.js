@@ -319,6 +319,7 @@ const routes = new Map([
   ['/api/streak/journal', { methods: ['GET'], handler: streak.journal }],
   ['/api/streak/journal/note', { methods: ['POST'], handler: streak.journalNote }],
   ['/api/streak/journal/review', { methods: ['POST'], handler: streak.inboxReview }],
+  ['/api/streak/journal/rules', { methods: ['POST'], handler: streak.journalRules }],
   ...['invite', 'accept', 'end'].map((action) => ['/api/streak/friends/' + action, { methods: ['POST'], handler: streak[action] }]),
   ['/api/streak/friends', { methods: ['GET'], handler: streak.friends }],
   ['/api/streak/friends/preview', { methods: ['GET'], handler: streak.invitePreview }],

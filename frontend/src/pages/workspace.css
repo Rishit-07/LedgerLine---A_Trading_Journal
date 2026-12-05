@@ -121,6 +121,12 @@
 .journal-review-status a { color:var(--acc); }
 .journal-inbox-row { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:10px 16px; border-radius:16px; }
 .journal-inbox-row small { display:block; color:var(--mut); font-weight:650; }
+.journal-rules { display:flex; flex-wrap:wrap; gap:6px; flex-basis:100%; }
+.journal-rule { display:inline-flex; align-items:center; gap:5px; border:0; border-radius:999px; padding:5px 10px; color:var(--sub); font:650 12px var(--font-sans); cursor:pointer; }
+.journal-rule[data-state=kept]::before { content:'\2713'; color:var(--up); }
+.journal-rule[data-state=broken]::before { content:'\00d7'; color:var(--down); }
+.journal-rule[data-state=kept], .journal-rule[data-state=broken] { color:var(--ink); }
+.journal-rule:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
 .journal-inbox-choices { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
 .streak-page main .journal-inbox-choices select { width:auto; max-width:100%; border:0; border-radius:11px; padding:7px 9px; color:var(--ink); font:650 12px var(--font-sans); }
 .journal-split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.36fr); gap:18px; align-items:start; }
