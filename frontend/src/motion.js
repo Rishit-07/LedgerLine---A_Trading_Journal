@@ -9,7 +9,7 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 const clamp = gsap.utils.clamp(0, 1);
 
 function followSection(selector, update, start = 'top top') {
-  ScrollTrigger.create({
+  return ScrollTrigger.create({
     trigger: selector,
     start,
     end: 'bottom bottom',
@@ -18,7 +18,7 @@ function followSection(selector, update, start = 'top top') {
   });
 }
 
-export function initMotion() {
+export function initMotion(scroller) {
   const motion = gsap.matchMedia();
   const notebook = one('.ll-notebook-home');
   motion.add('(prefers-reduced-motion: no-preference)', () => {
@@ -77,7 +77,7 @@ export function initMotion() {
     const rail = one('.lp-hzrail');
     const numbers = all('.lp-hzn');
     const cards = all('.lp-hzc');
-    followSection('#lp-hz', (progress) => {
+    const method = followSection('#lp-hz', (progress) => {
       const width = document.documentElement.clientWidth;
       const viewportWidth = notebook ? track.parentElement.clientWidth : width;
       track.style.transform = 'translateX(' + -progress * Math.max(0, track.scrollWidth - viewportWidth) + 'px)';
@@ -89,7 +89,19 @@ export function initMotion() {
         if (card.getBoundingClientRect().left < width * 0.8) card.classList.add('in');
       });
     }, notebook ? () => 'top ' + notebook.querySelector('.lp-top').getBoundingClientRect().bottom + 'px' : undefined);
-    return () => [track, bar, ...numbers].forEach((element) => element.removeAttribute('style'));
+    const cta = track.querySelector('.sample-journal-cta');
+    const keepFocusVisible = () => {
+      const rect = cta.getBoundingClientRect();
+      const navBottom = notebook.querySelector('.lp-top').getBoundingClientRect().bottom;
+      if (rect.left >= 0 && rect.right <= innerWidth && rect.top >= navBottom && rect.bottom <= innerHeight) return;
+      if (scroller) scroller.scrollTo(method.end, { immediate:true });
+      else window.scrollTo({ top:method.end, behavior:'instant' });
+    };
+    cta?.addEventListener('focus', keepFocusVisible);
+    return () => {
+      cta?.removeEventListener('focus', keepFocusVisible);
+      [track, bar, ...numbers].forEach((element) => element.removeAttribute('style'));
+    };
   });
 
   motion.add('(min-width: 901px) and (pointer: fine) and (prefers-reduced-motion: no-preference)', () => {

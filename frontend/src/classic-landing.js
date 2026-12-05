@@ -8,7 +8,7 @@ import { initToolWheel } from './tool-wheel.js';
 
 export function initClassicLanding(landing) {
   const scroller = initSmoothScroll(landing);
-  initMotion();
+  initMotion(scroller);
   initPendulum();
   initSectionRail();
   initToolWheel();

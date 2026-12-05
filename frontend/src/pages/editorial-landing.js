@@ -11,6 +11,7 @@ import './editorial-flow.css';
 import './editorial-chapter-content.css';
 import './editorial-reading.css';
 import './notebook-hero-classic.css';
+import { mountLandingSampleTrade } from './landing-sample-trade.js';
 import { chapterHandoff } from './editorial-flow.js';
 import { workflowArcProgress, workflowCardPose, workflowScrollProgress } from './editorial-arc.js';
 import { notebookPose, bindEditorialExhibits, collectScrollScenes } from './editorial-motion.js';
@@ -414,7 +415,9 @@ export function mountNotebookHero(landing) {
   template.innerHTML = notebookHero;
   const hero = template.content.firstElementChild;
   hero.classList.add('ed-hero--classic');
-  hero.querySelector('[data-open-book]').setAttribute('href', '#lp-hz');
+  const sample = hero.querySelector('[data-open-book]');
+  sample.setAttribute('href', '#lp-hz');
+  if (mountLandingSampleTrade(landing)) sample.firstChild.nodeValue = 'See a sample trade ';
   original.replaceWith(hero);
   landing.classList.add('ll-notebook-home');
 

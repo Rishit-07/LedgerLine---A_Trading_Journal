@@ -92,7 +92,7 @@
   .ll-notebook-home #lp-hz > div > .lp-sec {
     padding:clamp(18px,4vh,46px) clamp(24px,5vw,78px) 0 !important;
   }
-  .ll-notebook-home #lp-hz .lp-hzrail { bottom:clamp(16px,4vh,42px); }
+  .ll-notebook-home #lp-hz :is(.lp-hzrail,#lp-hzbar) { bottom:clamp(16px,4vh,42px); }
 }
 
 /* Portrait devices using desktop-site mode still get the horizontal Method,
@@ -109,4 +109,50 @@
   #landing .ed-hero--classic .ed-hero-composition .ed-stage {
     height:clamp(220px,55vw,540px);
   }
+}
+
+/* The sample reuses the Method's scroll track and the original raised cards. */
+.sample-method-label { margin:0; }
+.sample-method-copy { position:relative;min-inline-size:0;max-inline-size:590px; }
+.sample-method-copy h3 {
+  margin:clamp(10px,2.2vw,26px) 0 0;
+  font:700 clamp(54px,7.4vw,110px)/1 var(--font-sans);
+  letter-spacing:-.034em;
+}
+.sample-method-hook {
+  margin:12px 0 0;
+  color:var(--acc);
+  font:700 clamp(21px,2.45vw,36px)/1.16 var(--font-sans);
+}
+.sample-method-description {
+  margin:clamp(9px,1.75vw,24px) 0 0;
+  color:var(--sub);
+  font:600 clamp(15px,1.35vw,18px)/1.55 var(--font-sans);
+  max-inline-size:46ch;
+}
+.sample-method-card {
+  inline-size:min(100%,340px);
+  padding:clamp(17px,2.25vw,27px);
+  flex:0 0 auto;
+}
+.sample-method-card-title { margin:0 0 12px;font-weight:700; }
+.sample-method-card dl { margin:0; }
+.sample-method-card dl > div {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);
+  gap:10px;
+  padding-block:8px;
+  border-block-start:1px solid var(--track);
+  font-size:clamp(13px,1.18vw,15px);
+  line-height:1.35;
+}
+.sample-method-card dt { color:var(--sub); }
+.sample-method-card dd { margin:0;text-align:right;font-weight:700; }
+#landing .sample-journal-cta { margin-block-start:12px;min-height:44px; }
+@media (min-width:901px) and (prefers-reduced-motion:no-preference) {
+  .ll-notebook-home .sample-method > div { overflow:clip; }
+}
+@media (max-height:650px) and (min-width:901px) and (prefers-reduced-motion:no-preference) {
+  .sample-method-copy h3 { font-size:clamp(50px,10svh,85px); }
+  .sample-method-hook { font-size:clamp(22px,4.5svh,30px); }
 }
