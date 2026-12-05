@@ -11,6 +11,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const hero = landing.querySelector('#lp-hero');
   const editorial = landing.classList.contains('ed-landing');
+  const inkEnabled = editorial && new URLSearchParams(location.search).get('reveal') === 'ink';
   if (!hero || prefersReduced.matches || location.hash || window.scrollY > 8
       || performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
       || !CSS.supports('transform', 'translateY(1px)')) return;
@@ -24,6 +25,11 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   cover.hidden = true;
   cover.setAttribute('role', 'region');
   cover.setAttribute('aria-label', 'LedgerLine introduction');
+  const inkMarkup = inkEnabled ? `
+    <g class="letter-ink-bleed" fill="black" opacity="0">
+      <path d="M-88 9C-104-13-70-24-79-46S-42-65-31-83 0-96 16-87 33-102 52-81 58-55 82-52 97-34 89-22 111 1 103 24 72 34 81 57 57 73 39 68 25 100-5 87-45 101-55 75-92 67-82 45-113 31-88 9Z"/>
+      <path d="M-111-38c-8-7-17 0-14 7s13 7 14-7ZM94 72c-6-8-17 4-13 11s17 0 13-11ZM46-110c-2-10-13-9-16-2s12 12 16 2Z"/>
+    </g>` : '';
   const logoMarkup = editorial ? '<img class="letter-site-logo" src="/ledgerline-icon.svg" width="100" height="100" alt="" fetchpriority="high">' : '';
   cover.innerHTML = `
     <svg class="letter-film" aria-hidden="true" focusable="false">
@@ -31,6 +37,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
         <mask id="letter-iris" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
           <rect width="100%" height="100%" fill="white"/>
           <path class="letter-aperture" d="${glyph}" fill="black" opacity="0"/>
+          ${inkMarkup}
         </mask>
       </defs>
       <rect class="letter-backdrop" width="100%" height="100%" mask="url(#letter-iris)"/>
@@ -59,7 +66,8 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   landing.append(cover);
   const svg = cover.querySelector('svg');
   const mask = svg.querySelector('mask');
-  const cutout = mask.querySelector('path');
+  const cutout = mask.querySelector('.letter-aperture');
+  const ink = mask.querySelector('.letter-ink-bleed');
   const rects = [...svg.querySelectorAll('rect')];
   const wordmark = svg.querySelector('.letter-wordmark');
   const rest = svg.querySelector('.letter-word-rest');
@@ -139,6 +147,14 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const t = `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(-${strokeCenter} -45)`;
     cutout.setAttribute('transform', `${t} translate(${secondL} 0)`);
     wordmark.setAttribute('transform', t);
+    if (ink) {
+      // Keep the same letter and timing up front. Irregular pools expand
+      // from its stroke near the handoff, without WebGL or a video download.
+      const spread = smooth((progress - .37) / .61);
+      ink.setAttribute('opacity', smooth((progress - .39) / .18).toFixed(3));
+      const reach = Math.hypot(width, height) / 130;
+      ink.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(.12 + reach * spread).toFixed(3)})`);
+    }
     cutout.setAttribute('opacity', opening.toFixed(4));
     revealGlyph.style.opacity = 1 - opening;
     const restOpacity = 1 - smooth((progress - .11) / .37);
