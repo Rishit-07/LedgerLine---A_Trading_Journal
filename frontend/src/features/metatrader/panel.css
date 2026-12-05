@@ -4,7 +4,6 @@
 .mt-links{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mt-links li{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
 .mt-token{display:grid;gap:8px;justify-items:start}.mt-token code{word-break:break-all;padding:10px;border-radius:10px;background:var(--track);max-width:100%}
 .mt-lock{display:grid;gap:10px;justify-items:start;padding:14px;border-radius:14px;background:var(--track)}.mt-skips{margin:6px 0 0;padding-left:18px;opacity:.8}
-@media(prefers-reduced-motion:no-preference){.mt-card{animation:mt-in .35s ease both}@keyframes mt-in{from{opacity:0;transform:translateY(8px)}}}
 .mt-steps{list-style:none;padding:0;gap:14px}.mt-step{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start}.mt-step h4{margin:0 0 4px;font-size:16px}.mt-step p{margin:0 0 8px;color:var(--sub)}
 .mt-n{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;font:600 14px var(--font-mono);color:var(--acc)}
 .mt-code{padding:8px 10px;border-radius:10px;background:var(--track);word-break:break-all;font:500 13px var(--font-mono)}
@@ -21,3 +20,55 @@
 .mt-facts { margin: 1rem 0 0; padding-left: 1.2rem; display: grid; gap: .4rem; line-height: 1.5; }
 .mt-faq { margin-top: 1rem; } .mt-faq summary { cursor: pointer; font-weight: 800; }
 .mt-faq ul { padding-left: 1.2rem; display: grid; gap: .5rem; line-height: 1.5; }
+
+/* Keep MetaTrader surfaces quiet without changing the other settings. */
+:is(#account-setting-metatrader, [data-mt]) {
+  --mt-surface: var(--raised-bg, var(--bg));
+  --mt-edge: color-mix(in srgb, var(--ink) 17%, var(--mt-surface));
+  --mt-number-bg: color-mix(in srgb, var(--acc) 10%, var(--mt-surface));
+  --mt-number-ink: color-mix(in srgb, var(--ink) 84%, var(--acc));
+  --mt-shadow: 0 2px 7px color-mix(in srgb, var(--sd) 50%, transparent);
+}
+#account-setting-metatrader,
+[data-mt] .mt-card.n-out {
+  border: 1px solid var(--mt-edge);
+  box-shadow: var(--mt-shadow);
+}
+[data-mt] .mt-card.n-out { border-radius: 16px; }
+[data-mt] .mt-card .btn {
+  --btn-shadow: var(--mt-shadow);
+  --btn-shadow-accent: var(--mt-shadow);
+  --btn-shadow-accent-press: var(--mt-shadow);
+  --btn-sheen: transparent;
+}
+[data-mt] .mt-n.n-in {
+  border: 1px solid var(--mt-edge);
+  background: var(--mt-number-bg);
+  box-shadow: none;
+  color: var(--mt-number-ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+[data-mt] :is(.mt-meter, .mt-result) {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+[data-mt] .mt-bar {
+  background: color-mix(in srgb, var(--ink) 14%, var(--mt-surface));
+}
+[data-mt] .mt-chip.is-ok {
+  color: color-mix(in srgb, var(--up) 52%, var(--ink));
+}
+
+/* A single gentle entrance, not a flash on every status refresh. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-mt] { animation: mt-in .22s ease-out both; }
+  @keyframes mt-in { from { opacity: .84; transform: translateY(3px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-mt] .mt-bar i { transition: none; }
+}
