@@ -25,28 +25,12 @@ export function exhibitIsPlaying(previous, ratio) {
 }
 
 export function bindEditorialExhibits(main) {
-  if (!('IntersectionObserver' in window)) return;
-  const pro = main.querySelector('#pricing [data-plan="pro"]');
-  if (pro) {
-    const border = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    border.setAttribute('viewBox', '0 0 100 100');
-    border.setAttribute('preserveAspectRatio', 'none');
-    border.setAttribute('aria-hidden', 'true');
-    border.classList.add('ed-plan-trace');
-    const path = document.createElementNS(border.namespaceURI, 'rect');
-    for (const [key, value] of Object.entries({x:1.5,y:1.5,width:97,height:97,rx:5,pathLength:1})) {
-      path.setAttribute(key, value);
-    }
-    border.append(path);
-    pro.append(border);
-    pro.dataset.edScene = 'plan';
-  }
-
   const journal = main.querySelector('#signin .lp-lab + div em');
   if (journal) journal.dataset.edScene = 'signature';
   const faq = main.querySelector('#faq .lp-faq')?.parentElement;
   if (faq) faq.dataset.edScene = 'faq';
 
+  if (!('IntersectionObserver' in window)) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const exhibits = [...main.querySelectorAll('[data-ed-exhibit]')];
   const observer = new IntersectionObserver(entries => {

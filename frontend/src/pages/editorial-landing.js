@@ -166,6 +166,8 @@ export function mountEditorialLanding(landing) {
   });
   landing.classList.add('ed-landing');
   landing.replaceChildren(nav, main);
+  const initialNavHeight = nav.offsetHeight;
+  if (initialNavHeight) landing.style.setProperty('--ed-measured-nav', initialNavHeight + 'px');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   bindEditorialChapters(main, motion);
   bindEditorialExhibits(main);
@@ -284,7 +286,7 @@ export function mountEditorialLanding(landing) {
     ['privacy','Privacy'],['lp-st','Sample account'],['pricing','Pricing'],['signin','Sign-in'],['faq','FAQ'],
   ]);
   const sections = [...main.querySelectorAll(':scope > section')];
-  let frame = 0, current = '', lastPose = -1, measuredNav = 0;
+  let frame = 0, current = '', lastPose = -1, measuredNav = initialNavHeight;
   const clamp = value => Math.max(0, Math.min(1, value));
   const paintScroll = () => {
     frame = 0;

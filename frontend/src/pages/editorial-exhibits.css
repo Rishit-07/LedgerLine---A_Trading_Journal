@@ -33,15 +33,6 @@
   color:var(--ed-link);stroke:currentColor;stroke-width:2;
 }
 .ed-private-seal circle { opacity:.56; }
-#landing.ed-landing #pricing [data-plan="pro"] { position:relative; }
-.ed-plan-trace {
-  display:none;position:absolute;inset:0;width:100%;height:100%;
-  color:#9dbaff;pointer-events:none;
-}
-.ed-plan-trace rect {
-  fill:none;stroke:currentColor;stroke-width:1.4;
-  vector-effect:non-scaling-stroke;stroke-dasharray:1;
-}
 @property --ed-dial-draw { syntax:"<number>";inherits:false;initial-value:1; }
 .ed-score-gauge { background:conic-gradient(var(--ed-link) calc(var(--ed-gauge) * var(--ed-dial-draw,1)),var(--ed-line) 0); }
 

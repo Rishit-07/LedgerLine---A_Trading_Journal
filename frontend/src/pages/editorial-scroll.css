@@ -71,12 +71,6 @@
 }
 
 @media (prefers-reduced-motion:no-preference) {
-  [data-ed-scene="plan"] > .ed-plan-trace { display:block; }
-  [data-ed-scene="plan"] > .ed-plan-trace rect {
-    stroke-dashoffset:var(--ed-distance);
-    opacity:calc(.4 + var(--ed-distance) * .6);
-  }
-
   #signin [data-ed-scene="signature"]::after {
     transform:scaleX(var(--ed-pose));
   }

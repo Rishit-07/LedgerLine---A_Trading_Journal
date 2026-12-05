@@ -95,6 +95,25 @@
 /* Each plan is a separate card, including the non-featured dark cards.
    The moving Pro highlight is decorative, never its only boundary. */
 #landing.ed-landing #pricing .lp-plans { gap:clamp(12px,1.4vw,24px); }
+#landing.ed-landing #pricing .lp-plan-hot {
+  margin-block:0; padding-block:36px; animation:none;
+  box-shadow:0 24px 42px -28px #2146bf;
+}
+#landing.ed-landing #pricing .lp-plan-hot::after { display:none; }
+#landing.ed-landing #pricing .lp-plan-tag { animation:none; }
+.ed-landing #pricing .lp-price { flex-wrap:wrap; }
+.ed-landing #pricing .lp-amt { font-variant-numeric:tabular-nums; }
+.ed-landing #pricing .lp-per { white-space:nowrap; }
+.ed-landing #pricing .lp-plan li::before { transform:rotate(-45deg);transition:none; }
+@media (max-width:1100px) {
+  #landing.ed-landing #pricing .lp-plans {
+    grid-template-columns:minmax(0,1fr);width:100%;max-width:660px;margin-inline:0;
+  }
+  #landing.ed-landing #pricing .lp-plan {
+    padding:clamp(18px,4vw,36px);
+  }
+  #landing.ed-landing #pricing .lp-plan-tag { position:static;align-self:flex-start; }
+}
 #landing.ed-landing #pricing .lp-plans .lp-plan {
   border:1.5px solid #788ab3;
   border-radius:clamp(16px,2.3vw,30px);

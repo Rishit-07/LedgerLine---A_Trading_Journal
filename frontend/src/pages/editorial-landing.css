@@ -188,7 +188,7 @@
 /* This variant uses document scrolling so fragments, wheel and browser history stay native. */
 #landing.ed-landing .lp-pane { height:auto;overflow-x:clip;overflow-y:visible; }
 .ed-nav { position:sticky;top:0;z-index:21;background:var(--ed-paper); }
-#landing.ed-landing .lp-pane :is(section,.ed-anchor) { scroll-margin-top:calc(var(--ed-nav-h) + 8px); }
+#landing.ed-landing .lp-pane :is(section,.ed-anchor) { scroll-margin-top:calc(var(--ed-measured-nav,var(--ed-nav-h)) + 8px); }
 #landing.ed-landing .lp-pane :is(a,button,summary,[role=button]),
 #landing.ed-landing .lp-pane :is(a,button,summary,[role=button]) * { cursor:pointer; }
 .ed-running-head { display:none; }

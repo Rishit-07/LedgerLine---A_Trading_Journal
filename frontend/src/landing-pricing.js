@@ -13,6 +13,8 @@ export function initLandingPricing() {
   const root = document.getElementById('pricing');
   if (!root) return;
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // The editorial cards keep their final price visible throughout scrolling.
+  const animatePrices = !reduce && !root.closest('.ed-landing');
   const buttons = [...root.querySelectorAll('[data-term]')];
   let term = 'monthly';
   let shown = false;
@@ -59,10 +61,10 @@ export function initLandingPricing() {
     term = b.dataset.term;
     for (const x of buttons) x.setAttribute('aria-pressed', String(x === b));
     shown = true;
-    paint(true);
+    paint(animatePrices);
   });
   paint(false);
-  if (reduce || !('IntersectionObserver' in window)) return;
+  if (!animatePrices || !('IntersectionObserver' in window)) return;
   const plans = root.querySelector('.lp-plans');
   if (!plans) return;
   new IntersectionObserver((entries, io) => {

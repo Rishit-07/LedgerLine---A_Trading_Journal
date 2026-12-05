@@ -2,8 +2,9 @@
    than the viewport and the browser keeps its ordinary scrolling behavior. */
 .ed-landing {
   --ed-screen-height:calc(100svh / var(--ui-zoom,1) - var(--ed-measured-nav,var(--ed-nav-h)));
-  /* Android Chrome can expose more page when its address bar retracts. */
-  --ed-screen-height:calc(100dvh / var(--ui-zoom,1) - var(--ed-measured-nav,var(--ed-nav-h)));
+  /* Use the stable, fully expanded viewport. Dynamic units resized every
+     earlier chapter when mobile browser chrome changed, moving later anchors. */
+  --ed-screen-height:calc(100lvh / var(--ui-zoom,1) - var(--ed-measured-nav,var(--ed-nav-h)));
 }
 #landing.ed-landing .lp-pane > :is(.ed-work,.ed-folio,#pricing,#signin,#faq) {
   min-block-size:var(--ed-screen-height);

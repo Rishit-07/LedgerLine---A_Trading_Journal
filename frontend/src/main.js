@@ -127,7 +127,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
 
   initLandingPricing();
   if (editorial && location.hash.length > 1) {
-    try { document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); } catch { /* malformed fragment */ }
+    try { document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({behavior:'instant',block:'start'}); } catch { /* malformed fragment */ }
   }
   if (editorial && new URLSearchParams(location.search).get('intro') !== '0') {
     initLetterPortal(landing, null, toggleLandingTheme);
