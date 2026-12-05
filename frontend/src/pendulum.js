@@ -48,11 +48,13 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     rope = Math.min(h * 0.74, h - S * 0.9, (w - S * Math.SQRT2) / 2) - S / 2;
     arcScale = 1;
     if (openingCord) {
-      S = Math.min(h * .28, portraitOpening?.matches ? clamp(w * .41, 112, 325) : clamp(w * .23, 124, 260));
-      const reach = h * .735;
-      const sideReach = Math.max(1, Math.min((w - S) / 2 - 12, reach * .58));
+      S = Math.min(h * .23, portraitOpening?.matches ? clamp(w * .345, 104, 275) : clamp(w * .19, 114, 230));
+      const reach = h * .86;
+      const safeTop = h * .60 + S / 2;
+      const lowerArc = Math.sqrt(Math.max(0, reach ** 2 - safeTop ** 2));
+      const sideReach = Math.max(1, Math.min((w - S) / 2 - 12, lowerArc));
       rope = reach - S / 2;
-      // Keep the weight below the headline without changing the spring timing.
+      // Use the wider lower arc without clipping an edge or crossing the headline.
       arcScale = Math.min(1, sideReach / (reach * Math.sin(LIMIT)));
     }
   }

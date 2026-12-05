@@ -55,7 +55,7 @@
 #landing .pd-opening .pd-opening-copy {
   position:absolute;
   z-index:2;
-  inset:0 0 51%;
+  inset:0 0 10%;
   display:flex;
   flex-direction:column;
   align-items:center;
@@ -151,4 +151,9 @@
 }
 @media (max-aspect-ratio:4/5) and (min-width:741px) {
   #landing .pd-opening:not([data-pd-reading]) .pd-text { font-size:clamp(74px,15vw,151px); }
+}
+@media (min-aspect-ratio: 1/1) and (max-height:850px) {
+  #landing .pd-opening:not([data-pd-reading]) .pd-text {
+    font-size:clamp(49px,min(10.3vw,17.5svh),166px);
+  }
 }
