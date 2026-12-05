@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { notebookPose, chapterEntryProgress, statText } from '../src/pages/editorial-motion.js';
+import { notebookPose, exhibitIsPlaying, statText } from '../src/pages/editorial-motion.js';
 
 test('the cover opens before the page turns, then the blue paper hands off to workflow', () => {
   const start=notebookPose(0), open=notebookPose(.62), turn=notebookPose(.82), end=notebookPose(1);
@@ -11,15 +11,11 @@ test('the cover opens before the page turns, then the blue paper hands off to wo
   assert.deepEqual(notebookPose(-.4),start); assert.deepEqual(notebookPose(1.7),end);
 });
 
-test('chapter entry runs between the viewport edge and reading line, and reverses with scrolling', () => {
-  for (const [nav, height] of [[66,768],[108,673]]) {
-    const progress = top => chapterEntryProgress(top, nav, height);
-    assert.equal(progress(height),0);
-    assert.ok(progress(height*.62)>0 && progress(height*.62)<1);
-    assert.ok(progress(height*.44)>progress(height*.62));
-    assert.equal(progress(nav),1);
-    assert.equal(chapterEntryProgress(height*.53,nav,height,height*.53),1);
-  }
+test('an exhibit starts in view and resets only after leaving it', () => {
+  assert.equal(exhibitIsPlaying(false, .12), false);
+  assert.equal(exhibitIsPlaying(false, .3), true);
+  assert.equal(exhibitIsPlaying(true, .12), true);
+  assert.equal(exhibitIsPlaying(true, 0), false);
 });
 
 test('count-up preserves the visible units and exact final precision', () => {

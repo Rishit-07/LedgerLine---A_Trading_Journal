@@ -19,11 +19,51 @@ export function notebookPose(p) {
   };
 }
 
-// A chapter settles between the bottom of the viewport and its reading line.
-export function chapterEntryProgress(top, navBottom, viewportHeight, reachableTop = 0) {
-  const start = viewportHeight * .96;
-  const end = Math.max(reachableTop, navBottom + (viewportHeight - navBottom) * .3);
-  return clamp01((start - top) / Math.max(1, start - end));
+// Play inside the exhibit, not on the chapter. Existing links and copy
+// stay visible while the visual replays after leaving the viewport.
+export function exhibitIsPlaying(previous, ratio) {
+  return ratio >= .3 || (ratio > 0 && previous);
+}
+
+export function bindEditorialExhibits(main) {
+  if (!('IntersectionObserver' in window)) return;
+  const pro = main.querySelector('#pricing [data-plan="pro"]');
+  if (pro) {
+    const border = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    border.setAttribute('viewBox', '0 0 100 100');
+    border.setAttribute('preserveAspectRatio', 'none');
+    border.setAttribute('aria-hidden', 'true');
+    border.classList.add('ed-plan-trace');
+    const path = document.createElementNS(border.namespaceURI, 'rect');
+    for (const [key, value] of Object.entries({x:1.5,y:1.5,width:97,height:97,rx:5,pathLength:1})) {
+      path.setAttribute(key, value);
+    }
+    border.append(path);
+    pro.append(border);
+    pro.dataset.edExhibit = 'plan';
+  }
+
+  const journal = main.querySelector('#signin .lp-lab + div em');
+  if (journal) journal.dataset.edExhibit = 'signature';
+
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const exhibits = [...main.querySelectorAll('[data-ed-exhibit]')];
+  const observer = new IntersectionObserver(entries => {
+    if (motion.matches) return;
+    for (const {target, intersectionRatio} of entries) {
+      const previous = target.hasAttribute('data-ed-playing');
+      target.toggleAttribute('data-ed-playing', exhibitIsPlaying(previous, intersectionRatio));
+    }
+  }, {threshold:[0,.3], rootMargin:'0px 0px -12% 0px'});
+  const sync = () => {
+    observer.disconnect();
+    for (const element of exhibits) {
+      element.removeAttribute('data-ed-playing');
+      if (!motion.matches) observer.observe(element);
+    }
+  };
+  sync();
+  motion.addEventListener?.('change', sync);
 }
 
 export function statText(value, fraction, format) {

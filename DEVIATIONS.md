@@ -255,3 +255,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - After the original notebook-to-workflow handoff, paper edges and chapter content respond to native scroll. Links and text remain available, and reduced-motion mode shows the static layout.
 - The Questions chapter reuses the classic draggable question-and-answer pendulum, with a pause control and a static list in reduced-motion mode. The separate discipline pendulum is removed. The footer uses the existing LedgerLine characters in a staggered drop when the wordmark comes into view.
 - The classic comparison's animation libraries are loaded only when the classic layout is selected. The preview loads the original pendulum's 3D renderer only when its stage enters view.
+
+### Motion within later chapters
+- Removed the repeated between-section handoff from the later chapters. The opening notebook-to-workflow movement stays intact. Later visuals animate independently: the tool rules draw, the MetaTrader report opens, standings bars and the score dial fill, workflow tabs stamp into place, and the privacy seal draws.
+- The example account retains its labeled sample count-up. The Pro outline and sign-in underline are decorative; FAQ expansion, prices and sign-in keep their existing behavior. All effects honor reduced motion. No additional animation library is loaded.

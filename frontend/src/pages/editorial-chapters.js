@@ -49,14 +49,15 @@ export function chapterMarkup(arrow) {
   ${lead('03','THE TOOLS','EXPLORE THE APP')}
   <h2 id="ed-atlas">Open to any page.</h2>
   <ol class="ed-atlas-list">
-    ${shortcuts.map(([label,href,desc],i)=>`<li><a href="${href}"><span class="ed-entry-no" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><span class="ed-entry-title">${label}</span><span class="ed-entry-note">${desc}</span>${arrow}</a></li>`).join('')}
+    ${shortcuts.map(([label,href,desc],i)=>`<li data-ed-exhibit="index"><a href="${href}"><span class="ed-entry-no" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><span class="ed-entry-title">${label}</span><span class="ed-entry-note">${desc}</span>${arrow}</a></li>`).join('')}
   </ol>
 </section>
 <section class="ed-folio ed-import" id="brokers" aria-labelledby="ed-import">
   ${lead('04','METATRADER','IMPORT → REVIEW')}
   <div class="ed-split">
     <div><h2 id="ed-import">Less typing.<br>More reviewing.</h2><p>Bring your closed trades into the journal from MetaTrader 4 or 5.</p>${link('/journal','Open the journal')}</div>
-    <div class="ed-import-desk">
+    <div class="ed-import-desk" data-ed-exhibit="report">
+      <div class="ed-report-back" aria-hidden="true"></div>
       <div class="ed-report-jacket" aria-hidden="true"></div>
       <div class="ed-report-sheet">
         <header><strong>MetaTrader history</strong><span>MT4 / MT5</span></header>
@@ -71,8 +72,10 @@ export function chapterMarkup(arrow) {
     <div><h2 id="ed-clubs">Better with people who hold you to it.</h2>
     <p>Share routines in a club, compare process in weekly battles, or get feedback in a mentor space.</p>
     <div class="ed-section-actions">${link('/clubs','Explore clubs')}${link('/mentorship','Explore mentorship')}${link('/portfolio','Open portfolio')}</div></div>
-    <div class="ed-club-sheet"><div class="ed-demo-head"><span>Club standings</span><small>Sample data</small></div>
-      <ol><li><span>North Desk</span><b>86</b></li><li><span>Open Range</span><b>81</b></li><li><span>First Bell</span><b>76</b></li></ol>
+    <div class="ed-club-sheet" data-ed-exhibit="standings"><div class="ed-demo-head"><span>Club standings</span><small>Sample data</small></div>
+      <ol>${[['North Desk',86],['Open Range',81],['First Bell',76]].map(([name, score], i) =>
+        `<li style="--ed-standing:${score}%;--ed-beat:${i * 115}ms"><span>${name}</span><b>${score}</b><span class="ed-standing-track" aria-hidden="true"><i></i></span></li>`
+      ).join('')}</ol>
       <p>Sample standings show process scores, not account size.</p>
     </div>
   </div>
@@ -82,7 +85,7 @@ export function chapterMarkup(arrow) {
   <div class="ed-split">
     <div><h2 id="ed-score">Five parts.<br>No mystery.</h2><p>Select a part to see what it measures.</p>${link('/about','How scoring works')}</div>
     <div class="ed-score-sheet">
-      <div class="ed-score-gauge"><strong data-ed-weight>30%</strong><span>of total score</span></div>
+      <div class="ed-score-gauge" data-ed-exhibit="score"><strong data-ed-weight>30%</strong><span>of total score</span></div>
       <div class="ed-score-rows" role="group" aria-label="Trader Score weights">
       ${weights.map(([name,w],i)=>`<button type="button" class="btn btn-secondary" data-ed-weight-pick="${i}" aria-pressed="${i===0}" aria-controls="ed-weight-help" data-no-icon><span>${name}</span><b>${w}%</b></button>`).join('')}
       </div>
@@ -94,14 +97,20 @@ export function chapterMarkup(arrow) {
   ${lead('07','BUILT FOR','DIFFERENT WAYS TO TRADE')}
   <h2 id="ed-for-title">Start with how you trade.</h2>
   <div class="ed-index">
-    ${useCases.map(([name,desc,href])=>`<article><h3>${name}</h3><p>${desc}</p>${link(href,'Explore this workflow')}</article>`).join('')}
+    ${useCases.map(([name,desc,href],i)=>`<article data-ed-exhibit="tab"><span class="ed-index-tab" aria-hidden="true">0${i+1}</span><h3>${name}</h3><p>${desc}</p>${link(href,'Explore this workflow')}</article>`).join('')}
   </div>
 </section>
 <section class="ed-folio ed-privacy" id="privacy" aria-labelledby="ed-privacy">
   ${lead('08','PRIVACY','YOUR JOURNAL')}
   <div class="ed-split">
     <div><h2 id="ed-privacy">Your data. Your call.</h2>${link('/privacy','Read the privacy policy')}</div>
-    <dl class="ed-values">${values.map(([name,desc])=>`<div><dt>${name}</dt><dd>${desc}</dd></div>`).join('')}</dl>
+    <div class="ed-private-sheet" data-ed-exhibit="privacy">
+      <svg class="ed-private-seal" viewBox="0 0 82 82" fill="none" aria-hidden="true">
+        <circle cx="41" cy="41" r="39" pathLength="1"/>
+        <path pathLength="1" d="M41 18 60 25v15c0 10-8 18-19 24-11-6-19-14-19-24V25l19-7Z M33 41l6 6 11-13"/>
+      </svg>
+      <dl class="ed-values">${values.map(([name,desc])=>`<div><dt>${name}</dt><dd>${desc}</dd></div>`).join('')}</dl>
+    </div>
   </div>
 </section>
 <section class="ed-folio ed-example" id="lp-st" aria-labelledby="ed-example-title">
@@ -126,20 +135,4 @@ export function bindEditorialChapters(main, motion) {
     weightHelp.textContent = help;
   }));
 
-  const scroller = main.querySelector('.ed-import');
-  const handleScroll = () => {
-    if (motion.matches) return;
-    if (scrollFrame) return;
-    scrollFrame = requestAnimationFrame(() => {
-      scrollFrame = 0;
-      const rect = scroller.getBoundingClientRect();
-      const frame = {top:0,bottom:innerHeight,height:innerHeight};
-      if (rect.bottom < frame.top || rect.top > frame.bottom) return;
-      const progress = Math.max(0,Math.min(1,(frame.bottom - rect.top) / Math.max(frame.height * .8,1)));
-      scroller.style.setProperty('--ed-unfold',String(progress));
-    });
-  };
-  let scrollFrame = 0;
-  addEventListener('scroll',handleScroll,{passive:true});
-  handleScroll();
 }

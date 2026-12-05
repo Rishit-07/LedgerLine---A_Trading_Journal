@@ -75,42 +75,6 @@
 .ed-card-step svg { width:19px;height:19px; }.ed-card-prev svg { transform:rotate(180deg); }
 @media(prefers-reduced-motion:reduce) { .ed-card-step { transition:none; } }
 
-/* Later chapter turns share the notebook's paper edge without pinning the page. */
-#landing.ed-landing .ed-handoff { position:relative; }
-.ed-handoff-edge { display:none; }
-@media (prefers-reduced-motion:no-preference) {
-  .ed-handoff {
-    --ed-handoff:1;
-    --ed-handoff-left:calc(1 - var(--ed-handoff));
-    --ed-handoff-origin:left;
-    --ed-handoff-rise:clamp(20px,4vw,54px);
-    --ed-handoff-drift:clamp(7px,1.7vw,24px);
-  }
-  .ed-handoff[data-ed-direction="end"] {
-    --ed-handoff-origin:right;
-    --ed-handoff-drift:clamp(-24px,-1.7vw,-7px);
-  }
-  .ed-handoff:focus-within { --ed-handoff-left:0; }
-  .ed-handoff-edge {
-    display:block;
-    position:absolute;
-    inset:0 0 auto;
-    height:clamp(13px,2.5vw,34px);
-    pointer-events:none;
-    opacity:calc(var(--ed-handoff-left) * .64);
-    transform:scaleX(calc(1 - var(--ed-handoff-left)));
-    transform-origin:var(--ed-handoff-origin) top;
-    background:linear-gradient(to bottom,color-mix(in srgb,var(--ed-ink) 24%,transparent),transparent);
-    border-top:1px solid color-mix(in srgb,var(--ed-link) 65%,transparent);
-  }
-  .ed-handoff-title {
-    translate:0 calc(var(--ed-handoff-left) * var(--ed-handoff-rise) * .55);
-  }
-  .ed-handoff-detail {
-    translate:calc(var(--ed-handoff-left) * var(--ed-handoff-drift)) calc(var(--ed-handoff-left) * var(--ed-handoff-rise));
-  }
-}
-
 .ed-original-pendulum { padding:0; }
 .ed-original-pendulum .pd-stage { height:clamp(335px,61svh,635px);min-height:0;border:1px solid var(--ed-line); }
 .ed-original-pendulum .pd-layer { padding-top:12%; }

@@ -1,6 +1,7 @@
 import './editorial-landing.css';
 import './editorial-motion.css';
-import { notebookPose, chapterEntryProgress } from './editorial-motion.js';
+import './editorial-exhibits.css';
+import { notebookPose, bindEditorialExhibits } from './editorial-motion.js';
 import { initPendulum } from '../pendulum.js';
 import { chapterMarkup, bindEditorialChapters } from './editorial-chapters.js';
 
@@ -94,6 +95,7 @@ export function mountEditorialLanding(landing) {
   landing.replaceChildren(nav, main);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   bindEditorialChapters(main, motion);
+  bindEditorialExhibits(main);
   pendulum.removeAttribute('id');
   pendulum.classList.add('ed-original-pendulum');
   main.querySelector('[data-ed-pendulum]').append(pendulum);
@@ -184,21 +186,6 @@ export function mountEditorialLanding(landing) {
     ['privacy','Privacy'],['lp-st','Sample account'],['pricing','Pricing'],['signin','Sign-in'],['faq','FAQ'],
   ]);
   const sections = [...main.querySelectorAll(':scope > section')];
-  const handoffs = [...sections.slice(2), main.querySelector(':scope > footer')].map((section, index) => {
-    section.classList.add('ed-handoff');
-    section.dataset.edDirection = index % 2 ? 'end' : 'start';
-    const edge = document.createElement('span');
-    edge.className = 'ed-handoff-edge';
-    edge.setAttribute('aria-hidden', 'true');
-    section.prepend(edge);
-
-    const title = section.querySelector('h2') ?? (section.id === 'signin' ? section.querySelector('.lp-lab')?.nextElementSibling : null);
-    const detail = section.querySelector('[data-ed-pendulum], .ed-atlas-list, .ed-import-desk, .ed-club-sheet, .ed-score-sheet, .ed-index, .ed-values, .ed-example dl, .lp-plans, .lp-faq')
-      ?? (section.id === 'signin' ? section.querySelector('[data-account-label]')?.closest('a')?.parentElement : null);
-    title?.classList.add('ed-handoff-title');
-    detail?.classList.add('ed-handoff-detail');
-    return { section, progress: 1 };
-  });
   let frame = 0, current = '', lastPose = -1;
   const clamp = value => Math.max(0, Math.min(1, value));
   const paintScroll = () => {
@@ -210,9 +197,6 @@ export function mountEditorialLanding(landing) {
     const runway = Math.max(1, heroRect.height - sheet.getBoundingClientRect().height);
     // Read the section positions together before writing any scroll-linked styles.
     const tops = new Map(sections.map(section => [section, section.getBoundingClientRect().top]));
-    const footer = handoffs.at(-1).section;
-    tops.set(footer, footer.getBoundingClientRect().top);
-    const remainingScroll = Math.max(0, document.documentElement.scrollHeight - window.scrollY - innerHeight);
     hero.style.setProperty('--ed-nav-live', navRect.height+'px');
     const progress = motion.matches ? 0 : clamp((viewport.top - heroRect.top) / runway);
     const pose = notebookPose(progress);
@@ -225,15 +209,6 @@ export function mountEditorialLanding(landing) {
     }
     const edge = motion.matches ? 1 : clamp((viewport.bottom - flow.top) / Math.max(1, viewport.height * .38));
     work.style.setProperty('--ed-edge', `${(1-edge)*28}px`);
-    for (const handoff of handoffs) {
-      const top = tops.get(handoff.section);
-      // The footer may never reach the reading line on a tall display.
-      const reachableTop = Math.min(viewport.bottom * .88, top - remainingScroll + 2);
-      const progress = motion.matches ? 1 : chapterEntryProgress(top, viewport.top, viewport.height, reachableTop);
-      if (progress === handoff.progress) continue;
-      handoff.progress = progress;
-      handoff.section.style.setProperty('--ed-handoff', progress.toFixed(4));
-    }
     let active = 'lp-hero';
     for (const section of sections) {
       if (tops.get(section) < viewport.top + viewport.height * .28) active = section.id;
