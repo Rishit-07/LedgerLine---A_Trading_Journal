@@ -241,3 +241,8 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ## Editorial landing experiment
 - Public homepage only. It uses a drawn trading notebook, editorial display typography, paper and cobalt surfaces, and restrained input-linked motion in place of the previous introductory effects. Auth, account pages, plan data, and checkout are unchanged.
 - Reduced-motion visitors get a static notebook and immediate chapter changes. The covered wordmark and original layout remain available with `/?classic=1` for direct comparison.
+
+### Editorial landing follow-up
+- The first pass retained checkout, FAQ and sign-in but condensed the rest. The follow-up restores a question/answer opener, app directory, MetaTrader import, clubs and mentoring, Trader Score explanation, trading styles, privacy and clearly labelled sample stats. The old workflow, questions and statistics fragments still have destinations on this branch.
+- The questions use a one-shot paper wipe, the workflow example uses a chapter-change curtain and movement, and the import sheet lifts with native scroll; all content remains available without the effects in reduced-motion mode. Demo values do not connect to a journal or imply returns.
+- The Design Shop reference informed a scroll-synced chapter index and a paper-to-cobalt edge; the existing hero notebook rolls along a small arc as the page scrolls. There is no custom scroll engine, playback dependency, or portfolio/game feature.

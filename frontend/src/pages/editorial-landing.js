@@ -1,4 +1,5 @@
 import './editorial-landing.css';
+import { chapterMarkup, bindEditorialChapters } from './editorial-chapters.js';
 
 const arrow = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
 const mark = '<svg aria-hidden="true" viewBox="0 0 34 36" fill="none"><path d="M4 4v26h26M11 4v19h19M18 4v12h12" stroke="currentColor" stroke-width="2.6"/></svg>';
@@ -12,8 +13,8 @@ const chapters = [
 
 const header = `<header class="ed-nav">
   <a class="ed-brand" href="/" aria-label="LedgerLine home">${mark}<span>LedgerLine</span></a>
-  <nav aria-label="Main navigation"><a href="#tools">Workflow</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></nav>
-  <div class="ed-nav-actions"><button type="button" class="btn btn-secondary ed-theme" data-action="toggleTheme" data-no-icon>Dark mode</button><a class="btn btn-secondary ed-sign" href="/auth" data-public-account="Dashboard" data-no-icon>Sign in</a></div>
+  <nav aria-label="Main navigation"><a href="#tools">Workflow</a><a href="#lp-mf">Tools</a><a href="#clubs">Community</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></nav>
+  <div class="ed-nav-actions"><span class="ed-running-head" aria-hidden="true">The notebook</span><button type="button" class="btn btn-secondary ed-theme" data-action="toggleTheme" data-no-icon>Dark mode</button><a class="btn btn-secondary ed-sign" href="/auth" data-public-account="Dashboard" data-no-icon>Sign in</a></div>
 </header>`;
 
 function panel(chapter) {
@@ -48,20 +49,13 @@ const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headlin
   </div>
 </section>
 <section class="ed-work" id="tools" aria-labelledby="ed-work-title">
+  <span id="lp-hz" class="ed-anchor"></span>
   <div class="ed-section-line"><span>01 / THE WORKFLOW</span><span>PLAN · LOG · REVIEW</span></div>
   <h2 id="ed-work-title">Make the next trade more deliberate.</h2>
   <div class="ed-tablist" role="tablist" aria-label="Journal workflow">${chapters.map(({key,name}, i)=>`<button type="button" id="ed-tab-${key}" role="tab" aria-controls="ed-panel-${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-no-icon><span aria-hidden="true">0${i+1}</span> ${name}</button>`).join('')}</div>
   ${chapters.map(panel).join('')}
 </section>
-<section class="ed-around" aria-labelledby="ed-around-title">
-  <div class="ed-section-line"><span>02 / AROUND YOUR JOURNAL</span><span>TOOLS &amp; PEOPLE</span></div>
-  <h2 id="ed-around-title">Build the practice around it.</h2>
-  <div class="ed-index">
-    <article id="brokers"><h3>MetaTrader import</h3><p>Bring in your MT4 or MT5 trade history. Pro also supports optional live sync.</p><a class="ed-inline" href="/journal">Open the journal ${arrow}</a></article>
-    <article id="clubs"><h3>Clubs and mentorship</h3><p>Compare routines with traders or get feedback in a private mentor space.</p><a class="ed-inline" href="/mentorship">Explore mentorship ${arrow}</a></article>
-    <article id="privacy"><h3>Your journal stays yours</h3><p>Choose what you share with a mentor, a club, or through your public portfolio.</p><a class="ed-inline" href="/privacy">Read the privacy policy ${arrow}</a></article>
-  </div>
-</section>`;
+${chapterMarkup(arrow)}`;
 
 export function mountEditorialLanding(landing) {
   const main = landing.querySelector('#main-content');
@@ -80,14 +74,21 @@ export function mountEditorialLanding(landing) {
   main.replaceChildren(template.content, ...retained);
   landing.classList.add('ed-landing');
   landing.replaceChildren(nav, main);
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  bindEditorialChapters(main, motion);
   const tabs = [...main.querySelectorAll('.ed-tablist [role=tab]')];
   const activate = (tab) => {
+    if (tab.getAttribute('aria-selected') === 'true') return;
     for (const button of tabs) {
       const current = tab === button;
       button.tabIndex = current ? 0 : -1;
       button.setAttribute('aria-selected', String(current));
       main.querySelector('#' + button.getAttribute('aria-controls')).hidden = !current;
     }
+    const demo = main.querySelector('#' + tab.getAttribute('aria-controls') + ' .ed-demo');
+    if (!motion.matches && typeof demo.animate === 'function') demo.animate(
+      [{ transform:'perspective(1000px) rotateY(-7deg) translateX(13px)', clipPath:'inset(0 0 0 100% round 12px)' },
+       { transform:'none', clipPath:'inset(0 round 12px)' }], { duration:460,easing:'cubic-bezier(.19,.82,.21,1)' });
   };
   tabs.forEach((tab, i) => {
     tab.addEventListener('click', () => activate(tab));
@@ -98,7 +99,6 @@ export function mountEditorialLanding(landing) {
     });
   });
   const stage = main.querySelector('.ed-stage');
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   stage.addEventListener('pointermove', (event) => {
     if (motion.matches || event.pointerType !== 'mouse') return;
     const rect = stage.getBoundingClientRect();
@@ -110,15 +110,46 @@ export function mountEditorialLanding(landing) {
     stage.style.removeProperty('--ed-y');
   });
   const hero = main.querySelector('.ed-hero');
-  let frame = 0;
-  let visible = true;
+  const work = main.querySelector('.ed-work');
+  const links = [...nav.querySelectorAll('nav a')];
+  const runningHead = nav.querySelector('.ed-running-head');
+  const chapterTitles = new Map([
+    ['lp-hero','The notebook'],['tools','Workflow'],['pendulum','Questions'],['lp-mf','Tool directory'],
+    ['brokers','MetaTrader'],['clubs','Community'],['score','Trader Score'],['ed-use-cases','Trading styles'],
+    ['privacy','Privacy'],['lp-st','Sample account'],['pricing','Pricing'],['signin','Sign-in'],['faq','FAQ'],
+  ]);
+  const sections = [...main.querySelectorAll(':scope > section')];
+  let frame = 0, current = '';
+  const clamp = value => Math.max(0, Math.min(1, value));
   const paintScroll = () => {
     frame = 0;
-    stage.style.setProperty('--ed-scroll', motion.matches ? '0px' : Math.min(Math.max(-hero.getBoundingClientRect().top, 0), 360) * .11 + 'px');
+    const viewport = {top:nav.getBoundingClientRect().bottom,bottom:innerHeight,height:innerHeight};
+    const heroRect = hero.getBoundingClientRect();
+    const flow = work.getBoundingClientRect();
+    const progress = motion.matches ? 0 : clamp((viewport.top - heroRect.top) / Math.max(1, heroRect.height));
+    stage.style.setProperty('--ed-scroll', `${progress * 72}px`);
+    stage.style.setProperty('--ed-arc', `${Math.sin(progress * Math.PI * .8) * 26}px`);
+    stage.style.setProperty('--ed-roll', `${progress * 17}deg`);
+    const edge = motion.matches ? 1 : clamp((viewport.bottom - flow.top) / Math.max(1, viewport.height * .38));
+    work.style.setProperty('--ed-edge', `${(1-edge)*28}px`);
+    let active = 'lp-hero';
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top < viewport.top + viewport.height * .28) active = section.id;
+      else break;
+    }
+    if (active !== current) {
+      links.forEach(link => {
+        if (link.hash === '#' + active) link.setAttribute('aria-current','location');
+        else link.removeAttribute('aria-current');
+      });
+      runningHead.textContent = chapterTitles.get(active) ?? '';
+      current = active;
+    }
   };
-  main.addEventListener('scroll', () => { if (visible && !frame) frame = requestAnimationFrame(paintScroll); }, { passive: true });
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible && !frame) frame = requestAnimationFrame(paintScroll); }).observe(hero);
-  }
+  const queuePaint = () => { if (!frame) frame = requestAnimationFrame(paintScroll); };
+  addEventListener('scroll',queuePaint,{passive:true});
+  addEventListener('resize',queuePaint,{passive:true});
+  motion.addEventListener?.('change',queuePaint);
+  queuePaint();
   return true;
 }
