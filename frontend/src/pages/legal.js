@@ -1,6 +1,7 @@
 import markup from './legal.html?raw';
 import { legalDocuments } from './legal-copy.js';
 import { bindPageTheme, mountPage } from './shared.js';
+import { applySeo } from '../seo.js';
 import './legal.css';
 
 export function renderLegal(landing) {
@@ -22,6 +23,8 @@ export function renderLegal(landing) {
     activeDocument = key;
     const { title, sections } = legalDocuments[key];
     document.title = title + ' — Ledgerline';
+    applySeo('/' + key);
+    page.querySelector('[data-legal-cookie-settings]').hidden = key !== 'cookies';
     titles.forEach((element) => {
       element.textContent = title;
     });
@@ -76,7 +79,7 @@ export function renderLegal(landing) {
       if (link.getAttribute('aria-current') === 'page') return;
       history.pushState(null, '', link.pathname);
       setDocument();
-      page.querySelector('[data-legal-title]')?.focus({ preventScroll: true });
+      page.querySelector('h1[data-legal-title]')?.focus({ preventScroll: true });
       scrollTo({ top: 0, behavior: 'instant' });
     }),
   );

@@ -9,7 +9,7 @@
   .ed-atlas-list[data-ed-scene] { isolation:isolate;position:relative; }
   .ed-atlas-list[data-ed-scene]::before {
     content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
-    background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--ed-paper) 16%,transparent),transparent);
+    background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--ed-atlas-ink) 16%,transparent),transparent);
     mask-image:linear-gradient(to bottom, transparent max(0%,calc(var(--ed-pose) * 130% - 33%)), #000 calc(var(--ed-pose) * 130% - 16%),transparent calc(var(--ed-pose) * 130%));
   }
   .ed-atlas-list[data-ed-scene] .ed-entry-no {

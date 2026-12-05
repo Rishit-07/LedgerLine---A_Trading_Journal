@@ -28,6 +28,7 @@ import { transitionTheme } from './theme-transition.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
+import { useEditorialLanding } from './pages/landing-variant.js';
 import { mountEditorialLanding } from './pages/editorial-landing.js';
 
 initControls();
@@ -91,8 +92,7 @@ if (!communityDestination && !subscriptionDestination && !['/replay','/ai-report
 if(subscriptionDestination){location.replace(subscriptionDestination);}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
-  // The comparison param preserves the original public page on this branch.
-  const editorial = new URLSearchParams(location.search).get('classic') !== '1' && mountEditorialLanding(landing);
+  const editorial = useEditorialLanding(location.search) && mountEditorialLanding(landing);
   if (editorial) {
     themeToggle = landing.querySelector('[data-action="toggleTheme"]');
     setTheme(root.classList.contains('dark'));

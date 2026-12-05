@@ -1,5 +1,7 @@
 /* Landing page pricing: monthly/yearly switch and a count-up when the section scrolls into view.
    The prices below must match backend/src/billing-config.js (a backend test checks this). */
+import { subscriptionWithTerm } from './features/billing/route.js';
+
 const PRICES = {
   free: { monthly: 0, yearly: 0 },
   pro: { monthly: 11.11, yearly: 59, intro: 7.78 },
@@ -14,21 +16,28 @@ export function initLandingPricing() {
   const buttons = [...root.querySelectorAll('[data-term]')];
   let term = 'monthly';
   let shown = false;
+  let paintVersion = 0;
 
   const target = (key) => PRICES[key][term];
   const text = (card, key) => {
     const p = PRICES[key];
+    for (const link of card.querySelectorAll('a[href]')) {
+      const next = subscriptionWithTerm(link.getAttribute('href'), term);
+      if (next) link.href = next;
+    }
     card.querySelector('.lp-per').textContent = key === 'free' ? 'forever' : term === 'monthly' ? 'a month' : 'a year';
     card.querySelector('[data-note]').textContent =
       key === 'free' ? 'No card, no trial clock.'
         : term === 'monthly' ? `First payment $${money(p.monthly)}. Your second payment is 30% off ($${money(p.intro)}), then $${money(p.monthly)} again.`
           : `About $${money(Math.round((p.yearly / 12) * 100) / 100)} a month. Two months free.`;
   };
-  const tween = (el, to, from = 0) => {
+  const tween = (el, to, version, from = 0) => {
     if (reduce) { el.textContent = money(to); return; }
     const start = performance.now(), dur = 900;
-    setTimeout(() => { el.textContent = money(to); }, dur + 250); // a hidden tab pauses animation frames: never leave the number part-way
+    // A paused tab may never finish its frames. Do not overwrite a newer period.
+    setTimeout(() => { if (version === paintVersion) el.textContent = money(to); }, dur + 250);
     const step = (now) => {
+      if (version !== paintVersion) return;
       const t = Math.min(1, (now - start) / dur), e = 1 - (1 - t) ** 3;
       el.textContent = money(Math.round((from + (to - from) * e) * 100) / 100);
       if (t < 1) requestAnimationFrame(step);
@@ -36,11 +45,12 @@ export function initLandingPricing() {
     requestAnimationFrame(step);
   };
   const paint = (animate) => {
+    const version = ++paintVersion;
     for (const card of root.querySelectorAll('[data-plan]')) {
       const key = card.dataset.plan, amt = card.querySelector('[data-count]');
       text(card, key);
       if (!animate) { amt.textContent = money(target(key)); continue; }
-      if (term === 'monthly' && !shown) tween(amt, target(key));
+      if (term === 'monthly' && !shown) tween(amt, target(key), version);
       else { amt.classList.remove('roll'); void amt.offsetWidth; amt.classList.add('roll'); amt.textContent = money(target(key)); }
     }
   };

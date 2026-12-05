@@ -2,7 +2,7 @@
 .ed-atlas-list li { position:relative; }
 .ed-atlas-list li::after {
   position:absolute;inset:auto 0 0;content:"";height:2px;
-  background:color-mix(in srgb,var(--ed-paper) 70%,transparent);
+  background:color-mix(in srgb,var(--ed-atlas-ink) 70%,transparent);
   transform:scaleX(0);transform-origin:left;pointer-events:none;
 }
 .ed-report-back {

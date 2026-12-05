@@ -52,17 +52,30 @@ function choose(choice, analytics = false) {
 }
 
 let banner = null;
+let closingBanner = null;
+let returnFocus = null;
 
 function close() {
   const closing = banner;
   banner = null;
   if (!closing) return;
+  const trigger = returnFocus;
+  returnFocus = null;
+  if (trigger?.isConnected && closing.contains(document.activeElement)) trigger.focus({ preventScroll: true });
+  closing.inert = true;
   closing.classList.remove('is-open');
-  setTimeout(() => closing.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260);
+  closingBanner = closing;
+  setTimeout(() => {
+    closing.remove();
+    if (closingBanner === closing) closingBanner = null;
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260);
 }
 
-export function openConsent({ focus = false } = {}) {
+export function openConsent({ focus = false, trigger = null } = {}) {
+  if (trigger) returnFocus = trigger;
   if (banner) { if (focus) banner.querySelector('button')?.focus(); return; }
+  closingBanner?.remove();
+  closingBanner = null;
   const current = getChoice();
   banner = document.createElement('section');
   banner.className = 'ck n-out';
@@ -127,7 +140,7 @@ export function initConsent() {
     const trigger = event.target.closest?.('[data-cookie-settings]');
     if (!trigger) return;
     event.preventDefault();
-    openConsent({ focus: true });
+    openConsent({ focus: true, trigger });
   });
   if (!read()) setTimeout(() => openConsent(), 900);
 }

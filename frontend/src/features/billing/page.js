@@ -4,7 +4,7 @@ import {node,button,formatDate,formatResetCountdown} from '../../pages/workspace
 import {playBillingIntro} from '../../components/billing-ready.js';
 import {planReadyScreen} from './plan-ready.js';
 import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
-import {billingReturnDestination,billingSuccessPath} from './route.js';
+import {billingReturnDestination,billingSuccessPath,subscriptionTerm} from './route.js';
 import './page.css';
 
 const labels={free:'Free',pro:'Pro',mentor:'Mentor'};
@@ -31,7 +31,7 @@ export const billing={
   const params=new URLSearchParams(location.search);
   const destination=billingReturnDestination(params.get('from'));
   const orderKey='ledgerline.billing.'+uid;
-  let plan=params.get('plan')==='mentor'?'mentor':'pro',term='monthly',months=1,busy=false,activeOrder=null,pollTimer;
+  let plan=params.get('plan')==='mentor'?'mentor':'pro',term=subscriptionTerm(params),months=term==='yearly'?12:1,busy=false,activeOrder=null,pollTimer;
   if(!morph&&!sessionStorage.getItem(orderKey)){const board=el('period').closest('.bill-board');board.hidden=true;await playBillingIntro();board.hidden=false;}
   const toolbar=page.querySelector('.dash-actions');if(toolbar){const notifications=node('a','Notifications','btn btn-secondary');notifications.href='/settings#notifications';toolbar.insertBefore(notifications,toolbar.lastElementChild);}
   const payment=page.querySelector('.bill-payment');

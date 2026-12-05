@@ -271,3 +271,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - The editorial preview gives the existing notebook the larger side of the hero and groups the headline, description, and primary action on the other side. It retains the original icon, second-L reveal, and optional ink path.
 - The Plan, Log, and Review papers turn in a shallow arc as they enter the viewport. Native scroll remains in control, and tapping a paper, using the arrows, keyboard, or swiping the example still selects a step. Scroll does not replace keyboard-focused content or override an explicit selection while visiting the section. Reduced motion uses still cards.
 - The editorial workflow cards now travel around a perspective arc rather than tilting in fixed columns. The front card approaches the viewer, the side cards recede, and lighting tracks the same pose. Direct controls ease into a selection; reduced motion keeps a static row.
+
+### Editorial homepage release and rollback
+- The redesign is the homepage default. The original view remains available via `/?classic=1`; `/?classic=0` selects the editorial view regardless of which is default. Changing `DEFAULT_LANDING` in `landing-variant.js` can restore the old default without reverting shared app, footer, or consent fixes.

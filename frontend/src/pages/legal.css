@@ -1,5 +1,9 @@
 .legal-page {
   overflow: visible;
+  transition: none;
+}
+.legal-page :is(.n-in, .n-out) {
+  transition: box-shadow .35s;
 }
 .legal-page a:not(.btn) {
   color: inherit;
@@ -7,6 +11,15 @@
 }
 .legal-page a:not(.btn):hover {
   color: var(--acc);
+  text-decoration: underline;
+  text-underline-offset: .23em;
+}
+.legal-page :is(a, button):focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 4px;
+}
+.legal-page .legal-heading [hidden] {
+  display: none;
 }
 .legal-header,
 .legal-main {
@@ -103,7 +116,7 @@
   color: var(--acc);
 }
 .legal-tabs a { font-size: clamp(12.5px, 3.4vw, 16px); padding-inline: 6px; }
-.legal-pill {
+.legal-tabs .legal-pill {
   position: absolute;
   inset: 5px auto 5px 5px;
   width: calc((100% - 10px) / var(--tabs, 3));
@@ -123,7 +136,7 @@
 }
 .legal-notice svg {
   flex: none;
-  color: #b47619;
+  color: var(--acc);
 }
 .legal-columns {
   display: grid;
@@ -179,7 +192,7 @@
 .legal-card p,
 .legal-contact {
   margin: 0;
-  color: var(--sub);
+  color: var(--ink);
   font-weight: 550;
   line-height: 1.75;
 }
@@ -230,7 +243,7 @@
   .legal-card {
     animation: none;
   }
-  .legal-pill {
+  .legal-tabs .legal-pill {
     transition: none;
   }
 }
@@ -244,7 +257,7 @@
   .legal-toc,
   .legal-breadcrumb,
   .legal-tabs,
-  .legal-heading button {
+  .legal-heading .legal-actions {
     display: none;
   }
   .legal-columns {

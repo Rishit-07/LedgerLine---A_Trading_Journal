@@ -20,6 +20,19 @@ export function subscriptionNext(value) {
   return subscriptionsPath+url.search+url.hash;
 }
 
+// Pricing can request a period, but only the subscription UI creates an order.
+export function subscriptionTerm(search) {
+  return new URLSearchParams(search).get('term') === 'yearly' ? 'yearly' : 'monthly';
+}
+export function subscriptionWithTerm(value, term) {
+  const path = subscriptionNext(value);
+  if (!path) return null;
+  const url = new URL(path, 'https://ledgerline.invalid');
+  if (term === 'yearly') url.searchParams.set('term', 'yearly');
+  else url.searchParams.delete('term');
+  return url.pathname + url.search + url.hash;
+}
+
 // Billing sources and saved order destinations are both checked against local routes.
 export function billingReturnDestination(source) {
   return ['reports','spaces','mentorship'].includes(source) ? '/'+source : subscriptionsPath;

@@ -611,6 +611,28 @@
 .lp-ft a:hover {
   color: var(--acc);
 }
+.lp-ft .lp-footer-links :is(a, button) {
+  width: fit-content;
+  color: var(--ink);
+  line-height: 1.4;
+  text-underline-offset: .23em;
+}
+.lp-ft .lp-footer-links button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: 600 14px/1.4 var(--font-sans);
+}
+.lp-ft .lp-footer-links :is(a, button):is(:hover, :focus-visible) {
+  color: var(--acc);
+  text-decoration: underline;
+}
+.lp-ft .lp-footer-links :is(a, button):focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 4px;
+}
 .lp-sp {
   width: 36px;
   height: 36px;
@@ -1221,3 +1243,17 @@
 @keyframes lp-glow { 0%, 100% { box-shadow: 0 28px 50px -18px color-mix(in srgb, var(--acc) 55%, transparent); } 50% { box-shadow: 0 34px 64px -14px color-mix(in srgb, var(--acc) 80%, transparent); } }
 @keyframes lp-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lp-plan-hot, .lp-plan-hot::after, .lp-plan-hot .lp-plan-tag { animation: none; } }
+
+/* Keep white plan copy over a deep blue surface in both homepage variants.
+   The lightened dark-mode link accent is not a viable background for white text. */
+.dark #landing .lp-plan-hot {
+  background:linear-gradient(160deg,#2846ac 0%,#20368f 58%,#142666 100%);
+}
+.dark #landing .lp-plan-hot::after { opacity:.26; }
+.dark #landing .lp-plan-hot :is(.lp-plan-blurb,.lp-plan-note) { opacity:1;color:#eaf0ff; }
+.dark #landing .lp-plan-hot .lp-plan-tag { background:#152a76;color:#fff; }
+.dark #landing .lp-plan-hot .btn-primary { color:#193581; }
+#landing .lp-plan:not(.lp-plan-hot) :is(.lp-plan-blurb,.lp-per,.lp-plan-note) { color:var(--sub); }
+.dark #landing .lp-plan-hot .lp-per { color:#eaf0ff; }
+.dark #landing .lp-plan:not(.lp-plan-hot) :is(.lp-plan-blurb,.lp-per,.lp-plan-note) { color:#c3cadd; }
+.dark #landing #signin .lp-btn { background-color:#1f2333;color:#f2f5ff; }

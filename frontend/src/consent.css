@@ -16,3 +16,8 @@
 @media (min-width: 640px) { .ck { left: auto; right: 24px; bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { .ck { transition: none; transform: none; } }
 @media print { .ck { display: none; } }
+
+/* The banner lives outside the page wrapper, so give it a matching dark surface. */
+.dark .ck { background:#1b2335;color:#f2f5ff; }
+.dark .ck p { color:#c9d2e6; }
+.dark .ck a { color:#a9c5ff; }
