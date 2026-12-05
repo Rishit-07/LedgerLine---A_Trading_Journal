@@ -416,6 +416,7 @@ export function mountNotebookHero(landing) {
   hero.classList.add('ed-hero--classic');
   hero.querySelector('[data-open-book]').setAttribute('href', '#lp-hz');
   original.replaceWith(hero);
+  landing.classList.add('ll-notebook-home');
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const sheet = hero.querySelector('.ed-hero-sheet');
@@ -425,7 +426,7 @@ export function mountNotebookHero(landing) {
     frame = 0;
     if (nav.offsetHeight !== navHeight) {
       navHeight = nav.offsetHeight;
-      hero.style.setProperty('--ed-nav-h', navHeight + 'px');
+      landing.style.setProperty('--notebook-nav-height', navHeight + 'px');
     }
     const rect = hero.getBoundingClientRect();
     const zoom = rect.width / (hero.offsetWidth || 1);

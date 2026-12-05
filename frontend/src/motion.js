@@ -8,10 +8,10 @@ const one = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
 const clamp = gsap.utils.clamp(0, 1);
 
-function followSection(selector, update) {
+function followSection(selector, update, start = 'top top') {
   ScrollTrigger.create({
     trigger: selector,
-    start: 'top top',
+    start,
     end: 'bottom bottom',
     onUpdate: ({ progress }) => update(progress),
     onRefresh: ({ progress }) => update(progress),
@@ -20,6 +20,7 @@ function followSection(selector, update) {
 
 export function initMotion() {
   const motion = gsap.matchMedia();
+  const notebook = one('.ll-notebook-home');
   motion.add('(prefers-reduced-motion: no-preference)', () => {
     const progressBar = one('#lp-prog');
     ScrollTrigger.create({
@@ -40,7 +41,7 @@ export function initMotion() {
     all('[data-rv]').forEach((element) => reveal(element, 'top 90%'));
 
     const words = all('.lp-sw');
-    followSection('#lp-mf', (progress) => {
+    if (!notebook) followSection('#lp-mf', (progress) => {
       words.forEach((word, index) => {
         word.style.opacity = (index + 1) / words.length <= progress * 1.12 + 0.02 ? 1 : 0.14;
       });
@@ -78,7 +79,8 @@ export function initMotion() {
     const cards = all('.lp-hzc');
     followSection('#lp-hz', (progress) => {
       const width = document.documentElement.clientWidth;
-      track.style.transform = 'translateX(' + -progress * Math.max(0, track.scrollWidth - width) + 'px)';
+      const viewportWidth = notebook ? track.parentElement.clientWidth : width;
+      track.style.transform = 'translateX(' + -progress * Math.max(0, track.scrollWidth - viewportWidth) + 'px)';
       bar.style.width = progress * rail.clientWidth + 'px';
       numbers.forEach((number, index) => {
         number.style.transform = 'translateX(' + (progress * 4 - index - 0.5) * -90 + 'px)';
@@ -86,7 +88,7 @@ export function initMotion() {
       cards.forEach((card) => {
         if (card.getBoundingClientRect().left < width * 0.8) card.classList.add('in');
       });
-    });
+    }, notebook ? () => 'top ' + notebook.querySelector('.lp-top').getBoundingClientRect().bottom + 'px' : undefined);
     return () => [track, bar, ...numbers].forEach((element) => element.removeAttribute('style'));
   });
 

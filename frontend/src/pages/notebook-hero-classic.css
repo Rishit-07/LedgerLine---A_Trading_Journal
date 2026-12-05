@@ -24,3 +24,89 @@
     transform:rotateX(var(--ed-book-pitch,-1deg)) rotateZ(var(--ed-book-roll,-1deg));
   }
 }
+
+/* One solid paper tone from the intro through the original chapters. These
+   tokens are scoped to the default homepage, not the app or either preview. */
+#landing.ll-notebook-home {
+  --bg:#fcfcff;
+  --raised-bg:#f6f8fe;
+  --inset-bg:#edf1f9;
+  --sd:#d8deed;
+  --ink:#101827;
+  --sub:#37465c;
+  --mut:#47576e;
+  --track:#d9e1ef;
+}
+.dark #landing.ll-notebook-home {
+  --bg:#0e1420;
+  --raised-bg:#1a2437;
+  --inset-bg:#0b101a;
+  --ink:#f3f6ff;
+  --sub:#c0ccee;
+  --mut:#a8b7d1;
+  --track:#26324a;
+}
+.ll-notebook-home .lp-pane { transition:none; }
+.ll-notebook-home .lp-top {
+  background:var(--bg);
+}
+.ll-notebook-home .letter-cover {
+  --letter-bg:var(--bg);
+  --letter-ink:var(--ink);
+}
+#landing .ed-hero--classic {
+  --ed-nav-h:var(--notebook-nav-height,66px);
+  --ed-paper:var(--bg);
+  --ed-ink:var(--ink);
+  --ed-sub:var(--sub);
+}
+.ed-hero--classic .ed-turn-edge { display:none; }
+.ll-notebook-home .lp-pane section:not(.ed-hero) {
+  scroll-margin-top:var(--notebook-nav-height,66px);
+}
+
+/* The single idea no longer uses a multi-screen sticky runway. */
+.ll-notebook-home #lp-mf,
+.ll-notebook-home #lp-mf > div { height:auto; }
+.ll-notebook-home #lp-mf > div {
+  position:relative;
+  min-height:0;
+  padding-block:clamp(40px,7vw,100px);
+}
+.ll-notebook-home #lp-mf .lp-sw { opacity:1; }
+
+/* Admit the first panel and its card together instead of letting the card
+   start beyond the right edge or waiting for a separate reveal trigger. */
+.ll-notebook-home #lp-hz .lp-hzc { opacity:1;transform:none;transition:none; }
+@media (min-width:901px) and (prefers-reduced-motion:no-preference) {
+  .ll-notebook-home #lp-hz { height:calc(350svh / var(--ui-zoom,1)); }
+  .ll-notebook-home #lp-hz > div {
+    container-type:inline-size;
+    top:var(--notebook-nav-height,66px);
+    height:calc(100svh / var(--ui-zoom,1) - var(--notebook-nav-height,66px));
+  }
+  .ll-notebook-home #lp-hz .lp-hzp {
+    width:100cqw;
+    padding-inline:clamp(24px,5vw,78px);
+  }
+  .ll-notebook-home #lp-hz > div > .lp-sec {
+    padding:clamp(18px,4vh,46px) clamp(24px,5vw,78px) 0 !important;
+  }
+  .ll-notebook-home #lp-hz .lp-hzrail { bottom:clamp(16px,4vh,42px); }
+}
+
+/* Portrait devices using desktop-site mode still get the horizontal Method,
+   but the first panel starts near the label rather than mid-way down. */
+@media (min-width:901px) and (max-aspect-ratio:4/5) and (prefers-reduced-motion:no-preference) {
+  .ll-notebook-home #lp-hz { height:calc(100svh / var(--ui-zoom,1) + 190vw); }
+  .ll-notebook-home #lp-hz .lp-hzp {
+    align-items:flex-start;
+    padding-top:clamp(110px,13svh,240px);
+  }
+}
+@media (max-aspect-ratio:4/5) {
+  .ed-hero--classic .ed-hero-sheet { min-block-size:0; }
+  #landing .ed-hero--classic .ed-hero-composition .ed-stage {
+    height:clamp(220px,55vw,540px);
+  }
+}

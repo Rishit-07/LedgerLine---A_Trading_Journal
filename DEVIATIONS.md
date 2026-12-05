@@ -278,3 +278,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - Editorial chapters retain a one-screen minimum with larger laptop visuals and expanded product guidance, including a notebook overview and practical workflow notes. Later chapter dividers ease into place as they enter view; wheel, touch, keyboard and reduced-motion scrolling remain native.
 - The chapter minimum uses the stable large browser viewport and the measured sticky header height so mobile browser controls do not resize earlier chapters while the reader is scrolling.
 - The editorial landing reuses the classic reading progress bar, the original animated tool wheel, and the classic pointer spotlight on the illustrated tool cards. Native page scrolling and the editorial layout remain in place.
+
+## Public landing
+- The default homepage uses the notebook hero over the original landing sections. It uses crisp paper and deep navy instead of the original warm cream and gray; this does not change the signed-in workspace or either landing preview.
