@@ -10,6 +10,7 @@ import { readJson, send } from './http.js';
 const fail = (status, error, reason) => { throw Object.assign(new Error(error), { status, reason }); };
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 const MAX_LINKS = 3;
+const RECENT_TRADES = 7;
 
 export function createMetaTraderApi(pool, { authenticate, now = () => new Date(), plans = { hasPlan, activePlan } }) {
   const one = async (sql, p) => (await pool.query(sql, p)).rows[0];
@@ -25,6 +26,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       const room = cap === Infinity ? Infinity : Math.max(0, FREE_MT_IMPORTS_PER_MONTH - await used(uid, db));
       let imported = 0, duplicates = 0, limited = 0;
       const stored = [];
+      const recentTrades = [];
       for (const t of trades) {
         const claim = await db.query('INSERT INTO mt_imported(user_id,ref,source,imported_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING ref', [uid, t.ref, source, now()]);
         if (!claim.rows.length) { duplicates++; continue; }
@@ -35,19 +37,32 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
           [uid, t.openedAt, t.closedAt, t.market, t.symbol, t.side, t.qty, t.entry, t.exit, t.stop, t.target, t.fees, t.result, t.ref]);
         await db.query('UPDATE mt_imported SET trade_id=$3 WHERE user_id=$1 AND ref=$2', [uid, t.ref, trade.id]);
         imported++; stored.push(t.market);
+        if (source === 'report') {
+          recentTrades.push({ symbol: t.symbol, side: t.side, closedAt: t.closedAt, result: t.result });
+          if (recentTrades.length > RECENT_TRADES) recentTrades.shift();
+        }
       }
       // Imported trades must not vanish behind the "My markets" filter: add any market they used to the profile.
       if (imported) await db.query(`UPDATE user_profile SET markets = ARRAY(SELECT DISTINCT m FROM unnest(markets || $2::text[]) AS m ORDER BY m)
         WHERE user_id=$1 AND NOT (markets @> $2::text[])`, [uid, [...new Set(stored)]]);
       await db.query('COMMIT');
-      return { imported, duplicates, limited };
+      return { imported, duplicates, limited, ...(source === 'report' ? { recentTrades } : {}) };
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
   }
 
-  async function status(uid) {
+  async function status(uid, includeRecent = false) {
     const { plan } = await plans.activePlan(pool, uid, now());
     const links = (await pool.query('SELECT id,label,platform,created_at AS "createdAt",last_seen_at AS "lastSeenAt" FROM mt_links WHERE user_id=$1 AND revoked_at IS NULL ORDER BY created_at', [uid])).rows;
-    return { plan, live: plan !== 'free', limit: plan === 'free' ? FREE_MT_IMPORTS_PER_MONTH : null, used: await used(uid), links };
+    const live = plan !== 'free';
+    const recentLiveTrades = includeRecent && live && links.length ? (await pool.query(
+      `SELECT t.id::text AS id, t.symbol, t.side, t.closed_at AS "closedAt", t.r_multiple AS result
+       FROM mt_imported i JOIN trades t ON t.id=i.trade_id AND t.user_id=i.user_id
+       WHERE i.user_id=$1 AND i.source='live' AND i.imported_at>=$2
+       ORDER BY i.imported_at DESC, i.trade_id DESC LIMIT $3`,
+      [uid, new Date(now().getTime() - 10 * 60_000), RECENT_TRADES],
+    )).rows.reverse() : [];
+    return { plan, live, limit: live ? null : FREE_MT_IMPORTS_PER_MONTH, used: await used(uid), links,
+      ...(includeRecent ? { recentLiveTrades } : {}) };
   }
 
   async function importReport(uid, data) {
@@ -82,7 +97,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     const claims = await authenticate(request, response);
     if (!claims) return;
     try {
-      if (request.method === 'GET') return send(response, 200, await status(claims.uid));
+      if (request.method === 'GET') return send(response, 200, await status(claims.uid, true));
       const { error, data } = await readJson(request, 2_000_000);
       if (error || !data || typeof data !== 'object') return send(response, error ?? 400, { error: 'Check the details and try again.' });
       const action = { import: importReport, link, revoke }[data.action];

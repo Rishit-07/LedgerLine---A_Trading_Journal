@@ -1,5 +1,6 @@
 import './panel.css';
 import { createFileUpload } from '../../components/file-upload.js';
+import { createTradeProgress } from './progress.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,cls,onclick)=>{const b=el('button',text,'btn '+cls);b.type='button';b.onclick=onclick;return b;};
@@ -8,12 +9,17 @@ export const metatraderMarkup='<p>Bring your MetaTrader 4 or 5 trades into the j
 
 export function bindMetaTrader(root,request){
   const host=root.querySelector('[data-mt]');
-  let state=null,secret='';
+  let state=null,secret='', mutation=0, saving=0, reportBusy=false;
+  const reportMotion=createTradeProgress(), liveMotion=createTradeProgress();
+  const seenLive=new Set();
+  let liveStatusMount, liveStatusSignature='', liveUpdate=0, liveRolling=false;
   const apiUrl=location.origin+'/api/metatrader/ingest';
 
   async function load(){
     try{state=await request('/api/metatrader','GET');}catch(e){host.replaceChildren(el('p',e.message,'mt-note'));return;}
+    for(const t of state.recentLiveTrades || []) seenLive.add(t.id);
     paint();
+    if(state.links.some(l=>!l.lastSeenAt)) liveMotion.setStatus('Waiting for your MetaTrader bridge', 'busy');
   }
   const note=(p,text)=>{p.textContent=text;};
 
@@ -33,9 +39,13 @@ export function bindMetaTrader(root,request){
     const uploader=createFileUpload({input:file,label:'MetaTrader report file',accept:'.html,.htm,.csv,.txt',maxSize:1_500_000,maxFiles:1});
     const out=el('p',undefined,'mt-result');out.setAttribute('role','status');
     const go=btn('Import report','btn-primary',async()=>{
+      if(reportBusy)return;
       if(!file.files[0]){note(out,'Choose a report file first.');return;}
       if(file.files[0].size>1_500_000){note(out,'That file is too large. Export a shorter date range.');return;}
       go.classList.add('is-loading');go.disabled=true;note(out,'');
+      mutation++;saving++;reportBusy=true;
+      reportMotion.reset();
+      reportMotion.setStatus('Reading your MetaTrader report', 'busy');
       try{
         const r=await request('/api/metatrader','POST',{action:'import',text:await file.files[0].text(),offsetMinutes:Number(zone.value)});
         state=r;paint();
@@ -43,9 +53,21 @@ export function bindMetaTrader(root,request){
         done.textContent=`${r.imported} imported, ${r.duplicates} already in your journal, ${r.skippedCount} skipped.`+(r.limited?` ${r.limited} more are waiting on Pro.`:'');
         if(r.skipped?.length){const list=el('ul',undefined,'mt-skips');for(const s of r.skipped.slice(0,5))list.append(el('li',s.reason));done.append(list);}
         if(r.limited)done.after(upgrade('Your free limit is reached. Pro removes it.'));
-      }catch(e){note(out,e.message);go.classList.remove('is-loading');go.disabled=false;}
+        if(r.imported>0 && r.recentTrades?.length){
+          reportMotion.setStatus('Adding closed trades to your journal', 'busy');
+          await reportMotion.addRows(r.recentTrades);
+        }
+        if(host.isConnected) reportMotion.setStatus(r.imported>0?'Import complete':'No new trades imported',r.imported>0?'done':'idle');
+      }catch(e){reportMotion.reset();note(out,e.message);go.classList.remove('is-loading');go.disabled=false;}
+      finally{
+        saving--;reportBusy=false;
+        const button=host.querySelector('[data-mt-import]');
+        if(button)button.disabled=false;
+        poll();
+      }
     });
-    card.append(zoneLabel,uploader.root,go,out);return card;
+    go.dataset.mtImport='';go.disabled=reportBusy;
+    card.append(zoneLabel,uploader.root,go,reportMotion.element,out);return card;
   }
   const upgrade=(text)=>{const box=el('div',undefined,'mt-lock');const a=el('a','See plans','btn btn-primary');a.href='/subscriptions?from=reports';box.append(el('p',text),a);return box;};
 
@@ -94,8 +116,10 @@ export function bindMetaTrader(root,request){
     const out=el('p',undefined,'mt-result');out.setAttribute('role','status');
     const make=btn('Create connection','btn-primary',async()=>{
       make.classList.add('is-loading');make.disabled=true;
-      try{const r=await request('/api/metatrader','POST',{action:'link',label:name.value,platform:kind.value});secret=r.token;state=r;paint();}
+      mutation++;saving++;
+      try{const r=await request('/api/metatrader','POST',{action:'link',label:name.value,platform:kind.value});secret=r.token;state=r;polls=0;paint();liveMotion.setStatus('Waiting for your MetaTrader bridge', 'busy');}
       catch(e){note(out,e.message);make.classList.remove('is-loading');make.disabled=false;}
+      finally{saving--;poll();}
     });
     const row=el('div',undefined,'mt-actions');row.append(name,kind,make);
     const three=[el('p','Create a connection, copy the token, and paste the token and the address into the script settings. Then drag the script onto any chart.')];
@@ -105,32 +129,93 @@ export function bindMetaTrader(root,request){
     }
     three.push(row,out);steps.append(step(3,'Create your connection',...three));
 
+    liveStatusMount=el('div');
+    liveStatusSignature='';
+    const check=btn('Check now','btn-secondary',async()=>{
+      check.classList.add('is-loading');check.disabled=true;
+      try{await refresh(true);}finally{check.classList.remove('is-loading');check.disabled=false;}
+    });
+    steps.append(step(4,'Check that it is connected',el('p','This turns green within a few minutes. MetaTrader has to stay open with the script on a chart, or run on a VPS. Trades with no stop loss are skipped.'),liveStatusMount,check,liveMotion.element));
+    card.append(steps);renderTerminals();return card;
+  }
+
+  function renderTerminals(){
+    if(!liveStatusMount)return;
+    const sig=JSON.stringify(state.links.map(l=>[l.id,l.lastSeenAt,Boolean(connected(l))]));
+    if(sig===liveStatusSignature)return;
+    liveStatusSignature=sig;
     const list=el('ul',undefined,'mt-links');
+    const status=el('p',undefined,'mt-result');status.setAttribute('role','status');
     for(const l of state.links){
       const li=el('li'),ok=connected(l);
       const when=ok?'Connected':l.lastSeenAt?'Last seen '+new Date(l.lastSeenAt).toLocaleString()+'. Is MetaTrader open with the script on a chart?':'Waiting for the script to connect.';
       const chip=el('span',ok?'Connected':l.lastSeenAt?'Not seen lately':'Waiting','mt-chip'+(ok?' is-ok':''));
       const text=el('span');text.append(el('strong',`${l.label} (${l.platform.toUpperCase()})`),el('br'),el('small',when));
       const left=el('span',undefined,'mt-left');left.append(chip,text);
-      li.append(left,btn('Disconnect','btn-danger',async()=>{try{state=await request('/api/metatrader','POST',{action:'revoke',id:l.id});secret='';paint();}catch(e){note(out,e.message);}}));
-      list.append(li);
+      const disconnect=btn('Disconnect','btn-danger',async()=>{
+        mutation++;saving++;disconnect.disabled=true;
+        try{state=await request('/api/metatrader','POST',{action:'revoke',id:l.id});secret='';liveUpdate++;liveRolling=false;liveMotion.reset();paint();}
+        catch(e){note(status,e.message);disconnect.disabled=false;}
+        finally{saving--;poll();}
+      });
+      li.append(left,disconnect);list.append(li);
     }
     if(!state.links.length)list.append(el('li','No terminal connected yet.'));
-    const check=btn('Check now','btn-secondary',async()=>{check.classList.add('is-loading');await refresh();check.classList.remove('is-loading');});
-    steps.append(step(4,'Check that it is connected',el('p','This turns green within a few minutes. MetaTrader has to stay open with the script on a chart, or run on a VPS. Trades with no stop loss are skipped.'),list,check));
-    card.append(steps);return card;
+    liveStatusMount.replaceChildren(list,status);
   }
 
-  let pollTimer=0,polls=0;
-  async function refresh(){
-    try{const next=await request('/api/metatrader','GET');const sig=(s)=>JSON.stringify(s.links.map((l)=>[l.id,connected(l),l.lastSeenAt]));if(sig(next)!==sig(state)||next.used!==state.used){state=next;paint();}}catch{/* keep what is on screen */}
+  let pollTimer=0,polls=0,refreshing=false;
+  const connectedLinks=links=>links.some(connected);
+  function applyLiveProgress(next,manual,wasWaiting){
+    const rows=(next.recentLiveTrades||[]).filter(t=>!seenLive.has(t.id));
+    for(const t of next.recentLiveTrades||[])seenLive.add(t.id);
+    // Keep a bounded history, even with an unusually busy terminal.
+    while(seenLive.size>80)seenLive.delete(seenLive.values().next().value);
+    if(rows.length){
+      const update=++liveUpdate;liveRolling=true;
+      liveMotion.setStatus('Syncing closed trades', 'busy');
+      void liveMotion.addRows(rows).then(()=>{
+        if(update===liveUpdate){liveRolling=false;if(host.isConnected)liveMotion.setStatus('Closed trades synced', 'done');}
+      });
+    }else if(!liveRolling&&(manual||(wasWaiting&&connectedLinks(next.links))||(liveMotion.element.dataset.phase==='busy'&&!connectedLinks(next.links)))){
+      if(connectedLinks(next.links))liveMotion.setStatus('MetaTrader is connected', 'done');
+      else if(next.links.length)liveMotion.setStatus(polls>=75?'Still waiting. Check the bridge and try again.':'Waiting for your MetaTrader bridge',polls>=75?'idle':'busy');
+      else liveMotion.setStatus('Create a terminal connection first', 'idle');
+    }
+  }
+  async function refresh(manual=false){
+    if(refreshing||saving)return;
+    refreshing=true;
+    const version=mutation, wasWaiting=state.links.some(l=>!connected(l));
+    if(manual&&!liveRolling)liveMotion.setStatus('Checking your MetaTrader connection', 'busy');
+    try{
+      const next=await request('/api/metatrader','GET');
+      if(version!==mutation||!host.isConnected)return;
+      if(next.live!==state.live){state=next;liveUpdate++;liveRolling=false;liveMotion.reset();paint();return;}
+      state=next;renderTerminals();applyLiveProgress(next,manual,wasWaiting);
+      const meter=host.querySelector('.mt-meter'), fill=host.querySelector('.mt-bar i');
+      if(meter&&fill&&next.limit!==null){
+        meter.textContent=`${next.used} of ${next.limit} free imports used this month`;
+        fill.style.width=Math.min(100,next.used/next.limit*100)+'%';
+      }
+    }catch(e){if(manual&&version===mutation&&host.isConnected)liveMotion.setStatus(e.message||'Could not check MetaTrader. Try again.', 'idle');}
+    finally{refreshing=false;}
   }
   function poll(){
     clearTimeout(pollTimer);
-    if(!host.isConnected||polls>75||!state?.live||!state.links.some((l)=>!connected(l)))return;
-    pollTimer=setTimeout(async()=>{polls++;await refresh();poll();},8000);
+    if(!host.isConnected||!state?.live||!state.links.length)return;
+    if(polls>=75&&!connectedLinks(state.links))return;
+    pollTimer=setTimeout(async()=>{
+      if(!host.isConnected)return;
+      if(!document.hidden&&!host.closest('[hidden]')&&!saving){
+        if(!connectedLinks(state.links))polls++;
+        await refresh();
+        if(polls>=75&&!connectedLinks(state.links))liveMotion.setStatus('Still waiting. Check the bridge and try again.', 'idle');
+      }
+      poll();
+    },8000);
   }
 
-  function paint(){host.replaceChildren(guideCard(),importCard(),liveCard());polls=0;poll();}
+  function paint(){liveStatusMount=undefined;host.replaceChildren(guideCard(),importCard(),liveCard());poll();}
   void load();
 }

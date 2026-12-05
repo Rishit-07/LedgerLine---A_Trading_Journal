@@ -293,3 +293,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - Dashboard and Calendar now group a person's trades by the timezone in their profile (they were fixed to India time). The market news calendar stays on India time.
 - A MetaTrader import adds the markets it used (forex, crypto) to the person's markets, so "My markets" filters do not hide imported trades.
 - Trades that arrive without rule checks (imports) get a row of small kept / broken chips in the journal review and trade detail. Pressing a chip cycles not set, kept, broken; only chosen rules are saved. The streak pages otherwise avoid checkboxes, so these are buttons.
+
+## MetaTrader import and live-sync feedback
+- The stationary Cloud orb is a status visual only. No microphone, provider adapter, or demo records are used in the app. Report imports show only saved trades; live sync shows newly observed recent imports across the signed-in user's terminals. Results are shown in journal R rather than an assumed cash currency. Reduced motion uses a static orb and updates the list without rolling.

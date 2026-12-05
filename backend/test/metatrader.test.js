@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { createMetaTraderApi } from '../src/metatrader.js';
 import { parseReport, toTrade, number, serverTime } from '../src/metatrader-parse.js';
 
 const mt5 = `<html><body>Account: 5012345<table>
@@ -50,4 +52,68 @@ test('report times are moved from broker server time to UTC', () => {
   assert.equal(r.trades[0].openedAt.toISOString(), '2026-11-02T06:15:00.000Z');
   assert.equal(r.trades[0].closedAt.toISOString(), '2026-11-02T08:00:00.000Z');
   assert.equal(parseReport(mt5).trades[0].openedAt.toISOString(), '2026-11-02T09:15:00.000Z');
+});
+
+async function call(api, body, method = 'POST') {
+  let result;
+  const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
+    method, headers: { 'content-type': 'application/json' },
+  });
+  await api.handler(request, {
+    writeHead(status) { result = { status }; },
+    end(json) { result.body = JSON.parse(json); },
+  });
+  return result;
+}
+
+test('Report preview includes only committed journal trades without account refs', async () => {
+  const tx = {
+    async query(sql, params = []) {
+      if (sql.includes('INSERT INTO mt_imported')) return { rows: params[1].endsWith(':7001') ? [{ ref: params[1] }] : [] };
+      if (sql.includes('INSERT INTO trades')) return { rows: [{ id: '100' }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = {
+    connect: async () => tx,
+    query: async sql => ({ rows: sql.includes('count(*)') ? [{ n: 1 }] : [] }),
+  };
+  const api = createMetaTraderApi(pool, {
+    authenticate: async () => ({ uid: 'test-user' }),
+    plans: { hasPlan: async () => true, activePlan: async () => ({ plan: 'pro' }) },
+  });
+  const result = await call(api, { action: 'import', text: mt5 });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.imported, 1);
+  assert.equal(result.body.duplicates, 1);
+  assert.equal(result.body.skippedCount, 1);
+  assert.deepEqual(result.body.recentTrades, [{
+    symbol: 'EURUSD', side: 'long', closedAt: '2026-11-02T11:00:00.000Z', result: 2,
+  }]);
+});
+
+test('Live preview reads a bounded, user-scoped window of actual imports', async () => {
+  const now = new Date('2026-12-05T12:00:00Z');
+  let requested;
+  const pool = {
+    async query(sql, params) {
+      if (sql.includes('FROM mt_links')) return { rows: [{ id: 'link' }] };
+      if (sql.includes('FROM mt_imported i')) {
+        requested = params;
+        assert.match(sql, /t.user_id=i.user_id/);
+        assert.match(sql, /i.user_id=\$1 AND i.source='live'/);
+        return { rows: [{ id: '2', symbol: 'USDJPY', result: '-1' }, { id: '1', symbol: 'EURUSD', result: '2' }] };
+      }
+      return { rows: [{ n: 2 }] };
+    },
+  };
+  const api = createMetaTraderApi(pool, {
+    now: () => now, authenticate: async () => ({ uid: 'test-user' }),
+    plans: { activePlan: async () => ({ plan: 'pro' }) },
+  });
+  const result = await call(api, undefined, 'GET');
+  assert.equal(result.status, 200);
+  assert.deepEqual(requested, ['test-user', new Date('2026-12-05T11:50:00Z'), 7]);
+  assert.deepEqual(result.body.recentLiveTrades.map(t => t.id), ['1', '2']);
 });

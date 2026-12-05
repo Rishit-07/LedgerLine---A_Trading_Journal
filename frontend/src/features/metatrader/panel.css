@@ -72,3 +72,61 @@
 @media (prefers-reduced-motion: reduce) {
   [data-mt] .mt-bar i { transition: none; }
 }
+
+/* Clip the Cloud shader to a stationary circle; only its interior flows. */
+.mt-progress:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px 12px 12px;
+  border: 1px solid var(--mt-edge);
+  border-radius: 14px;
+  background: var(--mt-surface);
+}
+.mt-progress-orb {
+  position: relative;
+  width: clamp(82px, 22vw, 132px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.mt-progress-orb::before {
+  content: '';
+  position: absolute;
+  inset: 4.5%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 37% 31%, #526e9d, #2b477d 42%, #182a4c 76%);
+}
+.mt-progress-canvas {
+  position: absolute;
+  inset: 0;
+  clip-path: circle(45.5% at 50% 50%);
+}
+.mt-progress-canvas [data-orb-ui-slot="surface"] { transform: none !important; }
+.mt-progress-canvas [data-orb-ui-slot="launch"] { display: none !important; }
+.mt-progress-check { z-index: 1; color: #e4edf8; font-size: 1.5rem; visibility: hidden; }
+.mt-progress[data-phase="done"] .mt-progress-check { visibility: visible; }
+.mt-progress-label { color: var(--ink) !important; font-weight: 700; text-align: center; }
+.mt-progress-viewport { width: min(100%, 480px); max-height: calc(3 * 44px + 12px); overflow: hidden; }
+.mt-progress-feed { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.mt-progress-trade {
+  height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--mt-edge);
+  border-radius: 10px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 5%, var(--mt-surface));
+  font-size: .9rem;
+}
+.mt-progress-details { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; column-gap: 8px; line-height: 1.15; }
+.mt-progress-details strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-progress-details small { color: var(--sub); }
+.mt-progress-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mt-progress-amount[data-sign="positive"] { color: color-mix(in srgb, var(--up) 52%, var(--ink)); }
+.mt-progress-amount[data-sign="negative"] { color: color-mix(in srgb, var(--neg) 60%, var(--ink)); }
