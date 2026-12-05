@@ -3,6 +3,8 @@
    the four compact ones (streak, plan, equity curve, rule adherence) are drawn here from the same dashboard data. Hidden widgets stay in the page
    (in a hidden holder) so the code that fills them keeps working. The layout is saved per device (laptop or phone). */
 import './widgets.css';
+import './clock.css';
+import { createClock } from './clock.js';
 
 const ICONS = {
   rules: 'M5 12l5 5 9-10',
@@ -18,6 +20,7 @@ const ICONS = {
   mistakes: 'M12 8v5 M12 16.5v.1 M4 4l16 16 M20 8a9 9 0 0 1-12 12',
   events: 'M12 7v5l3 2 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   coach: 'M4 5h16v11H9l-5 4z',
+  clock: 'M12 7v5l3 2 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   badges: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8 9.5 8z',
 };
 export const DEFS = {
@@ -34,6 +37,7 @@ export const DEFS = {
   mistakes: { title: 'Mistake lab', desc: 'The slips you logged most in the last 30 days.', sizes: ['S', 'M', 'L'], def: 'S' },
   badges: { title: 'Next badge', desc: 'Your closest milestone.', sizes: ['S', 'M'], def: 'S' },
   events: { title: 'Coming up', desc: 'Events and news in the next two weeks.', sizes: ['M', 'L'], def: 'M' },
+  clock: { title: 'Clock', desc: 'Live time in the places you choose. Face and hours are set in Settings.', sizes: ['S', 'M', 'L'], def: 'S' },
   coach: { title: 'Ledger says', desc: 'One note read from your own numbers.', sizes: ['M', 'L'], def: 'M' },
 };
 const ORDER = Object.keys(DEFS);
@@ -97,6 +101,11 @@ const COMPACT = {
     const [headline, line] = note(data);
     body.append(el('p', 'dw-note', headline)); body.append(el('p', 'dw-line', line));
   },
+  clock(body, data, size, extra) {
+    if (!extra.clock) { body.append(el('p', 'dw-line', 'Loading…')); return; }
+    body.append(createClock(extra.clock, size));
+    if (size === 'L') body.append(link('/settings#clock', 'Change clock settings'));
+  },
   badges(body, data, size, extra) {
     const next = extra.badge;
     if (next === undefined) { body.append(el('p', 'dw-line', 'Loading…')); return; }
@@ -159,7 +168,7 @@ export function bindWidgets(page, { request, getData, signal, initialLayout, lay
   const say = (text) => { status.textContent = text; clearTimeout(say.t); say.t = setTimeout(() => { status.textContent = ''; }, 3000); };
 
   /* Mistake lab and Next badge read their own data. It is fetched once, when the widget is first shown. */
-  const extra = { mistakes: null, badge: undefined, events: null }; const asked = new Set();
+  const extra = { mistakes: null, badge: undefined, events: null, clock: null }; const asked = new Set();
   function loadExtra() {
     const shown = new Set(layout.map((x) => x.id));
     if (shown.has('mistakes') && !asked.has('mistakes')) {
@@ -182,6 +191,11 @@ export function bindWidgets(page, { request, getData, signal, initialLayout, lay
           .map((e) => ({ title: e.title, impact: e.impact ? String(e.impact)[0].toUpperCase() + String(e.impact).slice(1) : '', when: e.at ? (e.key === day ? time.format(new Date(e.at)) : ist.format(new Date(e.at))) : ist.format(new Date(e.key + 'T00:00:00+05:30')) }));
         paintCompact();
       }).catch(() => { extra.events = []; paintCompact(); });
+    }
+    if (shown.has('clock') && !asked.has('clock')) {
+      asked.add('clock');
+      request('/api/clock', 'GET').then((r) => { extra.clock = r; paintCompact(); })
+        .catch(() => { extra.clock = { face: 'digital', hours: 12, seconds: true, places: [{ tz: 'local' }] }; paintCompact(); });
     }
     if (shown.has('badges') && !asked.has('badges')) {
       asked.add('badges');

@@ -10,12 +10,13 @@ import { markets, submit, formValues } from './workspace-ui.js';
 import { savePop, localPop } from '../features/ledger-bot/index.js';
 import { metatraderMarkup, bindMetaTrader } from '../features/metatrader/panel.js';
 import { accountAction, accountAvatarMarkup, accountIcon, accountInitials, accountTags, animateAccountEntry, bindAccountSignOut } from './account-ui.js';
+import { clockSettingsMarkup, bindClockSettings } from '../features/dashboard/clock-settings.js';
 import './account-pages.css';
 import { bindAccountDevices, devicesMarkup } from './account-devices.js';
 
 const sections = [
   ['account','Account','user'],['metatrader','MetaTrader','briefcase-business'],['rules','Trading rules','list-checks'],
-  ['notifications','Notifications','bell'],['appearance','Appearance','sun'],['portfolio','Portfolio','user'],['security','Two-step sign-in','shield'],['devices','Devices','shield'],['privacy','Data and privacy','shield'],['billing','Subscriptions','credit-card']
+  ['notifications','Notifications','bell'],['appearance','Appearance','sun'],['clock','Clock','clock'],['portfolio','Portfolio','user'],['security','Two-step sign-in','shield'],['devices','Devices','shield'],['privacy','Data and privacy','shield'],['billing','Subscriptions','credit-card']
 ];
 const ruleDefinitions = [['risk','Risk per trade',[0.25,0.5,1,1.5,2],'%'],['loss','Daily loss limit',[1,2,3,4],'R'],['trades','Max trades per day',[2,3,5,8,10],'']];
 const iconPaths = {
@@ -23,6 +24,7 @@ const iconPaths = {
   'briefcase-business':'M10 14l4-4 M9 15l-1 1a3 3 0 1 1-4-4l4-4a3 3 0 0 1 4 0 M12 16a3 3 0 0 0 4 0l4-4a3 3 0 1 0-4-4l-1 1',
   'list-checks':'M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6z M8 12l3 3 5-6',
   bell:'M4 18h16l-2-3V9a6 6 0 0 0-12 0v6z M10 21h4',
+  clock:'M12 7v5l3 2 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   sun:'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M12 1v3 M12 20v3 M1 12h3 M20 12h3 M4 4l2 2 M18 18l2 2 M20 4l-2 2 M6 18l-2 2',
   shield:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3',
   'credit-card':'M3 7h18v14H3z M8 7V4h8v3 M3 12h18'
@@ -31,7 +33,7 @@ const saveButton = '<button class="btn btn-primary">Save changes</button><p role
 const panel = (key,title,content) => `<section class="n-out account-panel account-preference-panel" id="account-setting-${key}" aria-labelledby="account-heading-${key}" data-preference="${key}" hidden><h2 id="account-heading-${key}">${title}</h2>${content}</section>`;
 const settingsGroups = [
   { title:'Your account', ids:['account','portfolio','security','devices','billing'] },
-  { title:'Workspace', ids:['metatrader','rules','notifications','appearance'] },
+  { title:'Workspace', ids:['metatrader','rules','notifications','appearance','clock'] },
   { title:'Privacy', ids:['privacy'] },
 ];
 const profileDetails = accountAction({ title:'Profile details', detail:'Update your display name and trading markets.', icon:'edit', attrs:'data-edit-profile aria-haspopup="dialog" aria-controls="account-edit-dialog"' });
@@ -97,6 +99,7 @@ export function settingsMarkup(notifications) {
         ${accountAction({ title:'Signed-in devices', detail:'See and manage your active sessions.', icon:'device', href:'#devices' })}
         ${accountAction({ title:'Sign out', detail:'End this session on this device.', icon:'signout', attrs:'data-account-signout', danger:true })}
       </div></div>`)}
+    ${panel('clock','Clock',clockSettingsMarkup())}
     ${panel('metatrader','MetaTrader',metatraderMarkup)}
     ${panel('rules','Trading rules',`<form class="ws-form" data-edit="rules">${ruleDefinitions.map(([key,label,values,unit])=>`<div class="account-rule"><label>${label}<select name="${key}" class="n-in">${values.map(v=>`<option value="${v}">${v}${unit}</option>`).join('')}</select></label><label><input type="checkbox" name="hardRules" value="${key}"> Hard rule</label></div>`).join('')}${saveButton}</form><div class="lb-setting"><div><strong>Ledger bot pops in and out</strong><small>Appears for a few seconds every 5 minutes. Turn off to keep Ledger on screen, still, with no animation.</small></div><button type="button" class="n-switch n-in on" data-bot-pop aria-pressed="true" aria-label="Ledger bot pops in and out"><span class="n-knob"></span></button></div><p role="status" data-bot-pop-status></p>`)}
     <div id="account-setting-notifications" data-preference="notifications" hidden>${notifications}</div>
@@ -231,6 +234,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
     setPortfolio(portfolio);
     return 'Portfolio settings saved.';
   });
+  bindClockSettings(page,request);
   const themeToggle=page.querySelector('[data-change-theme]');
   const showTheme=()=>{
     const dark=document.documentElement.classList.contains('dark');

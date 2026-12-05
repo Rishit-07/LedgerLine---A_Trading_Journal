@@ -1,0 +1,30 @@
+.ck-root { display: grid; gap: 10px; }
+.ck-root[data-face=digital] { grid-template-columns: minmax(0, 1fr); }
+.ck-root[data-face=analog] { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 14px; justify-items: center; align-items: start; }
+.ck-digital { display: grid; gap: 4px; padding: 12px 16px; }
+.ck-time { display: flex; align-items: baseline; gap: 2px; font: 600 clamp(26px, 3.2vw, 36px) var(--font-mono, "IBM Plex Mono", monospace); letter-spacing: -.02em; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ck-colon { font-style: normal; color: var(--mut); padding: 0 1px; }
+.ck-sec { color: var(--sub); font-size: .62em; margin-left: -1px; }
+.ck-ampm { margin-left: 8px; font: 700 13px var(--font-sans); letter-spacing: .04em; color: var(--acc); }
+.ck-meta { display: flex; justify-content: space-between; gap: 10px; font: 600 13px var(--font-sans); color: var(--sub); }
+.ck-city { color: var(--ink); }
+.ck-analog { margin: 0; display: grid; gap: 6px; justify-items: center; width: 100%; max-width: 190px; }
+.ck-dial { width: 100%; height: auto; }
+.ck-rim { fill: var(--bg); stroke: color-mix(in srgb, var(--ink) 18%, transparent); stroke-width: 1.2; filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--ink) 18%, transparent)); }
+.ck-tick { stroke: var(--mut); stroke-width: .8; stroke-linecap: round; }
+.ck-major { stroke: var(--ink); stroke-width: 1.6; }
+.ck-num { fill: var(--sub); font: 600 7px var(--font-sans); }
+.ck-hand { stroke-linecap: round; }
+.ck-hour { stroke: var(--ink); stroke-width: 3.4; }
+.ck-minute { stroke: var(--ink); stroke-width: 2.2; }
+.ck-second { stroke: var(--acc); stroke-width: 1.1; }
+.ck-pin { fill: var(--acc); }
+.ck-cap { display: grid; gap: 1px; text-align: center; font: 600 12px var(--font-sans); color: var(--sub); }
+.ck-cap strong { color: var(--ink); font-size: 13px; }
+.ck-form .account-rule { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.ck-places { border: 0; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.ck-places legend { font: 700 14px var(--font-sans); padding: 0; margin-bottom: 6px; }
+.ck-places > div { display: grid; gap: 8px; }
+.ck-place { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.ck-places > .btn { justify-self: start; }
+.ck-preview { margin: 16px 0 6px; max-width: 520px; }

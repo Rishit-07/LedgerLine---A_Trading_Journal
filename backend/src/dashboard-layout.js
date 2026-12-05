@@ -5,7 +5,7 @@ import { readJson, send } from './http.js';
 // id -> allowed sizes. `rules` is locked: it cannot be hidden, so every day starts with the person's own rules.
 export const WIDGETS = {
   rules: ['M', 'L'], streak: ['S', 'M'], risk: ['M', 'L'], plan: ['S', 'M', 'L'], curve: ['M', 'L'], adherence: ['S', 'M', 'L'],
-  cal: ['M', 'L'], trades: ['M', 'L'], positions: ['M', 'L'], performance: ['M', 'L'], mistakes: ['S', 'M', 'L'], badges: ['S', 'M'], events: ['M', 'L'], coach: ['M', 'L'],
+  cal: ['M', 'L'], trades: ['M', 'L'], positions: ['M', 'L'], performance: ['M', 'L'], mistakes: ['S', 'M', 'L'], badges: ['S', 'M'], events: ['M', 'L'], coach: ['M', 'L'], clock: ['S', 'M', 'L'],
 };
 export const LOCKED = ['rules'];
 const PRESETS = ['default', 'calm', 'active', 'review', 'custom'];

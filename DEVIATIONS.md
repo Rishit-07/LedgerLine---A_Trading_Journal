@@ -296,3 +296,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## MetaTrader import and live-sync feedback
 - The stationary Cloud orb is a status visual only. No microphone, provider adapter, or demo records are used in the app. Report imports show only saved trades; live sync shows newly observed recent imports across the signed-in user's terminals. Results are shown in journal R rather than an assumed cash currency. Reduced motion uses a static orb and updates the list without rolling.
+## Dashboard clock (Dec 2026)
+- A Clock widget (size S, M or L) is available in Dashboard > Customise. It is not in the default layout; people add it.
+- Settings > Clock sets the face (digital rectangle or analog circle), 12 or 24 hours, seconds on or off, and one to four places. Saved in Neon (migration 081, `user_profile.clock_prefs`) so it follows the person across devices.
+- Run migration 081 in Neon before using it.

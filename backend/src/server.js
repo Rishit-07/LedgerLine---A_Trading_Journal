@@ -21,6 +21,7 @@ import { acceptsSignup, createNewAccount, hasAccount } from './signup.js';
 import { LIMITS, clientAddress, createRateLimiter, createSharedLimiter, limitClassFor, safely } from './guard.js';
 import { createDashboardHandler, createTradeHandler } from './dashboard.js';
 import { createLayoutApi } from './dashboard-layout.js';
+import { createClockApi } from './clock-prefs.js';
 import { createDashboardTourHandler } from './dashboard-tour.js';
 import { createWorkspaceTourHandler } from './workspace-tour.js';
 import { createPlanHandler } from './plan.js';
@@ -304,6 +305,7 @@ const routes = new Map([
   ['/api/dashboard', { methods: ['GET'], handler: createDashboardHandler(pool, authenticateRequest) }],
   ['/api/dashboard-tour', { methods: ['POST'], handler: createDashboardTourHandler(pool, authenticateRequest) }],
   ['/api/workspace-tour', { methods: ['POST'], handler: createWorkspaceTourHandler(pool, authenticateRequest, eligibleReviewer) }],
+  ['/api/clock', { methods: ['GET', 'PUT'], handler: createClockApi(pool, authenticateRequest) }],
   ['/api/dashboard-layout', { methods: ['GET', 'PUT'], handler: createLayoutApi(pool, authenticateRequest) }],
   ['/api/plan', { methods: ['GET', 'PUT'], handler: createPlanHandler(pool, authenticateRequest) }],
   ['/api/workspace', { methods: ['GET', 'POST'], handler: workspace.workspace }],
