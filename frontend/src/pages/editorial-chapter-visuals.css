@@ -44,7 +44,7 @@
 .ed-landing .ed-sample-chart-fill { fill:color-mix(in srgb,var(--ed-link) 15%,transparent); }
 .ed-landing .ed-sample-chart-line {
   fill:none; stroke:var(--ed-link); stroke-width:2.5;
-  stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke;
+  stroke-linecap:round; stroke-linejoin:round;
 }
 .ed-landing .ed-sample-chart-end { fill:var(--ed-link); }
 .ed-landing .ed-sample-chart-weeks {
