@@ -1,3 +1,4 @@
+import { attachPhoneField } from './phone-field.js';
 import { linkWithPhoneNumber, RecaptchaVerifier } from 'firebase/auth';
 import { mountVerificationCode } from '../components/verification-code.js';
 import pageMarkup from './onboarding.html?raw';
@@ -34,6 +35,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
   form.elements.email.value = email ?? '';
 
   const phone = form.elements.phone;
+  const dial = attachPhoneField(phone);
   const send = form.querySelector('[data-send-code]');
   const codeHost = form.querySelector('[data-code]');
   const phoneStatus = form.querySelector('[data-phone-status]');
@@ -42,13 +44,13 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
 
   function refreshPhone() {
     if (!user.phoneNumber) return;
-    phone.value = user.phoneNumber;
+    dial.set(user.phoneNumber);
     phone.readOnly = true;
     send.hidden = true;
     form.querySelector('[data-phone-notice]').hidden = true;
     phoneStatus.textContent = 'Phone number verified.';
   }
-  phone.value = initial.contactPhone || '';
+  dial.set(initial.contactPhone || '');
   send.hidden = !initial.requirePhoneOtp;
   if (initial.requirePhoneOtp) {
     form.querySelector('[data-phone-notice]').textContent = 'Google processes the number for abuse prevention. SMS rates may apply.';
@@ -61,7 +63,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
   });
   send.addEventListener('click', async () => {
     if (!initial.requirePhoneOtp || busy || user.phoneNumber) return;
-    const number = phone.value.replace(/[\s()-]/g, '');
+    const number = dial.full();
     if (!/^\+[1-9]\d{6,14}$/.test(number)) {
       phoneStatus.textContent = 'Enter the full phone number, starting with + and your country code.';
       phone.focus();
@@ -212,7 +214,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
       form.elements.displayName.focus();
       return;
     }
-    const contactPhone = phone.value.replace(/[\s()-]/g, '') || null;
+    const contactPhone = dial.full() || null;
     if (step === 1 && contactPhone && !/^\+[1-9]\d{6,14}$/.test(contactPhone)) {
       status.textContent = 'Enter your phone number with its country code.';
       phone.focus();
