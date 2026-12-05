@@ -16,6 +16,8 @@ import { mountPage } from './shared.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
 import './dashboard-ticker.css';
+import { bindDashboardDesk } from './dashboard-desk.js';
+import './dashboard-desk.css';
 
 const marketNames = { stocks: 'Stocks', options: 'Options', futures: 'Futures', forex: 'Forex', crypto: 'Crypto' };
 const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
@@ -170,6 +172,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   bindWorkspaceMenu(page, signal);
 
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  const paintDesk = bindDashboardDesk(page, signal);
   let data = initial;
   let streak;
   const paintTicker = bindDashboardTicker(page, signal);
@@ -180,6 +183,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   let paintWidgets = () => {};
   function renderData() {
     fillDashboard(page, data, name);
+    paintDesk(data);
     paintTicker(data, streak?.current);
     paintPlan();
     recent(data.recentTrades ?? data.today, true);

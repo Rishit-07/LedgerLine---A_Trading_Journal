@@ -44,20 +44,49 @@
     </header>
     <p class="dash-status" role="status" data-dash-status></p>
     <div data-dashboard-tour></div>
-    <section class="dash-hero" id="overview" aria-labelledby="dash-greeting">
-      <div class="dash-hero-copy">
+    <section class="dash-hero desk-hero" id="overview" aria-labelledby="dash-greeting">
+      <div class="desk-masthead">
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 14l4-4 3 3 5-7"/></svg> The trading desk</span>
         <p class="dash-label" data-dash-date></p>
+      </div>
+      <div class="dash-hero-copy">
         <h1 id="dash-greeting">Dashboard</h1>
-        <p class="dash-month-label">This month</p>
-        <p class="dash-month" data-month-result>—</p>
-        <div class="dash-actions"><button class="btn btn-primary" type="button" data-log-trade><span aria-hidden="true">＋</span> Log a trade</button><a class="btn btn-secondary" href="#today">Review today</a></div>
-        <p class="dash-muted" data-month-note></p>
+        <p class="desk-lede">Log what you traded. Review how you traded it.</p>
+        <div class="dash-actions">
+          <button class="btn btn-primary" type="button" data-log-trade><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Log a trade</button>
+          <button class="btn btn-secondary" type="button" data-desk-jump><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-5-5 5 5 5-5"/></svg> Jump to Trade Book</button>
+        </div>
       </div>
-      <div class="dash-hero-tiles">
-        <section class="n-out dash-score-tile"><h2>Trader Score</h2><div class="dash-score-ring"><div><strong data-trader-score>—</strong><small data-hero-level></small></div></div><p class="dash-muted" data-score-detail></p></section>
-        <a class="btn btn-secondary dash-mini-tile dash-streak-badge" href="/streak" data-open-streak><strong data-streak>—</strong><span>Journal streak</span></a>
-        <div class="n-out dash-mini-tile"><strong data-adherence>—</strong><span>Rules followed</span></div>
+      <div class="desk-instrument">
+        <svg class="desk-instrument-dial" viewBox="0 0 410 330" fill="none" aria-hidden="true">
+          <circle cx="205" cy="165" r="147"/>
+          <circle cx="205" cy="165" r="123" stroke-dasharray="1 6"/>
+          <circle cx="205" cy="165" r="103"/>
+          <path d="M205 7v316M46 165h318" stroke-dasharray="3 7"/>
+          <path d="M97 226a123 123 0 0 0 216 0" class="desk-dial-active"/>
+          <path d="M58 165h12m270 0h12M205 18v12m0 270v12"/>
+        </svg>
+        <div class="desk-pendulum" data-desk-pendulum>
+          <div class="desk-arm" aria-hidden="true"></div>
+          <section class="n-out dash-score-tile">
+            <h2>Trader Score</h2>
+            <div class="dash-score-ring"><div><strong data-trader-score>—</strong><small data-hero-level></small></div></div>
+            <p class="dash-muted" data-score-detail></p>
+          </section>
+        </div>
       </div>
+      <div class="desk-metrics">
+        <div class="desk-metric"><span>Booked this month</span><strong class="dash-month" data-month-result>—</strong><p data-month-note></p></div>
+        <div class="desk-metric"><span>Rules followed</span><strong data-adherence>—</strong></div>
+        <div class="desk-metric"><span>Journal streak</span><a href="/streak" data-open-streak aria-label="View journal streak"><strong data-streak>—</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+      </div>
+    </section>
+    <section class="desk-book" id="trade-book" aria-labelledby="desk-book-title">
+      <header class="desk-book-header">
+        <div><p class="desk-kicker">Your journal</p><h2 id="desk-book-title" tabindex="-1">Trade Book</h2><p class="dash-muted">Recent activity from the last 42 days.</p></div>
+        <a class="btn btn-secondary" href="/history">All trades <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+      </header>
+      <div class="desk-ledger" data-desk-book></div>
     </section>
     <section class="dash-ticker" data-dash-ticker hidden aria-label="Your trading activity">
       <div class="dash-ticker-viewport" role="group" tabindex="0" aria-label="Trading metrics">

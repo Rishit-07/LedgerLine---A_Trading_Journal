@@ -281,3 +281,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Public landing
 - The default homepage uses the notebook hero over the original landing sections. It uses crisp paper and deep navy instead of the original warm cream and gray; this does not change the signed-in workspace or either landing preview.
+
+## Dashboard Pendulum preview
+- The preview dashboard alone uses a powder-blue desk and a scroll-driven Trader Score pendulum, while keeping Ledgerline's blue as its single accent. The rest of the workspace keeps the normal theme and controls.
