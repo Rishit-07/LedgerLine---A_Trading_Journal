@@ -1,15 +1,14 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { useEditorialLanding } from '../src/pages/landing-variant.js';
+import { resolveLandingVariant } from '../src/pages/landing-variant.js';
 
-test('the editorial homepage is the default; the classic preview remains available', () => {
-  assert.equal(useEditorialLanding(''), true);
-  assert.equal(useEditorialLanding('?classic=1&reveal=ink'), false);
-  assert.equal(useEditorialLanding('?reveal=ink'), true);
+test('the notebook hero on the classic page is the default', () => {
+  assert.equal(resolveLandingVariant(''), 'notebook');
+  assert.equal(resolveLandingVariant('?intro=0'), 'notebook');
+  assert.equal(resolveLandingVariant('?classic=garbage'), 'notebook');
 });
 
-test('restoring classic does not make the editorial layout inaccessible', () => {
-  assert.equal(useEditorialLanding('', 'classic'), false);
-  assert.equal(useEditorialLanding('?classic=0', 'classic'), true);
-  assert.equal(useEditorialLanding('?classic=garbage', 'classic'), false);
+test('both complete previous designs are still available by explicit choice', () => {
+  assert.equal(resolveLandingVariant('?classic=1&reveal=ink'), 'classic');
+  assert.equal(resolveLandingVariant('?classic=0'), 'editorial');
 });

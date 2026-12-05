@@ -96,6 +96,10 @@ export function initMotion() {
     const veil = one('#lp-veil');
     const layers = all('#lp-hero [data-par]');
     const tilt = one('#lp-hero [data-tilt]');
+    if (!heroText || !veil || !tilt) {
+      document.addEventListener('pointermove', paintLandingSpotlight);
+      return () => document.removeEventListener('pointermove', paintLandingSpotlight);
+    }
     const tiltX = gsap.quickTo(tilt, 'rotationX', { duration: 0.55, ease: 'power2.out' });
     const tiltY = gsap.quickTo(tilt, 'rotationY', { duration: 0.55, ease: 'power2.out' });
     let mouseX = 0.5;

@@ -10,6 +10,7 @@ import './editorial-viewport.css';
 import './editorial-flow.css';
 import './editorial-chapter-content.css';
 import './editorial-reading.css';
+import './notebook-hero-classic.css';
 import { chapterHandoff } from './editorial-flow.js';
 import { workflowArcProgress, workflowCardPose, workflowScrollProgress } from './editorial-arc.js';
 import { notebookPose, bindEditorialExhibits, collectScrollScenes } from './editorial-motion.js';
@@ -51,7 +52,7 @@ function panel(chapter) {
   </div>`;
 }
 
-const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headline">
+const notebookHero = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headline">
   <div class="ed-hero-sheet">
   <div class="ed-hero-top"><span>LEDGERLINE / THE TRADER’S NOTEBOOK</span><span>VOL. 01 / PROCESS</span></div>
   <div class="ed-hero-composition">
@@ -87,8 +88,9 @@ const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headlin
   </div>
   <div class="ed-turn-edge" aria-hidden="true"></div>
   </div>
-</section>
-<section class="ed-work" id="tools" aria-labelledby="ed-work-title">
+</section>`;
+
+const front = notebookHero + `<section class="ed-work" id="tools" aria-labelledby="ed-work-title">
   <span id="lp-hz" class="ed-anchor"></span>
   <div class="ed-work-runway"><div class="ed-work-stage">
   <div class="ed-section-line"><span>01 / THE WORKFLOW</span><span>PLAN · LOG · REVIEW</span></div>
@@ -277,19 +279,9 @@ export function mountEditorialLanding(landing) {
       event.preventDefault(); activate(tabs[to]); tabs[to].focus();
     });
   });
-  const stage = main.querySelector('.ed-stage');
-  stage.addEventListener('pointermove', (event) => {
-    if (motion.matches || event.pointerType !== 'mouse') return;
-    const rect = stage.getBoundingClientRect();
-    stage.style.setProperty('--ed-x', ((event.clientX - rect.left) / rect.width - .5) * 18 + 'px');
-    stage.style.setProperty('--ed-y', ((event.clientY - rect.top) / rect.height - .5) * 13 + 'px');
-  }, { passive: true });
-  stage.addEventListener('pointerleave', () => {
-    stage.style.removeProperty('--ed-x');
-    stage.style.removeProperty('--ed-y');
-  });
   const hero = main.querySelector('.ed-hero');
   const sheet = hero.querySelector('.ed-hero-sheet');
+  bindNotebookPointer(hero, motion);
   const opener = hero.querySelector('[data-open-book]');
   opener.addEventListener('click', event => {
     if (motion.matches || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -362,12 +354,8 @@ export function mountEditorialLanding(landing) {
     // lifting sheet so the underlying hero cannot pre-open and snap back.
     const introActive = hero.parentElement?.classList.contains('letter-stage');
     const progress = motion.matches || introActive ? 0 : clamp((viewport.top - heroRect.top) / runway);
-    const pose = notebookPose(progress);
-    const vars = {'--ed-open':pose.cover+'deg','--ed-leaf':pose.leaf+'deg','--ed-book-shift':pose.shift+'%',
-      '--ed-book-pitch':pose.pitch+'deg','--ed-book-roll':pose.roll+'deg','--ed-type-alpha':pose.type,
-      '--ed-paper-turn':pose.paper,'--ed-open-shade':pose.shadow};
     if (progress !== lastPose) {
-      for (const [key,value] of Object.entries(vars)) sheet.style.setProperty(key,value);
+      paintNotebook(sheet, progress);
       lastPose = progress;
     }
     const edge = motion.matches ? 1 : clamp((viewport.bottom - flow.top) / Math.max(1, viewport.height * .38));
@@ -392,6 +380,69 @@ export function mountEditorialLanding(landing) {
   motion.addEventListener?.('change',queuePaint);
   queuePaint();
   return true;
+}
+
+function bindNotebookPointer(hero, motion) {
+  const stage = hero.querySelector('.ed-stage');
+  stage.addEventListener('pointermove', (event) => {
+    if (motion.matches || event.pointerType !== 'mouse') return;
+    const rect = stage.getBoundingClientRect();
+    stage.style.setProperty('--ed-x', ((event.clientX - rect.left) / rect.width - .5) * 18 + 'px');
+    stage.style.setProperty('--ed-y', ((event.clientY - rect.top) / rect.height - .5) * 13 + 'px');
+  }, { passive: true });
+  stage.addEventListener('pointerleave', () => {
+    stage.style.removeProperty('--ed-x');
+    stage.style.removeProperty('--ed-y');
+  });
+}
+
+function paintNotebook(sheet, progress) {
+  const pose = notebookPose(progress);
+  const vars = {'--ed-open':pose.cover+'deg','--ed-leaf':pose.leaf+'deg','--ed-book-shift':pose.shift+'%',
+    '--ed-book-pitch':pose.pitch+'deg','--ed-book-roll':pose.roll+'deg','--ed-type-alpha':pose.type,
+    '--ed-paper-turn':pose.paper,'--ed-open-shade':pose.shadow};
+  for (const [key,value] of Object.entries(vars)) sheet.style.setProperty(key,value);
+}
+
+// Swap only the hero; the existing navigation, chapter nodes, and footer
+// remain the same elements used by the classic page.
+export function mountNotebookHero(landing) {
+  const original = landing.querySelector('#lp-hero.lp-hero');
+  const nav = landing.querySelector('.lp-top');
+  if (!original || !nav) return;
+  const template = document.createElement('template');
+  template.innerHTML = notebookHero;
+  const hero = template.content.firstElementChild;
+  hero.classList.add('ed-hero--classic');
+  hero.querySelector('[data-open-book]').setAttribute('href', '#lp-hz');
+  original.replaceWith(hero);
+
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const sheet = hero.querySelector('.ed-hero-sheet');
+  bindNotebookPointer(hero, motion);
+  let lastPose = -1, frame = 0, navHeight = -1;
+  function paint() {
+    frame = 0;
+    if (nav.offsetHeight !== navHeight) {
+      navHeight = nav.offsetHeight;
+      hero.style.setProperty('--ed-nav-h', navHeight + 'px');
+    }
+    const rect = hero.getBoundingClientRect();
+    const zoom = rect.width / (hero.offsetWidth || 1);
+    const runway = Math.max(1, rect.height - sheet.getBoundingClientRect().height - navHeight * zoom);
+    const introActive = hero.parentElement?.classList.contains('letter-stage');
+    const progress = motion.matches ? .6 : introActive ? 0 : Math.max(0, Math.min(1, -rect.top / runway));
+    if (progress !== lastPose) {
+      paintNotebook(sheet, progress);
+      lastPose = progress;
+    }
+  }
+  function queue() { if (!frame) frame = requestAnimationFrame(paint); }
+  addEventListener('scroll', queue, { passive:true });
+  addEventListener('resize', queue, { passive:true });
+  motion.addEventListener('change', queue);
+  if ('ResizeObserver' in window) new ResizeObserver(queue).observe(nav);
+  paint();
 }
 
 function bindFooterLetterFall(wordmark, motion) {

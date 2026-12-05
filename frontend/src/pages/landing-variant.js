@@ -1,10 +1,10 @@
-// Switching this default restores the classic homepage without reverting API,
-// legal, or consent changes. Both layouts keep the real application routes.
-export const DEFAULT_LANDING = 'editorial';
+// Keep both original layouts reviewable while the homepage uses the notebook
+// hero with the classic page below it.
+export const DEFAULT_LANDING = 'notebook';
 
-export function useEditorialLanding(search, defaultVariant = DEFAULT_LANDING) {
+export function resolveLandingVariant(search, defaultVariant = DEFAULT_LANDING) {
   const classic = new URLSearchParams(search).get('classic');
-  if (classic === '1') return false;
-  if (classic === '0') return true;
-  return defaultVariant === 'editorial';
+  if (classic === '1') return 'classic';
+  if (classic === '0') return 'editorial';
+  return defaultVariant;
 }

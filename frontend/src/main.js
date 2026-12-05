@@ -28,8 +28,8 @@ import { transitionTheme } from './theme-transition.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
-import { useEditorialLanding } from './pages/landing-variant.js';
-import { mountEditorialLanding } from './pages/editorial-landing.js';
+import { resolveLandingVariant } from './pages/landing-variant.js';
+import { mountEditorialLanding, mountNotebookHero } from './pages/editorial-landing.js';
 
 initControls();
 initFilePickers();
@@ -92,7 +92,9 @@ if (!communityDestination && !subscriptionDestination && !['/replay','/ai-report
 if(subscriptionDestination){location.replace(subscriptionDestination);}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
-  const editorial = useEditorialLanding(location.search) && mountEditorialLanding(landing);
+  const variant = resolveLandingVariant(location.search);
+  const editorial = variant === 'editorial' && mountEditorialLanding(landing);
+  if (variant === 'notebook') mountNotebookHero(landing);
   if (editorial) {
     themeToggle = landing.querySelector('[data-action="toggleTheme"]');
     setTheme(root.classList.contains('dark'));
@@ -135,10 +137,12 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   }
   if (!editorial) {
     let smoothScroll;
-    initLetterPortal(landing, { scrollTo(target, options) {
-      if (smoothScroll) smoothScroll.scrollTo(target, options);
-      else window.scrollTo({top:target,behavior:'instant'});
-    } }, toggleLandingTheme);
+    if (variant !== 'notebook' || new URLSearchParams(location.search).get('intro') !== '0') {
+      initLetterPortal(landing, { scrollTo(target, options) {
+        if (smoothScroll) smoothScroll.scrollTo(target, options);
+        else window.scrollTo({top:target,behavior:'instant'});
+      } }, toggleLandingTheme);
+    }
     setTheme(root.classList.contains('dark'));
     void import('./classic-landing.js').then(({ initClassicLanding }) => {
       smoothScroll = initClassicLanding(landing);

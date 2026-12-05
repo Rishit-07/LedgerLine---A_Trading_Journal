@@ -11,6 +11,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const hero = landing.querySelector('#lp-hero');
   const editorial = landing.classList.contains('ed-landing');
+  const releaseStage = editorial || hero?.classList.contains('ed-hero--classic');
   const inkEnabled = editorial && new URLSearchParams(location.search).get('reveal') === 'ink';
   if (!hero || prefersReduced.matches || location.hash || window.scrollY > 8
       || performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
@@ -99,7 +100,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const distance = Math.max(1, runwayRect.height - stageRect.height);
     const travelled = Math.max(0, originTop - runwayRect.top);
     const progress = clamp(travelled / distance);
-    if (editorial && travelled >= distance) {
+    if (releaseStage && travelled >= distance) {
       skipIntro({ top: Math.max(0, window.scrollY - distance) });
       return;
     }
@@ -108,7 +109,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const offset = Math.min(travelled, distance) / zoom;
     const position = 'translateY(' + offset.toFixed(2) + 'px)';
     if (stage.style.transform !== position) stage.style.transform = position;
-    setCovered(editorial || progress < .995);
+    setCovered(releaseStage || progress < .995);
     if (!held) return;
 
     // Fixed inset fills the layout viewport. Overscan for the visual viewport's

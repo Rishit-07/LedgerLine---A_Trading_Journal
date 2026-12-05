@@ -1,0 +1,26 @@
+/* The rest of the homepage inherits only the original landing styles. */
+#landing .ed-hero--classic {
+  --ed-pad:clamp(16px,3.8vw,76px);
+  min-width:0;
+  margin:0;
+  padding-block-start:var(--ed-nav-h);
+  overflow:clip;
+}
+.ed-hero--classic .ed-hero-sheet {
+  min-block-size:calc(100lvh / var(--ui-zoom,1) - var(--ed-nav-h));
+  padding-block-start:0;
+}
+.letter-stage .ed-hero--classic .ed-hero-sheet {
+  position:relative;
+  top:auto;
+}
+.ed-hero--classic .ed-primary:hover { background:#1639b8; }
+.ed-hero--classic :is(a,button):focus-visible {
+  outline:3px solid var(--ed-link);
+  outline-offset:3px;
+}
+@media (prefers-reduced-motion:reduce) {
+  .ed-hero--classic .ed-book {
+    transform:rotateX(var(--ed-book-pitch,-1deg)) rotateZ(var(--ed-book-roll,-1deg));
+  }
+}

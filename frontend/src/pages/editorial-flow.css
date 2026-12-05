@@ -1,5 +1,5 @@
 /* The layout flows normally: minimum stage height, but never fixed clipping. */
-.ed-landing .ed-hero-sheet { grid-template-rows:auto minmax(0,1fr) auto; }
+:is(.ed-landing,.ed-hero--classic) .ed-hero-sheet { grid-template-rows:auto minmax(0,1fr) auto; }
 .ed-hero-ledger,.ed-extra-details {
   display:grid;gap:0;min-width:0;margin:0;padding:0;border-block:1px solid var(--ed-line);
   color:var(--ed-ink);
@@ -45,7 +45,7 @@
 }
 
 @media (min-width:1000px) and (min-aspect-ratio:5/4) {
-  .ed-landing { --ed-pad:clamp(42px,4.8vw,104px); }
+  :is(.ed-landing,.ed-hero--classic) { --ed-pad:clamp(42px,4.8vw,104px); }
   .ed-landing .ed-folio h2,.ed-landing .ed-work h2 { font-size:clamp(66px,7.7vw,123px); }
   .ed-landing :is(.ed-folio p,.ed-chapter-copy p) { font-size:clamp(15px,1.32vw,20px); }
   .ed-landing .ed-folio .ed-split { gap:clamp(30px,6.8vw,102px); }
