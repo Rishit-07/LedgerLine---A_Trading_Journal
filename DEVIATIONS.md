@@ -250,3 +250,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ### Notebook opening and discipline instrument
 - The editorial preview now hinges the cover and turns a real CSS leaf along the natural scroll before the paper edge leads into the existing workflow. The separate discipline section contains a damped pendulum, with decisions and risk framing rather than outcomes.
 - Labeled sample figures count from zero when visible, clear when they leave view, and replay on return. The existing wordmark reveal covers the dynamic viewport and hands off to the book without leaving the intro wrapper in place. Reduced-motion visitors get a static cover, pendulum, and final figures. The classic homepage, prices, and all sign-in and workspace flows are retained.
+
+### Editorial chapter handoffs
+- After the original notebook-to-workflow handoff, paper edges and chapter content respond to native scroll. Links and text remain available, and reduced-motion mode shows the static layout.
+- The Questions chapter reuses the classic draggable question-and-answer pendulum, with a pause control and a static list in reduced-motion mode. The separate discipline pendulum is removed. The footer uses the existing LedgerLine characters in a staggered drop when the wordmark comes into view.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { notebookPose, pendulumAngle, statText } from '../src/pages/editorial-motion.js';
+import { notebookPose, chapterEntryProgress, statText } from '../src/pages/editorial-motion.js';
 
 test('the cover opens before the page turns, then the blue paper hands off to workflow', () => {
   const start=notebookPose(0), open=notebookPose(.62), turn=notebookPose(.82), end=notebookPose(1);
@@ -11,11 +11,15 @@ test('the cover opens before the page turns, then the blue paper hands off to wo
   assert.deepEqual(notebookPose(-.4),start); assert.deepEqual(notebookPose(1.7),end);
 });
 
-test('the pendulum reverses direction and comes back to rest', () => {
-  assert.equal(Math.abs(pendulumAngle(0)),0);
-  assert.ok(pendulumAngle(.3)<0); assert.ok(pendulumAngle(.83)>0);
-  assert.ok(Math.abs(pendulumAngle(3.9))<Math.abs(pendulumAngle(.3)));
-  assert.equal(pendulumAngle(4.4),0);
+test('chapter entry runs between the viewport edge and reading line, and reverses with scrolling', () => {
+  for (const [nav, height] of [[66,768],[108,673]]) {
+    const progress = top => chapterEntryProgress(top, nav, height);
+    assert.equal(progress(height),0);
+    assert.ok(progress(height*.62)>0 && progress(height*.62)<1);
+    assert.ok(progress(height*.44)>progress(height*.62));
+    assert.equal(progress(nav),1);
+    assert.equal(chapterEntryProgress(height*.53,nav,height,height*.53),1);
+  }
 });
 
 test('count-up preserves the visible units and exact final precision', () => {

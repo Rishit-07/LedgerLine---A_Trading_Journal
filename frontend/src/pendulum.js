@@ -16,8 +16,7 @@ const DAMP = 0.09;
 const LIMIT = 1.5; /* the cord cannot swing past the top rail */
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function initPendulum() {
-  const root = document.querySelector('#pendulum');
+export function initPendulum(root = document.querySelector('#pendulum'), { pause } = {}) {
   if (!root) return;
   const stage = root.querySelector('[data-pd]');
   const layerQ = root.querySelector('[data-pd-q]');
@@ -26,19 +25,19 @@ export function initPendulum() {
   const grab = root.querySelector('[data-pd-grab]');
   const textQ = layerQ.querySelector('.pd-text');
   const textA = layerA.querySelector('.pd-text');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
   let index = 0; /* pair currently shown on the question side */
   const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; layerQ.style.setProperty('--pd-c', PAIRS[i].hue); };
   const showAnswer = (i) => { textA.textContent = PAIRS[i].a; layerA.style.setProperty('--pd-c', PAIRS[(i + 3) % PAIRS.length].hue); };
   showQuestion(0);
   showAnswer(0);
-  if (reduced) { root.classList.add('pd-still'); return; }
+  if (motion.matches && !pause) { root.classList.add('pd-still'); return; }
 
   let w = 0, h = 0, S = 110, pivotX = 0, rope = 0;
   let theta = -1.15, omega = 0, grabbed = false;
   const samples = [];
-  let visible = false, frame = 0, last = 0, render = null;
+  let visible = false, frame = 0, last = 0, render = null, paused = false;
 
   function measure() {
     w = stage.clientWidth; h = stage.clientHeight;
@@ -78,6 +77,7 @@ export function initPendulum() {
   }
 
   grab.addEventListener('pointerdown', (e) => {
+    if (paused || motion.matches) return;
     grabbed = true; omega = 0; samples.length = 0;
     grab.setPointerCapture(e.pointerId);
     grab.classList.add('pd-held');
@@ -99,6 +99,7 @@ export function initPendulum() {
   };
   grab.addEventListener('pointerup', release);
   grab.addEventListener('pointercancel', release);
+  grab.addEventListener('lostpointercapture', release);
 
   function loop(now) {
     frame = visible ? requestAnimationFrame(loop) : 0;
@@ -108,15 +109,35 @@ export function initPendulum() {
     wipe();
     render?.(theta, omega);
   }
-  const start = () => { if (!frame && visible && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(loop); } };
+  const stop = () => { if (frame) cancelAnimationFrame(frame); frame = 0; };
+  const start = () => {
+    if (!frame && visible && !paused && !motion.matches && !document.hidden) {
+      last = performance.now();
+      frame = requestAnimationFrame(loop);
+    }
+  };
 
   measure(); wipe();
   new ResizeObserver(() => { measure(); wipe(); render?.resize?.(); }).observe(stage);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
-    if (visible) { void loadThree(); start(); }
-  }, { rootMargin: '300px 0px' }).observe(stage);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+    if (visible && !motion.matches) { void loadThree(); start(); }
+    else stop();
+  }, { rootMargin: pause ? '0px' : '300px 0px' }).observe(stage);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
+
+  if (pause) {
+    pause.addEventListener('click', () => {
+      paused = !paused;
+      pause.textContent = paused ? 'Resume swing' : 'Pause swing';
+      if (paused) stop();
+      else start();
+    });
+    motion.addEventListener('change', () => {
+      if (motion.matches) stop();
+      else if (visible) { void loadThree(); start(); }
+    });
+  }
 
   let loading = false;
   async function loadThree() {

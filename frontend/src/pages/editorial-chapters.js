@@ -1,4 +1,4 @@
-import { pendulumMarkup, bindExampleCounters } from './editorial-motion.js';
+import { bindExampleCounters } from './editorial-motion.js';
 // Public editorial copy and clearly labelled examples; no account data.
 const shortcuts = [
   ['Plan', '/plan', 'Write the setup and risk first.'],
@@ -13,12 +13,6 @@ const shortcuts = [
   ['AI coach', '/coach', 'Ask about your own journal.'],
   ['Forecast ledger', '/forecast', 'Record your calls before the outcome.'],
   ['Trading calendar', '/calendar', 'Check scheduled market events.'],
-];
-const questions = [
-  ['Won but broke a rule?', 'Review the decision, not just the win.', '#score', 'See how scoring works'],
-  ['Still typing trades by hand?', 'Bring in your MetaTrader history.', '#brokers', 'See import options'],
-  ['Trading alone?', 'Find other traders who care about process.', '#clubs', 'Explore the community'],
-  ['Who sees my journal?', 'You choose what to share.', '#privacy', 'Read about privacy'],
 ];
 const weights = [
   ['Rules followed', 30, 'Did you stick to the trading rules you set?'],
@@ -48,17 +42,8 @@ export function chapterMarkup(arrow) {
   return `
 <section class="ed-folio ed-prompts" id="pendulum" aria-labelledby="ed-prompts">
   ${lead('02','THE QUESTIONS','A JOURNAL THAT ANSWERS BACK')}
-  <div class="ed-split">
-    <div><h2 id="ed-prompts">The questions worth keeping.</h2>
-      <div class="ed-prompt-list" role="group" aria-label="Common trader questions">
-        ${questions.map(([q],i)=>`<button type="button" class="btn btn-secondary" data-ed-prompt="${i}" aria-controls="ed-prompt-answer" aria-pressed="${i===0}" data-no-icon>${q}</button>`).join('')}
-      </div>
-    </div>
-    <div class="ed-prompt-paper" id="ed-prompt-answer">
-      <span aria-hidden="true" class="ed-paper-tab" data-ed-number>01</span>
-      <div class="ed-prompt-words"><p data-ed-answer role="status">${questions[0][1]}</p>${link(questions[0][2], questions[0][3])}</div>
-    </div>
-  </div>
+  <h2 id="ed-prompts">The questions worth keeping.</h2>
+  <div data-ed-pendulum></div>
 </section>
 <section class="ed-folio ed-atlas" id="lp-mf" aria-labelledby="ed-atlas">
   ${lead('03','THE TOOLS','EXPLORE THE APP')}
@@ -92,7 +77,6 @@ export function chapterMarkup(arrow) {
     </div>
   </div>
 </section>
-${pendulumMarkup(arrow)}
 <section class="ed-folio ed-score" id="score" aria-labelledby="ed-score">
   ${lead('06','TRADER SCORE','FIVE PARTS OF THE SCORE')}
   <div class="ed-split">
@@ -129,28 +113,6 @@ ${pendulumMarkup(arrow)}
 
 export function bindEditorialChapters(main, motion) {
   bindExampleCounters(main.querySelector('.ed-example'), motion);
-  const prompts = Array.from(main.querySelectorAll('[data-ed-prompt]'));
-  const paper = main.querySelector('.ed-prompt-paper');
-  const words = paper.querySelector('.ed-prompt-words');
-  const currentAnswer = words.querySelector('[data-ed-answer]');
-  const answerLink = words.querySelector('a');
-  const marker = paper.querySelector('[data-ed-number]');
-  prompts.forEach((button, index) => button.addEventListener('click', () => {
-    if (button.getAttribute('aria-pressed') === 'true') return;
-    prompts.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-    const [,answer,href,label] = questions[index];
-    currentAnswer.textContent = answer;
-    answerLink.setAttribute('href',href);
-    answerLink.firstChild.textContent = label + ' ';
-    marker.textContent = '0' + (index + 1);
-    if (!motion.matches && typeof paper.animate === 'function') {
-      words.getAnimations().forEach(animation => animation.cancel());
-      marker.getAnimations().forEach(animation => animation.cancel());
-      words.animate([{clipPath:'inset(0 100% 0 0)',transform:'translateX(-9px)'},{clipPath:'inset(0)',transform:'none'}],{duration:490,easing:'cubic-bezier(.18,.73,.21,1)'});
-      marker.animate([{transform:'rotate(-12deg) translateY(11px)'},{transform:'rotate(5deg) translateY(-3px)',offset:.75},{transform:'none'}],{duration:530,easing:'cubic-bezier(.17,.71,.32,1)'});
-    }
-  }));
-
   const weightButtons = Array.from(main.querySelectorAll('[data-ed-weight-pick]'));
   const gauge = main.querySelector('.ed-score-gauge');
   const gaugeLabel = gauge.querySelector('[data-ed-weight]');

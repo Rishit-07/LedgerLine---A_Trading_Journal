@@ -1,6 +1,7 @@
 import './editorial-landing.css';
 import './editorial-motion.css';
-import { notebookPose, bindPendulum } from './editorial-motion.js';
+import { notebookPose, chapterEntryProgress } from './editorial-motion.js';
+import { initPendulum } from '../pendulum.js';
 import { chapterMarkup, bindEditorialChapters } from './editorial-chapters.js';
 
 const arrow = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
@@ -77,7 +78,8 @@ export function mountEditorialLanding(landing) {
   const main = landing.querySelector('#main-content');
   if (!main) return false;
   const retained = [...main.children].filter(section => ['pricing', 'signin', 'faq'].includes(section.id) || section.matches('footer'));
-  if (retained.length !== 4) return false;
+  const pendulum = main.querySelector(':scope > #pendulum.pd');
+  if (retained.length !== 4 || !pendulum) return false;
   const template = document.createElement('template');
   // Static authored content only, with no request or user data interpolated.
   template.innerHTML = header + front;
@@ -92,7 +94,17 @@ export function mountEditorialLanding(landing) {
   landing.replaceChildren(nav, main);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   bindEditorialChapters(main, motion);
-  bindPendulum(main.querySelector('#discipline'), motion);
+  pendulum.removeAttribute('id');
+  pendulum.classList.add('ed-original-pendulum');
+  main.querySelector('[data-ed-pendulum]').append(pendulum);
+  const pause = document.createElement('button');
+  pause.type = 'button';
+  pause.className = 'btn btn-secondary ed-pendulum-pause';
+  pause.textContent = 'Pause swing';
+  pause.dataset.noIcon = '';
+  pendulum.append(pause);
+  initPendulum(pendulum, { pause });
+  bindFooterLetterFall(retained.at(-1).querySelector('.lp-wm'), motion);
   const tabs = [...main.querySelectorAll('.ed-tablist [role=tab]')];
   const track = main.querySelector('.ed-card-track');
   const counter = main.querySelector('.ed-card-count');
@@ -168,31 +180,40 @@ export function mountEditorialLanding(landing) {
   const runningHead = nav.querySelector('.ed-running-head');
   const chapterTitles = new Map([
     ['lp-hero','The notebook'],['tools','Workflow'],['pendulum','Questions'],['lp-mf','Tool directory'],
-    ['brokers','MetaTrader'],['clubs','Community'],['discipline','Discipline'],['score','Trader Score'],['ed-use-cases','Trading styles'],
+    ['brokers','MetaTrader'],['clubs','Community'],['score','Trader Score'],['ed-use-cases','Trading styles'],
     ['privacy','Privacy'],['lp-st','Sample account'],['pricing','Pricing'],['signin','Sign-in'],['faq','FAQ'],
   ]);
   const sections = [...main.querySelectorAll(':scope > section')];
-  if (!motion.matches && 'IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.isIntersecting) {
-        observer.unobserve(entry.target);
-        if (motion.matches || !entry.target.animate) continue;
-        entry.target.animate([{translate:'0 16px',opacity:.76},{translate:'0',opacity:1}],
-          {duration:550,easing:'cubic-bezier(.16,.79,.23,1)'});
-      }
-    },{rootMargin:'0px 0px -12% 0px',threshold:.08});
-    for (const heading of main.querySelectorAll('.ed-folio h2')) observer.observe(heading);
-  }
+  const handoffs = [...sections.slice(2), main.querySelector(':scope > footer')].map((section, index) => {
+    section.classList.add('ed-handoff');
+    section.dataset.edDirection = index % 2 ? 'end' : 'start';
+    const edge = document.createElement('span');
+    edge.className = 'ed-handoff-edge';
+    edge.setAttribute('aria-hidden', 'true');
+    section.prepend(edge);
+
+    const title = section.querySelector('h2') ?? (section.id === 'signin' ? section.querySelector('.lp-lab')?.nextElementSibling : null);
+    const detail = section.querySelector('[data-ed-pendulum], .ed-atlas-list, .ed-import-desk, .ed-club-sheet, .ed-score-sheet, .ed-index, .ed-values, .ed-example dl, .lp-plans, .lp-faq')
+      ?? (section.id === 'signin' ? section.querySelector('[data-account-label]')?.closest('a')?.parentElement : null);
+    title?.classList.add('ed-handoff-title');
+    detail?.classList.add('ed-handoff-detail');
+    return { section, progress: 1 };
+  });
   let frame = 0, current = '', lastPose = -1;
   const clamp = value => Math.max(0, Math.min(1, value));
   const paintScroll = () => {
     frame = 0;
-    const viewport = {top:nav.getBoundingClientRect().bottom,bottom:innerHeight,height:innerHeight};
+    const navRect = nav.getBoundingClientRect();
+    const viewport = {top:navRect.bottom,bottom:innerHeight,height:innerHeight};
     const heroRect = hero.getBoundingClientRect();
     const flow = work.getBoundingClientRect();
-    const navHeight = nav.getBoundingClientRect().height;
-    hero.style.setProperty('--ed-nav-live', navHeight+'px');
     const runway = Math.max(1, heroRect.height - sheet.getBoundingClientRect().height);
+    // Read the section positions together before writing any scroll-linked styles.
+    const tops = new Map(sections.map(section => [section, section.getBoundingClientRect().top]));
+    const footer = handoffs.at(-1).section;
+    tops.set(footer, footer.getBoundingClientRect().top);
+    const remainingScroll = Math.max(0, document.documentElement.scrollHeight - window.scrollY - innerHeight);
+    hero.style.setProperty('--ed-nav-live', navRect.height+'px');
     const progress = motion.matches ? 0 : clamp((viewport.top - heroRect.top) / runway);
     const pose = notebookPose(progress);
     const vars = {'--ed-open':pose.cover+'deg','--ed-leaf':pose.leaf+'deg','--ed-book-shift':pose.shift+'%',
@@ -204,9 +225,18 @@ export function mountEditorialLanding(landing) {
     }
     const edge = motion.matches ? 1 : clamp((viewport.bottom - flow.top) / Math.max(1, viewport.height * .38));
     work.style.setProperty('--ed-edge', `${(1-edge)*28}px`);
+    for (const handoff of handoffs) {
+      const top = tops.get(handoff.section);
+      // The footer may never reach the reading line on a tall display.
+      const reachableTop = Math.min(viewport.bottom * .88, top - remainingScroll + 2);
+      const progress = motion.matches ? 1 : chapterEntryProgress(top, viewport.top, viewport.height, reachableTop);
+      if (progress === handoff.progress) continue;
+      handoff.progress = progress;
+      handoff.section.style.setProperty('--ed-handoff', progress.toFixed(4));
+    }
     let active = 'lp-hero';
     for (const section of sections) {
-      if (section.getBoundingClientRect().top < viewport.top + viewport.height * .28) active = section.id;
+      if (tops.get(section) < viewport.top + viewport.height * .28) active = section.id;
       else break;
     }
     if (active !== current) {
@@ -224,4 +254,18 @@ export function mountEditorialLanding(landing) {
   motion.addEventListener?.('change',queuePaint);
   queuePaint();
   return true;
+}
+
+function bindFooterLetterFall(wordmark, motion) {
+  if (!wordmark || motion.matches || !('IntersectionObserver' in window)) return;
+  for (const letter of wordmark.querySelectorAll('.lp-ch')) {
+    letter.style.setProperty('--ed-letter-delay', letter.style.transitionDelay);
+  }
+  wordmark.classList.add('ed-letter-fall');
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting || entry.intersectionRatio < .22) return;
+    wordmark.classList.add('ed-letters-landed');
+    observer.disconnect();
+  }, { threshold:.22 });
+  observer.observe(wordmark);
 }
