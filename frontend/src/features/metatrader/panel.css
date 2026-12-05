@@ -150,3 +150,14 @@
 [data-mt] .mt-guide[open] > summary { margin-bottom:.5rem; }
 [data-mt] .mt-guide .mt-video { margin-bottom:.35rem; }
 [data-mt] .mt-manual[open] .mt-steps { padding-top:.75rem; }
+
+/* Keep the path and the one Copy action distinct on narrow screens. */
+[data-mt] .mt-wizard .mt-step { grid-template-columns: 34px minmax(0, 1fr); }
+[data-mt] .mt-wizard .mt-code { max-width: 100%; overflow-wrap: anywhere; word-break: normal; }
+[data-mt] .mt-wizard .mt-actions > .mt-pair-feedback { flex-basis: 100%; }
+[data-mt] .mt-wizard .mt-pair-checks li + li { margin-top: 4px; }
+@media (max-width: 460px) {
+  [data-mt] .mt-wizard { padding: 16px; }
+  [data-mt] .mt-wizard .mt-step { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
+  [data-mt] .mt-wizard .mt-n { width: 28px; height: 28px; font-size: .875rem; }
+}

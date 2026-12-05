@@ -44,7 +44,7 @@ export const history = {
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
   <section class="n-out ws-card"><div class="ws-section-head"><h2>All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
     <p class="ws-empty" data-trade-empty role="status"></p>
-    <div class="ws-table-wrap"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
+    <div class="ws-table-wrap" role="region" aria-label="Trade history table" tabindex="0"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
   </section>
   <dialog class="n-out dash-dialog" data-import-dialog aria-labelledby="ws-import-title">
@@ -60,6 +60,7 @@ export const history = {
     const body = select(page,'tbody');
     const empty = select(page,'[data-trade-empty]');
     const table = select(page,'[data-trade-table]');
+    const tableRegion = table.closest('.ws-table-wrap');
     const chart = select(page,'[data-history-chart]');
     const curveEmpty = select(page,'[data-curve-empty]');
     const pager = select(page,'[data-history-pager]');
@@ -119,7 +120,7 @@ export const history = {
         (!term || (trade.symbol+' '+(trade.setup??'')).toLowerCase().includes(term)) &&
         ({ all:true,wins:trade.result>0,losses:trade.result<0,open:trade.result===null })[resultFilter]);
       filters.forEach((item)=>item.setAttribute('aria-pressed',String(item.dataset.historyResult===resultFilter)));
-      table.hidden = !current.length;
+      table.hidden = tableRegion.hidden = !current.length;
       empty.textContent = !data.trades.length ? 'No trades logged yet. Log a trade or import a CSV to get started.'
         : !current.length ? 'No trades match these filters. Try changing the market, result, or search.'
         : data.hasOlder ? 'Showing matches from your latest 500 trades.' : '';

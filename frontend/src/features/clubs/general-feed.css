@@ -43,7 +43,7 @@
 .general-feed .general-feed-action {
   gap:6px; justify-self:start; padding-inline:10px; background:transparent; border-color:transparent; box-shadow:none; color:var(--sub);
 }
-.general-feed .general-feed-action[aria-pressed="true"] { color:var(--ink); background:var(--general-tint); border-color:var(--general-edge); }
+.general-feed .general-feed-action[aria-pressed="true"] { color:var(--ink); background:var(--general-tint); border-color:var(--acc); }
 .general-feed .general-feed-action svg { width:17px; height:17px; flex:none; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; }
 .general-feed .general-feed-action[aria-pressed="true"] svg { color:var(--acc); }
 .general-attachment { display:grid; justify-items:start; gap:6px; min-width:0; }
@@ -113,6 +113,7 @@ span.formatted-hashtag{text-decoration:none}
 }
 .club-discussion-card .general-feed-action:hover,
 .club-discussion-card .general-feed-action[aria-pressed="true"] { background:var(--general-tint);color:var(--ink); }
+.club-discussion-card .general-feed-action[aria-pressed="true"] { border-color:var(--acc); }
 .club-inline-thread[hidden],.inline-file-selection[hidden],.inline-discussion-tools [hidden] { display:none; }
 .club-inline-thread { padding-top:10px; }
 .inline-reply-slot:empty { display:none; }

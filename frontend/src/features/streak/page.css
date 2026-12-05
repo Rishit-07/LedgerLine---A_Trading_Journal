@@ -3,7 +3,9 @@
 .sk-top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
 .sk-tabs{display:inline-flex;padding:.3rem;border-radius:20px;gap:.2rem}
 .sk-tab{background:none;border:0;border-radius:16px;padding:.7rem 1.8rem;font:inherit;font-weight:700;color:var(--mut);cursor:pointer;display:inline-flex;align-items:center;gap:.45rem;transition:box-shadow .2s,color .2s}
-.sk-tab.sk-active{color:var(--ink);box-shadow:var(--surface-raised);background:var(--bg)}
+.sk-tab.sk-active{color:var(--ink);box-shadow:inset 0 0 0 1px var(--acc),var(--surface-raised);background:var(--bg)}
+.sk-tab:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media(pointer:coarse){.sk-tab{min-height:44px}}
 .sk-pin{min-width:1.15rem;height:1.15rem;border-radius:99px;background:var(--down);color:#fff;font-size:.7rem;display:inline-grid;place-items:center;padding:0 .3rem}
 .sk-pin[hidden],.sk-pin:empty{display:none}
 .sk-panel{display:grid;gap:1.4rem}.sk-panel[hidden]{display:none}

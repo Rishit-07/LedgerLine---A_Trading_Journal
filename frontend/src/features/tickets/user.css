@@ -6,4 +6,6 @@
   width: 100%;
   overflow-wrap: anywhere;
 }
-[data-tickets] .ticket-list-record small { color: var(--sub); }
+[data-tickets] .ticket-list-record small { color:var(--sub); line-height:1.45; }
+[data-tickets] .ticket-list-record { padding-block:12px; white-space:normal; }
+[data-tickets] p > a[href^="mailto:"] { color:var(--acc); text-decoration:underline; text-underline-offset:2px; }

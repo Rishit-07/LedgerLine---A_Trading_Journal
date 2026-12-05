@@ -132,7 +132,9 @@
 }
 .ad-proof-button { display: block; width: 100%; border: 0; padding: 0; border-radius: 14px; background: transparent; cursor: zoom-in; }
 
-.ad-analytics-controls { justify-content: space-between; }
+.ad-analytics-controls { justify-content:space-between; gap:8px 16px; }
+.ad-analytics-controls [aria-pressed=true] { border-color:var(--acc); box-shadow:inset 0 0 0 1px var(--acc); }
+@media(pointer:coarse){.ad-analytics-controls .btn{min-height:44px}}
 .ad-analytics-status:empty { margin: 0; }
 .ad-analytics-meta { color: var(--sub); font-size: .875rem; }
 .ad-analytics-results { min-width: 0; }

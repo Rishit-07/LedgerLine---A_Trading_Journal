@@ -281,3 +281,9 @@
     color: #000;
   }
 }
+
+/* Reading links should not depend on color or a mouse hover to be recognized. */
+.legal-article a:not(.btn) {
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}

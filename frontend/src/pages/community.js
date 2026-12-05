@@ -22,8 +22,8 @@ function tabs(root, labels, onChange) {
 }
 export const people={
   title:'Community',description:'Find traders and connect over the way you trade.',
-  content:heading('people')+`<div class="community-tabs n-in" data-tabs></div><section class="community-body">
-    <div class="community-list-head"><label>Search traders<input type="search" class="n-in" data-search placeholder="Name or headline"></label><a class="btn btn-secondary" href="/portfolio">Edit my portfolio</a></div>
+  content:heading('people')+`<div class="community-tabs n-in" data-tabs role="group" aria-label="People views"></div><section class="community-body">
+    <div class="community-list-head"><label>Search traders<input type="search" class="n-in" data-search placeholder="Name or headline" autocomplete="off"></label><a class="btn btn-secondary" href="/portfolio">Edit my portfolio</a></div>
     <div class="community-grid" data-people></div><p role="status" data-feedback></p></section>`,
   async bind(page,{data,request,reload}) {
     const list=select(page,'[data-people]'),search=select(page,'[data-search]'),status=select(page,'[data-feedback]');

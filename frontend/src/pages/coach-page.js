@@ -286,7 +286,10 @@ export const coach = {
         button.append(node('span',chat.title,'coach-history-title'));
         button.type = 'button';
         if (chat.id === activeId) button.setAttribute('aria-current', 'true');
-        button.addEventListener('click', () => void open(chat.id));
+        button.addEventListener('click', (event) => {
+          void open(chat.id);
+          if (event.detail === 0) history.querySelector('[aria-current="true"]')?.focus({ preventScroll:true });
+        });
         return button;
       }));
       if (!ordered.length) history.append(node('p', 'No past chats.'));

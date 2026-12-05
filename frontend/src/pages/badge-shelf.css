@@ -7,7 +7,7 @@
 .badge-columns header p,.badge-category small,.bd-tile small { font-size:13px; font-weight:600; color:var(--mut); }
 [data-badge-total] { color:var(--acc); }
 .badge-filters { display:flex; flex-wrap:wrap; gap:8px; }
-.badge-filters [aria-pressed=true] { color:var(--acc); box-shadow:inset 6px 6px 12px var(--sd),inset -6px -6px 12px var(--sl); }
+.badge-filters [aria-pressed=true] { color:var(--acc); border-color:var(--acc); box-shadow:var(--surface-inset); }
 .badge-category { margin:26px 0; }
 .badge-category h3 { display:inline-block; font-size:17px; margin-right:12px; }
 .badge-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:12px; }

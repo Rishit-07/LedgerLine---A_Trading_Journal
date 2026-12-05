@@ -18,14 +18,14 @@
 .pf-panel [hidden] { display:none!important; }
 .pf-segment { padding:5px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; border-radius:20px; }
 .pf-segment button { min-height:48px; padding:8px 5px; color:var(--mut); border-radius:16px; background:transparent; white-space:normal; font-size:13px; font-weight:700; }
-.pf-segment button[aria-pressed=true] { background:var(--bg); color:var(--acc); box-shadow:var(--surface-raised); }
+.pf-segment button[aria-pressed=true] { background:var(--bg); color:var(--acc); box-shadow:var(--surface-raised), inset 0 0 0 1px var(--acc); }
 .pf-note { padding:13px 16px; border-radius:16px; margin:16px 0 0; color:var(--sub); font-size:13px; font-weight:600; line-height:1.55; }
 [data-pf-save-visibility] { margin-top:14px; }
 .pf-profile-form { gap:16px; }
 .pf-profile-form label,.pf-field-label { display:grid; gap:8px; color:var(--mut); font-size:12px; font-weight:700; }
 .pf-field-label { margin-bottom:8px; }
 .pf-profile-form :is(input,textarea),.pf-saved-link { border:0; border-radius:18px; padding:14px 17px; color:var(--ink); font-size:15px; line-height:1.5; }
-.workspace-content .pf-profile-form :is(input,textarea) { border:0; border-radius:18px; padding:14px 17px; min-height:50px; font:500 15px/1.5 var(--font-sans); }
+.workspace-content .pf-profile-form :is(input,textarea) { border:1px solid var(--field-border); border-radius:18px; padding:14px 17px; min-height:50px; font:500 15px/1.5 var(--font-sans); }
 .pf-saved-link { color:var(--sub); font-size:13px; overflow-wrap:anywhere; }
 .pf-market-list,.pf-qr-colors { display:flex; gap:8px; flex-wrap:wrap; }
 .pf-market-list span { padding:8px 12px; border-radius:13px; color:var(--acc); font-size:12px; font-weight:700; }
@@ -34,7 +34,8 @@
 .pf-section-form button { margin-top:16px; }
 .pf-design-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-top:4px; }
 .pf-design-grid .pf-design-choice { display:grid; align-content:start; position:relative; gap:4px; padding:14px; border-radius:22px; cursor:pointer; color:var(--ink); }
-.pf-design-choice:has(input:checked) { box-shadow:var(--surface-inset); }
+.pf-design-grid .pf-design-choice { border:1px solid var(--track); }
+.pf-design-choice:has(input:checked) { border-color:var(--acc); box-shadow:var(--surface-inset); }
 .pf-design-choice:has(input:checked) strong,.pf-qr-colors [aria-pressed=true] { color:var(--acc); }
 .pf-design-choice input { position:absolute; opacity:0; }
 .pf-editor :focus-visible { outline:3px solid var(--acc); outline-offset:2px; }

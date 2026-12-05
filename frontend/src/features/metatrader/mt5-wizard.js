@@ -41,7 +41,8 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   download.href = '/metatrader/LedgerlineMT5.mq5';
   download.download = 'LedgerlineMT5.mq5';
   const install = numberedStep(1, 'Install the bridge',
-    node('p', 'In MT5 desktop, choose File → Open Data Folder. Save the source to MQL5/Experts, open it in MetaEditor and press F7 to compile. Then attach LedgerlineMT5 to any chart from Navigator → Expert Advisors.'),
+    node('p', 'In MT5 desktop, go to File → Open Data Folder. Save the download in MQL5/Experts.'),
+    node('p', 'Open the file in MetaEditor and press F7 to compile. Back in MT5, attach LedgerlineMT5 to any chart from Navigator → Expert Advisors.'),
     download);
 
   const address = node('code', bridgeOrigin, 'mt-code');
