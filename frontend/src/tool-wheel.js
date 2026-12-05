@@ -1,4 +1,4 @@
-export function initToolWheel(root = document.querySelector('.ac-wheel')) {
+export function initToolWheel(root = document.querySelector('.ac-wheel'), { classicMotion = false } = {}) {
   if (!root || root.hasAttribute('data-ac-mounted')) return;
   const cards = Array.from(root.querySelectorAll('.ac-card'));
   const pivot = root.querySelector('.ac-pivot');
@@ -79,6 +79,7 @@ export function initToolWheel(root = document.querySelector('.ac-wheel')) {
     if (!st.intro) {
       nearest = st.ang.reduce((best, angle, i) => Math.abs(angle) < Math.abs(st.ang[best]) ? i : best, 0);
     }
+    if (classicMotion && !st.intro) show(nearest);
     for (let i = 0; i < N; i++) {
       cards[i].style.transform = 'rotate(' + st.ang[i].toFixed(3) + 'deg) translateY(-800px)';
       cards[i].style.zIndex = String(N - Math.abs(i - nearest));
@@ -132,7 +133,7 @@ export function initToolWheel(root = document.querySelector('.ac-wheel')) {
     if (st.intro) finishIntro();
     if (dest === st.active) return;
     st.active = dest;
-    show(dest);
+    if (!classicMotion || reduced.matches || !visible) show(dest);
     if (reduced.matches) settle();
     else {
       moving = true;
@@ -159,16 +160,17 @@ export function initToolWheel(root = document.querySelector('.ac-wheel')) {
   if (reduced.matches) finishIntro();
   else pivot.classList.add('ac-pre');
   if ('IntersectionObserver' in window) {
+    const fanThreshold = classicMotion ? Math.min(.35, (innerHeight / Math.max(1, root.getBoundingClientRect().height)) * .8) : 0;
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible) {
-        start();
+        if (entry.intersectionRatio >= fanThreshold) start();
         schedule();
       } else if (frame) {
         cancelAnimationFrame(frame);
         frame = 0;
       }
-    }, { threshold: [0, .18] });
+    }, { threshold: [0, fanThreshold || .18] });
     observer.observe(root);
   } else start();
   reduced.addEventListener?.('change', () => {

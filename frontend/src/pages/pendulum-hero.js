@@ -44,6 +44,14 @@ export function mountPendulumHero(landing, openBook) {
     previousPendulumMarker.setAttribute('aria-label', 'Trade Book');
   }
 
+  // Let the cord wipe the backdrop while the text gets its own reveal track
+  // above the enlarged pendulum weight.
+  for (const layer of stage.querySelectorAll('.pd-layer')) {
+    const copy = document.createElement('div');
+    copy.className = 'pd-opening-copy';
+    copy.append(...layer.childNodes);
+    layer.append(copy);
+  }
   stage.insertAdjacentHTML('beforeend', '<div class="pd-opening-cord" aria-hidden="true"></div>');
   stage.insertAdjacentHTML('afterend', `<div class="pd-opening-controls">
     <button type="button" class="btn btn-secondary" data-pd-pause data-no-icon>Pause swing</button>

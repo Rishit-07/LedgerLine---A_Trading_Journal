@@ -11,6 +11,6 @@ export function initClassicLanding(landing, { bindPendulum = true } = {}) {
   initMotion(scroller);
   if (bindPendulum) initPendulum();
   initSectionRail();
-  initToolWheel();
+  initToolWheel(landing.querySelector(".ac-wheel"), { classicMotion: !bindPendulum });
   return scroller;
 }

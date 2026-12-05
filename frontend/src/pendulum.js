@@ -47,12 +47,12 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     pivotX = w / 2;
     rope = Math.min(h * 0.74, h - S * 0.9, (w - S * Math.SQRT2) / 2) - S / 2;
     arcScale = 1;
-    if (portraitOpening?.matches) {
-      S = clamp(w * .31, 96, 232);
-      const sideReach = Math.max(1, (w - S) / 2 - 12);
-      const reach = Math.max(h * .42, sideReach + S * .12);
+    if (openingCord) {
+      S = Math.min(h * .28, portraitOpening?.matches ? clamp(w * .41, 112, 325) : clamp(w * .23, 124, 260));
+      const reach = h * .735;
+      const sideReach = Math.max(1, Math.min((w - S) / 2 - 12, reach * .58));
       rope = reach - S / 2;
-      // A longer cord on tall screens, with the same timing and no clipped weight.
+      // Keep the weight below the headline without changing the spring timing.
       arcScale = Math.min(1, sideReach / (reach * Math.sin(LIMIT)));
     }
   }
@@ -67,8 +67,16 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   function wipe() {
     const angle = visibleAngle();
     const x = pivotX + h * Math.tan(angle);
-    layerA.style.clipPath = `polygon(0px 0px, ${pivotX}px 0px, ${x}px ${h}px, 0px ${h}px)`;
-    layerQ.style.clipPath = `polygon(${pivotX}px 0px, ${w}px 0px, ${w}px ${h}px, ${x}px ${h}px)`;
+    if (openingCord) {
+      stage.style.setProperty('--opening-seam', x + 'px');
+      // The words can each be fully readable at a turning point even though
+      // the longer cord crosses behind their band much closer to the pivot.
+      const wordSeam = clamp(.5 + .58 * Math.sin(theta) / Math.sin(.85), 0, 1);
+      stage.style.setProperty('--opening-word-seam', (wordSeam * 100) + '%');
+    } else {
+      layerA.style.clipPath = `polygon(0px 0px, ${pivotX}px 0px, ${x}px ${h}px, 0px ${h}px)`;
+      layerQ.style.clipPath = `polygon(${pivotX}px 0px, ${w}px 0px, ${w}px ${h}px, ${x}px ${h}px)`;
+    }
     const p = tileAt(angle);
     grab.style.transform = `translate(${p.x - S / 2}px, ${p.y - S / 2}px)` + (upright ? '' : ` rotate(${theta}rad)`);
     grab.style.width = grab.style.height = S + 'px';
