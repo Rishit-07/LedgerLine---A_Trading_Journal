@@ -8,12 +8,18 @@ export function workflowArcProgress(top, navBottom, height) {
 }
 
 export function workflowCardPose(index, progress) {
-  const offset = index - progress;
-  const distance = Math.min(2, Math.abs(offset));
+  const offset = Math.max(-2, Math.min(2, index - progress));
+  const distance = Math.abs(offset);
+  const angle = Math.tanh(offset * .9);
+  const light = Math.max(0, 1 - distance) ** 1.4;
   return {
-    yaw: -offset * 30 / (1 + distance * .41),
-    height: distance * distance * 7,
-    depth: 16 - distance * 19,
-    scale: 1 - distance * .055
+    x: angle * 41.5, // percent of the stage, not of the card
+    yaw: -angle * 45,
+    roll: -angle * 3.2,
+    height: distance ** 1.35 * 13 - light * 9,
+    depth: 37 - distance * 63,
+    scale: 1.02 - distance * .112,
+    light,
+    layer: 10 - Math.round(distance * 4),
   };
 }

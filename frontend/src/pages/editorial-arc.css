@@ -1,27 +1,50 @@
-/* The three interactive cards form a shallow arc around the selected step.
-   Their hit areas stay flat; the paper faces are the only rotating elements. */
+/* Actual buttons travel on the same path as their paper faces. No scroll lock,
+   duplicated controls, or WebGL scene is needed for the carousel. */
 .ed-work .ed-work-arc {
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,28px);
-  border:0;margin-inline:auto;max-width:1120px;padding:7px 0 29px;
-  perspective:1100px;transform-style:preserve-3d;
+  position:relative;display:block;container-type:inline-size;
+  height:clamp(180px,27vw,330px);max-width:1120px;margin:0 auto;
+  border:0;perspective:980px;overflow:clip;
+  background:radial-gradient(ellipse at 50% 47%,#3157d8 0,transparent 70%);
+  touch-action:pan-y pinch-zoom;
+}
+.ed-work .ed-work-arc::before {
+  content:"";position:absolute;left:9%;right:9%;top:52%;height:34%;
+  border:1px solid #8eaffd52;border-top:0;border-radius:50%;pointer-events:none;
 }
 #landing.ed-landing .ed-work-arc button[role="tab"] {
-  position:relative;min-width:0;min-height:0;text-align:left;padding:0;
-  border:0;background:transparent;transform-style:preserve-3d;
+  position:absolute;left:50%;top:46%;width:35%;min-width:0;min-height:0;
+  text-align:left;padding:0;border:0;background:transparent;transform-origin:center;
+  z-index:var(--ed-arc-layer,1);
+  transform:translate(-50%,-50%)
+    translate3d(calc(var(--ed-arc-x,0) * 1cqw),var(--ed-arc-drop,0px),var(--ed-arc-depth,0px))
+    rotateY(var(--ed-arc-yaw,0deg)) rotateZ(var(--ed-arc-roll,0deg)) scale(var(--ed-arc-scale,1));
+}
+@media (prefers-reduced-motion:no-preference) {
+  #landing.ed-landing .ed-work-arc.ed-arc-manual button[role="tab"] {
+    transition:transform .63s cubic-bezier(.19,.74,.23,1);
+  }
+  .ed-work-arc.ed-arc-manual .ed-arc-face::before {
+    transition:opacity .56s cubic-bezier(.19,.74,.23,1);
+  }
 }
 .ed-work-arc button .ed-arc-face {
   box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;
   display:grid;grid-template-rows:auto minmax(26px,1fr) auto auto;align-content:end;
-  min-height:clamp(108px,18vw,226px);margin:0;
-  padding:clamp(8px,2.1vw,28px);gap:5px;
-  color:#f2f6ff;background:linear-gradient(150deg,#3156cd,#172d85);
-  border:1px solid #a3bbff;border-radius:clamp(10px,1.4vw,19px);
-  box-shadow:0 13px 29px #0919584a;
-  transform:translate3d(0,var(--ed-arc-drop,0px),var(--ed-arc-depth,0px)) rotateY(var(--ed-arc-yaw,0deg)) scale(var(--ed-arc-scale,1));
-  backface-visibility:hidden;
+  min-height:clamp(106px,17.5vw,219px);margin:0;
+  padding:clamp(9px,2vw,26px);gap:5px;
+  color:#f3f7ff;background:linear-gradient(145deg,#2b47a2,#11225c 72%);
+  border:1px solid #88a8fe;border-radius:clamp(10px,1.5vw,21px);
+  box-shadow:0 17px 30px #0b174d72,inset 0 1px 0 #d1e0ff48;
 }
-.ed-work-arc button[aria-selected="true"] .ed-arc-face {
-  background:linear-gradient(155deg,#f8fbff,#d9e6ff);color:#122c80;border-color:#f8fbff;
+.ed-work-arc button .ed-arc-face::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(135deg,#6288f9 0,#375bd1 40%,#192e83 80%);
+  opacity:var(--ed-arc-light,0);
+}
+.ed-work-arc button .ed-arc-face::after {
+  content:"";position:absolute;inset:0 auto 0 0;width:4px;
+  background:linear-gradient(180deg,#b8ceff,transparent 80%);
+  opacity:calc(.18 + var(--ed-arc-light,0) * .6);
 }
 .ed-work-arc button .ed-arc-kicker,
 .ed-work-arc button .ed-arc-detail { font:600 clamp(8px,1vw,12px)/1.15 var(--font-mono);margin:0;letter-spacing:.02em; }
@@ -29,7 +52,7 @@
 .ed-work-arc button .ed-arc-figure {
   align-self:center;justify-self:end;display:block;width:min(61%,124px);height:clamp(20px,4.5vw,57px);
   background:repeating-linear-gradient(to bottom,currentColor 0 1px,transparent 1px 20%);
-  margin:0;opacity:.57;
+  margin:0;opacity:.64;
 }
 .ed-work-arc button .ed-arc-figure-plan { clip-path:polygon(28% 0,100% 0,100% 100%,0 100%); }
 .ed-work-arc button .ed-arc-figure-log {
@@ -39,17 +62,27 @@
 .ed-work-arc button .ed-arc-figure-review {
   background:currentColor;clip-path:polygon(0 84%,22% 57%,40% 69%,63% 32%,76% 39%,100% 5%,100% 12%,76% 46%,63% 39%,40% 76%,22% 64%,0 91%);
 }
-#landing.ed-landing .ed-work-arc [role="tab"]:focus-visible { outline:2px solid white;outline-offset:5px; }
+#landing.ed-landing .ed-work-arc [role="tab"]:focus-visible { outline:2px solid white;outline-offset:4px;border-radius:14px; }
 .ed-work .ed-card-track { min-block-size:370px; }
 @media (max-width:840px) {
   .ed-work .ed-card-track { min-block-size:485px; }
 }
 @media (max-width:540px) {
-  .ed-work .ed-work-arc { perspective:700px;gap:7px;padding-bottom:23px; }
+  .ed-work .ed-work-arc { perspective:650px;height:185px; }
+  #landing.ed-landing .ed-work-arc button[role="tab"] { width:41%; }
   .ed-work .ed-card-track { min-block-size:500px; }
   .ed-work-arc button .ed-arc-detail { overflow-wrap:anywhere;min-height:2.3em;font-size:8px; }
-  .ed-work-arc button .ed-arc-face { padding-inline:8px; }
+  .ed-work-arc button .ed-arc-face { padding-inline:9px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .ed-work-arc button .ed-arc-face { transform:none; }
+  .ed-work .ed-work-arc {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+    height:auto;padding:9px 0;overflow:visible;background:none;
+  }
+  .ed-work .ed-work-arc::before { display:none; }
+  #landing.ed-landing .ed-work-arc button[role="tab"] {
+    position:relative;top:auto;left:auto;width:auto;transform:none;
+  }
+  .ed-work-arc button:not([aria-selected="true"]) .ed-arc-face::before { opacity:0; }
+  .ed-work-arc button[aria-selected="true"] .ed-arc-face::before { opacity:1; }
 }

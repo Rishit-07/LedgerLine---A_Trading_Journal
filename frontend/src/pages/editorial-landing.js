@@ -129,23 +129,28 @@ export function mountEditorialLanding(landing) {
   const counter = main.querySelector('.ed-card-count');
   const arc = main.querySelector('.ed-work-arc');
   const rail = main.querySelector('.ed-card-rail');
-  const faces = tabs.map(tab => tab.querySelector('.ed-arc-face'));
   let cardIndex = 0, arrival, manual = false, lastArc = NaN;
   const drawArc = progress => {
     if (progress === lastArc) return;
     lastArc = progress;
-    faces.forEach((face, index) => {
+    tabs.forEach((tab, index) => {
       const pose = workflowCardPose(index, progress);
-      face.style.setProperty('--ed-arc-yaw', pose.yaw.toFixed(2) + 'deg');
-      face.style.setProperty('--ed-arc-drop', pose.height.toFixed(2) + 'px');
-      face.style.setProperty('--ed-arc-depth', pose.depth.toFixed(2) + 'px');
-      face.style.setProperty('--ed-arc-scale', pose.scale.toFixed(3));
+      tab.style.setProperty('--ed-arc-x', pose.x.toFixed(3));
+      tab.style.setProperty('--ed-arc-yaw', pose.yaw.toFixed(2) + 'deg');
+      tab.style.setProperty('--ed-arc-roll', pose.roll.toFixed(2) + 'deg');
+      tab.style.setProperty('--ed-arc-drop', pose.height.toFixed(2) + 'px');
+      tab.style.setProperty('--ed-arc-depth', pose.depth.toFixed(2) + 'px');
+      tab.style.setProperty('--ed-arc-scale', pose.scale.toFixed(3));
+      tab.style.setProperty('--ed-arc-light', pose.light.toFixed(3));
+      tab.style.setProperty('--ed-arc-layer', pose.layer);
     });
   };
+  drawArc(0);
   const activate = (tab, direction, fromScroll = false) => {
     const index = tabs.indexOf(tab);
     if (!fromScroll) {
       manual = true;
+      arc.classList.add('ed-arc-manual');
       counter.setAttribute('aria-live', 'polite');
       drawArc(index);
     }
@@ -162,8 +167,8 @@ export function mountEditorialLanding(landing) {
     counter.textContent = String(index+1).padStart(2,'0')+' / '+String(tabs.length).padStart(2,'0');
     const demo = main.querySelector('#' + tab.getAttribute('aria-controls') + ' .ed-demo');
     if (!fromScroll && !motion.matches && typeof demo.animate === 'function') arrival = demo.animate(
-      [{ transform:`perspective(900px) translateX(${dir*92}px) rotateY(${dir*-16}deg) scale(.92)`, opacity:.34 },
-       { transform:`perspective(900px) translateX(${dir*-5}px) rotateY(${dir*1.3}deg) scale(1.005)`, opacity:1, offset:.76 },
+      [{ transform:`perspective(900px) translateX(${dir*24}px) rotateY(${dir*-7}deg) scale(.97)`, opacity:.75 },
+       { transform:`perspective(900px) translateX(${dir*-2}px) rotateY(${dir*1.3}deg) scale(1.005)`, opacity:1, offset:.76 },
        { transform:'none', opacity:1 }], { duration:610,easing:'cubic-bezier(.2,.78,.28,1)' });
   };
   const advance = (delta) => activate(tabs[(cardIndex+delta+tabs.length)%tabs.length],delta);
@@ -243,7 +248,8 @@ export function mountEditorialLanding(landing) {
     const isEditing = arc.contains(focus) || track.contains(focus) || rail.contains(focus);
     if (!motion.matches && !manual && !isEditing) {
       const arcProgress = workflowArcProgress(arcRect.top, viewport.top, viewport.height);
-      counter.setAttribute('aria-live', 'off');
+      arc.classList.remove('ed-arc-manual');
+      if (counter.getAttribute('aria-live') !== 'off') counter.setAttribute('aria-live', 'off');
       drawArc(arcProgress);
       activate(tabs[Math.round(arcProgress)], undefined, true);
     }

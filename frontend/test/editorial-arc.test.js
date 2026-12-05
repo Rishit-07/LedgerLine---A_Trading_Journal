@@ -12,9 +12,16 @@ test('workflow arc follows entry scroll and remains bounded', () => {
 });
 
 test('the focused card faces forward and side cards turn in opposite directions', () => {
-  assert.deepEqual(workflowCardPose(1,1),{yaw:-0,height:0,depth:16,scale:1});
+  const lead = workflowCardPose(1,1);
+  assert.equal(lead.x,0);
+  assert.equal(Math.abs(lead.yaw),0);
+  assert.equal(lead.light,1);
   const left=workflowCardPose(0,1),right=workflowCardPose(2,1);
   assert.equal(left.yaw,-right.yaw);
   assert.ok(left.depth<workflowCardPose(1,1).depth);
   assert.equal(left.scale,right.scale);
+  assert.equal(left.x,-right.x);
+  assert.ok(Math.abs(left.x)>23);
+  assert.ok(workflowCardPose(0,0).depth>workflowCardPose(0,1.5).depth);
+  assert.ok(workflowCardPose(2,1).x>workflowCardPose(2,1.7).x);
 });
