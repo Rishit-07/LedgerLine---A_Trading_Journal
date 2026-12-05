@@ -36,7 +36,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   showAnswer(0);
   if (motion.matches && !pause) { root.classList.add('pd-still'); return; }
 
-  let w = 0, h = 0, S = 110, pivotX = 0, rope = 0, arcScale = 1;
+  let w = 0, h = 0, S = 110, pivotX = 0, pivotY = 0, rope = 0, arcScale = 1;
   let theta = -1.15, omega = 0, grabbed = false;
   const samples = [];
   let visible = false, frame = 0, last = 0, render = null, paused = false;
@@ -45,21 +45,31 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     w = stage.clientWidth; h = stage.clientHeight;
     S = clamp(w * 0.13, 84, 150);
     pivotX = w / 2;
+    pivotY = 0;
     rope = Math.min(h * 0.74, h - S * 0.9, (w - S * Math.SQRT2) / 2) - S / 2;
     arcScale = 1;
     if (openingCord) {
       S = Math.min(h * .23, portraitOpening?.matches ? clamp(w * .345, 104, 275) : clamp(w * .19, 114, 230));
-      const reach = h * .86;
+      const floor = h * .86;
       const safeTop = h * .60 + S / 2;
-      const lowerArc = Math.sqrt(Math.max(0, reach ** 2 - safeTop ** 2));
-      const sideReach = Math.max(1, Math.min((w - S) / 2 - 12, lowerArc));
+      let reach = floor;
+      const edge = (w - S) / 2 - 12;
+      if (w >= 1000 && w / h >= 1.35) {
+        // Move the pivot above the visible stage on wide screens. A longer
+        // cord gives the same vertical clearance but reaches much farther.
+        const drop = Math.max(1, floor - safeTop);
+        const desiredSide = (w - S) / 2 - Math.max(40, w * .065);
+        reach = Math.max(floor, (desiredSide ** 2 + drop ** 2) / (2 * drop));
+        pivotY = floor - reach;
+      }
+      const lowerArc = Math.sqrt(Math.max(0, reach ** 2 - (safeTop - pivotY) ** 2));
+      const sideReach = Math.max(1, Math.min(edge, lowerArc));
       rope = reach - S / 2;
-      // Use the wider lower arc without clipping an edge or crossing the headline.
       arcScale = Math.min(1, sideReach / (reach * Math.sin(LIMIT)));
     }
   }
   const visibleAngle = () => arcScale === 1 ? theta : Math.asin(Math.sin(theta) * arcScale);
-  const tileAt = (t) => ({ x: pivotX + (rope + S / 2) * Math.sin(t), y: (rope + S / 2) * Math.cos(t) });
+  const tileAt = (t) => ({ x: pivotX + (rope + S / 2) * Math.sin(t), y: pivotY + (rope + S / 2) * Math.cos(t) });
   const local = (e) => {
     const r = stage.getBoundingClientRect();
     const k = r.width / w || 1;
@@ -68,9 +78,10 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
 
   function wipe() {
     const angle = visibleAngle();
-    const x = pivotX + h * Math.tan(angle);
+    const x = pivotX + (h - pivotY) * Math.tan(angle);
     if (openingCord) {
       stage.style.setProperty('--opening-seam', x + 'px');
+      stage.style.setProperty('--opening-seam-top', (pivotX - pivotY * Math.tan(angle)) + 'px');
       // The words can each be fully readable at a turning point even though
       // the longer cord crosses behind their band much closer to the pivot.
       const wordSeam = clamp(.5 + .58 * Math.sin(theta) / Math.sin(.85), 0, 1);
@@ -83,6 +94,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     grab.style.transform = `translate(${p.x - S / 2}px, ${p.y - S / 2}px)` + (upright ? '' : ` rotate(${theta}rad)`);
     grab.style.width = grab.style.height = S + 'px';
     if (openingCord) {
+      openingCord.style.setProperty('--opening-pivot', pivotY + 'px');
       openingCord.style.setProperty('--opening-rope', (upright ? rope + S / 2 : rope) + 'px');
       openingCord.style.setProperty('--opening-angle', -angle + 'rad');
     }
@@ -113,7 +125,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   grab.addEventListener('pointermove', (e) => {
     if (!grabbed) return;
     const p = local(e);
-    const angle = Math.atan2(p.x - pivotX, Math.max(8, p.y));
+    const angle = Math.atan2(p.x - pivotX, Math.max(8, p.y - pivotY));
     theta = arcScale === 1 ? clamp(angle, -LIMIT, LIMIT)
       : Math.asin(clamp(Math.sin(angle) / arcScale, -Math.sin(LIMIT), Math.sin(LIMIT)));
     samples.push({ t: performance.now(), theta });
@@ -194,7 +206,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     loading = true;
     try {
       const mod = await import('./pendulum-3d.js');
-      render = mod.createTile({ canvas, stage, upright, getGeometry: () => ({ w, h, S, pivotX, rope }) });
+      render = mod.createTile({ canvas, stage, upright, getGeometry: () => ({ w, h, S, pivotX, pivotY, rope }) });
       render(visibleAngle(), omega);
       root.classList.add('pd-3d');
       canvas.addEventListener('webglcontextlost', () => {

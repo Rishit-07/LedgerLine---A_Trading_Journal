@@ -66,7 +66,7 @@ export function createTile({ canvas, stage, upright = false, getGeometry }) {
     if (sized !== g.w + 'x' + g.h) resize();
     const reach = g.rope + g.S / 2;
     const sin = Math.sin(theta), cos = Math.cos(theta);
-    const tx = g.pivotX + reach * sin, ty = reach * cos;
+    const tx = g.pivotX + reach * sin, ty = g.pivotY + reach * cos;
     tile.scale.set(g.S, g.S, g.S);
     tile.position.set(tx - g.w / 2, g.h / 2 - ty, 0);
     if (!upright) {
@@ -76,7 +76,7 @@ export function createTile({ canvas, stage, upright = false, getGeometry }) {
     }
     // Join the upright tile from behind its face at every angle.
     const len = upright ? reach : g.rope;
-    const mx = g.pivotX + (len / 2) * sin, my = (len / 2) * cos;
+    const mx = g.pivotX + (len / 2) * sin, my = g.pivotY + (len / 2) * cos;
     cord.scale.set(2.5, len, 1);
     cord.position.set(mx - g.w / 2, g.h / 2 - my, -1);
     cord.rotation.z = theta;

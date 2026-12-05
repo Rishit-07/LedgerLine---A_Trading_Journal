@@ -46,11 +46,11 @@
 #landing .pd-opening .pd-a { color:var(--opening-answer); }
 #landing .pd-opening .pd-q::before {
   background:radial-gradient(ellipse at 48% 45%,var(--opening-control),var(--opening-q) 72%);
-  clip-path:polygon(50% 0,100% 0,100% 100%,var(--opening-seam,0px) 100%);
+  clip-path:polygon(var(--opening-seam-top,50%) 0,100% 0,100% 100%,var(--opening-seam,0px) 100%);
 }
 #landing .pd-opening .pd-a::before {
   background:radial-gradient(ellipse at 51% 48%,color-mix(in srgb,var(--opening-q) 56%,var(--opening-a)),var(--opening-a) 79%);
-  clip-path:polygon(0 0,50% 0,var(--opening-seam,0px) 100%,0 100%);
+  clip-path:polygon(0 0,var(--opening-seam-top,50%) 0,var(--opening-seam,0px) 100%,0 100%);
 }
 #landing .pd-opening .pd-opening-copy {
   position:absolute;
@@ -78,7 +78,7 @@
 #landing .pd-opening .pd-opening-cord {
   position:absolute;
   left:50%;
-  top:0;
+  top:var(--opening-pivot,0px);
   width:2px;
   height:var(--opening-rope,0px);
   background:currentColor;
