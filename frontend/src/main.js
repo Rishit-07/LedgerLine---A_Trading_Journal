@@ -30,6 +30,7 @@ import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
 import { resolveLandingVariant } from './pages/landing-variant.js';
 import { mountEditorialLanding, mountNotebookHero } from './pages/editorial-landing.js';
+import { mountThreeToneHero } from './pages/three-tone-hero.js';
 
 initControls();
 initFilePickers();
@@ -94,7 +95,9 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
 } else if (path === '/') {
   const variant = resolveLandingVariant(location.search);
   const editorial = variant === 'editorial' && mountEditorialLanding(landing);
-  if (variant === 'notebook') mountNotebookHero(landing);
+  const experiment = variant === 'notebook' && new URLSearchParams(location.search).get('hero') === 'three-tone'
+    && mountThreeToneHero(landing);
+  if (variant === 'notebook' && !experiment) mountNotebookHero(landing);
   if (editorial) {
     themeToggle = landing.querySelector('[data-action="toggleTheme"]');
     setTheme(root.classList.contains('dark'));
@@ -137,7 +140,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   }
   if (!editorial) {
     let smoothScroll;
-    if (variant !== 'notebook' || new URLSearchParams(location.search).get('intro') !== '0') {
+    if (!experiment && (variant !== 'notebook' || new URLSearchParams(location.search).get('intro') !== '0')) {
       initLetterPortal(landing, { scrollTo(target, options) {
         if (smoothScroll) smoothScroll.scrollTo(target, options);
         else window.scrollTo({top:target,behavior:'instant'});

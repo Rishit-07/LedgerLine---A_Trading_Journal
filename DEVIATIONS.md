@@ -281,3 +281,4 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Public landing
 - The default homepage uses the notebook hero over the original landing sections. It uses crisp paper and deep navy instead of the original warm cream and gray; this does not change the signed-in workspace or either landing preview.
+- Separate three-tone hero preview (branch only, `/?hero=three-tone`): the oversized cloth journal and bold white type sit on a cobalt field, with a midnight theme alternative. The standard homepage and lower sections are unchanged.
