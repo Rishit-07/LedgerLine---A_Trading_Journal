@@ -159,8 +159,23 @@ export function mentorTools(root, { request, readOnly, studentId }) {
         reviewBrief.append(visible);
         if (queue.children.length) reviewBrief.append(compose(`Show ${queue.children.length} more`, queue));
       }
+      const checkin = section('Needs a check-in');
+      try {
+        const sd = await request(tp + '?view=students', 'GET');
+        const quiet = sd.frozen ? [] : (sd.nudge ?? []).filter((n) => n.id);
+        if (!quiet.length) checkin.append(empty(sd.banner?.seen ? 'Everyone who shares is on track.' : 'Nobody is sharing progress yet.'));
+        else {
+          const q = el('ul', 'mt-flow-list');
+          for (const n of quiet.slice(0, 3)) {
+            const row = el('li', 'mt-flow-row'); const copy = el('div'); copy.append(el('strong', '', n.name), el('p', 'mt-note', n.reason));
+            const go = btn('View progress', 'btn-secondary', () => { studentId = n.id; void show('Students'); });
+            go.setAttribute('aria-label', 'View progress for ' + n.name); row.append(copy, go); q.append(row);
+          }
+          checkin.append(q);
+        }
+      } catch { checkin.append(empty('Progress is unavailable right now.')); }
       const brief = el('div', 'mt-week-brief');
-      brief.append(sessionBrief, reviewBrief);
+      brief.append(sessionBrief, reviewBrief, checkin);
       page.append(el('h4', 'mt-workflow-title', 'Cohort at a glance'), brief);
     }
     page.append(wrap);
