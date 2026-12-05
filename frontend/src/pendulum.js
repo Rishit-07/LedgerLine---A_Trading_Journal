@@ -173,7 +173,8 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   if (pause) {
     pause.addEventListener('click', () => {
       paused = !paused;
-      pause.textContent = paused ? 'Resume swing' : 'Pause swing';
+      pause.textContent = openingCord ? (paused ? 'Resume pendulum motion' : 'Pause pendulum motion')
+        : (paused ? 'Resume swing' : 'Pause swing');
       syncReading();
       if (paused) stop();
       else if (visible) { void loadThree(); start(); }

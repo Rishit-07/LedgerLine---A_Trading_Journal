@@ -286,3 +286,5 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - The original wordmark intro reveals a full-screen powder-blue Q&A pendulum, followed by the Trade Book. The pendulum weight stays upright on its swing; the original questions and the pause-and-read controls remain. The signed-in dashboard is unchanged. The prior homepage remains available with `?hero=notebook`.
 
 - After the Pendulum and Trade Book, the homepage uses the original landing design, scroll animations and responsive behavior. Current authentication, pricing and legal links remain connected. The upright pendulum swings beneath its headlines. The Tool Wheel uses the original delayed fan-out and changes its caption as each card reaches the center.
+
+- The live landing uses chapter-sized, readable type and exhibits without changing the classic motions. The Trade Book shares the chapter backdrop, has a longer two-sided page turn, and the pendulum shows a single scroll cue with a keyboard-accessible pause.

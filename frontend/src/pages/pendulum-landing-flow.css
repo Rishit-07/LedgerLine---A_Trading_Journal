@@ -1,14 +1,14 @@
-/* Keep the current Trade Book and wordmark colors. The chapters below the
-   Trade Book use the original landing palette, layout and animation. */
+/* The Trade Book shares the classic chapter backdrop. The wordmark and
+   navigation keep their original cutover colors. */
 .ll-pendulum-home {
   --chapter-size:calc(100svh / var(--ui-zoom,1) - var(--notebook-nav-height,66px));
 }
-#landing.ll-pendulum-home :is(#trade-book,.letter-cover,.lp-top) {
+#landing.ll-pendulum-home :is(.letter-cover,.lp-top) {
   --bg:#fcfcff;
   --ink:#101827;
   --sub:#37465c;
 }
-.dark #landing.ll-pendulum-home :is(#trade-book,.letter-cover,.lp-top) {
+.dark #landing.ll-pendulum-home :is(.letter-cover,.lp-top) {
   --bg:#0e1420;
   --ink:#f3f6ff;
   --sub:#c0ccee;
@@ -19,7 +19,7 @@
 
 @media (max-width:900px), (aspect-ratio < 1/1) {
   #landing.ll-pendulum-home #trade-book .ed-hero-sheet { min-block-size:var(--chapter-size); }
-  #landing.ll-pendulum-home #trade-book::after { height:clamp(106px,22svh,270px); }
+  #landing.ll-pendulum-home #trade-book::after { height:clamp(178px,36svh,470px); }
   #landing.ll-pendulum-home #trade-book .ed-hero-composition {
     grid-template-columns:minmax(0,1fr); text-align:center; align-content:center;
   }
@@ -32,7 +32,7 @@
   #landing.ll-pendulum-home #trade-book .ed-hero-actions { justify-content:center; }
   #landing.ll-pendulum-home #trade-book .ed-hero-composition .ed-stage { height:clamp(245px,44vw,690px); }
   #landing.ll-pendulum-home #trade-book .ed-hero-composition .ed-object {
-    left:50%; width:clamp(156px,37vw,485px);
+    left:50%; width:clamp(163px,43vw,505px);
   }
 }
 

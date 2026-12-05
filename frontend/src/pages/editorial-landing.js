@@ -398,10 +398,12 @@ function bindNotebookPointer(hero, motion) {
 }
 
 function paintNotebook(sheet, progress) {
-  const pose = notebookPose(progress);
+  const longTurn = Boolean(sheet.closest('#trade-book'));
+  const pose = notebookPose(progress, { longTurn });
+  if (longTurn) sheet.toggleAttribute('data-book-cover-open', pose.cover < -100);
   const vars = {'--ed-open':pose.cover+'deg','--ed-leaf':pose.leaf+'deg','--ed-book-shift':pose.shift+'%',
     '--ed-book-pitch':pose.pitch+'deg','--ed-book-roll':pose.roll+'deg','--ed-type-alpha':pose.type,
-    '--ed-paper-turn':pose.paper,'--ed-open-shade':pose.shadow};
+    '--ed-paper-turn':pose.paper,'--ed-open-shade':pose.shadow,'--ed-leaf-lift':pose.leafLift+'px'};
   for (const [key,value] of Object.entries(vars)) sheet.style.setProperty(key,value);
 }
 

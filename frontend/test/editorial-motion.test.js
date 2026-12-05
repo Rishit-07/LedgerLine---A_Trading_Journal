@@ -38,3 +38,12 @@ test('the scroll scene holds, moves with scroll in both directions, and settles'
     assert.ok(Math.abs(p(middle) - .5) < 1e-10);
   }
 });
+
+test('the public Trade Book turns its page before releasing the scroll stage', () => {
+  const read = p => notebookPose(p, { longTurn: true });
+  assert.equal(Math.abs(read(.55).leaf), 0);
+  assert.ok(read(.7).leaf < 0 && read(.7).leaf > -90);
+  assert.ok(read(.7).leafLift > 4);
+  assert.equal(read(.9).leaf, -146);
+  assert.equal(read(1).leaf, -146);
+});

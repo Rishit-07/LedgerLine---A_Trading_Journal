@@ -44,7 +44,7 @@ export function initMotion(scroller) {
     const words = all('.lp-sw');
     if (!notebook) followSection('#lp-mf', (progress) => {
       words.forEach((word, index) => {
-        word.style.opacity = (index + 1) / words.length <= progress * 1.12 + 0.02 ? 1 : 0.14;
+        word.style.opacity = (index + 1) / words.length <= progress * 1.12 + 0.02 ? 1 : pendulumOpening ? .42 : .14;
       });
     });
 

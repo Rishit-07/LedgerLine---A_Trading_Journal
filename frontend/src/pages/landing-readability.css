@@ -1,0 +1,110 @@
+/* Scale the public landing view without touching workspace components or
+   replacing the original animation/layout. */
+#landing.ll-pendulum-home {
+  --landing-reading:clamp(16px,calc(14px + .49vw),22px);
+  --landing-detail:clamp(14px,calc(12px + .4vw),19px);
+  --landing-heading:clamp(38px,5.05vw,83px);
+  --landing-gutter:clamp(22px,4.35vw,78px);
+}
+#landing.ll-pendulum-home #main-content > :is(.lp-sec,#faq) {
+  padding-inline:var(--landing-gutter) !important;
+}
+#landing.ll-pendulum-home :is(.lp-eh,#faq h2) { font-size:var(--landing-heading); }
+#landing.ll-pendulum-home .lp-lab { font-size:var(--landing-detail); }
+#landing.ll-pendulum-home :is(.lp-sub,.lp-pricing-lede,.ac-desc,.lp-step > div > div:last-child,
+  .lp-tile > div:last-child,#privacy .lp-grid > div > div:last-child,#lp-st .lp-num + div) {
+  font-size:var(--landing-reading) !important;
+}
+#landing.ll-pendulum-home :is(.lp-step > div > div:first-child,#score .n-out .lp-rv > div:first-child,
+  #score .n-out .lp-rv > div:last-child) { font-size:var(--landing-detail) !important; }
+#landing.ll-pendulum-home #main-content :is(.lp-sec,.lp-ft) .btn {
+  min-height:44px; font-size:var(--landing-detail);
+}
+#landing.ll-pendulum-home #lp-mf > div { padding-inline:var(--landing-gutter); }
+#landing.ll-pendulum-home #lp-mf > div > :last-child {
+  font-size:clamp(39px,7.2vw,121px) !important; max-inline-size:19ch !important; line-height:1.04 !important;
+  text-wrap:balance;
+}
+#landing.ll-pendulum-home #lp-mf .lp-sw { opacity:.42; }
+#landing.ll-pendulum-home #lp-mf .lp-sw.g {
+  color:color-mix(in srgb,var(--acc) 80%,var(--ink));
+}
+#landing.ll-pendulum-home #lp-hz .lp-hzp > :nth-child(2) { min-inline-size:0; }
+#landing.ll-pendulum-home #lp-hz .lp-hzp > :nth-child(2) > :nth-child(3) {
+  font-size:clamp(24px,3.1vw,44px) !important;
+}
+#landing.ll-pendulum-home #lp-hz .lp-hzp > :nth-child(2) > :nth-child(4) {
+  font-size:var(--landing-reading) !important;
+}
+#landing.ll-pendulum-home #lp-hz .lp-hzc {
+  flex:none; inline-size:clamp(270px,34vw,540px) !important; max-inline-size:100%;
+}
+#landing.ll-pendulum-home #lp-hz .lp-hzc > :is(.n-mono,.n-in) { font-size:var(--landing-detail) !important; }
+
+#landing.ll-pendulum-home .ac-wheel {
+  --read-wheel-card-w:clamp(234px,19.9vw,302px);
+  --read-wheel-card-h:clamp(340px,29vw,420px);
+}
+#landing.ll-pendulum-home .ac-wheel .ac-card {
+  inline-size:var(--read-wheel-card-w); block-size:var(--read-wheel-card-h);
+  left:calc(var(--read-wheel-card-w) / -2); bottom:calc(var(--read-wheel-card-h) / -2);
+}
+#landing.ll-pendulum-home .ac-label { width:min(580px,90%); }
+#landing.ll-pendulum-home :is(.ac-cname,.ac-name) { font-size:var(--landing-reading); }
+#landing.ll-pendulum-home :is(.ac-cdesc,.ac-ctop,.ac-open) { font-size:var(--landing-detail); }
+#landing.ll-pendulum-home .ac-well { height:clamp(142px,12vw,198px); }
+#landing.ll-pendulum-home .ac-open { min-block-size:40px; }
+
+#landing.ll-pendulum-home .landing-split > div { min-inline-size:0; }
+#landing.ll-pendulum-home .lp-dev {
+  inline-size:min(100%,730px) !important; padding:clamp(16px,2vw,34px);
+}
+#landing.ll-pendulum-home :is(.lp-dev .lp-dots,.lp-dev > .n-in > div:last-child) {
+  font-size:var(--landing-detail) !important;
+}
+#landing.ll-pendulum-home .lp-grid { margin-block-start:clamp(30px,4.5vw,72px); }
+#landing.ll-pendulum-home .lp-tile { padding:clamp(19px,2.5vw,39px); }
+#landing.ll-pendulum-home .lp-num { font-size:clamp(51px,6.3vw,124px); white-space:nowrap; }
+
+#landing.ll-pendulum-home .lp-plans { max-inline-size:1320px; }
+#landing.ll-pendulum-home .lp-plan h3 { font-size:clamp(25px,2.45vw,38px); }
+#landing.ll-pendulum-home .lp-plan :is(ul,.lp-plan-blurb,.lp-plan-note,.lp-per),
+#landing.ll-pendulum-home :is(.lp-pricing-foot,#signin > :last-child) { font-size:var(--landing-detail) !important; }
+#landing.ll-pendulum-home #faq .lp-faq button { font-size:clamp(19px,2.05vw,32px); }
+#landing.ll-pendulum-home #faq .lp-faq [id^="answer-"] { font-size:var(--landing-reading) !important; }
+#landing.ll-pendulum-home .lp-ft :is(.lp-footer-links a,.lp-footer-links button) { font-size:var(--landing-detail); }
+#landing.ll-pendulum-home .lp-ft > div > div:nth-child(2) > :first-child { font-size:var(--landing-detail) !important; }
+
+#landing.ll-pendulum-home #trade-book { background:var(--bg); }
+#landing.ll-pendulum-home #trade-book .ed-hero-ledger :is(strong,p) { font-size:var(--landing-reading); }
+#landing.ll-pendulum-home #trade-book .ed-hero-copy > p { font-size:clamp(17px,2.1vw,29px); }
+#landing.ll-pendulum-home #trade-book .ed-flip-leaf { transform:translateZ(calc(2px + var(--ed-leaf-lift,0px))) rotateY(var(--ed-leaf,0deg)); }
+/* A flattened 3D layer (notably on mobile) otherwise paints the back of the
+   hard cover over the turned page. Switch order only once the cover is clear. */
+#landing.ll-pendulum-home #trade-book [data-book-cover-open] .ed-hard-cover { z-index:0; }
+#landing.ll-pendulum-home #trade-book [data-book-cover-open] .ed-flip-leaf { z-index:2; }
+#landing.ll-pendulum-home #trade-book .ed-flip-leaf::after {
+  content:''; position:absolute; inset:0 0 0 auto; width:3px;
+  background:#c6ced9; transform-origin:100% 50%; transform:rotateY(90deg) translateX(1.5px);
+}
+@media (min-width:901px) and (min-aspect-ratio:1/1) {
+  #landing.ll-pendulum-home #trade-book::after { height:clamp(320px,61svh,597px); }
+  #landing.ll-pendulum-home #trade-book .ed-object { width:clamp(235px,min(31vw,45svh),450px); }
+}
+@media (max-width:900px) {
+  #landing.ll-pendulum-home .ac-wheel {
+    --read-wheel-card-w:clamp(184px,34vw,250px); --read-wheel-card-h:clamp(285px,39vw,340px);
+  }
+  #landing.ll-pendulum-home #lp-hz .lp-hzc { inline-size:min(100%,440px) !important; }
+  #landing.ll-pendulum-home .lp-plans { max-inline-size:740px; }
+  #landing.ll-pendulum-home .ac-desc { max-inline-size:32ch; }
+}
+@media (max-width:540px) {
+  #landing.ll-pendulum-home #trade-book .ed-hero-ledger :is(strong,p) { font-size:clamp(14px,3.6vw,18px); }
+  #landing.ll-pendulum-home .lp-num { font-size:clamp(35px,9.2vw,55px); }
+  #landing.ll-pendulum-home #faq .lp-faq button { gap:13px; padding-block:22px; }
+  #landing.ll-pendulum-home #faq .lp-faq [id^="answer-"] { padding-right:18px !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #landing.ll-pendulum-home #lp-mf .lp-sw { opacity:1; }
+}

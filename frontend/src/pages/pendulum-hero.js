@@ -2,6 +2,7 @@ import { initPendulum } from '../pendulum.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './pendulum-hero.css';
 import './pendulum-landing-flow.css';
+import './landing-readability.css';
 
 const down = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15m-5-5 5 5 5-5"/></svg>';
 
@@ -54,9 +55,9 @@ export function mountPendulumHero(landing, openBook) {
   }
   stage.insertAdjacentHTML('beforeend', '<div class="pd-opening-cord" aria-hidden="true"></div>');
   stage.insertAdjacentHTML('afterend', `<div class="pd-opening-controls">
-    <button type="button" class="btn btn-secondary" data-pd-pause data-no-icon>Pause swing</button>
+    <button type="button" class="btn btn-secondary pd-focus-pause" data-pd-pause data-no-icon>Pause pendulum motion</button>
     <button type="button" class="btn btn-secondary" data-pd-next data-no-icon hidden>Next question</button>
-    <a href="#trade-book" class="pd-open-book" data-no-icon>See the Trade Book ${down}</a>
+    <a href="#trade-book" class="pd-open-book" data-no-icon>Scroll down ${down}</a>
   </div>`);
   const pause = pendulum.querySelector('[data-pd-pause]');
   const next = pendulum.querySelector('[data-pd-next]');

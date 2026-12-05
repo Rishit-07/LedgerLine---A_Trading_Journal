@@ -2,13 +2,14 @@ export const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (a, b, p) => { const t = clamp01((p-a)/(b-a)); return t*t*(3-2*t); };
 
 // All poses come from one progress value, so upward scroll reverses the sequence.
-export function notebookPose(p) {
+export function notebookPose(p, { longTurn = false } = {}) {
   p = clamp01(p);
-  const cover = smooth(.07,.60,p), leaf = smooth(.67,.98,p);
+  const cover = smooth(.07,.60,p), leaf = longTurn ? smooth(.57,.88,p) : smooth(.67,.98,p);
   const handoff = smooth(.79,1,p);
   return {
     cover: -155*cover,
     leaf: -146*leaf,
+    leafLift: longTurn ? 6 * Math.sin(Math.PI * leaf) + 2 * leaf : 0,
     shift: 43*cover,
     pitch: -10 + 9*cover,
     roll: -12 + 11*cover,
