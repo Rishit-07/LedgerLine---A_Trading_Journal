@@ -1,0 +1,55 @@
+/* The three interactive cards form a shallow arc around the selected step.
+   Their hit areas stay flat; the paper faces are the only rotating elements. */
+.ed-work .ed-work-arc {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,28px);
+  border:0;margin-inline:auto;max-width:1120px;padding:7px 0 29px;
+  perspective:1100px;transform-style:preserve-3d;
+}
+#landing.ed-landing .ed-work-arc button[role="tab"] {
+  position:relative;min-width:0;min-height:0;text-align:left;padding:0;
+  border:0;background:transparent;transform-style:preserve-3d;
+}
+.ed-work-arc button .ed-arc-face {
+  box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;
+  display:grid;grid-template-rows:auto minmax(26px,1fr) auto auto;align-content:end;
+  min-height:clamp(108px,18vw,226px);margin:0;
+  padding:clamp(8px,2.1vw,28px);gap:5px;
+  color:#f2f6ff;background:linear-gradient(150deg,#3156cd,#172d85);
+  border:1px solid #a3bbff;border-radius:clamp(10px,1.4vw,19px);
+  box-shadow:0 13px 29px #0919584a;
+  transform:translate3d(0,var(--ed-arc-drop,0px),var(--ed-arc-depth,0px)) rotateY(var(--ed-arc-yaw,0deg)) scale(var(--ed-arc-scale,1));
+  backface-visibility:hidden;
+}
+.ed-work-arc button[aria-selected="true"] .ed-arc-face {
+  background:linear-gradient(155deg,#f8fbff,#d9e6ff);color:#122c80;border-color:#f8fbff;
+}
+.ed-work-arc button .ed-arc-kicker,
+.ed-work-arc button .ed-arc-detail { font:600 clamp(8px,1vw,12px)/1.15 var(--font-mono);margin:0;letter-spacing:.02em; }
+.ed-work-arc button .ed-arc-label { font:400 clamp(25px,5vw,65px)/.84 var(--ed-display);margin:0; }
+.ed-work-arc button .ed-arc-figure {
+  align-self:center;justify-self:end;display:block;width:min(61%,124px);height:clamp(20px,4.5vw,57px);
+  background:repeating-linear-gradient(to bottom,currentColor 0 1px,transparent 1px 20%);
+  margin:0;opacity:.57;
+}
+.ed-work-arc button .ed-arc-figure-plan { clip-path:polygon(28% 0,100% 0,100% 100%,0 100%); }
+.ed-work-arc button .ed-arc-figure-log {
+  background:repeating-linear-gradient(to right,currentColor 0 2px,transparent 2px 15%);
+  clip-path:polygon(0 62%,25% 32%,51% 48%,76% 14%,100% 0,100% 100%,0 100%);
+}
+.ed-work-arc button .ed-arc-figure-review {
+  background:currentColor;clip-path:polygon(0 84%,22% 57%,40% 69%,63% 32%,76% 39%,100% 5%,100% 12%,76% 46%,63% 39%,40% 76%,22% 64%,0 91%);
+}
+#landing.ed-landing .ed-work-arc [role="tab"]:focus-visible { outline:2px solid white;outline-offset:5px; }
+.ed-work .ed-card-track { min-block-size:370px; }
+@media (max-width:840px) {
+  .ed-work .ed-card-track { min-block-size:485px; }
+}
+@media (max-width:540px) {
+  .ed-work .ed-work-arc { perspective:700px;gap:7px;padding-bottom:23px; }
+  .ed-work .ed-card-track { min-block-size:500px; }
+  .ed-work-arc button .ed-arc-detail { overflow-wrap:anywhere;min-height:2.3em;font-size:8px; }
+  .ed-work-arc button .ed-arc-face { padding-inline:8px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ed-work-arc button .ed-arc-face { transform:none; }
+}

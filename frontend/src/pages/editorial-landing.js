@@ -2,6 +2,9 @@ import './editorial-landing.css';
 import './editorial-motion.css';
 import './editorial-exhibits.css';
 import './editorial-scroll.css';
+import './editorial-arc.css';
+import './editorial-hero-layout.css';
+import { workflowArcProgress, workflowCardPose } from './editorial-arc.js';
 import { notebookPose, bindEditorialExhibits, collectScrollScenes } from './editorial-motion.js';
 import { initPendulum } from '../pendulum.js';
 import { chapterMarkup, bindEditorialChapters } from './editorial-chapters.js';
@@ -38,8 +41,16 @@ function panel(chapter) {
 const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headline">
   <div class="ed-hero-sheet">
   <div class="ed-hero-top"><span>LEDGERLINE / THE TRADER’S NOTEBOOK</span><span>VOL. 01 / PROCESS</span></div>
-  <div class="ed-stage">
-    <h1 id="ed-headline"><span>Trade.</span><span>Review.</span></h1>
+  <div class="ed-hero-composition">
+    <div class="ed-hero-copy">
+      <h1 id="ed-headline"><span>Trade.</span> <span>Review.</span></h1>
+      <p>A trading journal for the decisions behind every trade.</p>
+      <div class="ed-hero-actions">
+        <a class="btn btn-primary ed-primary" href="/auth" data-account-path="/journal" data-public-account="Open your journal" data-no-icon><span data-account-label>Start your journal</span>${arrow}</a>
+        <a class="ed-inline" data-open-book href="#tools">Open the notebook ${arrow}</a>
+      </div>
+    </div>
+    <div class="ed-stage" aria-hidden="true">
     <div class="ed-object" aria-hidden="true"><div class="ed-book">
       <div class="ed-book-pages"></div>
       <div class="ed-real-page ed-real-base"><small>FIELD NOTES / 02</small><strong>Review.</strong><span class="ed-book-written">What worked?<br>What will I change?</span><span class="ed-page-folio">02</span></div>
@@ -55,9 +66,6 @@ const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headlin
       </div>
     </div></div>
   </div>
-  <div class="ed-hero-bottom"><p>A trading journal for the decisions behind every trade.</p><div>
-    <a class="btn btn-primary ed-primary" href="/auth" data-account-path="/journal" data-public-account="Open your journal" data-no-icon><span data-account-label>Start your journal</span>${arrow}</a>
-    <a class="ed-inline" data-open-book href="#tools">Open the notebook ${arrow}</a></div>
   </div>
   <div class="ed-turn-edge" aria-hidden="true"></div>
   </div>
@@ -66,7 +74,14 @@ const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headlin
   <span id="lp-hz" class="ed-anchor"></span>
   <div class="ed-section-line"><span>01 / THE WORKFLOW</span><span>PLAN · LOG · REVIEW</span></div>
   <h2 id="ed-work-title">Make the next trade more deliberate.</h2>
-  <div class="ed-tablist" role="tablist" aria-label="Journal workflow">${chapters.map(({key,name}, i)=>`<button type="button" id="ed-tab-${key}" role="tab" aria-controls="ed-panel-${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-no-icon><span aria-hidden="true">0${i+1}</span> ${name}</button>`).join('')}</div>
+  <div class="ed-tablist ed-work-arc" role="tablist" aria-label="Journal workflow">${chapters.map(({key,name,page}, i)=>`<button type="button" id="ed-tab-${key}" role="tab" aria-label="${name}" aria-controls="ed-panel-${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-no-icon>
+    <span class="ed-arc-face" aria-hidden="true">
+      <span class="ed-arc-kicker">0${i+1} / 03</span>
+      <span class="ed-arc-figure ed-arc-figure-${key}"></span>
+      <span class="ed-arc-label">${name}</span>
+      <span class="ed-arc-detail">${page}</span>
+    </span>
+  </button>`).join('')}</div>
   <div class="ed-card-track">${chapters.map(panel).join('')}</div>
   <div class="ed-card-rail" role="group" aria-label="Workflow cards">
     <button type="button" class="ed-card-step ed-card-prev" aria-label="Previous workflow card" data-no-icon>${arrow}</button>
@@ -112,10 +127,29 @@ export function mountEditorialLanding(landing) {
   const tabs = [...main.querySelectorAll('.ed-tablist [role=tab]')];
   const track = main.querySelector('.ed-card-track');
   const counter = main.querySelector('.ed-card-count');
-  let cardIndex = 0, arrival;
-  const activate = (tab, direction) => {
-    if (tab.getAttribute('aria-selected') === 'true') return;
+  const arc = main.querySelector('.ed-work-arc');
+  const rail = main.querySelector('.ed-card-rail');
+  const faces = tabs.map(tab => tab.querySelector('.ed-arc-face'));
+  let cardIndex = 0, arrival, manual = false, lastArc = NaN;
+  const drawArc = progress => {
+    if (progress === lastArc) return;
+    lastArc = progress;
+    faces.forEach((face, index) => {
+      const pose = workflowCardPose(index, progress);
+      face.style.setProperty('--ed-arc-yaw', pose.yaw.toFixed(2) + 'deg');
+      face.style.setProperty('--ed-arc-drop', pose.height.toFixed(2) + 'px');
+      face.style.setProperty('--ed-arc-depth', pose.depth.toFixed(2) + 'px');
+      face.style.setProperty('--ed-arc-scale', pose.scale.toFixed(3));
+    });
+  };
+  const activate = (tab, direction, fromScroll = false) => {
     const index = tabs.indexOf(tab);
+    if (!fromScroll) {
+      manual = true;
+      counter.setAttribute('aria-live', 'polite');
+      drawArc(index);
+    }
+    if (index === cardIndex) return;
     const dir = direction ?? Math.sign(index-cardIndex);
     cardIndex = index;
     arrival?.cancel();
@@ -127,7 +161,7 @@ export function mountEditorialLanding(landing) {
     }
     counter.textContent = String(index+1).padStart(2,'0')+' / '+String(tabs.length).padStart(2,'0');
     const demo = main.querySelector('#' + tab.getAttribute('aria-controls') + ' .ed-demo');
-    if (!motion.matches && typeof demo.animate === 'function') arrival = demo.animate(
+    if (!fromScroll && !motion.matches && typeof demo.animate === 'function') arrival = demo.animate(
       [{ transform:`perspective(900px) translateX(${dir*92}px) rotateY(${dir*-16}deg) scale(.92)`, opacity:.34 },
        { transform:`perspective(900px) translateX(${dir*-5}px) rotateY(${dir*1.3}deg) scale(1.005)`, opacity:1, offset:.76 },
        { transform:'none', opacity:1 }], { duration:610,easing:'cubic-bezier(.2,.78,.28,1)' });
@@ -199,8 +233,20 @@ export function mountEditorialLanding(landing) {
     const runway = Math.max(1, heroRect.height - sheet.getBoundingClientRect().height);
     // Read the section positions together before writing any scroll-linked styles.
     const drawScenes = scenes(viewport.top, viewport.height);
+    const arcRect = arc.getBoundingClientRect();
     const tops = new Map(sections.map(section => [section, section.getBoundingClientRect().top]));
     drawScenes();
+    // A click or touch remains in charge until this workflow leaves the viewport.
+    // Never replace a panel while one of its links or controls has focus.
+    if (flow.bottom <= viewport.top || flow.top >= viewport.bottom) manual = false;
+    const focus = document.activeElement;
+    const isEditing = arc.contains(focus) || track.contains(focus) || rail.contains(focus);
+    if (!motion.matches && !manual && !isEditing) {
+      const arcProgress = workflowArcProgress(arcRect.top, viewport.top, viewport.height);
+      counter.setAttribute('aria-live', 'off');
+      drawArc(arcProgress);
+      activate(tabs[Math.round(arcProgress)], undefined, true);
+    }
     hero.style.setProperty('--ed-nav-live', navRect.height+'px');
     // The intro owns the first scroll scene. Keep the book closed under its
     // lifting sheet so the underlying hero cannot pre-open and snap back.
