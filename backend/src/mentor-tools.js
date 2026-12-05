@@ -90,8 +90,8 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
       out.roster.push({ id: m.id, name: m.name, journal_days_30: s.journal_days_30, rules_followed_pct: typeof s.rules_followed_pct === 'number' ? s.rules_followed_pct : null });
       if (typeof s.rules_followed_pct === 'number') { rules += s.rules_followed_pct; rn++; }
       days += s.journal_days_30;
-      if (s.journal_days_30 < 3) out.nudge.push({ name: m.name, reason: `Journaled ${s.journal_days_30} of 30 days` });
-      else if (typeof s.rules_followed_pct === 'number' && s.rules_followed_pct < 60) out.nudge.push({ name: m.name, reason: `Rules kept on ${s.rules_followed_pct}%` });
+      if (s.journal_days_30 < 3) out.nudge.push({ id: m.id, name: m.name, reason: `Journaled ${s.journal_days_30} of 30 days` });
+      else if (typeof s.rules_followed_pct === 'number' && s.rules_followed_pct < 60) out.nudge.push({ id: m.id, name: m.name, reason: `Rules kept on ${s.rules_followed_pct}%` });
     }
     out.tiles = { avg_rules_pct: rn ? Math.round(rules / rn) : null, avg_journal_days: Math.round(days / sharing.length), needs_nudge: out.nudge.length };
     if (sharing.length >= 3) {
@@ -245,7 +245,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
           return send(response, 200, await students(space, uid));
         }
         if (view === 'student') return send(response, 200, await studentView(space, uid, String(url.searchParams.get('id') ?? '')));
-        if (view === 'roster') return send(response, 200, { students: (await pool.query("SELECT m.student_id, coalesce(p.display_name,'Student') name FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active' AND m.level1 ORDER BY m.joined_at", [space.id])).rows });
+        if (view === 'roster') return send(response, 200, { students: (await pool.query("SELECT m.id, m.student_id, coalesce(p.display_name,'Student') name FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active' AND m.level1 ORDER BY m.joined_at", [space.id])).rows });
         if (view === 'feedback') return send(response, 200, await feedback(space));
         if (view === 'audit') return send(response, 200, { items: (await pool.query('SELECT actor_id, action, target_id, detail, at FROM mentor_audit_log WHERE space_id=$1 ORDER BY at DESC LIMIT 100', [space.id])).rows });
         if (view === 'reports') return send(response, 200, { items: (await pool.query("SELECT category, severity, status, created_at FROM space_reports WHERE space_id=$1 AND side='student' ORDER BY created_at DESC LIMIT 50", [space.id])).rows });

@@ -1,4 +1,5 @@
 import { el, btn } from './ui.js';
+import { focusTarget } from './workflow.js';
 
 const section = (title, ...children) => {
   const box = el('section', 'mt-block'); box.append(el('h4', '', title), ...children); return box;
@@ -77,8 +78,9 @@ export function studentProgress(student) {
   wrap.append(detail); return wrap;
 }
 
-export function progressRoster(roster, request, initialId) {
+export function progressRoster(roster, request, initialId, openFeedback) {
   const box = section('Individual progress', el('p', 'mt-note', 'Pick a student to see the journal data they’ve chosen to share. Profile views are logged.'));
+  box.openStudent = () => {};
   if (!roster.length) {
     box.append(el('p', 'mt-note mt-empty', 'No students are sharing progress yet.')); return box;
   }
@@ -96,10 +98,18 @@ export function progressRoster(roster, request, initialId) {
     try {
       const data = await request('/api/mentorship?view=dashboard&' + new URLSearchParams({ id }), 'GET');
       if (current !== version) return;
-      result.replaceChildren(data.frozen ? el('p', 'mt-note', 'Progress is unavailable while this space is read-only.') : studentProgress(data.students?.find(s => s.id === id)));
+      const student = data.students?.find(s => s.id === id);
+      result.replaceChildren(data.frozen ? el('p', 'mt-note', 'Progress is unavailable while this space is read-only.') : studentProgress(student));
+      if (!data.frozen && student?.stats && typeof student.stats === 'object' && openFeedback) {
+        result.append(btn('Write feedback', 'btn-primary', () => openFeedback(id)));
+      }
     } catch {
       if (current === version) result.replaceChildren(el('p', 'mt-note', 'Could not load this student’s progress.'), btn('Try again', 'btn-secondary', load));
     }
+  };
+  box.openStudent = (id) => {
+    if (!roster.some(s => s.id === id)) return;
+    select.value = id; focusTarget(select); return load();
   };
   select.addEventListener('change', load);
   box.append(label, result);

@@ -1,3 +1,4 @@
+import { focusTarget, groupResources, studentNext } from './workflow.js';
 import { el, btn, field } from './ui.js';
 import { toast } from '../notifications/toast.js';
 import { dt, gcal, download } from './tools.js';
@@ -53,16 +54,18 @@ export function studentHome(root, { request, membership = {}, data = null, readO
     const heading = el('h3', 'sh-title'); heading.append(document.createTextNode(title + ' '), underline()); page.append(heading);
     if (d.read_only) page.append(el('p', 'n-in mt-banner', 'This space is read-only. You can read updates and cancel registrations, but not register, join or submit.'));
 
+    const attention = el('section', 'mt-week-brief sh-next'); attention.setAttribute('aria-label', 'Your next steps');
     const bar = el('div', 'sh-filters'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Show');
     const sections = el('div', 'sh-sections');
     for (const [key, label] of FILTERS) {
       const b = el('button', 'sh-filter', label); b.type = 'button'; b.setAttribute('aria-pressed', String(key === state.filter));
-      b.addEventListener('click', () => { state.filter = key; for (const x of bar.children) x.setAttribute('aria-pressed', String(x === b)); apply(); });
+      b.dataset.filter = key;
+      b.addEventListener('click', () => filterTo(key));
       bar.append(b);
     }
-    page.append(bar, sections);
+    page.append(attention, bar, sections);
 
-    // The next live session, as the big green card.
+    // Keep sessions that have recently started joinable.
     const next = d.sessions[0];
     const hero = el('section', 'sh-hero'); hero.dataset.kind = 'sessions';
     if (next) {
@@ -70,6 +73,7 @@ export function studentHome(root, { request, membership = {}, data = null, readO
       hero.append(sessionActions(next, d, locked));
     } else hero.append(pill('Weekly agenda', 'sh-pill-acc'), el('h4', '', d.agenda ? 'This week' : 'Nothing scheduled yet'), el('p', '', d.agenda?.body || 'When your mentor adds a session or an agenda it appears here.'));
     sections.append(hero);
+    if (next && d.agenda) sections.append(group('Weekly agenda', 'all', el('p', 'mt-prose', d.agenda.body)));
 
     if (d.welcome || d.rules || d.announcements.length) {
       const g = group('From your mentor', 'all');
@@ -85,14 +89,15 @@ export function studentHome(root, { request, membership = {}, data = null, readO
       sections.append(g);
     }
 
-    const work = group('My lessons', 'work');
+    const work = group('Assignments', 'work');
     if (!d.assignments.length) work.append(el('p', 'mt-note mt-empty', 'No assignments yet.'));
-    for (const a of d.assignments) work.append(assignmentRow(a, d, locked));
+    const assignmentTargets = new Map();
+    for (const a of d.assignments) { const row = assignmentRow(a, d, locked); assignmentTargets.set(a, row); work.append(row); }
     sections.append(work);
 
     const res = group('Resources', 'resources');
     if (!d.resources.length) res.append(el('p', 'mt-note mt-empty', 'No resources yet.'));
-    const folders = Map.groupBy ? Map.groupBy(d.resources, (r) => r.folder) : new Map();
+    const folders = groupResources(d.resources);
     for (const [folder, items] of folders) {
       for (const r of items) {
         let href = null; try { const u = new URL(r.url); if (u.protocol === 'https:') href = u.toString(); } catch { /* skip */ }
@@ -105,16 +110,40 @@ export function studentHome(root, { request, membership = {}, data = null, readO
 
     const fb = group('Feedback on your process', 'feedback');
     if (!d.feedback.length) fb.append(el('p', 'mt-note mt-empty', 'No feedback yet. Your mentor scores the process, never the outcome.'));
+    const feedbackTargets = new Map();
     for (const f of d.feedback) {
       const card = el('article', 'sh-feedback'); card.append(el('small', '', dt(f.created_at)));
       for (const [key, label] of SCALE) { const v = Number(f[key]); if (!Number.isFinite(v)) continue; const row = el('div', 'sh-meter'); const track = el('span', 'sh-track'); track.setAttribute('aria-hidden', 'true'); const fill = el('span', 'sh-fill'); fill.style.setProperty('--v', (v / 5 * 100) + '%'); track.append(fill); row.append(el('span', '', label), track, el('strong', '', v + ' / 5')); card.append(row); }
       if (f.note) card.append(el('p', 'mt-prose', f.note));
-      fb.append(card);
+      fb.append(card); feedbackTargets.set(f, card);
     }
     sections.append(fb);
 
+    const { nextAssignment, latestFeedback } = studentNext(d);
+    if (nextAssignment) {
+      const row = el('div', 'mt-block');
+      row.append(el('h4', '', 'Next assignment'), el('strong', '', nextAssignment.title), el('p', 'mt-note', nextAssignment.due_at ? 'Due ' + dt(nextAssignment.due_at) : 'No due date'));
+      row.append(btn('Open assignment', 'btn-secondary', () => {
+        filterTo('work');
+        const details = assignmentTargets.get(nextAssignment).querySelector('details');
+        details.open = true; focusTarget(details.querySelector('summary'));
+      }));
+      attention.append(row);
+    }
+    if (latestFeedback) {
+      const row = el('div', 'mt-block');
+      row.append(el('h4', '', 'Latest feedback'), el('p', 'mt-note', dt(latestFeedback.created_at)), btn('Read feedback', 'btn-secondary', () => { filterTo('feedback'); focusTarget(feedbackTargets.get(latestFeedback)); }));
+      attention.append(row);
+    }
+    attention.hidden = !attention.childElementCount;
+
     [...sections.children].forEach((s, i) => s.style.setProperty('--i', i));
     apply();
+    function filterTo(key) {
+      state.filter = key;
+      for (const b of bar.children) b.setAttribute('aria-pressed', String(b.dataset.filter === key));
+      apply();
+    }
     function apply() {
       for (const s of sections.children) { const kind = s.dataset.kind; s.hidden = !(state.filter === 'all' || kind === state.filter || (kind === 'all' && state.filter === 'all')); if (!s.hidden) { s.classList.remove('sh-in'); void s.offsetWidth; s.classList.add('sh-in'); } }
     }
@@ -145,7 +174,6 @@ export function studentHome(root, { request, membership = {}, data = null, readO
     const row = el('article', 'sh-row sh-assignment'); const main = el('div', 'sh-row-main');
     const head = el('div', 'sh-row-head'); head.append(el('strong', '', a.title), pill(status[0], status[1]));
     main.append(head, el('small', '', a.due_at ? 'Due ' + dt(a.due_at) : 'No due date'));
-    const track = el('span', 'sh-track'); track.setAttribute('aria-hidden', 'true'); const fill = el('span', 'sh-fill'); fill.style.setProperty('--v', (a.status === 'reviewed' ? 100 : a.status ? 60 : 8) + '%'); track.append(fill); main.append(track);
     const det = el('details', 'sh-details'); det.append(el('summary', '', a.status ? 'View' : 'Open'), el('p', 'mt-prose', a.body ?? ''));
     if (a.status === 'reviewed') det.append(el('p', 'n-in mt-banner', `Reviewed: ${a.review_note || 'done'}`));
     if (readOnlyView) { if (a.my_answer) det.append(el('p', 'mt-prose', 'Their answer: ' + a.my_answer)); }

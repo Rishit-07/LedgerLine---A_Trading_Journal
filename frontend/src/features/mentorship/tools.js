@@ -1,4 +1,5 @@
 import { el, btn, field, fail, connectTabs } from './ui.js';
+import { focusTarget, mentorWeek } from './workflow.js';
 import { progressRoster } from './progress.js';
 import { toast } from '../notifications/toast.js';
 
@@ -37,6 +38,7 @@ export function mentorTools(root, { request, readOnly, studentId }) {
   const names = ['Cohort', 'Students', 'Feedback', 'Admin']; let cur = 'Cohort';
   const tabs = el('div', 'mt-tabs mt-tools-tabs'); const body = stack();
   const bs = {}, panels = {}; let version = 0;
+  let feedbackMembership = '', feedbackRecipient = '';
   const post = async (payload, msg) => { const r = await request(tp, 'POST', payload); if (msg) toast(msg); return r; };
   const show = async (k) => {
     const current = ++version;
@@ -48,7 +50,7 @@ export function mentorTools(root, { request, readOnly, studentId }) {
     try {
       const content = await ({ Cohort: cohort, Students: students, Feedback: feedback, Admin: admin })[k]();
       if (current === version) { panel.replaceChildren(content); if (keepFocus && document.activeElement === document.body) panel.focus({ preventScroll: true }); }
-    } catch (e) { if (current === version) panel.replaceChildren(el('p', 'mt-msg', e.message)); }
+    } catch (e) { if (current === version) panel.replaceChildren(el('p', 'mt-msg', e.message), btn('Try again', 'btn-secondary', () => show(k))); }
   };
   const panelHasFocus = (name) => panels[name].contains(document.activeElement);
   for (const n of names) {
@@ -57,7 +59,7 @@ export function mentorTools(root, { request, readOnly, studentId }) {
   }
   const selectTab = connectTabs(tabs, bs, panels, 'tools', cur);
   tabs.setAttribute('aria-label', 'Mentor tools sections');
-  root.replaceChildren(el('h3', '', 'Mentor tools'), el('p', 'mt-note', 'Run your cohort, review progress, and give feedback.'), tabs, body);
+  root.replaceChildren(el('h3', '', 'Mentor tools'), el('p', 'mt-note', 'Prepare sessions, review student work, and send feedback.'), tabs, body);
   if (readOnly) root.insertBefore(el('p', 'mt-note', 'Your space is read-only, so you can look but not change anything.'), tabs);
   const again = () => show(cur);
   const form = (fields, label, build, msg) => {
@@ -68,7 +70,10 @@ export function mentorTools(root, { request, readOnly, studentId }) {
   };
 
   async function cohort() {
-    const d = await request(tp, 'GET'); const wrap = el('div'); wrap.className = 'mt-tool-grid';
+    const d = await request(tp, 'GET');
+    const page = stack(), wrap = el('div', 'mt-tool-grid');
+    const sessions = new Map(), reviews = new Map();
+    const { reviews: awaiting, nextSession } = mentorWeek(d);
     // Announcements
     const annField = field('Post to your space', area('Process only. No prices, entries or targets.'), true);
     const annBody = annField.querySelector('textarea'); const pinned = input('checkbox'); const sched = input('datetime-local');
@@ -85,25 +90,34 @@ export function mentorTools(root, { request, readOnly, studentId }) {
     const sess = list();
     for (const s of d.sessions) {
       const row = el('div', 'mt-row'); row.append(el('strong', '', s.title), el('p', 'mt-note', `${dt(s.starts_at)}. ${s.registered} registered${s.capacity ? ` of ${s.capacity} seats` : ''}, ${s.joined} joined`));
+      if (s.description) row.append(el('p', 'mt-prose', s.description));
       if (s.guests.length) row.append(el('p', 'mt-note', 'Registered: ' + s.guests.map((g) => g.name + (g.joined ? ' (joined)' : '')).join(', ')));
       const bt = el('div', 'btn-row'); const a = el('a', 'btn btn-secondary', 'Open link'); a.href = s.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; bt.append(a);
       bt.append(btn('Add to calendar file', 'btn-secondary', async () => download(await request(`${tp}?view=ics&id=${s.id}`, 'GET'))));
       if (!readOnly) bt.append(btn('Cancel session', 'btn-secondary', async () => { if (confirm('Cancel this session? Registered students lose their seat.')) { await post({ action: 'delete_session', id: s.id }); await again(); } }));
-      row.append(bt); sess.append(row);
+      row.append(bt); sess.append(row); sessions.set(s.id, row);
     }
     const sTitle = field('Title', input(), true), sWhen = field('Starts', input('datetime-local'), true), sLink = field('Meeting link (Meet, Teams, Zoom or Chat Space)', input('url', 'https://meet.google.com/abc-defg-hij'), true), sSeats = field('Seats (empty for no limit)', input('number')), sDesc = field('What will you cover', area());
     const meetBtn = el('a', 'btn btn-secondary', 'Create a Meet'); meetBtn.href = 'https://meet.new'; meetBtn.target = '_blank'; meetBtn.rel = 'noopener noreferrer';
     if (!d.sessions.length) sess.append(empty('No sessions scheduled.'));
+    const scheduleEditor = compose('Schedule a session', form([sTitle, sWhen, sLink, sSeats, sDesc], 'Schedule session', () => ({ action: 'session', title: sTitle.querySelector('input').value, starts_at: new Date(sWhen.querySelector('input').value).toISOString(), link: sLink.querySelector('input').value, capacity: sSeats.querySelector('input').value, description: sDesc.querySelector('textarea').value }), 'Session scheduled. Students were told.'), meetBtn, el('p', 'mt-note', 'Start an instant meeting and paste its link above.'));
     wrap.append(section('Live sessions', el('p', 'mt-note', 'Students register for a session. The link stays hidden until they have registered, and it opens 15 minutes before the start. You see who registered and who joined.'), sess,
-      ...(readOnly ? [] : [compose('Schedule a session', form([sTitle, sWhen, sLink, sSeats, sDesc], 'Schedule session', () => ({ action: 'session', title: sTitle.querySelector('input').value, starts_at: new Date(sWhen.querySelector('input').value).toISOString(), link: sLink.querySelector('input').value, capacity: sSeats.querySelector('input').value, description: sDesc.querySelector('textarea').value }), 'Session scheduled. Students were told.'), meetBtn, el('p', 'mt-note', 'Start an instant meeting and paste its link above.'))])));
+      ...(readOnly ? [] : [scheduleEditor])));
     // Assignments
     const asg = list();
     for (const a of d.assignments) {
       const row = el('div', 'mt-row'); row.append(el('strong', '', a.title), el('p', 'mt-note', a.due_at ? `Due ${dt(a.due_at)}` : 'No due date'));
       for (const sub of a.submissions) {
-        const sr = el('div'); sr.append(el('p', '', `${sub.name}: ${sub.body}`));
+        const sr = el('div', 'mt-review-submission'); sr.append(el('strong', '', sub.name), el('p', 'mt-prose', sub.body));
         if (sub.status === 'reviewed') sr.append(el('p', 'mt-note', `Reviewed: ${sub.review_note || 'done'}`));
-        else if (!readOnly) { const note = input('text', 'Your note'); sr.append(note, btn('Mark reviewed', 'btn-secondary', async () => { await post({ action: 'review', assignment_id: a.id, student_id: sub.student_id, note: note.value }, 'Reviewed. It counts as a journaling day for them.'); await again(); })); }
+        else if (!readOnly) {
+          const note = area('Give them one thing to work on next'); note.maxLength = 1000;
+          sr.append(field('Feedback for ' + sub.name, note), btn('Send review', 'btn-secondary', async () => {
+            await post({ action: 'review', assignment_id: a.id, student_id: sub.student_id, note: note.value }, 'Review sent. It counts as a journaling day for them.');
+            await again();
+          }));
+          reviews.set(sub, note);
+        }
         row.append(sr);
       }
       asg.append(row);
@@ -124,7 +138,33 @@ export function mentorTools(root, { request, readOnly, studentId }) {
     wrap.append(section('House rules',
       d.rules ? el('p', 'mt-prose', d.rules) : empty('No house rules yet.'),
       ...(readOnly ? [] : [compose('Edit rules and welcome message', form([ru, wm], 'Save rules', () => ({ action: 'rules', rules: ru.querySelector('textarea').value, welcome: wm.querySelector('textarea').value }), 'Rules saved.'))])));
-    return wrap;
+    if (!readOnly) {
+      const sessionBrief = nextSession
+        ? section('Next session', el('strong', '', nextSession.title), el('p', 'mt-note', `${dt(nextSession.starts_at)} · ${nextSession.registered}${nextSession.capacity ? ' / ' + nextSession.capacity : ''} registered`), btn('Open session details', 'btn-secondary', () => focusTarget(sessions.get(nextSession.id))))
+        : section('Next session', empty('No upcoming sessions.'), btn('Plan a session', 'btn-secondary', () => { scheduleEditor.open = true; focusTarget(sTitle.querySelector('input')); }));
+      const heading = awaiting.length ? `Work to review (${awaiting.length})` : 'Work to review';
+      const reviewBrief = section(heading);
+      if (!awaiting.length) reviewBrief.append(empty('You’re caught up on the submissions shown here.'));
+      else {
+        const queue = el('ul', 'mt-flow-list');
+        for (const { assignment, submission } of awaiting) {
+          const row = el('li', 'mt-flow-row');
+          const copy = el('div'); copy.append(el('strong', '', submission.name), el('p', 'mt-note', assignment.title));
+          const action = btn('Review', 'btn-secondary', () => focusTarget(reviews.get(submission)));
+          action.setAttribute('aria-label', `Review ${assignment.title} from ${submission.name}`);
+          row.append(copy, action); queue.append(row);
+        }
+        const visible = el('ul', 'mt-flow-list');
+        visible.append(...[...queue.children].slice(0, 3));
+        reviewBrief.append(visible);
+        if (queue.children.length) reviewBrief.append(compose(`Show ${queue.children.length} more`, queue));
+      }
+      const brief = el('div', 'mt-week-brief');
+      brief.append(sessionBrief, reviewBrief);
+      page.append(el('h4', 'mt-workflow-title', 'Cohort at a glance'), brief);
+    }
+    page.append(wrap);
+    return page;
   }
 
   async function students() {
@@ -134,8 +174,22 @@ export function mentorTools(root, { request, readOnly, studentId }) {
     if (d.frozen) { wrap.append(empty('Student progress is unavailable while this space is read-only.')); return wrap; }
     wrap.append(el('p', 'n-in mt-row', `You can see ${d.banner.seen} of ${d.banner.total} students. The rest chose not to share, or their Pro plan lapsed.`));
     if (d.tiles) wrap.append(stats([['Average rules kept', d.tiles.avg_rules_pct == null ? 'Not enough data' : d.tiles.avg_rules_pct + '%'], ['Average journal days (30 days)', d.tiles.avg_journal_days], ['Could use a check-in', d.tiles.needs_nudge]]));
-    wrap.append(progressRoster(d.roster ?? [], request, studentId));
-    if (d.nudge.length) wrap.append(section('Check in with these students', ...d.nudge.map((n) => el('p', 'mt-note', `${n.name}: ${n.reason}`))));
+    const individual = progressRoster(d.roster ?? [], request, studentId, (id) => {
+      feedbackMembership = id; feedbackRecipient = ''; return show('Feedback').then(() => focusTarget(panels.Feedback));
+    });
+    studentId = '';
+    if (d.nudge.length) {
+      const queue = el('ul', 'mt-flow-list');
+      for (const n of d.nudge) {
+        const row = el('li', 'mt-flow-row');
+        const copy = el('div'); copy.append(el('strong', '', n.name), el('p', 'mt-note', n.reason));
+        const action = btn('View progress', 'btn-secondary', () => individual.openStudent(n.id));
+        action.setAttribute('aria-label', 'View progress for ' + n.name);
+        row.append(copy); if (n.id) row.append(action); queue.append(row);
+      }
+      wrap.append(section('Students who could use a check-in', queue));
+    }
+    wrap.append(individual);
     if (d.heatmap.hidden) wrap.append(el('p', 'mt-note', 'The mistake heat map shows once 3 students share, so no one can be picked out.'));
     else {
       const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; const t = el('table', 'mt-table'); t.append(Object.assign(el('caption', '', 'Mistakes by tag and weekday, last 8 weeks')));
@@ -159,16 +213,26 @@ export function mentorTools(root, { request, readOnly, studentId }) {
   async function feedback() {
     const [d, dash] = await Promise.all([request(tp + '?view=feedback', 'GET'), request(tp + '?view=roster', 'GET')]);
     const wrap = el('div'); wrap.style.display = 'grid'; wrap.style.gap = '12px'; wrap.append(el('p', 'mt-note', d.scale));
-    const pick = el('select'); for (const s of dash.students) pick.append(new Option(s.name ?? 'Student', s.student_id));
+    const pick = el('select');
+    pick.append(new Option('Choose a student', ''));
+    for (const s of dash.students) pick.append(new Option(s.name ?? 'Student', s.student_id));
+    const requested = dash.students.find(s => s.id === feedbackMembership)?.student_id ?? feedbackRecipient;
+    pick.value = dash.students.some(s => s.student_id === requested) ? requested : '';
+    feedbackMembership = '';
+    pick.addEventListener('change', () => { feedbackRecipient = pick.value; });
     const keys = [['plan_quality', 'Plan quality'], ['risk_rules', 'Risk rules'], ['review_depth', 'Review depth'], ['consistency', 'Consistency']]; const ins = {};
-    const note = field('Note', area());
+    const note = field('Note the student will see', area('What went well? What should they do next?')); note.querySelector('textarea').maxLength = 1000;
     const fs = []; for (const [k, l] of keys) { ins[k] = input('number'); ins[k].min = 0; ins[k].max = 5; ins[k].value = 3; fs.push(field(l + ' (0 to 5)', ins[k])); }
-    if (!readOnly && pick.options.length) {
-      wrap.append(field('Choose a student for feedback or private notes', pick));
+    if (!readOnly && dash.students.length) {
+      wrap.append(field('Student', pick));
       const rubric = el('div', 'mt-rubric'); rubric.append(...fs);
-      wrap.append(section('Process rubric', rubric, note, btn('Send feedback', 'btn-primary', async () => { await post({ action: 'rubric', student_id: pick.value, note: note.querySelector('textarea').value, ...Object.fromEntries(keys.map(([k]) => [k, Number(ins[k].value)])) }, 'Feedback sent.'); await again(); })));
+      wrap.append(section('Process rubric', rubric, note, btn('Send feedback', 'btn-primary', async () => {
+        if (!pick.value) { toast('Choose a student first.'); pick.focus(); return; }
+        if (keys.some(([k]) => ins[k].value === '' || !ins[k].checkValidity())) { toast('Enter a whole number from 0 to 5 for each score.'); return; }
+        feedbackRecipient = pick.value;
+        await post({ action: 'rubric', student_id: pick.value, note: note.querySelector('textarea').value, ...Object.fromEntries(keys.map(([k]) => [k, Number(ins[k].value)])) }, 'Feedback sent.'); await again(); })));
     } else if (!readOnly) wrap.append(empty('Students appear here when they’re eligible for feedback.'));
-    const nb = field('Private note (only you see it)', area()); if (!readOnly && pick.options.length) { const sync = () => { nb.querySelector('textarea').value = d.notes.find((n) => n.student_id === pick.value)?.body ?? ''; }; pick.addEventListener('change', sync); sync(); wrap.append(section('Private notes', nb, btn('Save note', 'btn-secondary', async () => { await post({ action: 'note', student_id: pick.value, body: nb.querySelector('textarea').value }, 'Saved.'); await again(); }))); }
+    const nb = field('Private note (only you see it)', area()); if (!readOnly && dash.students.length) { const sync = () => { nb.querySelector('textarea').value = d.notes.find((n) => n.student_id === pick.value)?.body ?? ''; }; pick.addEventListener('change', sync); sync(); wrap.append(section('Private notes', nb, btn('Save note', 'btn-secondary', async () => { if (!pick.value) { toast('Choose a student first.'); pick.focus(); return; } feedbackRecipient = pick.value; await post({ action: 'note', student_id: pick.value, body: nb.querySelector('textarea').value }, 'Saved.'); await again(); }))); }
     const hist = list(); for (const r of d.rubrics.slice(0, 10)) hist.append(el('p', 'mt-note', `${r.name}: plan ${r.plan_quality}, risk ${r.risk_rules}, review ${r.review_depth}, consistency ${r.consistency} on ${dt(r.created_at)}`));
     if (!d.rubrics.length) hist.append(empty('No feedback sent yet.'));
     wrap.append(section('Recent feedback', hist));

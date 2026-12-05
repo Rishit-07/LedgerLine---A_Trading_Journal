@@ -30,7 +30,7 @@ export const mentorshipPage = {
   content: '<section class="n-out ws-card mt-overview" data-mt-head></section><div class="mt-view" data-mt-body></div>',
   bind(page, { data, request }) {
     let s = data;
-    let studentTab = '', mentorTab = 'space';
+    let studentTab = '', mentorTab = 'tools';
     const head = page.querySelector('[data-mt-head]');
     const body = page.querySelector('[data-mt-body]');
     const act = async (payload) => { const out = await request(path, 'POST', payload); s = out.state; render(); if (['choose_role','create_space'].includes(payload.action)) { const h = head.querySelector('h2'); h.tabIndex = -1; h.focus({ preventScroll: true }); } return out; };
@@ -81,8 +81,8 @@ export const mentorshipPage = {
         return article;
       };
       grid.append(
-        card({title:'Learn with a mentor',detail:'Get feedback on how you plan, follow your rules, and review your trades.',requirement:'Requires Pro and a mentor invite',steps:['Open a personal invite link','Review the rules and choose what to share','Get feedback on your process'],label:'Join a mentor',role:'student'}),
-        card({title:'Lead a mentor space',detail:'Guide a cohort through the habits you teach and see what students choose to share.',requirement:'Requires verification and the Mentor plan',steps:['Submit your teaching experience','Activate the Mentor plan after approval','Create your space and invite students'],label:'Become a mentor',role:'mentor'}),
+        card({title:'Learn with a mentor',detail:'Join live sessions, practice with assignments, and get feedback on your trading process.',requirement:'Requires Pro and a mentor invite',steps:['Open a personal invite link','Review the rules and choose what to share','Get feedback on your process'],label:'Join a mentor',role:'student'}),
+        card({title:'Lead a mentor space',detail:'Run sessions, review assignments, and coach from the progress students choose to share.',requirement:'Requires verification and the Mentor plan',steps:['Submit your teaching experience','Activate the Mentor plan after approval','Create your space and invite students'],label:'Become a mentor',role:'mentor'}),
       );
       section.append(grid, el('p', 'mt-privacy-note', 'Your journal stays yours. Mentors only see the information you choose to share.'));
       return section;
@@ -168,7 +168,7 @@ export const mentorshipPage = {
       if (!s.checklist.space) { wrap.append(checklist()); return wrap; }
       if (s.space.status !== 'active') wrap.append(el('p', 'n-in mt-row', s.space.status === 'closing' ? `Your space is closed to new members and read-only until ${when(s.space.closing_until)}.` : 'Your mentor plan is not active, so your space is read-only. Members keep their journals.'));
       const tabs = el('div', 'mt-tabs'); tabs.setAttribute('role', 'tablist');
-      const panels = { space: el('section', 'n-out ws-card mt-card'), members: el('section', 'n-out ws-card mt-card'), profile: el('section', 'n-out ws-card mt-card'), tools: el('section', 'n-out ws-card mt-card') };
+      const panels = { tools: el('section', 'n-out ws-card mt-card'), members: el('section', 'n-out ws-card mt-card'), space: el('section', 'n-out ws-card mt-card'), profile: el('section', 'n-out ws-card mt-card') };
       const openProgress = (studentId) => {
         const out = panels[cur]; cur = mentorTab = 'tools'; selectTab(cur); swapPanels(out, panels.tools);
         mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active', studentId });
@@ -177,12 +177,12 @@ export const mentorshipPage = {
       const labels = { space: 'My space', members: 'Members', profile: 'My profile', tools: 'Mentor tools' }; let cur = mentorTab; const bs = {};
       for (const k of Object.keys(panels)) {
         const b = el('button', 'btn btn-secondary', labels[k]); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(k === cur));
-        b.addEventListener('click', async () => { if (k === cur) return; const out = panels[cur]; cur = mentorTab = k; selectTab(cur); swapPanels(out, panels[k]); if (k === 'members') await members(panels.members, openProgress); if (k === 'profile') profileTab(panels.profile); if (k === 'tools') mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active' }); });
+        b.addEventListener('click', async () => { if (k === cur) return; const out = panels[cur]; cur = mentorTab = k; selectTab(cur); swapPanels(out, panels[k]); if (k === 'space' && !panels.space.childElementCount) void space(panels.space); if (k === 'members') await members(panels.members, openProgress); if (k === 'profile') profileTab(panels.profile); if (k === 'tools') mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active' }); });
         bs[k] = b; tabs.append(b); panels[k].hidden = k !== cur;
       }
       const selectTab = connectTabs(tabs, bs, panels, 'mentor', cur);
-      wrap.append(tabs, panels.space, panels.members, panels.profile, panels.tools);
-      void space(panels.space);
+      wrap.append(tabs, ...Object.values(panels));
+      if (cur === 'space') void space(panels.space);
       if (cur === 'profile') profileTab(panels.profile);
       if (cur === 'members') void members(panels.members, openProgress);
       if (cur === 'tools') mentorTools(panels.tools, { request, readOnly: s.space.status !== 'active' });
@@ -206,7 +206,7 @@ export const mentorshipPage = {
       const link = (text, href, primary) => { const a = el('a', 'btn ' + (primary ? 'btn-primary' : 'btn-secondary'), text); a.href = href; return a; };
       const status = s.verification;
       step(1, c.verified, 'Get verified', status === 'pending' ? 'Your application is in review. Check its status on the application page.' : status === 'rejected' ? 'Your last application was not approved. You can read the reason and reapply after 14 days.' : 'We check this once, by hand, before you can create a space.', link(status === 'none' || status === 'draft' ? 'Start verification' : 'Open application', '/mentor-verification', !c.verified));
-      step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Your mentor plan unlocks your space and every mentor tool. Students never pay to join you.' : 'Unlocks after you are verified.', c.verified ? planLink('View Mentor plan', 'mentor') : null);
+      step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Run live sessions, review assignments and use student progress charts when students choose to share. Students need LedgerLine Pro to join.' : 'Unlocks after you are verified.', c.verified ? planLink('View Mentor plan', 'mentor') : null);
       const third = step(3, c.space, 'Create your space', c.verified && c.plan ? 'You lead it, you approve how students join, and you see how each student grows.' : 'Unlocks after steps 1 and 2.');
       if (c.verified && c.plan) {
         const form = el('form', 'ws-form'); form.noValidate = true; form.classList.add('mt-create-form');

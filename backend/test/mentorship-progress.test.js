@@ -47,6 +47,7 @@ test('published mentor work reaches students without exposing private data, and 
       CREATE TABLE user_profile(user_id text,display_name text);
       CREATE TABLE space_links(id uuid,space_id uuid,label text,created_at timestamptz);
       CREATE TABLE notification_prefs(user_id text,kind text,in_app bool);
+      CREATE TABLE streak_days(user_id text,day date,kind text,PRIMARY KEY(user_id,day));
       CREATE TABLE student_rollups(student_id text,data jsonb,computed_at timestamptz);
       CREATE TABLE mentor_view_audit(space_id uuid, mentor_id text, student_id text, what text, at timestamptz DEFAULT now());
       INSERT INTO ledgerline_accounts VALUES ('reader'),('paused'),('lapsed'),('queued'),('someone-else');
@@ -60,7 +61,7 @@ test('published mentor work reaches students without exposing private data, and 
       INSERT INTO notification_prefs SELECT firebase_uid, 'spaces', false FROM ledgerline_accounts;
     `);
     await db.exec(await readFile(new URL('../../database/migrations/032_mentor_tools.sql', import.meta.url), 'utf8'));
-    await db.query('INSERT INTO student_rollups VALUES($1,$2,now())',['reader',{key:'1',stats:fixtureStats}]);
+    await db.query('INSERT INTO student_rollups VALUES($1,$2,now())',['reader',{key:'1v2',stats:fixtureStats}]);
     const args = {authenticate:async req=>({uid:req.uid}),plans,now:()=>now};
     const api = createMentorToolsApi(db,args);
     const post = async (payload) => assert.equal((await call(api,'mentor','/api/mentor-tools',payload)).status,200);
@@ -71,6 +72,14 @@ test('published mentor work reaches students without exposing private data, and 
     await post({action:'resource',folder:'Checklists',title:'The close checklist',url:'https://example.com/checklist'});
     await post({action:'session',title:'Friday review',starts_at:'2026-12-04T10:00:00Z',link:'https://meet.google.com/abc-defg-hij'});
     await post({action:'assignment',title:'Review a trade',body:'Explain your exit.'});
+    const cohort = (await call(api,'mentor','/api/mentor-tools')).body;
+    const assignmentId = cohort.assignments[0].id;
+    const submission = await call(api,'reader','/api/mentor-tools',{action:'submit',assignment_id:assignmentId,body:'My planned exit.'});
+    assert.equal(submission.status,200);
+    const pending = (await call(api,'mentor','/api/mentor-tools')).body.assignments[0].submissions[0];
+    assert.equal(pending.status,'submitted');
+    await post({action:'review',assignment_id:assignmentId,student_id:'reader',note:'Write the exit rule before entry.'});
+    assert.equal((await call(api,'mentor','/api/mentor-tools')).body.assignments[0].submissions[0].status,'reviewed');
     await post({action:'rubric',student_id:'reader',plan_quality:3,risk_rules:4,review_depth:3,consistency:4,note:publicNote});
     await db.query('INSERT INTO mentor_notes(space_id,student_id,body) VALUES($1,$2,$3)',[sid,'reader',privateNote]);
     await db.query('INSERT INTO space_rubrics(space_id,student_id,plan_quality,risk_rules,review_depth,consistency,note) VALUES($1,$2,3,3,3,3,$3)',[sid,'someone-else','Their personal rubric']);
@@ -84,6 +93,7 @@ test('published mentor work reaches students without exposing private data, and 
     assert.equal(d.resources[0].title,'The close checklist');
     assert.equal(d.sessions[0].title,'Friday review');
     assert.equal(d.assignments[0].title,'Review a trade');
+    assert.equal(d.assignments[0].review_note,'Write the exit rule before entry.');
     assert.deepEqual(d.feedback.map(f=>f.note),[publicNote]);
     assert.doesNotMatch(JSON.stringify(d), /Private mentor note|Their personal rubric|meet\.google\.com/);
     for (const uid of ['queued','someone-else']) assert.equal((await call(api,uid,'/api/mentor-tools?view=feed')).status,404);
@@ -92,6 +102,12 @@ test('published mentor work reaches students without exposing private data, and 
     const roster = (await call(api,'mentor','/api/mentor-tools?view=students')).body;
     assert.deepEqual(roster.roster,[{id:rosterId,name:'Asha',journal_days_30:14,rules_followed_pct:82}]);
     assert.deepEqual(roster.heatmap,{hidden:'needs_3'});
+    const feedbackRoster = (await call(api,'mentor','/api/mentor-tools?view=roster')).body.students;
+    assert.deepEqual(feedbackRoster.find(row => row.student_id === 'reader'),{id:rosterId,student_id:'reader',name:'Asha'});
+    await db.query('UPDATE student_rollups SET data=$1 WHERE student_id=$2',[{key:'1v2',stats:{...fixtureStats,journal_days_30:2}},'reader']);
+    const checkIn = (await call(api,'mentor','/api/mentor-tools?view=students')).body;
+    assert.deepEqual(checkIn.nudge,[{id:rosterId,name:'Asha',reason:'Journaled 2 of 30 days'}]);
+    await db.query('UPDATE student_rollups SET data=$1 WHERE student_id=$2',[{key:'1v2',stats:fixtureStats},'reader']);
     const mentor = createMentorshipApi(db,args);
     const dash = await call(mentor,'mentor','/api/mentorship?view=dashboard&id='+rosterId);
     assert.equal(dash.status,200);

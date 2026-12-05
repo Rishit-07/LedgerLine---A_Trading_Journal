@@ -32,3 +32,16 @@
 .mt-block{display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--line,rgba(127,127,127,.25))}
 .mt-table{border-collapse:collapse;width:100%}
 .mt-table th,.mt-table td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line,rgba(127,127,127,.25))}
+
+/* Coaching workflow: one action per row and a predictable reading order. */
+.mt-workflow-title { margin: 0; color: var(--ink); }
+.mt-week-brief { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.mt-week-brief[hidden] { display: none; }
+.mt-view .mt-week-brief > .mt-block { min-width: 0; padding: 14px; border: 1px solid var(--track); border-radius: 16px; background: color-mix(in srgb, var(--acc) 6%, var(--raised-bg, var(--bg))); }
+.mt-week-brief > .mt-block > .btn { justify-self: start; }
+.mt-flow-list { list-style: none; margin: 0; padding: 0; }
+.mt-flow-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 8px 0; }
+.mt-flow-row + .mt-flow-row { border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); }
+.mt-flow-row > div { min-width: 0; overflow-wrap: anywhere; }
+.mt-flow-row p { margin: 0; }
+.mt-review-submission { display: grid; width: 100%; gap: 8px; padding-top: 10px; border-top: 1px solid var(--track); }
