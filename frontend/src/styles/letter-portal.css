@@ -1,14 +1,13 @@
 /* Public homepage intro only; the current hero remains beneath the mask. */
 .letter-runway { padding-bottom:clamp(260px,62svh,600px); }
 .letter-stage { position:relative; }
-.letter-stage[data-covered] { z-index:64; }
 .letter-cover {
   --letter-bg:#f8f9fc;
   --letter-ink:#141b25;
   --letter-brand:#4f5bd5;
   --letter-border:#8993a4;
-  position:absolute; inset:0 0 auto; width:100%; height:calc(100svh / var(--ui-zoom,1));
-  overflow:hidden; isolation:isolate; z-index:2;
+  position:fixed; inset:-2px; min-height:100dvh;
+  overflow:hidden; isolation:isolate; z-index:90;
 }
 .dark .letter-cover {
   --letter-bg:#090d14;
@@ -40,3 +39,6 @@
 }
 .letter-cue span { margin-inline-end:4px; }
 @media (max-width:700px) { .letter-runway { padding-bottom:clamp(220px,50svh,400px); } }
+.ed-landing .letter-cover { --letter-bg:#f2f4f8;--letter-ink:#101725;--letter-brand:#1b47df; }
+.dark .ed-landing .letter-cover { --letter-bg:#101621;--letter-ink:#f3f6ff;--letter-brand:#a7c3ff; }
+body:has(.letter-cover:not([hidden])) > .ck { z-index:100; }

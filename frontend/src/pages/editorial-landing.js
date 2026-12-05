@@ -1,4 +1,6 @@
 import './editorial-landing.css';
+import './editorial-motion.css';
+import { notebookPose, bindPendulum } from './editorial-motion.js';
 import { chapterMarkup, bindEditorialChapters } from './editorial-chapters.js';
 
 const arrow = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
@@ -31,21 +33,30 @@ function panel(chapter) {
 }
 
 const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headline">
-  <div class="ed-hero-top"><span>THE TRADER’S NOTEBOOK</span><span>VOL. 01 / PROCESS</span></div>
+  <div class="ed-hero-sheet">
+  <div class="ed-hero-top"><span>LEDGERLINE / THE TRADER’S NOTEBOOK</span><span>VOL. 01 / PROCESS</span></div>
   <div class="ed-stage">
     <h1 id="ed-headline"><span>Trade.</span><span>Review.</span></h1>
     <div class="ed-object" aria-hidden="true"><div class="ed-book">
-      <div class="ed-book-pages"></div><div class="ed-book-cover">
+      <div class="ed-book-pages"></div>
+      <div class="ed-real-page ed-real-base"><small>FIELD NOTES / 02</small><strong>Review.</strong><span class="ed-book-written">What worked?<br>What will I change?</span><span class="ed-page-folio">02</span></div>
+      <div class="ed-flip-leaf"><div class="ed-real-page ed-leaf-front"><small>FIELD NOTES / 01</small><strong>Plan.</strong><span class="ed-book-written">Define the setup.<br>Write the risk.<br>Wait for the entry.</span><span class="ed-page-folio">01</span></div><div class="ed-real-page ed-leaf-back"><small>THE TRADER’S NOTEBOOK</small><strong>Log.</strong><span class="ed-book-written">Write down what actually happened.</span><span class="ed-page-folio">01</span></div></div>
+      <div class="ed-hard-cover">
+      <div class="ed-book-cover">
         <div class="ed-book-brand">${mark}<span>LedgerLine</span></div>
         <div class="ed-book-title">THE<br>TRADE<br>JOURNAL</div>
         <svg class="ed-book-curve" viewBox="0 0 240 120" fill="none"><path d="M-20 99C36 121 44 29 94 44S151 84 186 46 220 9 261 0M-20 105C36 127 45 38 94 52S151 94 186 54 220 17 261 8M-20 111C36 133 45 45 94 60S151 102 186 62 220 25 261 16M-20 117C36 139 45 52 94 68S151 110 186 70 220 33 261 24" stroke="currentColor" stroke-width=".8"/></svg>
         <div class="ed-book-foot"><span>PROCESS OVER OUTCOME</span><span>01</span></div>
       </div>
+      <div class="ed-real-page ed-cover-in"><small>LEDGERLINE / VOL. 01</small><strong>The process<br>is yours.</strong><span class="ed-book-written">A notebook for the decisions behind every trade.</span></div>
+      </div>
     </div></div>
   </div>
   <div class="ed-hero-bottom"><p>A trading journal for the decisions behind every trade.</p><div>
     <a class="btn btn-primary ed-primary" href="/auth" data-account-path="/journal" data-public-account="Open your journal" data-no-icon><span data-account-label>Start your journal</span>${arrow}</a>
-    <a class="ed-inline" href="#tools">See how it works ${arrow}</a></div>
+    <a class="ed-inline" data-open-book href="#tools">Open the notebook ${arrow}</a></div>
+  </div>
+  <div class="ed-turn-edge" aria-hidden="true"></div>
   </div>
 </section>
 <section class="ed-work" id="tools" aria-labelledby="ed-work-title">
@@ -53,7 +64,12 @@ const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headlin
   <div class="ed-section-line"><span>01 / THE WORKFLOW</span><span>PLAN · LOG · REVIEW</span></div>
   <h2 id="ed-work-title">Make the next trade more deliberate.</h2>
   <div class="ed-tablist" role="tablist" aria-label="Journal workflow">${chapters.map(({key,name}, i)=>`<button type="button" id="ed-tab-${key}" role="tab" aria-controls="ed-panel-${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-no-icon><span aria-hidden="true">0${i+1}</span> ${name}</button>`).join('')}</div>
-  ${chapters.map(panel).join('')}
+  <div class="ed-card-track">${chapters.map(panel).join('')}</div>
+  <div class="ed-card-rail" role="group" aria-label="Workflow cards">
+    <button type="button" class="ed-card-step ed-card-prev" aria-label="Previous workflow card" data-no-icon>${arrow}</button>
+    <span class="ed-card-count" aria-live="polite" aria-atomic="true">01 / 03</span>
+    <button type="button" class="ed-card-step ed-card-next" aria-label="Next workflow card" data-no-icon>${arrow}</button>
+  </div>
 </section>
 ${chapterMarkup(arrow)}`;
 
@@ -76,20 +92,46 @@ export function mountEditorialLanding(landing) {
   landing.replaceChildren(nav, main);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   bindEditorialChapters(main, motion);
+  bindPendulum(main.querySelector('#discipline'), motion);
   const tabs = [...main.querySelectorAll('.ed-tablist [role=tab]')];
-  const activate = (tab) => {
+  const track = main.querySelector('.ed-card-track');
+  const counter = main.querySelector('.ed-card-count');
+  let cardIndex = 0, arrival;
+  const activate = (tab, direction) => {
     if (tab.getAttribute('aria-selected') === 'true') return;
+    const index = tabs.indexOf(tab);
+    const dir = direction ?? Math.sign(index-cardIndex);
+    cardIndex = index;
+    arrival?.cancel();
     for (const button of tabs) {
       const current = tab === button;
       button.tabIndex = current ? 0 : -1;
       button.setAttribute('aria-selected', String(current));
       main.querySelector('#' + button.getAttribute('aria-controls')).hidden = !current;
     }
+    counter.textContent = String(index+1).padStart(2,'0')+' / '+String(tabs.length).padStart(2,'0');
     const demo = main.querySelector('#' + tab.getAttribute('aria-controls') + ' .ed-demo');
-    if (!motion.matches && typeof demo.animate === 'function') demo.animate(
-      [{ transform:'perspective(1000px) rotateY(-7deg) translateX(13px)', clipPath:'inset(0 0 0 100% round 12px)' },
-       { transform:'none', clipPath:'inset(0 round 12px)' }], { duration:460,easing:'cubic-bezier(.19,.82,.21,1)' });
+    if (!motion.matches && typeof demo.animate === 'function') arrival = demo.animate(
+      [{ transform:`perspective(900px) translateX(${dir*92}px) rotateY(${dir*-16}deg) scale(.92)`, opacity:.34 },
+       { transform:`perspective(900px) translateX(${dir*-5}px) rotateY(${dir*1.3}deg) scale(1.005)`, opacity:1, offset:.76 },
+       { transform:'none', opacity:1 }], { duration:610,easing:'cubic-bezier(.2,.78,.28,1)' });
   };
+  const advance = (delta) => activate(tabs[(cardIndex+delta+tabs.length)%tabs.length],delta);
+  main.querySelector('.ed-card-prev').addEventListener('click',() => advance(-1));
+  main.querySelector('.ed-card-next').addEventListener('click',() => advance(1));
+  let drag;
+  track.addEventListener('pointerdown',e => {
+    if (e.pointerType==='mouse' || !e.isPrimary || e.target.closest('a,button')) return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+    track.setPointerCapture(e.pointerId);
+  },{passive:true});
+  track.addEventListener('pointerup',e => {
+    if (!drag || drag.id!==e.pointerId) return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    drag=undefined;
+    if (Math.abs(dx)>44 && Math.abs(dx)>Math.abs(dy)*1.48) advance(dx<0?1:-1);
+  },{passive:true});
+  track.addEventListener('pointercancel',() => { drag=undefined; });
   tabs.forEach((tab, i) => {
     tab.addEventListener('click', () => activate(tab));
     tab.addEventListener('keydown', (event) => {
@@ -110,26 +152,56 @@ export function mountEditorialLanding(landing) {
     stage.style.removeProperty('--ed-y');
   });
   const hero = main.querySelector('.ed-hero');
+  const sheet = hero.querySelector('.ed-hero-sheet');
+  const opener = hero.querySelector('[data-open-book]');
+  opener.addEventListener('click', event => {
+    if (motion.matches || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const target = main.querySelector('#tools');
+    if (location.hash !== '#tools') history.pushState(null,'','#tools');
+    target.tabIndex = -1;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({behavior:'smooth',block:'start'});
+  });
   const work = main.querySelector('.ed-work');
   const links = [...nav.querySelectorAll('nav a')];
   const runningHead = nav.querySelector('.ed-running-head');
   const chapterTitles = new Map([
     ['lp-hero','The notebook'],['tools','Workflow'],['pendulum','Questions'],['lp-mf','Tool directory'],
-    ['brokers','MetaTrader'],['clubs','Community'],['score','Trader Score'],['ed-use-cases','Trading styles'],
+    ['brokers','MetaTrader'],['clubs','Community'],['discipline','Discipline'],['score','Trader Score'],['ed-use-cases','Trading styles'],
     ['privacy','Privacy'],['lp-st','Sample account'],['pricing','Pricing'],['signin','Sign-in'],['faq','FAQ'],
   ]);
   const sections = [...main.querySelectorAll(':scope > section')];
-  let frame = 0, current = '';
+  if (!motion.matches && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) {
+        observer.unobserve(entry.target);
+        if (motion.matches || !entry.target.animate) continue;
+        entry.target.animate([{translate:'0 16px',opacity:.76},{translate:'0',opacity:1}],
+          {duration:550,easing:'cubic-bezier(.16,.79,.23,1)'});
+      }
+    },{rootMargin:'0px 0px -12% 0px',threshold:.08});
+    for (const heading of main.querySelectorAll('.ed-folio h2')) observer.observe(heading);
+  }
+  let frame = 0, current = '', lastPose = -1;
   const clamp = value => Math.max(0, Math.min(1, value));
   const paintScroll = () => {
     frame = 0;
     const viewport = {top:nav.getBoundingClientRect().bottom,bottom:innerHeight,height:innerHeight};
     const heroRect = hero.getBoundingClientRect();
     const flow = work.getBoundingClientRect();
-    const progress = motion.matches ? 0 : clamp((viewport.top - heroRect.top) / Math.max(1, heroRect.height));
-    stage.style.setProperty('--ed-scroll', `${progress * 72}px`);
-    stage.style.setProperty('--ed-arc', `${Math.sin(progress * Math.PI * .8) * 26}px`);
-    stage.style.setProperty('--ed-roll', `${progress * 17}deg`);
+    const navHeight = nav.getBoundingClientRect().height;
+    hero.style.setProperty('--ed-nav-live', navHeight+'px');
+    const runway = Math.max(1, heroRect.height - sheet.getBoundingClientRect().height);
+    const progress = motion.matches ? 0 : clamp((viewport.top - heroRect.top) / runway);
+    const pose = notebookPose(progress);
+    const vars = {'--ed-open':pose.cover+'deg','--ed-leaf':pose.leaf+'deg','--ed-book-shift':pose.shift+'%',
+      '--ed-book-pitch':pose.pitch+'deg','--ed-book-roll':pose.roll+'deg','--ed-type-alpha':pose.type,
+      '--ed-paper-rise':pose.paper+'px','--ed-open-shade':pose.shadow,'--ed-spread-opacity':pose.spread};
+    if (progress !== lastPose) {
+      for (const [key,value] of Object.entries(vars)) sheet.style.setProperty(key,value);
+      lastPose = progress;
+    }
     const edge = motion.matches ? 1 : clamp((viewport.bottom - flow.top) / Math.max(1, viewport.height * .38));
     work.style.setProperty('--ed-edge', `${(1-edge)*28}px`);
     let active = 'lp-hero';

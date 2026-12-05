@@ -10,6 +10,7 @@ const strokeCenter = secondL + 12;
 export function initLetterPortal(landing, lenis, toggleTheme) {
   const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const hero = landing.querySelector('#lp-hero');
+  const editorial = landing.classList.contains('ed-landing');
   if (!hero || prefersReduced.matches || location.hash || window.scrollY > 8
       || performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
       || !CSS.supports('transform', 'translateY(1px)')) return;
@@ -49,9 +50,11 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
       <p class="letter-cue"><span aria-hidden="true">↓</span> Scroll to enter</p>
     </div>`;
 
+  const originTop = hero.getBoundingClientRect().top;
   hero.before(runway);
   runway.append(stage);
-  stage.append(hero, cover);
+  stage.append(hero);
+  landing.append(cover);
   const svg = cover.querySelector('svg');
   const mask = svg.querySelector('mask');
   const cutout = mask.querySelector('path');
@@ -62,7 +65,10 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   const ui = cover.querySelector('.letter-cover-ui');
   const skip = cover.querySelector('.letter-skip');
   cover.querySelector('[data-letter-theme]').addEventListener('click', toggleTheme);
-  const coveredElements = [hero, landing.querySelector('.lp-top'), landing.querySelector('.si')].filter(Boolean);
+  const coveredElements = [
+    landing.querySelector('#main-content'), landing.querySelector('.ed-nav, .lp-top'),
+    landing.querySelector('.si')
+  ].filter(Boolean);
   const priorInert = coveredElements.map(el => el.inert);
   let held = false, frame = 0, ended = false, lastWidth = 0, lastHeight = 0;
 
@@ -80,15 +86,28 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const stageRect = stage.getBoundingClientRect();
     const runwayRect = runway.getBoundingClientRect();
     const distance = Math.max(1, runwayRect.height - stageRect.height);
-    const progress = clamp(-runwayRect.top / distance);
+    const travelled = Math.max(0, originTop - runwayRect.top);
+    const progress = clamp(travelled / distance);
+    if (editorial && travelled >= distance) {
+      skipIntro({ top: Math.max(0, window.scrollY - distance) });
+      return;
+    }
     // Page zoom and the landing pane's overflow clamp make sticky positioning unreliable.
     const zoom = runwayRect.width / Math.max(1, runway.clientWidth);
-    const offset = Math.max(0, Math.min(-runwayRect.top, distance)) / zoom;
+    const offset = Math.min(travelled, distance) / zoom;
     const position = 'translateY(' + offset.toFixed(2) + 'px)';
     if (stage.style.transform !== position) stage.style.transform = position;
-    setCovered(progress < .995);
+    setCovered(editorial || progress < .995);
     if (!held) return;
 
+    // Fixed inset fills the layout viewport. Overscan for the visual viewport's
+    // address-bar/rotation changes, accounting for the page's CSS zoom.
+    const backdrop = cover.getBoundingClientRect();
+    const scaleY = backdrop.height / Math.max(1, cover.clientHeight);
+    const visibleBottom = (window.visualViewport?.height ?? innerHeight) + (window.visualViewport?.offsetTop ?? 0);
+    const needed = Math.ceil(Math.max(innerHeight, visibleBottom) / Math.max(.1, scaleY)) + 2;
+    const heightStyle = needed + 'px';
+    if (cover.style.minHeight !== heightStyle) cover.style.minHeight = heightStyle;
     const width = cover.clientWidth;
     const height = cover.clientHeight;
     if (!width || !height) return;
@@ -128,18 +147,20 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     if (!ended && !frame) frame = requestAnimationFrame(paint);
   }
 
-  function skipIntro({ focus = false, jump = true } = {}) {
+  function skipIntro({ focus = false, jump = true, top } = {}) {
     if (ended) return;
     ended = true;
-    const target = window.scrollY + runway.getBoundingClientRect().top;
+    const target = top ?? Math.max(0, window.scrollY + runway.getBoundingClientRect().top - originTop);
     setCovered(false);
     window.removeEventListener('scroll', requestPaint);
     window.removeEventListener('resize', requestPaint);
+    window.visualViewport?.removeEventListener('resize', requestPaint);
     prefersReduced.removeEventListener('change', reduce);
     landing.removeEventListener('focusin', uncoverForFocus);
     cancelAnimationFrame(frame);
     runway.before(hero);
     runway.remove();
+    cover.remove();
     if (jump) {
       if (lenis) lenis.scrollTo(target, { immediate:true });
       else window.scrollTo({ top: target, behavior:'instant' });
@@ -164,6 +185,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   });
   window.addEventListener('scroll', requestPaint, { passive:true });
   window.addEventListener('resize', requestPaint);
+  window.visualViewport?.addEventListener('resize', requestPaint);
   prefersReduced.addEventListener('change', reduce);
   landing.addEventListener('focusin', uncoverForFocus);
   paint();

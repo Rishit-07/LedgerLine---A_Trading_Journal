@@ -134,6 +134,10 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   if (editorial && location.hash.length > 1) {
     try { document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); } catch { /* malformed fragment */ }
   }
+  if (editorial && new URLSearchParams(location.search).get('intro') !== '0') {
+    initLetterPortal(landing, null, toggleLandingTheme);
+    setTheme(root.classList.contains('dark'));
+  }
   if (!editorial) {
     const smoothScroll = initSmoothScroll(landing);
     initLetterPortal(landing, smoothScroll, toggleLandingTheme);

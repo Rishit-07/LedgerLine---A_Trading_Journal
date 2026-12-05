@@ -1,3 +1,4 @@
+import { pendulumMarkup, bindExampleCounters } from './editorial-motion.js';
 // Public editorial copy and clearly labelled examples; no account data.
 const shortcuts = [
   ['Plan', '/plan', 'Write the setup and risk first.'],
@@ -91,6 +92,7 @@ export function chapterMarkup(arrow) {
     </div>
   </div>
 </section>
+${pendulumMarkup(arrow)}
 <section class="ed-folio ed-score" id="score" aria-labelledby="ed-score">
   ${lead('06','TRADER SCORE','FIVE PARTS OF THE SCORE')}
   <div class="ed-split">
@@ -121,11 +123,12 @@ export function chapterMarkup(arrow) {
 <section class="ed-folio ed-example" id="lp-st" aria-labelledby="ed-example-title">
   ${lead('09','THE EXAMPLE ACCOUNT','ILLUSTRATIVE, NOT LIVE RESULTS')}
   <h2 id="ed-example-title">A month in the notebook.</h2>
-  <dl><div><dt>88%</dt><dd>of sample trades followed the plan</dd></div><div><dt>+14.6R</dt><dd>sample month in units of risk</dd></div><div><dt>12 days</dt><dd>sample journaling streak</dd></div><div><dt>2 min</dt><dd>to review a sample closed trade</dd></div></dl>
+  <dl><div><dt aria-label="88%"><span aria-hidden="true" data-ed-stat="88" data-suffix="%">88%</span></dt><dd>of sample trades followed the plan</dd></div><div><dt aria-label="+14.6 R"><span aria-hidden="true" data-ed-stat="14.6" data-decimals="1" data-prefix="+" data-suffix="R">+14.6R</span></dt><dd>sample month in units of risk</dd></div><div><dt aria-label="12 days"><span aria-hidden="true" data-ed-stat="12" data-suffix=" days">12 days</span></dt><dd>sample journaling streak</dd></div><div><dt aria-label="2 minutes"><span aria-hidden="true" data-ed-stat="2" data-suffix=" min">2 min</span></dt><dd>to review a sample closed trade</dd></div></dl>
 </section>`;
 }
 
 export function bindEditorialChapters(main, motion) {
+  bindExampleCounters(main.querySelector('.ed-example'), motion);
   const prompts = Array.from(main.querySelectorAll('[data-ed-prompt]'));
   const paper = main.querySelector('.ed-prompt-paper');
   const words = paper.querySelector('.ed-prompt-words');
