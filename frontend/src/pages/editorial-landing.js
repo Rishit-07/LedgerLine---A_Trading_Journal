@@ -5,6 +5,9 @@ import './editorial-scroll.css';
 import './editorial-arc.css';
 import './editorial-hero-layout.css';
 import './editorial-viewport.css';
+import './editorial-flow.css';
+import './editorial-chapter-content.css';
+import { chapterHandoff } from './editorial-flow.js';
 import { workflowArcProgress, workflowCardPose } from './editorial-arc.js';
 import { notebookPose, bindEditorialExhibits, collectScrollScenes } from './editorial-motion.js';
 import { initPendulum } from '../pendulum.js';
@@ -20,6 +23,12 @@ const chapters = [
   { key: 'review', name: 'Review', title: 'Review the trade, not just the result.', copy: 'See which rules you followed and which mistakes repeat. Use that to choose one thing to work on next.', page: 'Process review', detail: 'Example week · rules kept', entries: [['Pre-trade checklist','4 of 5'],['Respected planned risk','5 of 5'],['Reviewed closed trades','3 of 5']], href: '/reports', action: 'Explore reviews' },
 ];
 
+const workflowNotes = {
+  plan: 'Record what would invalidate the setup before working out position size. The journal gives you a saved rule to compare with the actual trade.',
+  log: 'Keep the original plan beside the outcome. A setup tag lets you pull similar entries together without relying on memory.',
+  review: 'Compare the trades where you followed your process with the ones where you didn’t. Use the difference to choose a review habit for next week.',
+};
+
 const header = `<header class="ed-nav">
   <a class="ed-brand" href="/" aria-label="LedgerLine home">${mark}<span>LedgerLine</span></a>
   <nav aria-label="Main navigation"><a href="#tools">Workflow</a><a href="#lp-mf">Tools</a><a href="#clubs">Community</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></nav>
@@ -29,7 +38,7 @@ const header = `<header class="ed-nav">
 function panel(chapter) {
   const { key, title, copy, page, detail, entries, href, action } = chapter;
   return `<div class="ed-chapter" id="ed-panel-${key}" role="tabpanel" aria-labelledby="ed-tab-${key}" tabindex="0"${key === 'plan' ? '' : ' hidden'}>
-    <div class="ed-chapter-copy"><h3>${title}</h3><p>${copy}</p><a class="ed-inline" href="${href}">${action} ${arrow}</a></div>
+    <div class="ed-chapter-copy"><h3>${title}</h3><p>${copy}</p><div class="ed-work-reading"><span>IN PRACTICE</span><p>${workflowNotes[key]}</p></div><a class="ed-inline" href="${href}">${action} ${arrow}</a></div>
     <div class="ed-demo">
       <div class="ed-demo-head"><span>${page}</span><small>Sample data</small></div>
       <p>${detail}</p>
@@ -67,6 +76,11 @@ const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headlin
       </div>
     </div></div>
   </div>
+  </div>
+  <div class="ed-hero-ledger" aria-label="What goes in your notebook">
+    <div><span>01 / BEFORE</span><strong>Write the plan</strong><p>Record the setup, the risk, and when you’ll walk away.</p></div>
+    <div><span>02 / AFTER</span><strong>Keep the record</strong><p>Log what happened and tag it so you can find the setup again.</p></div>
+    <div><span>03 / REVIEW</span><strong>See what repeats</strong><p>Compare decisions across trades, not just wins and losses.</p></div>
   </div>
   <div class="ed-turn-edge" aria-hidden="true"></div>
   </div>
@@ -108,6 +122,29 @@ export function mountEditorialLanding(landing) {
     item.classList.remove('lp-rv');
   }
   main.replaceChildren(template.content, ...retained);
+  const reference = document.createElement('template');
+  reference.innerHTML = `
+    <dl class="ed-extra-details">
+      <div><dt>Start with your journal</dt><dd>Record trades, make a plan, and keep notes on what you would change next time.</dd></div>
+      <div><dt>Review before you upgrade</dt><dd>Compare the plans above with the way you actually use the app before choosing a paid subscription.</dd></div>
+    </dl>
+    <dl class="ed-extra-details">
+      <div><dt>New here?</dt><dd>Start with one trade. Record what you planned, what you did, and what you want to remember.</dd></div>
+      <div><dt>Already journaling?</dt><dd>Sign in to return to your journal, reports, and saved settings.</dd></div>
+    </dl>
+    <div class="ed-extra-details ed-faq-help">
+      <div><strong>Need help with an account or a trade import?</strong><p>The Help Center is the right place for questions about using LedgerLine.</p><a class="ed-inline" href="/support">Open Help Center ${arrow}</a></div>
+      <div><strong>Want to know how your data is handled?</strong><p>Read the privacy and cookie notices, or change optional storage preferences.</p><a class="ed-inline" href="/privacy">Read Privacy Policy ${arrow}</a></div>
+    </div>`;
+  const extras = Array.from(reference.content.children);
+  ['pricing','signin','faq'].forEach((id, index) => main.querySelector('#' + id).append(extras[index]));
+  const boundaries = Array.from(main.querySelectorAll(':scope > section:not(.ed-hero):not(.ed-work)')).map(section => {
+    const edge = document.createElement('span');
+    edge.className = 'ed-chapter-crease';
+    edge.setAttribute('aria-hidden','true');
+    section.prepend(edge);
+    return { section, edge, previous: NaN };
+  });
   landing.classList.add('ed-landing');
   landing.replaceChildren(nav, main);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -228,11 +265,12 @@ export function mountEditorialLanding(landing) {
     ['privacy','Privacy'],['lp-st','Sample account'],['pricing','Pricing'],['signin','Sign-in'],['faq','FAQ'],
   ]);
   const sections = [...main.querySelectorAll(':scope > section')];
-  let frame = 0, current = '', lastPose = -1;
+  let frame = 0, current = '', lastPose = -1, measuredNav = 0;
   const clamp = value => Math.max(0, Math.min(1, value));
   const paintScroll = () => {
     frame = 0;
     const navRect = nav.getBoundingClientRect();
+    const navLayoutHeight = nav.offsetHeight;
     const viewport = {top:navRect.bottom,bottom:innerHeight,height:innerHeight};
     const heroRect = hero.getBoundingClientRect();
     const flow = work.getBoundingClientRect();
@@ -242,6 +280,16 @@ export function mountEditorialLanding(landing) {
     const arcRect = arc.getBoundingClientRect();
     const tops = new Map(sections.map(section => [section, section.getBoundingClientRect().top]));
     drawScenes();
+    if (navLayoutHeight && navLayoutHeight !== measuredNav) {
+      measuredNav = navLayoutHeight;
+      landing.style.setProperty('--ed-measured-nav', measuredNav + 'px');
+    }
+    for (const entry of boundaries) {
+      const value = motion.matches ? 1 : chapterHandoff(tops.get(entry.section), viewport.top, viewport.height);
+      if (value === entry.previous) continue;
+      entry.previous = value;
+      entry.edge.style.setProperty('--ed-crease', value.toFixed(3));
+    }
     // A click or touch remains in charge until this workflow leaves the viewport.
     // Never replace a panel while one of its links or controls has focus.
     if (flow.bottom <= viewport.top || flow.top >= viewport.bottom) manual = false;

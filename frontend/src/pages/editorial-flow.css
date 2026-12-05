@@ -1,0 +1,93 @@
+/* The layout flows normally: minimum stage height, but never fixed clipping. */
+.ed-landing .ed-hero-sheet { grid-template-rows:auto minmax(0,1fr) auto; }
+.ed-hero-ledger,.ed-extra-details {
+  display:grid;gap:0;min-width:0;margin:0;padding:0;border-block:1px solid var(--ed-line);
+  color:var(--ed-ink);
+}
+.ed-hero-ledger { grid-template-columns:repeat(3,minmax(0,1fr));position:relative;z-index:1; }
+.ed-extra-details { grid-template-columns:repeat(2,minmax(0,1fr));text-align:left;margin:clamp(28px,4.5vw,76px) 0 0;width:100%; }
+.ed-extra-details > div,.ed-hero-ledger > div {
+  min-width:0;padding:clamp(11px,1.7vw,26px) clamp(8px,2vw,28px);
+}
+.ed-extra-details > div + div,.ed-hero-ledger > div + div { border-inline-start:1px solid var(--ed-line); }
+.ed-hero-ledger span,.ed-work-reading span {
+  display:block;font:600 10px/1.4 var(--font-mono);letter-spacing:.06em;
+}
+.ed-hero-ledger strong,.ed-extra-details :is(dt,strong) {
+  display:block;font:650 clamp(15px,1.65vw,26px)/1.15 var(--font-sans);margin:3px 0 5px;
+}
+.ed-hero-ledger p,.ed-extra-details :is(dd,p) {
+  margin:0;color:var(--ed-sub);font:500 clamp(13px,1.27vw,18px)/1.45 var(--font-sans);
+}
+.ed-work-reading { border-inline-start:1px solid #aac0fc;padding-inline-start:13px;margin:14px 0;color:white; }
+.ed-work-reading p { margin:4px 0 0; }
+.ed-faq-help a { color:var(--ed-link); }
+.ed-landing .ed-original-pendulum [data-pd] { border-radius:clamp(10px,2vw,22px); }
+
+/* A light catching-up edge suggests the weight of a paper turnover. It
+   deliberately cannot capture focus, touches, or a wheel gesture. */
+.ed-landing .lp-pane > :is(.ed-folio,#pricing,#faq,#signin) { position:relative; }
+.ed-chapter-crease {
+  position:absolute;inset:0 0 auto;height:clamp(14px,2.2vw,29px);pointer-events:none;
+  color:var(--ed-link);opacity:0;
+  background:linear-gradient(to bottom,currentColor,transparent);transform-origin:left top;
+}
+.ed-clubs .ed-chapter-crease,.ed-example .ed-chapter-crease { color:white; }
+.ed-atlas .ed-chapter-crease { color:var(--ed-atlas-ink); }
+
+@media (prefers-reduced-motion:no-preference) {
+  .ed-chapter-crease {
+    --ed-crease:1;
+    opacity:calc(.22 * var(--ed-crease));
+    transform:scaleX(var(--ed-crease));
+    transition:transform .22s cubic-bezier(.23,.65,.31,1),opacity .22s ease-out;
+  }
+}
+
+@media (min-width:1000px) and (min-aspect-ratio:5/4) {
+  .ed-landing { --ed-pad:clamp(42px,4.8vw,104px); }
+  .ed-landing .ed-folio h2,.ed-landing .ed-work h2 { font-size:clamp(66px,7.7vw,123px); }
+  .ed-landing :is(.ed-folio p,.ed-chapter-copy p) { font-size:clamp(15px,1.32vw,20px); }
+  .ed-landing .ed-folio .ed-split { gap:clamp(30px,6.8vw,102px); }
+  .ed-work .ed-work-arc { max-width:min(100%,1390px); }
+  .ed-landing .ed-card-track .ed-demo { min-height:clamp(230px,29svh,355px); }
+  .ed-landing .ed-original-pendulum .pd-stage { height:clamp(310px,45svh,580px); }
+  .ed-hero-sheet .ed-hero-composition .ed-object { width:clamp(205px,min(31vw,44svh),445px); }
+  .ed-hero-copy h1 { font-size:clamp(85px,10.1vw,169px); }
+}
+@media (max-width:740px) {
+  .ed-hero-ledger { grid-template-columns:1fr; }
+  .ed-hero-ledger > div { display:grid;grid-template-columns:minmax(0,.63fr) minmax(0,1fr);gap:1px 8px;align-items:baseline;padding:7px 0; }
+  .ed-hero-ledger > div + div { border-inline-start:0;border-block-start:1px solid var(--ed-line); }
+  .ed-hero-ledger span { display:none; }
+  .ed-hero-ledger strong { font-size:13px;margin:0; }
+  .ed-hero-ledger p { font-size:12px; }
+  .ed-extra-details { grid-template-columns:minmax(0,1fr); }
+  .ed-extra-details > div + div { border-inline-start:0;border-block-start:1px solid var(--ed-line); }
+}
+
+/* Make the content itself occupy the space on tall portrait viewports,
+   instead of centering a desktop-sized block between two empty fields. */
+@media (min-width:781px) and (max-width:1200px) and (max-aspect-ratio:4/5) {
+  #landing.ed-landing .lp-pane > :is(.ed-folio,.ed-work) { justify-content:space-evenly; }
+  #landing.ed-landing .lp-pane > .ed-folio:has(.ed-split) { justify-content:flex-start; }
+  .ed-landing .ed-folio .ed-split {
+    flex:1 0 auto;
+    align-content:space-evenly;
+    grid-template-rows:auto auto;
+    row-gap:clamp(35px,5svh,96px);
+  }
+  .ed-landing .ed-folio .ed-section-line { margin-bottom:clamp(28px,4svh,76px); }
+  .ed-landing .ed-reading-notes h3 { font-size:clamp(19px,2.55vw,27px); }
+  .ed-landing .ed-reading-notes :is(dt,dd) { font-size:clamp(18px,2.24vw,25px); }
+  .ed-landing .ed-reading-notes dd { max-width:53ch; }
+  .ed-landing .ed-reading-notes dl > div { padding:.85em 0; }
+  .ed-landing :is(.ed-report-sheet,.ed-club-sheet,.ed-score-sheet) { padding:clamp(28px,4vw,52px); }
+  .ed-landing .ed-report-sheet header { font-size:clamp(24px,3.7vw,44px); }
+  .ed-landing .ed-report-sheet dl div { padding:clamp(18px,2.6vw,28px) 0; }
+  .ed-landing :is(.ed-report-sheet dt,.ed-report-sheet dd,.ed-values dd,.ed-score-sheet p,.ed-club-sheet li) {
+    font-size:clamp(17px,2.25vw,24px);
+  }
+  .ed-landing .ed-atlas-list a { padding-block:clamp(15px,2.1vw,27px); }
+  .ed-landing .ed-entry-note { font-size:clamp(15px,1.95vw,21px); }
+}

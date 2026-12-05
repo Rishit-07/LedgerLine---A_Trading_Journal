@@ -1,0 +1,55 @@
+/* Give the chapter notes the same editorial rhythm as the ruled index. */
+.ed-landing .ed-reading-notes {
+  --ed-note-rule: var(--ed-line);
+  --ed-note-ink: var(--ed-sub);
+  margin: clamp(16px,2.2vw,31px) 0;
+}
+.ed-landing .ed-reading-notes h3 {
+  color: inherit;
+  font: 650 clamp(14px,1.25vw,18px)/1.3 var(--font-sans);
+  letter-spacing: -.02em;
+  margin: 0 0 .65em;
+}
+.ed-landing .ed-reading-notes dl {
+  display: grid;
+  gap: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.ed-landing .ed-reading-notes dl > div {
+  min-width: 0;
+  padding: .65em 0;
+  border: 0;
+  border-top: 1px solid var(--ed-note-rule);
+}
+.ed-landing .ed-reading-notes dt {
+  font: 650 clamp(14px,1.16vw,17px)/1.3 var(--font-sans);
+  letter-spacing: 0;
+  margin: 0 0 .22em;
+}
+.ed-landing .ed-reading-notes dd {
+  color: var(--ed-note-ink);
+  font: 400 clamp(14px,1.15vw,17px)/1.45 var(--font-sans);
+  max-width: 46ch;
+  margin: 0;
+}
+.ed-landing .ed-reading-wide { margin-bottom: 0; }
+.ed-landing .ed-reading-wide dl {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: clamp(14px,2vw,26px);
+}
+.ed-landing :is(.ed-clubs,.ed-example) .ed-reading-notes {
+  --ed-note-rule: #8fa4ef;
+  --ed-note-ink: #eaf1ff;
+}
+.ed-landing .ed-atlas .ed-atlas-guide {
+  color: inherit;
+  margin: clamp(16px,2vw,28px) 0 0;
+  max-width: 65ch;
+}
+.ed-atlas-guide a { color: inherit; text-underline-offset: .18em; }
+.ed-landing .ed-for .ed-use-guide { margin-bottom: clamp(14px,2vw,30px); }
+@media (max-width: 620px) {
+  .ed-landing .ed-reading-wide dl { grid-template-columns: minmax(0,1fr); gap: 0; }
+}

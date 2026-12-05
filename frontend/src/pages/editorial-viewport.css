@@ -1,7 +1,9 @@
 /* Chapters get a full stage, not a fixed slide. Their content can run longer
    than the viewport and the browser keeps its ordinary scrolling behavior. */
 .ed-landing {
-  --ed-screen-height:calc(100svh / var(--ui-zoom,1) - var(--ed-nav-h));
+  --ed-screen-height:calc(100svh / var(--ui-zoom,1) - var(--ed-measured-nav,var(--ed-nav-h)));
+  /* Android Chrome can expose more page when its address bar retracts. */
+  --ed-screen-height:calc(100dvh / var(--ui-zoom,1) - var(--ed-measured-nav,var(--ed-nav-h)));
 }
 #landing.ed-landing .lp-pane > :is(.ed-work,.ed-folio,#pricing,#signin,#faq) {
   min-block-size:var(--ed-screen-height);
@@ -62,3 +64,5 @@
 @media (max-width:780px), (min-width:781px) and (max-width:1200px) and (max-aspect-ratio:4/5) {
   .ed-hero-copy h1 span + span { margin-inline-start:.14em; }
 }
+
+#landing.ed-landing .ed-hero-sheet { min-block-size:var(--ed-screen-height); }
