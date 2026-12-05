@@ -1,4 +1,5 @@
 import './editorial-chapter-visuals.css';
+import './editorial-tool-wheel.css';
 import { bindExampleCounters } from './editorial-motion.js';
 // Public editorial copy and clearly labelled examples; no account data.
 const shortcuts = [
@@ -80,6 +81,7 @@ export function chapterMarkup(arrow) {
 <section class="ed-folio ed-atlas" id="lp-mf" aria-labelledby="ed-atlas">
   ${lead('03','THE TOOLS','EXPLORE THE APP')}
   <h2 id="ed-atlas">Open to any page.</h2>
+  <div class="ed-tool-wheel" data-ed-tool-wheel></div>
   <ol class="ed-atlas-list" data-ed-scene="index">
     ${shortcuts.map(([label,href,desc],i)=>`<li data-ed-exhibit="index"><a href="${href}"><span class="ed-entry-no" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><span class="ed-entry-title">${label}</span><span class="ed-entry-note">${desc}</span>${arrow}</a></li>`).join('')}
   </ol>

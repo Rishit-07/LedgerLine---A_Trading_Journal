@@ -1,0 +1,65 @@
+/* The real classic tool wheel, fitted into the editorial page without its old full-bleed margins. */
+.ed-tool-wheel {
+  width:100%;
+  margin-block:clamp(14px,2vw,27px) clamp(16px,3vw,41px);
+}
+.ed-tool-wheel:empty { display:none; }
+.ed-tool-wheel .ac-wheel {
+  --ink:var(--ed-ink);
+  --sub:var(--ed-sub);
+  --mut:var(--ed-sub);
+  --acc:var(--ed-link);
+  --track:var(--ed-line);
+  --bg:var(--ed-paper);
+  height:650px;
+  margin:0;
+  isolation:isolate;
+  background:var(--ed-paper);
+  border:1px solid var(--ed-line);
+  border-radius:clamp(14px,2vw,26px);
+  touch-action:pan-y pinch-zoom;
+}
+.ed-tool-wheel .ac-label { top:22px; }
+.ed-tool-wheel .ac-num { font:400 clamp(44px,6vw,67px)/.86 var(--ed-display); }
+.ed-tool-wheel .ac-name {
+  color:var(--ed-ink);
+  font-size:clamp(13px,2vw,17px);
+  letter-spacing:.12em;
+}
+.ed-tool-wheel .ac-desc { font-size:clamp(14px,1.9vw,17px); }
+.ed-tool-wheel .ac-arch { background:color-mix(in srgb,var(--ed-link) 21%,var(--ed-paper)); }
+.ed-tool-wheel .ac-ctl { top:222px; gap:clamp(4px,1vw,14px); }
+.ed-tool-wheel .ac-arrow { flex:none; width:44px;height:44px; }
+.ed-tool-wheel .ac-dots { gap:0; }
+.ed-tool-wheel .ac-dot {
+  width:clamp(15px,2vw,25px);
+  height:36px;
+  display:grid;
+  place-items:center;
+  background:transparent;
+  opacity:1;
+}
+.ed-tool-wheel .ac-dot.on { transform:none;background:transparent; }
+.ed-tool-wheel .ac-dot::before {
+  content:"";
+  width:7px;height:7px;
+  background:var(--ed-sub);
+  opacity:.66;
+  border-radius:50%;
+}
+.ed-tool-wheel .ac-dot.on::before { width:9px;height:9px;background:var(--ed-link);opacity:1; }
+.ed-tool-wheel .ac-open { z-index:1;white-space:normal;min-width:max-content; }
+.ed-tool-wheel .ac-card-inner { outline:1px solid var(--ed-line);outline-offset:-1px; }
+@media (max-width:900px) {
+  .ed-tool-wheel .ac-wheel { height:585px; }
+}
+@media (max-width:540px) {
+  .ed-tool-wheel .ac-arrow { width:40px;height:40px; }
+  .ed-tool-wheel .ac-dot { width:15px; }
+  .ed-tool-wheel .ac-card-inner { gap:7px; }
+  .ed-tool-wheel .ac-well { height:112px; }
+  .ed-tool-wheel .ac-cdesc { font-size:12px; }
+}
+@media (hover:none), (prefers-reduced-motion:reduce) {
+  .ed-tool-wheel .ac-card:hover .ac-card-inner { transform:none; }
+}

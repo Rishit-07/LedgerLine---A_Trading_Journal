@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { paintLandingSpotlight } from './landing-spotlight.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -127,12 +128,7 @@ export function initMotion() {
         tiltX(gsap.utils.clamp(-7, 7, ((rect.top + rect.height / 2 - clientY) / 380) * 7));
         tiltY(gsap.utils.clamp(-9, 9, ((clientX - rect.left - rect.width / 2) / 520) * 9));
       }
-      const spot = event.target.closest('[data-spot]');
-      if (spot) {
-        const rect = spot.getBoundingClientRect();
-        spot.style.setProperty('--mx', clientX - rect.left + 'px');
-        spot.style.setProperty('--my', clientY - rect.top + 'px');
-      }
+      paintLandingSpotlight(event);
     }
 
     document.addEventListener('pointermove', trackPointer);

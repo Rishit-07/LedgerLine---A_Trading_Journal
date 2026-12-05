@@ -1,3 +1,5 @@
+import { initToolWheel } from '../tool-wheel.js';
+import { paintLandingSpotlight } from '../landing-spotlight.js';
 import './editorial-landing.css';
 import './editorial-motion.css';
 import './editorial-exhibits.css';
@@ -114,6 +116,8 @@ export function mountEditorialLanding(landing) {
   if (!main) return false;
   const retained = [...main.children].filter(section => ['pricing', 'signin', 'faq'].includes(section.id) || section.matches('footer'));
   const pendulum = main.querySelector(':scope > #pendulum.pd');
+  const classicToolWheel = main.querySelector('.ac-wheel');
+  const readingProgress = landing.querySelector('#lp-prog');
   if (retained.length !== 4 || !pendulum) return false;
   const template = document.createElement('template');
   // Static authored content only, with no request or user data interpolated.
@@ -167,10 +171,25 @@ export function mountEditorialLanding(landing) {
     return { section, edge, previous: NaN };
   });
   landing.classList.add('ed-landing');
-  landing.replaceChildren(nav, main);
+  if (readingProgress) {
+    readingProgress.setAttribute('aria-hidden','true');
+    landing.replaceChildren(nav, readingProgress, main);
+  } else landing.replaceChildren(nav, main);
+  const wheelMount = main.querySelector('[data-ed-tool-wheel]');
+  if (classicToolWheel && wheelMount) {
+    wheelMount.append(classicToolWheel);
+    initToolWheel(classicToolWheel);
+  }
   const initialNavHeight = nav.offsetHeight;
   if (initialNavHeight) landing.style.setProperty('--ed-measured-nav', initialNavHeight + 'px');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  for (const tile of main.querySelectorAll('.ed-workflow-tiles article')) {
+    tile.classList.add('lp-tile');
+    tile.setAttribute('data-spot','');
+  }
+  main.addEventListener('pointermove', event => {
+    if (!motion.matches && event.target.closest?.('.ed-workflow-tiles')) paintLandingSpotlight(event);
+  }, {passive:true});
   bindEditorialChapters(main, motion);
   bindEditorialExhibits(main);
   const scenes = collectScrollScenes(main, motion);
@@ -290,13 +309,14 @@ export function mountEditorialLanding(landing) {
     ['privacy','Privacy'],['lp-st','Sample account'],['pricing','Pricing'],['signin','Sign-in'],['faq','FAQ'],
   ]);
   const sections = [...main.querySelectorAll(':scope > section')];
-  let frame = 0, current = '', lastPose = -1, measuredNav = initialNavHeight;
+  let frame = 0, current = '', lastPose = -1, measuredNav = initialNavHeight, lastReadingProgress = -1;
   const clamp = value => Math.max(0, Math.min(1, value));
   const paintScroll = () => {
     frame = 0;
     const navRect = nav.getBoundingClientRect();
     const navLayoutHeight = nav.offsetHeight;
     const viewport = {top:navRect.bottom,bottom:innerHeight,height:innerHeight};
+    const readingFraction = clamp(scrollY / Math.max(1,document.documentElement.scrollHeight - viewport.height));
     const heroRect = hero.getBoundingClientRect();
     const flow = work.getBoundingClientRect();
     const runway = Math.max(1, heroRect.height - sheet.getBoundingClientRect().height);
@@ -307,6 +327,10 @@ export function mountEditorialLanding(landing) {
     const workTravel = workRunwayRect.height - workStage.getBoundingClientRect().height;
     const tops = new Map(sections.map(section => [section, section.getBoundingClientRect().top]));
     drawScenes();
+    if (readingProgress && readingFraction !== lastReadingProgress) {
+      readingProgress.style.width = readingFraction * 100 + '%';
+      lastReadingProgress = readingFraction;
+    }
     if (navLayoutHeight && navLayoutHeight !== measuredNav) {
       measuredNav = navLayoutHeight;
       landing.style.setProperty('--ed-measured-nav', measuredNav + 'px');

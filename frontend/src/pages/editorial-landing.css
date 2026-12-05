@@ -200,3 +200,14 @@
 
 /* Apply both sides of the color pair together during a theme change. */
 .dark #landing.ed-landing .ed-nav { background-color:#101621; }
+
+
+/* Reuse the classic reading bar on the editorial landing without moving content. */
+#landing.ed-landing .lp-prog { background:var(--ed-link);pointer-events:none; }
+#landing.ed-landing .ed-workflow-tiles .lp-tile:hover { transform:none; }
+@media (prefers-reduced-motion:reduce) {
+  #landing.ed-landing .lp-prog { display:none; }
+}
+@media (prefers-reduced-motion:reduce), (hover:none) {
+  #landing.ed-landing .ed-workflow-tiles .lp-tile::before { display:none; }
+}
