@@ -198,7 +198,10 @@ export function mountEditorialLanding(landing) {
     // Read the section positions together before writing any scroll-linked styles.
     const tops = new Map(sections.map(section => [section, section.getBoundingClientRect().top]));
     hero.style.setProperty('--ed-nav-live', navRect.height+'px');
-    const progress = motion.matches ? 0 : clamp((viewport.top - heroRect.top) / runway);
+    // The intro owns the first scroll scene. Keep the book closed under its
+    // lifting sheet so the underlying hero cannot pre-open and snap back.
+    const introActive = hero.parentElement?.classList.contains('letter-stage');
+    const progress = motion.matches || introActive ? 0 : clamp((viewport.top - heroRect.top) / runway);
     const pose = notebookPose(progress);
     const vars = {'--ed-open':pose.cover+'deg','--ed-leaf':pose.leaf+'deg','--ed-book-shift':pose.shift+'%',
       '--ed-book-pitch':pose.pitch+'deg','--ed-book-roll':pose.roll+'deg','--ed-type-alpha':pose.type,
