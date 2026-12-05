@@ -50,3 +50,7 @@ body:has(.letter-cover:not([hidden])) > .ck { z-index:100; }
   transform:translate(-50%,calc(-100% - clamp(13px,2.5vw,32px)));
   pointer-events:none;
 }
+
+/* The intro moves the whole stage. Do not add the notebook's separate
+   sticky offset until the aperture hands the page back to native scroll. */
+.ed-landing .letter-stage .ed-hero-sheet { position:relative;top:auto; }
