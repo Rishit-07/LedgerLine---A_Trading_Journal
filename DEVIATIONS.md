@@ -259,3 +259,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ### Motion within later chapters
 - Removed the repeated between-section handoff from the later chapters. The opening notebook-to-workflow movement stays intact. Later visuals animate independently: the tool rules draw, the MetaTrader report opens, standings bars and the score dial fill, workflow tabs stamp into place, and the privacy seal draws.
 - The example account retains its labeled sample count-up. The Pro outline and sign-in underline are decorative; FAQ expansion, prices and sign-in keep their existing behavior. All effects honor reduced motion. No additional animation library is loaded.
+
+### Existing brand and editorial hero reveal
+- The editorial home link, notebook stamp, and intro use the existing LedgerLine icon asset instead of a redrawn mark. Inspired by the Telha Clarke example in Kopp’s hero reel, the icon and line of display type rise into place; native scroll then lifts the sheet as one piece. The second L fades as an accent rather than acting as a see-through aperture in this preview. The classic comparison, skip, theme toggle, reduced-motion behavior, and later notebook opening stay intact.

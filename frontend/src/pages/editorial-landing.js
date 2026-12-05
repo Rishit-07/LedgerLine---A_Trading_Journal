@@ -6,7 +6,7 @@ import { initPendulum } from '../pendulum.js';
 import { chapterMarkup, bindEditorialChapters } from './editorial-chapters.js';
 
 const arrow = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
-const mark = '<svg aria-hidden="true" viewBox="0 0 34 36" fill="none"><path d="M4 4v26h26M11 4v19h19M18 4v12h12" stroke="currentColor" stroke-width="2.6"/></svg>';
+const mark = '<img src="/ledgerline-icon.svg" width="100" height="100" alt="" decoding="async">';
 const chart = '<svg aria-hidden="true" viewBox="0 0 460 185" preserveAspectRatio="none"><path class="ed-chart-grid" d="M0 25H460M0 70H460M0 115H460M0 160H460M80 0V185M180 0V185M280 0V185M380 0V185"/><path class="ed-chart-area" d="M0 145L47 135 81 146 119 110 157 118 201 78 244 92 286 62 321 71 366 42 407 50 460 20V185H0Z"/><path class="ed-chart-line" d="M0 145L47 135 81 146 119 110 157 118 201 78 244 92 286 62 321 71 366 42 407 50 460 20"/></svg>';
 
 const chapters = [

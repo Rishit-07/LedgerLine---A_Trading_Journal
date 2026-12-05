@@ -42,3 +42,40 @@
 .ed-landing .letter-cover { --letter-bg:#f2f4f8;--letter-ink:#101725;--letter-brand:#1b47df; }
 .dark .ed-landing .letter-cover { --letter-bg:#101621;--letter-ink:#f3f6ff;--letter-brand:#a7c3ff; }
 body:has(.letter-cover:not([hidden])) > .ck { z-index:100; }
+
+/* The authentic app icon arrives as one asset. Only the display text is typeset. */
+.ed-landing .letter-cover.letter-editorial {
+  display:grid;place-items:center;background:var(--letter-bg);
+  transform:translateY(calc(-1 * var(--letter-lift,0%)));
+}
+.ed-landing .letter-cover.letter-editorial[hidden] { display:none !important; }
+.letter-editorial-lockup {
+  position:relative;display:grid;justify-items:center;max-width:94%;
+  margin-block-start:-4vh;color:var(--letter-ink);pointer-events:none;
+}
+.letter-brand-line { overflow:hidden;text-align:center; }
+.letter-brand-line img {
+  display:block;width:clamp(47px,6.7vw,102px);height:auto;
+  animation:letter-mask-arrival .73s cubic-bezier(.18,.81,.28,1) both;
+}
+.letter-editorial-name {
+  font:400 clamp(54px,13.8vw,211px)/.96 var(--ed-display,Georgia,serif);
+  letter-spacing:-.044em;padding:.05em .08em .13em;
+}
+.letter-editorial-name > span {
+  display:block;animation:letter-mask-arrival .93s .10s cubic-bezier(.18,.81,.28,1) both;
+}
+.letter-editorial-name i {
+  font-style:normal;color:var(--letter-brand);opacity:var(--letter-l-alpha,1);
+}
+.letter-editorial-note {
+  font:600 clamp(9px,1.1vw,12px)/1.4 var(--font-mono);
+  letter-spacing:.18em;
+}
+.letter-editorial-note span {
+  display:block;animation:letter-mask-arrival .68s .28s cubic-bezier(.18,.81,.28,1) both;
+}
+@keyframes letter-mask-arrival {
+  from { transform:translateY(115%); }
+  to { transform:none; }
+}
