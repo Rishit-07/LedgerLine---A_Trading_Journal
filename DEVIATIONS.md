@@ -237,3 +237,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ## Mentor workflow preview
 - The student home keeps its existing layout and uses LedgerLine’s theme tokens instead of the standalone lime and pink palette.
 - Mentor tools opens first for an existing space. The cohort view highlights pending submissions and the next session; all writes use existing endpoints. No new billing, calendar connection, or sharing permissions.
+
+## Editorial landing experiment
+- Public homepage only. It uses a drawn trading notebook, editorial display typography, paper and cobalt surfaces, and restrained input-linked motion in place of the previous introductory effects. Auth, account pages, plan data, and checkout are unchanged.
+- Reduced-motion visitors get a static notebook and immediate chapter changes. The covered wordmark and original layout remain available with `/?classic=1` for direct comparison.

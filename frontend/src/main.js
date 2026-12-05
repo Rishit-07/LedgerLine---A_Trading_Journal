@@ -33,6 +33,7 @@ import { transitionTheme } from './theme-transition.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
+import { mountEditorialLanding } from './pages/editorial-landing.js';
 
 initControls();
 initFilePickers();
@@ -43,7 +44,7 @@ const appCheckReady = import.meta.env.VITE_APPCHECK_SITE_KEY
   ? import('./app-check.js').then((module) => module.startAppCheck()).catch(() => {}) : Promise.resolve();
 const landing = document.querySelector('#landing');
 const root = document.documentElement;
-const themeToggle = document.querySelector('[data-action="toggleTheme"]');
+let themeToggle = document.querySelector('[data-action="toggleTheme"]');
 
 function setTheme(dark) {
   root.classList.toggle('dark', dark);
@@ -95,6 +96,12 @@ if (!communityDestination && !subscriptionDestination && !['/replay','/ai-report
 if(subscriptionDestination){location.replace(subscriptionDestination);}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
+  // The comparison param preserves the original public page on this branch.
+  const editorial = new URLSearchParams(location.search).get('classic') !== '1' && mountEditorialLanding(landing);
+  if (editorial) {
+    themeToggle = landing.querySelector('[data-action="toggleTheme"]');
+    setTheme(root.classList.contains('dark'));
+  }
   for(const link of landing.querySelectorAll('a[href^="/billing"]')){
     const target=new URL(link.href);
     const subscription=subscriptionRedirect(target.pathname,target.search,target.hash);
@@ -123,14 +130,19 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     }),
   );
 
-  const smoothScroll = initSmoothScroll(landing);
-  initLetterPortal(landing, smoothScroll, toggleLandingTheme);
-  setTheme(root.classList.contains('dark'));
-  initMotion();
-  initPendulum();
-  initSectionRail();
   initLandingPricing();
-  initToolWheel();
+  if (editorial && location.hash.length > 1) {
+    try { document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); } catch { /* malformed fragment */ }
+  }
+  if (!editorial) {
+    const smoothScroll = initSmoothScroll(landing);
+    initLetterPortal(landing, smoothScroll, toggleLandingTheme);
+    setTheme(root.classList.contains('dark'));
+    initMotion();
+    initPendulum();
+    initSectionRail();
+    initToolWheel();
+  }
 } else if (Object.hasOwn(adminPages, path)) {
   import('./features/admin/console.js').then(({ renderAdminConsole }) => renderAdminConsole(path, landing)).catch(renderLoadError);
 } else if (path === '/about') {
