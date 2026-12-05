@@ -274,3 +274,4 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ### Editorial homepage release and rollback
 - The redesign is the homepage default. The original view remains available via `/?classic=1`; `/?classic=0` selects the editorial view regardless of which is default. Changing `DEFAULT_LANDING` in `landing-variant.js` can restore the old default without reverting shared app, footer, or consent fixes.
+- Editorial chapters have a one-viewport minimum below the sticky header, not a fixed height or a snap point. Longer chapters stay in normal flow. On tall portrait displays, including wider phone viewports requesting the desktop layout, the hero grows its headline and book instead of leaving desktop-sized artwork in a tall field of paper.

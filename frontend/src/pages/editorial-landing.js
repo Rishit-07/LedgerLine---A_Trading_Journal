@@ -4,6 +4,7 @@ import './editorial-exhibits.css';
 import './editorial-scroll.css';
 import './editorial-arc.css';
 import './editorial-hero-layout.css';
+import './editorial-viewport.css';
 import { workflowArcProgress, workflowCardPose } from './editorial-arc.js';
 import { notebookPose, bindEditorialExhibits, collectScrollScenes } from './editorial-motion.js';
 import { initPendulum } from '../pendulum.js';

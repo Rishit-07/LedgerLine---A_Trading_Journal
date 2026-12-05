@@ -1,0 +1,64 @@
+/* Chapters get a full stage, not a fixed slide. Their content can run longer
+   than the viewport and the browser keeps its ordinary scrolling behavior. */
+.ed-landing {
+  --ed-screen-height:calc(100svh / var(--ui-zoom,1) - var(--ed-nav-h));
+}
+#landing.ed-landing .lp-pane > :is(.ed-work,.ed-folio,#pricing,#signin,#faq) {
+  min-block-size:var(--ed-screen-height);
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+}
+#landing.ed-landing .lp-pane > :is(#pricing,#signin,#faq) {
+  min-height:var(--ed-screen-height) !important;
+}
+.ed-landing .ed-folio .ed-split { width:100%; }
+.ed-landing .ed-work-arc { align-self:center; }
+
+/* A phone requesting the desktop site may have a ~980px CSS viewport.
+   Width alone treats that tall screen as a laptop and leaves a small
+   side-by-side hero floating in the middle. Scale by shape as well. */
+@media (min-width:781px) and (max-width:1200px) and (max-aspect-ratio:4/5) {
+  .ed-hero-composition {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);
+    align-items:center;
+    gap:clamp(28px,5svh,95px);
+    padding-block:clamp(24px,6svh,118px) clamp(18px,4svh,72px);
+  }
+  .ed-hero-copy h1 {
+    font-size:clamp(90px,14vw,172px);
+    line-height:.94;
+  }
+  .ed-hero-copy h1 span { display:inline; }
+  .ed-hero-copy > p { font-size:clamp(20px,3vw,36px);max-width:31ch; }
+  .ed-hero-actions .ed-primary { font-size:clamp(16px,2.15vw,24px);min-height:58px; }
+  .ed-hero-actions [data-open-book] { font-size:clamp(15px,1.8vw,21px); }
+  .ed-hero-sheet .ed-hero-composition .ed-stage {
+    height:clamp(475px,54svh,1020px);
+    max-height:60svh;
+  }
+  .ed-hero-sheet .ed-hero-composition .ed-object {
+    left:49%;
+    width:clamp(300px,min(45vw,38svh),540px);
+  }
+  .ed-hero-sheet .ed-book-title { font-size:clamp(49px,19.3cqw,104px); }
+  .ed-hero-sheet .ed-book-brand { font-size:clamp(11px,3.5cqw,20px); }
+  .ed-hero-sheet .ed-book-foot { font-size:clamp(8px,2.2cqw,14px); }
+  .ed-landing .ed-folio .ed-split { grid-template-columns:minmax(0,1fr); }
+  .ed-landing .ed-folio h2,.ed-landing .ed-work h2 { font-size:clamp(62px,9vw,120px); }
+  .ed-landing :is(.ed-folio p,.ed-chapter-copy p) { font-size:clamp(17px,2.3vw,25px); }
+  .ed-landing .ed-folio .ed-split > :nth-child(2) { width:100%; }
+  .ed-landing .ed-original-pendulum .pd-stage { height:clamp(430px,43svh,850px); }
+}
+
+/* On a normal portrait handset, make the object fill more of the available
+   paper while retaining room for both the opened cover and the touch CTA. */
+@media (max-width:780px) and (min-height:720px) and (orientation:portrait) {
+  .ed-hero-sheet .ed-hero-composition .ed-stage { height:clamp(245px,40svh,470px); }
+  .ed-hero-sheet .ed-hero-composition .ed-object { width:clamp(151px,min(48vw,29svh),280px); }
+}
+
+@media (max-width:780px), (min-width:781px) and (max-width:1200px) and (max-aspect-ratio:4/5) {
+  .ed-hero-copy h1 span + span { margin-inline-start:.14em; }
+}
