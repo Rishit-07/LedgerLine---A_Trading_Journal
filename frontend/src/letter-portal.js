@@ -12,7 +12,7 @@ const strokeCenter = secondL + 12;
 export function editorialIntroPose(progress) {
   return {
     lift: 101 * smooth((progress - .43) / .57),
-    letterOpacity: 1 - .65 * smooth((progress - .12) / .27),
+    letterOpacity: smooth((progress - .035) / .35),
   };
 }
 

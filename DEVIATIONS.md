@@ -262,3 +262,4 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ### Existing brand and editorial hero reveal
 - The editorial home link, notebook stamp, and intro use the existing LedgerLine icon asset instead of a redrawn mark. Inspired by the Telha Clarke example in Kopp’s hero reel, the icon and line of display type rise into place; native scroll then lifts the sheet as one piece. The second L fades as an accent rather than acting as a see-through aperture in this preview. The classic comparison, skip, theme toggle, reduced-motion behavior, and later notebook opening stay intact.
+- The editorial logo, wordmark, and subtitle now arrive using opacity only. The second L fades in with the first part of native scroll, reaches full opacity before the sheet begins to lift, and no lettering slides or scales during the fade.

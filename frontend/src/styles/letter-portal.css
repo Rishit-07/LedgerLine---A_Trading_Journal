@@ -56,14 +56,14 @@ body:has(.letter-cover:not([hidden])) > .ck { z-index:100; }
 .letter-brand-line { overflow:hidden;text-align:center; }
 .letter-brand-line img {
   display:block;width:clamp(47px,6.7vw,102px);height:auto;
-  animation:letter-mask-arrival .73s cubic-bezier(.18,.81,.28,1) both;
+  animation:letter-fade-arrival .73s cubic-bezier(.18,.81,.28,1) both;
 }
 .letter-editorial-name {
   font:400 clamp(54px,13.8vw,211px)/.96 var(--ed-display,Georgia,serif);
   letter-spacing:-.044em;padding:.05em .08em .13em;
 }
 .letter-editorial-name > span {
-  display:block;animation:letter-mask-arrival .93s .10s cubic-bezier(.18,.81,.28,1) both;
+  display:block;animation:letter-fade-arrival .93s .10s cubic-bezier(.18,.81,.28,1) both;
 }
 .letter-editorial-name i {
   font-style:normal;color:var(--letter-brand);opacity:var(--letter-l-alpha,1);
@@ -73,9 +73,9 @@ body:has(.letter-cover:not([hidden])) > .ck { z-index:100; }
   letter-spacing:.18em;
 }
 .letter-editorial-note span {
-  display:block;animation:letter-mask-arrival .68s .28s cubic-bezier(.18,.81,.28,1) both;
+  display:block;animation:letter-fade-arrival .68s .28s cubic-bezier(.18,.81,.28,1) both;
 }
-@keyframes letter-mask-arrival {
-  from { transform:translateY(115%); }
-  to { transform:none; }
+@keyframes letter-fade-arrival {
+  from { opacity:0; }
+  to { opacity:1; }
 }
