@@ -16,7 +16,7 @@ const DAMP = 0.09;
 const LIMIT = 1.5; /* the cord cannot swing past the top rail */
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function initPendulum(root = document.querySelector('#pendulum'), { pause } = {}) {
+export function initPendulum(root = document.querySelector('#pendulum'), { pause, next } = {}) {
   if (!root) return;
   const stage = root.querySelector('[data-pd]');
   const layerQ = root.querySelector('[data-pd-q]');
@@ -27,6 +27,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   const textA = layerA.querySelector('.pd-text');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
+  const openingCord = root.querySelector('.pd-opening-cord');
   let index = 0; /* pair currently shown on the question side */
   const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; layerQ.style.setProperty('--pd-c', PAIRS[i].hue); };
   const showAnswer = (i) => { textA.textContent = PAIRS[i].a; layerA.style.setProperty('--pd-c', PAIRS[(i + 3) % PAIRS.length].hue); };
@@ -59,6 +60,10 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     const p = tileAt(theta);
     grab.style.transform = `translate(${p.x - S / 2}px, ${p.y - S / 2}px) rotate(${theta}rad)`;
     grab.style.width = grab.style.height = S + 'px';
+    if (openingCord) {
+      openingCord.style.setProperty('--opening-rope', rope + 'px');
+      openingCord.style.setProperty('--opening-angle', -theta + 'rad');
+    }
   }
 
   function step(dt) {
@@ -121,21 +126,38 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   new ResizeObserver(() => { measure(); wipe(); render?.resize?.(); }).observe(stage);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
-    if (visible && !motion.matches) { void loadThree(); start(); }
+    if (visible && !paused && !motion.matches) { void loadThree(); start(); }
     else stop();
   }, { rootMargin: pause ? '0px' : '300px 0px' }).observe(stage);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 
+  function syncReading() {
+    if (!next) return;
+    const reading = paused || motion.matches;
+    root.toggleAttribute('data-pd-reading', reading);
+    pause.hidden = motion.matches;
+    next.hidden = !reading;
+    if (reading) { release(); showQuestion(index); showAnswer(index); }
+  }
+  if (next) {
+    next.addEventListener('click', () => {
+      index = (index + 1) % PAIRS.length;
+      showQuestion(index); showAnswer(index);
+    });
+    syncReading();
+  }
   if (pause) {
     pause.addEventListener('click', () => {
       paused = !paused;
       pause.textContent = paused ? 'Resume swing' : 'Pause swing';
+      syncReading();
       if (paused) stop();
-      else start();
+      else if (visible) { void loadThree(); start(); }
     });
     motion.addEventListener('change', () => {
+      syncReading();
       if (motion.matches) stop();
-      else if (visible) { void loadThree(); start(); }
+      else if (visible && !paused) { void loadThree(); start(); }
     });
   }
 

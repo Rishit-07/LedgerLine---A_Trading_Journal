@@ -151,7 +151,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     }
     setTheme(root.classList.contains('dark'));
     void import('./classic-landing.js').then(({ initClassicLanding }) => {
-      smoothScroll = initClassicLanding(landing);
+      smoothScroll = initClassicLanding(landing, { bindPendulum: !pendulumHero });
     }).catch((error) => console.warn('Classic landing enhancements unavailable', error));
   }
 } else if (Object.hasOwn(adminPages, path)) {

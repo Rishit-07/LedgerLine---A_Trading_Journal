@@ -6,10 +6,10 @@ import { initPendulum } from './pendulum.js';
 import { initSectionRail } from './section-rail.js';
 import { initToolWheel } from './tool-wheel.js';
 
-export function initClassicLanding(landing) {
+export function initClassicLanding(landing, { bindPendulum = true } = {}) {
   const scroller = initSmoothScroll(landing);
   initMotion(scroller);
-  initPendulum();
+  if (bindPendulum) initPendulum();
   initSectionRail();
   initToolWheel();
   return scroller;
