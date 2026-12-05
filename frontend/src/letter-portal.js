@@ -7,15 +7,6 @@ const secondL = 329;
 const wordWidth = 526;
 const strokeCenter = secondL + 12;
 
-// The brand sheet holds still for the first part of the scroll. It then lifts
-// as a unit while the original notebook composition stays in place underneath.
-export function editorialIntroPose(progress) {
-  return {
-    lift: 101 * smooth((progress - .43) / .57),
-    letterOpacity: smooth((progress - .035) / .35),
-  };
-}
-
 export function initLetterPortal(landing, lenis, toggleTheme) {
   const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const hero = landing.querySelector('#lp-hero');
@@ -33,12 +24,8 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   cover.hidden = true;
   cover.setAttribute('role', 'region');
   cover.setAttribute('aria-label', 'LedgerLine introduction');
-  const film = editorial ? `
-    <div class="letter-editorial-lockup" aria-hidden="true">
-      <div class="letter-brand-line"><img src="/ledgerline-icon.svg" width="100" height="100" alt="" fetchpriority="high"></div>
-      <div class="letter-brand-line letter-editorial-name"><span>Ledger<i>L</i>ine</span></div>
-      <div class="letter-brand-line letter-editorial-note"><span>THE TRADER’S NOTEBOOK</span></div>
-    </div>` : `
+  const logoMarkup = editorial ? '<img class="letter-site-logo" src="/ledgerline-icon.svg" width="100" height="100" alt="" fetchpriority="high">' : '';
+  cover.innerHTML = `
     <svg class="letter-film" aria-hidden="true" focusable="false">
       <defs>
         <mask id="letter-iris" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
@@ -55,8 +42,8 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
           <text x="413" y="96" textLength="113" lengthAdjust="spacingAndGlyphs">ine</text>
         </g>
       </g>
-    </svg>`;
-  cover.innerHTML = `${film}
+    </svg>
+    ${logoMarkup}
     <div class="letter-cover-ui">
       <div class="letter-cover-actions">
         <button type="button" class="btn btn-secondary" data-letter-theme>Dark mode</button>
@@ -71,13 +58,14 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   stage.append(hero);
   landing.append(cover);
   const svg = cover.querySelector('svg');
-  const mask = svg?.querySelector('mask');
-  const cutout = mask?.querySelector('path');
-  const rects = svg ? [...svg.querySelectorAll('rect')] : [];
-  const wordmark = svg?.querySelector('.letter-wordmark');
-  const rest = svg?.querySelector('.letter-word-rest');
-  const revealGlyph = svg?.querySelector('.letter-reveal-glyph');
+  const mask = svg.querySelector('mask');
+  const cutout = mask.querySelector('path');
+  const rects = [...svg.querySelectorAll('rect')];
+  const wordmark = svg.querySelector('.letter-wordmark');
+  const rest = svg.querySelector('.letter-word-rest');
+  const revealGlyph = svg.querySelector('.letter-reveal-glyph');
   const ui = cover.querySelector('.letter-cover-ui');
+  const logo = cover.querySelector('.letter-site-logo');
   const skip = cover.querySelector('.letter-skip');
   cover.querySelector('[data-letter-theme]').addEventListener('click', toggleTheme);
   const coveredElements = [
@@ -126,13 +114,6 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const width = cover.clientWidth;
     const height = cover.clientHeight;
     if (!width || !height) return;
-    if (editorial) {
-      const {lift, letterOpacity} = editorialIntroPose(progress);
-      cover.style.setProperty('--letter-lift', lift.toFixed(3) + '%');
-      cover.style.setProperty('--letter-l-alpha', letterOpacity.toFixed(3));
-      ui.style.setProperty('--letter-cue-opacity', 1 - smooth(progress / .46));
-      return;
-    }
     if (width !== lastWidth || height !== lastHeight) {
       lastWidth = width;
       lastHeight = height;
@@ -160,7 +141,12 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     wordmark.setAttribute('transform', t);
     cutout.setAttribute('opacity', opening.toFixed(4));
     revealGlyph.style.opacity = 1 - opening;
-    rest.style.opacity = 1 - smooth((progress - .11) / .37);
+    const restOpacity = 1 - smooth((progress - .11) / .37);
+    rest.style.opacity = restOpacity;
+    if (logo) {
+      logo.style.setProperty('--letter-logo-baseline', (initialY - 45 * fit) + 'px');
+      logo.style.opacity = restOpacity;
+    }
     svg.style.opacity = 1 - smooth((progress - .91) / .085);
     ui.style.setProperty('--letter-cue-opacity', 1 - smooth(progress / .42));
   }
