@@ -128,16 +128,34 @@ export function mountEditorialLanding(landing) {
       <div><dt>Start with your journal</dt><dd>Record trades, make a plan, and keep notes on what you would change next time.</dd></div>
       <div><dt>Review before you upgrade</dt><dd>Compare the plans above with the way you actually use the app before choosing a paid subscription.</dd></div>
     </dl>
-    <dl class="ed-extra-details">
-      <div><dt>New here?</dt><dd>Start with one trade. Record what you planned, what you did, and what you want to remember.</dd></div>
-      <div><dt>Already journaling?</dt><dd>Sign in to return to your journal, reports, and saved settings.</dd></div>
-    </dl>
+    <aside class="ed-start-guide" aria-labelledby="ed-start-guide-title">
+      <span class="ed-start-guide-kicker">THE JOURNAL / FIRST SESSION</span>
+      <h3 id="ed-start-guide-title">From your first trade to your first review.</h3>
+      <ol>
+        <li><strong>Set up the workspace</strong><p>Open the journal and start with one closed trade or an exported MetaTrader history file.</p></li>
+        <li><strong>Keep the decision with the trade</strong><p>Record the setup, your entry and exit, and what changed from the original plan.</p></li>
+        <li><strong>Return with something to compare</strong><p>Tag the setup, then review similar trades in your journal or reports.</p></li>
+      </ol>
+    </aside>
     <div class="ed-extra-details ed-faq-help">
       <div><strong>Need help with an account or a trade import?</strong><p>The Help Center is the right place for questions about using LedgerLine.</p><a class="ed-inline" href="/support">Open Help Center ${arrow}</a></div>
       <div><strong>Want to know how your data is handled?</strong><p>Read the privacy and cookie notices, or change optional storage preferences.</p><a class="ed-inline" href="/privacy">Read Privacy Policy ${arrow}</a></div>
     </div>`;
   const extras = Array.from(reference.content.children);
-  ['pricing','signin','faq'].forEach((id, index) => main.querySelector('#' + id).append(extras[index]));
+  main.querySelector('#pricing').append(extras[0]);
+  const signin = main.querySelector('#signin');
+  const startLayout = document.createElement('div');
+  startLayout.className = 'ed-start-layout';
+  const startCopy = document.createElement('div');
+  startCopy.className = 'ed-start-copy';
+  startCopy.append(...signin.children);
+  const startTitle = startCopy.querySelector('.lp-lab + div');
+  startTitle.classList.add('ed-start-title');
+  startTitle.setAttribute('role', 'heading');
+  startTitle.setAttribute('aria-level', '2');
+  startLayout.append(startCopy, extras[1]);
+  signin.append(startLayout);
+  main.querySelector('#faq').append(extras[2]);
   const boundaries = Array.from(main.querySelectorAll(':scope > section:not(.ed-hero):not(.ed-work)')).map(section => {
     const edge = document.createElement('span');
     edge.className = 'ed-chapter-crease';

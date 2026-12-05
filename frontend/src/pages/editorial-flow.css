@@ -91,3 +91,52 @@
   .ed-landing .ed-atlas-list a { padding-block:clamp(15px,2.1vw,27px); }
   .ed-landing .ed-entry-note { font-size:clamp(15px,1.95vw,21px); }
 }
+
+/* Each plan is a separate card, including the non-featured dark cards.
+   The moving Pro highlight is decorative, never its only boundary. */
+#landing.ed-landing #pricing .lp-plans { gap:clamp(12px,1.4vw,24px); }
+#landing.ed-landing #pricing .lp-plans .lp-plan {
+  border:1.5px solid #788ab3;
+  border-radius:clamp(16px,2.3vw,30px);
+}
+#landing.ed-landing #pricing .lp-plans .lp-plan-hot { border-color:#b1c5fb; }
+.dark #landing.ed-landing #pricing .lp-plans .lp-plan:not(.lp-plan-hot) {
+  background:#182236;
+  border-color:#7288b4;
+}
+.dark #landing.ed-landing #pricing .lp-plans .lp-plan-hot { border-color:#a9bcf7; }
+
+/* Give the last call to action a complete composition rather than centering
+   one small button on an otherwise empty screen. Only editorial uses this. */
+#landing.ed-landing #signin .ed-start-layout {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.94fr);align-items:center;
+  gap:clamp(30px,6.2vw,110px);width:100%;text-align:left;
+}
+#landing.ed-landing #signin .ed-start-title {
+  font:400 clamp(59px,9vw,144px)/.9 var(--ed-display) !important;
+  letter-spacing:-.048em !important;margin:clamp(14px,2.7vw,40px) 0 !important;
+}
+#landing.ed-landing #signin .ed-start-title em { color:var(--ed-link) !important; }
+#landing.ed-landing #signin .ed-start-copy .lp-btn {
+  font-size:clamp(15px,1.35vw,21px);min-height:50px;
+}
+.ed-start-guide {
+  min-width:0;padding:clamp(23px,4.3vw,65px);
+  background:color-mix(in srgb,var(--ed-paper) 91%,var(--ed-link));
+  border:1px solid var(--ed-line);border-radius:clamp(14px,2vw,30px);
+  color:var(--ed-ink);
+}
+.ed-start-guide-kicker { font:650 clamp(10px,1vw,15px)/1.4 var(--font-mono);color:var(--ed-sub); }
+.ed-start-guide h3 { margin:12px 0 17px;font:400 clamp(29px,4.2vw,61px)/.96 var(--ed-display);letter-spacing:-.02em; }
+.ed-start-guide ol { list-style:none;counter-reset:ed-start;margin:0;padding:0; }
+.ed-start-guide li { counter-increment:ed-start;position:relative;padding:clamp(10px,1.6vw,22px) 0 clamp(10px,1.6vw,22px) 34px;border-top:1px solid var(--ed-line); }
+.ed-start-guide li::before { content:counter(ed-start,decimal-leading-zero);position:absolute;left:0;top:clamp(12px,1.7vw,23px);color:var(--ed-link);font:650 11px var(--font-mono); }
+.ed-start-guide li strong { font:650 clamp(15px,1.5vw,25px)/1.2 var(--font-sans); }
+.ed-start-guide li p { margin:6px 0 0;color:var(--ed-sub);font:500 clamp(14px,1.25vw,18px)/1.5 var(--font-sans); }
+@media (max-width:780px), (max-width:1200px) and (max-aspect-ratio:4/5) {
+  #landing.ed-landing #signin .ed-start-layout { grid-template-columns:minmax(0,1fr); }
+}
+@media (min-width:781px) and (max-width:1200px) and (max-aspect-ratio:4/5) {
+  #landing.ed-landing #signin .ed-start-title { font-size:clamp(93px,13vw,154px) !important; }
+  .ed-start-guide li :is(p,strong) { font-size:clamp(20px,2.5vw,27px); }
+}
