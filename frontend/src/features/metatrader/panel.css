@@ -130,3 +130,16 @@
 .mt-progress-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mt-progress-amount[data-sign="positive"] { color: color-mix(in srgb, var(--up) 52%, var(--ink)); }
 .mt-progress-amount[data-sign="negative"] { color: color-mix(in srgb, var(--neg) 60%, var(--ink)); }
+
+/* Each setup step has one job; long connection details never overflow a phone. */
+[data-mt] .mt-steps { gap: 0; }
+[data-mt] .mt-step { grid-template-columns: 34px minmax(0, 1fr); padding: 14px 0; }
+[data-mt] .mt-step + .mt-step { border-top: 1px solid var(--mt-edge); }
+[data-mt] .mt-code { max-width: 100%; }
+[data-mt] .mt-connection-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+[data-mt] .mt-connection-form > :is(input, select) { min-width: 0; width: 100%; }
+[data-mt] .mt-token { margin: 12px 0; }
+@media (max-width: 660px) {
+  [data-mt] .mt-connection-form { grid-template-columns: minmax(0, 1fr); }
+  [data-mt] .mt-code { flex-basis: 100%; }
+}

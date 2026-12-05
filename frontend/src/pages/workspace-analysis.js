@@ -1,5 +1,5 @@
 import {aiPanel} from './ai-panel.js';
-import {fileCard,fileAction,startedDownload} from '../components/file-actions.js';
+import {fileCard,fileAction,startedDownload,downloadFile} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
 import { node, select, button, stat, metric, message, number, formatDate, signedR, rate, markets, fillTradeOptions, submit, closedSummary, drawLine } from './workspace-ui.js';
 import { readTradeCsv } from './trade-csv.js';
@@ -42,8 +42,8 @@ export const history = {
       <button class="btn btn-secondary" type="button" data-history-result="open">Open</button></div>
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
-  <section class="n-out ws-card"><div class="ws-section-head"><h2>All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
-    <p class="ws-empty" data-trade-empty role="status"></p>
+  <section class="n-out ws-card" id="export" tabindex="-1" aria-labelledby="history-trades-title"><div class="ws-section-head"><h2 id="history-trades-title">All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
+    <p class="ws-empty" data-trade-empty role="status"></p><p data-export-status role="status"></p>
     <div class="ws-table-wrap"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
   </section>
@@ -73,7 +73,8 @@ export const history = {
       market.value='preferred';
     }
     const requested = new URLSearchParams(location.search).get('tradeId');
-    if (requested && data.trades.some((trade)=>trade.id===requested)) market.value='';
+    const exportShortcut=location.hash==='#export';
+    if (exportShortcut || (requested && data.trades.some((trade)=>trade.id===requested))) market.value='';
     let current = [], position = 0, resultFilter = 'all', selected, selectedId=requested;
     function review(trade) {
       selected=trade;selectedId=trade?.id;
@@ -217,12 +218,22 @@ export const history = {
       };
       const csv=[['Date','Symbol','Market','Side','Setup','Result R'],...current.map((t)=>[t.openedAt,t.symbol,t.market,t.side,t.setup,t.result])]
         .map((row)=>row.map(escape).join(',')).join('\r\n');
-      const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-      const link=node('a'); link.href=url; link.download='ledgerline-trade-history.csv'; link.click(); startedDownload(exportButton);
-      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      const status=select(page,'[data-export-status]');
+      try{
+        downloadFile('ledgerline-trade-history.csv', new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+        startedDownload(exportButton);
+        status.textContent='Download requested. Check your browser’s downloads.';
+      }catch{status.textContent='Could not start the download. Try exporting again.';}
     });
     paint();
-    if(location.hash==='#export') exportButton.click();
+    if(exportShortcut){
+      const section=select(page,'#export');
+      requestAnimationFrame(()=>{
+        if(!section.isConnected||location.hash!=='#export')return;
+        (exportButton.disabled?section:exportButton).focus({preventScroll:true});
+        section.scrollIntoView({block:'start'});
+      });
+    }
   }
 };
 

@@ -1,6 +1,7 @@
 import './panel.css';
 import { createFileUpload } from '../../components/file-upload.js';
 import { createTradeProgress } from './progress.js';
+import { readMetaTraderReport } from './report-file.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,cls,onclick)=>{const b=el('button',text,'btn '+cls);b.type='button';b.onclick=onclick;return b;};
@@ -26,7 +27,7 @@ export function bindMetaTrader(root,request){
   function importCard(){
     const card=el('section',undefined,'n-out mt-card'),meter=el('p',undefined,'mt-meter');
     card.append(el('h3','Import a report'));
-    card.append(el('p','In MetaTrader open History (MT5) or Account History (MT4), right-click, choose a report, and save it as HTML or CSV. Trades need a stop loss so R can be worked out.'));
+    card.append(el('p','In MetaTrader open History (MT5) or Account History (MT4), right-click, and save the history report as HTML. A CSV with the same report columns works too. If your report is an Excel workbook, save its Positions sheet as CSV first. Trades need a stop loss so R can be worked out.'));
     const zone=el('select');zone.className='n-in';zone.setAttribute('aria-label','Platform time zone');
     const offsets=[];for(let h=-12;h<=14;h++)offsets.push(h*60);for(const m of [210,270,330,345,570])offsets.push(m);offsets.sort((a,b)=>a-b);
     for(const m of offsets){const sign=m<0?'−':'+',abs=Math.abs(m),o=el('option',m===0?'UTC (times are already UTC)':`UTC${sign}${Math.floor(abs/60)}${abs%60?':'+String(abs%60).padStart(2,'0'):''}`);o.value=String(m);if(m===0)o.selected=true;zone.append(o);}
@@ -47,7 +48,7 @@ export function bindMetaTrader(root,request){
       reportMotion.reset();
       reportMotion.setStatus('Reading your MetaTrader report', 'busy');
       try{
-        const r=await request('/api/metatrader','POST',{action:'import',text:await file.files[0].text(),offsetMinutes:Number(zone.value)});
+        const r=await request('/api/metatrader','POST',{action:'import',text:await readMetaTraderReport(file.files[0]),offsetMinutes:Number(zone.value)});
         state=r;paint();
         const done=host.querySelector('.mt-result');
         done.textContent=`${r.imported} imported, ${r.duplicates} already in your journal, ${r.skippedCount} skipped.`+(r.limited?` ${r.limited} more are waiting on Pro.`:'');
@@ -108,8 +109,8 @@ export function bindMetaTrader(root,request){
     for(const [label,file] of [['Download MT5 script','LedgerlineBridge.mq5'],['Download MT4 script','LedgerlineBridge.mq4']]){const a=el('a',label,'btn btn-secondary');a.href='/metatrader/'+file;a.download=file;dl.append(a);}
     steps.append(step(1,'Add the script to MetaTrader',el('p','In MetaTrader choose File, Open Data Folder. Put the file in MQL5/Experts (MT5) or MQL4/Experts (MT4), then restart MetaTrader.'),dl));
 
-    const addr=el('div',undefined,'mt-actions');addr.append(el('code',origin,'mt-code'),copyButton('Copy address',origin));
-    steps.append(step(2,'Let MetaTrader reach Ledgerline',el('p','Open Tools, Options, Expert Advisors. Tick Allow WebRequest for listed URL and add this address. MetaTrader blocks the connection until you do.'),addr));
+    const addr=el('div',undefined,'mt-actions');addr.append(el('code',origin,'mt-code'),copyButton('Copy site address',origin));
+    steps.append(step(2,'Allow the site in MetaTrader',el('p','In Tools → Options → Expert Advisors, turn on Allow WebRequest for listed URL and add this site address.'),addr));
 
     const name=el('input');name.className='n-in';name.placeholder='Name, like My MT5';name.maxLength=40;name.setAttribute('aria-label','Connection name');
     const kind=el('select');kind.className='n-in';kind.setAttribute('aria-label','Platform');for(const [v,t] of [['mt5','MetaTrader 5'],['mt4','MetaTrader 4']]){const o=el('option',t);o.value=v;kind.append(o);}
@@ -121,8 +122,10 @@ export function bindMetaTrader(root,request){
       catch(e){note(out,e.message);make.classList.remove('is-loading');make.disabled=false;}
       finally{saving--;poll();}
     });
-    const row=el('div',undefined,'mt-actions');row.append(name,kind,make);
-    const three=[el('p','Create a connection, copy the token, and paste the token and the address into the script settings. Then drag the script onto any chart.')];
+    const row=el('div',undefined,'mt-actions mt-connection-form');row.append(name,kind,make);
+    const three=[el('p','Create a connection, then attach the bridge to a chart. In the bridge’s Inputs tab, paste the full URL below into LedgerlineUrl, and the token into Token.')];
+    const endpoint=el('div',undefined,'mt-actions');endpoint.append(el('code',apiUrl,'mt-code'),copyButton('Copy bridge URL',apiUrl));
+    three.push(endpoint);
     if(secret){
       const box=el('div',undefined,'mt-token');
       box.append(el('p','Copy this token now. It is shown once and Ledgerline keeps only a fingerprint.'),el('code',secret),copyButton('Copy token',secret));three.push(box);
@@ -133,7 +136,7 @@ export function bindMetaTrader(root,request){
     liveStatusSignature='';
     const check=btn('Check now','btn-secondary',async()=>{
       check.classList.add('is-loading');check.disabled=true;
-      try{await refresh(true);}finally{check.classList.remove('is-loading');check.disabled=false;}
+      try{await refresh(true);}finally{check.classList.remove('is-loading');check.disabled=false;poll();}
     });
     steps.append(step(4,'Check that it is connected',el('p','This turns green within a few minutes. MetaTrader has to stay open with the script on a chart, or run on a VPS. Trades with no stop loss are skipped.'),liveStatusMount,check,liveMotion.element));
     card.append(steps);renderTerminals();return card;

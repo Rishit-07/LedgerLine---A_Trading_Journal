@@ -1,4 +1,4 @@
-/* The existing split-screen pendulum is the entire opening, beneath the site nav. */
+/* The existing split-screen pendulum is a full section below Trade Book. */
 #landing .ll-pendulum-hero {
   --opening-q: #e6f1ff;
   --opening-a: #b9d7fa;
@@ -100,7 +100,7 @@
   border-top:1px solid var(--opening-line);
   background:var(--opening-q);
 }
-#landing .pd-opening-controls :is(.btn,.pd-open-book) {
+#landing .pd-opening-controls :is(.btn,.pd-scroll-next) {
   display:inline-flex;
   gap:8px;
   align-items:center;
@@ -114,16 +114,16 @@
   border:1px solid var(--opening-line);
   box-shadow:none;
 }
-#landing .pd-opening-controls .pd-open-book {
+#landing .pd-opening-controls .pd-scroll-next {
   text-decoration:none; font-size:clamp(14px,1.2vw,18px); letter-spacing:.02em;
 }
-#landing .pd-opening-controls .pd-open-book:hover { text-decoration:underline; text-underline-offset:4px; }
+#landing .pd-opening-controls .pd-scroll-next:hover { text-decoration:underline; text-underline-offset:4px; }
 /* Keep a keyboard/screen-reader pause action without a second visual CTA. */
 #landing .pd-opening-controls .pd-focus-pause:not(:focus) {
   position:absolute; inline-size:1px; block-size:1px; min-block-size:0; min-inline-size:0;
   overflow:hidden; clip-path:inset(50%); padding:0; border:0; white-space:nowrap;
 }
-.pd-open-book svg { width:17px; height:17px; }
+.pd-scroll-next svg { width:17px; height:17px; }
 #landing .pd-opening-controls :is(button,a):focus-visible { outline:3px solid var(--opening-answer); outline-offset:3px; }
 
 #landing .pd-opening[data-pd-reading] .pd-stage {
@@ -142,7 +142,8 @@
 #landing .pd-opening[data-pd-reading] .pd-q { order:-1; }
 #landing .pd-opening[data-pd-reading] :is(.pd-canvas,.pd-tile,.pd-opening-cord) { display:none; }
 #landing #trade-book { scroll-margin-top:0; }
-#trade-book h2:focus-visible { outline:3px solid var(--ed-link); outline-offset:5px; }
+#landing .ll-pendulum-hero #pendulum { scroll-margin-block-start:var(--notebook-nav-height,66px); }
+#landing.ll-pendulum-home #lp-mf { scroll-margin-block-start:var(--notebook-nav-height,66px); }
 
 @media (max-width:740px) {
   #landing .pd-opening .pd-text { font-size:clamp(49px,min(15vw,13svh),99px); }

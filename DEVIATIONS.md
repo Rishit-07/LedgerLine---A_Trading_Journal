@@ -296,3 +296,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## MetaTrader import and live-sync feedback
 - The stationary Cloud orb is a status visual only. No microphone, provider adapter, or demo records are used in the app. Report imports show only saved trades; live sync shows newly observed recent imports across the signed-in user's terminals. Results are shown in journal R rather than an assumed cash currency. Reduced motion uses a static orb and updates the list without rolling.
+
+## Trade Book opening and Sequence controls
+- The default landing keeps the original wordmark reveal, then presents Trade Book, the single Q&A pendulum, and the original chapters. Preserve the book flip and the original section motion; the pendulum's scroll cue now leads to The Idea.
+- Sequence leads with the estimated profit amount, matches the TP and SL control geometry, and moves supporting context into Sequence details. The risk model and saved outcomes are unchanged.

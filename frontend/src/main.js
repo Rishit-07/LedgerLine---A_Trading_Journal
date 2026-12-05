@@ -99,10 +99,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   const landingParams = new URLSearchParams(location.search);
   const usePendulumOpening = variant === 'notebook' && landingParams.get('hero') !== 'notebook';
   if (variant === 'notebook') mountNotebookHero(landing, { classicChapters: usePendulumOpening });
-  const pendulumHero = usePendulumOpening && mountPendulumHero(landing, (book) => {
-    if (smoothScroll && !matchMedia('(prefers-reduced-motion: reduce)').matches) smoothScroll.scrollTo(book);
-    else book.scrollIntoView({ behavior: 'instant', block: 'start' });
-  });
+  const pendulumHero = usePendulumOpening && mountPendulumHero(landing);
   if (editorial) {
     themeToggle = landing.querySelector('[data-action="toggleTheme"]');
     setTheme(root.classList.contains('dark'));
@@ -136,7 +133,10 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   );
 
   initLandingPricing();
-  if ((editorial || (pendulumHero && location.hash === '#trade-book')) && location.hash.length > 1) {
+  if (pendulumHero && location.hash === '#lp-hero') {
+    history.replaceState(history.state, '', '#trade-book');
+  }
+  if ((editorial || (pendulumHero && ['#trade-book', '#pendulum'].includes(location.hash))) && location.hash.length > 1) {
     try { document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({behavior:'instant',block:'start'}); } catch { /* malformed fragment */ }
   }
   if (editorial && new URLSearchParams(location.search).get('intro') !== '0') {
