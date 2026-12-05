@@ -43,7 +43,7 @@ export function mountPendulumHero(landing, openBook) {
   </div>`);
   const pause = pendulum.querySelector('[data-pd-pause]');
   const next = pendulum.querySelector('[data-pd-next]');
-  initPendulum(pendulum, { pause, next });
+  initPendulum(pendulum, { pause, next, upright: true });
 
   pendulum.querySelector('.pd-open-book').addEventListener('click', (event) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

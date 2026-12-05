@@ -18,7 +18,7 @@ function logoTexture() {
   return t;
 }
 
-export function createTile({ canvas, stage, getGeometry }) {
+export function createTile({ canvas, stage, upright = false, getGeometry }) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setClearColor(0x000000, 0);
   const scene = new Scene();
@@ -36,9 +36,12 @@ export function createTile({ canvas, stage, getGeometry }) {
   const face = new Mesh(new PlaneGeometry(0.62, 0.62), new MeshBasicMaterial({ map: logoTexture(), transparent: true }));
   face.position.z = 0.152;
   const tile = new Group();
-  const eyelet = new Mesh(new SphereGeometry(0.05, 20, 14), new MeshPhysicalMaterial({ color: 0x23252b, roughness: 0.3, metalness: 0.8 }));
-  eyelet.position.set(0, 0.5, 0.02);
-  tile.add(body, face, eyelet);
+  tile.add(body, face);
+  if (!upright) {
+    const eyelet = new Mesh(new SphereGeometry(0.05, 20, 14), new MeshPhysicalMaterial({ color: 0x23252b, roughness: 0.3, metalness: 0.8 }));
+    eyelet.position.set(0, 0.5, 0.02);
+    tile.add(eyelet);
+  }
   const cord = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: new Color(css.getPropertyValue('--ink').trim() || '#23252b') }));
   scene.add(cord, tile);
 
@@ -66,10 +69,13 @@ export function createTile({ canvas, stage, getGeometry }) {
     const tx = g.pivotX + reach * sin, ty = reach * cos;
     tile.scale.set(g.S, g.S, g.S);
     tile.position.set(tx - g.w / 2, g.h / 2 - ty, 0);
-    tile.rotation.z = theta;
-    tile.rotation.y = Math.max(-0.5, Math.min(0.5, omega * 0.12));
-    tile.rotation.x = -0.06;
-    const len = g.rope;
+    if (!upright) {
+      tile.rotation.z = theta;
+      tile.rotation.y = Math.max(-0.5, Math.min(0.5, omega * 0.12));
+      tile.rotation.x = -0.06;
+    }
+    // Join the upright tile from behind its face at every angle.
+    const len = upright ? reach : g.rope;
     const mx = g.pivotX + (len / 2) * sin, my = (len / 2) * cos;
     cord.scale.set(2.5, len, 1);
     cord.position.set(mx - g.w / 2, g.h / 2 - my, -1);

@@ -143,7 +143,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     setTheme(root.classList.contains('dark'));
   }
   if (!editorial) {
-    if (!pendulumHero && (variant !== 'notebook' || landingParams.get('intro') !== '0')) {
+    if (variant !== 'notebook' || landingParams.get('intro') !== '0') {
       initLetterPortal(landing, { scrollTo(target, options) {
         if (smoothScroll) smoothScroll.scrollTo(target, options);
         else window.scrollTo({top:target,behavior:'instant'});

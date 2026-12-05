@@ -16,7 +16,7 @@ const DAMP = 0.09;
 const LIMIT = 1.5; /* the cord cannot swing past the top rail */
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function initPendulum(root = document.querySelector('#pendulum'), { pause, next } = {}) {
+export function initPendulum(root = document.querySelector('#pendulum'), { pause, next, upright = false } = {}) {
   if (!root) return;
   const stage = root.querySelector('[data-pd]');
   const layerQ = root.querySelector('[data-pd-q]');
@@ -58,10 +58,10 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     layerA.style.clipPath = `polygon(0px 0px, ${pivotX}px 0px, ${x}px ${h}px, 0px ${h}px)`;
     layerQ.style.clipPath = `polygon(${pivotX}px 0px, ${w}px 0px, ${w}px ${h}px, ${x}px ${h}px)`;
     const p = tileAt(theta);
-    grab.style.transform = `translate(${p.x - S / 2}px, ${p.y - S / 2}px) rotate(${theta}rad)`;
+    grab.style.transform = `translate(${p.x - S / 2}px, ${p.y - S / 2}px)` + (upright ? '' : ` rotate(${theta}rad)`);
     grab.style.width = grab.style.height = S + 'px';
     if (openingCord) {
-      openingCord.style.setProperty('--opening-rope', rope + 'px');
+      openingCord.style.setProperty('--opening-rope', (upright ? rope + S / 2 : rope) + 'px');
       openingCord.style.setProperty('--opening-angle', -theta + 'rad');
     }
   }
@@ -116,7 +116,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   }
   const stop = () => { if (frame) cancelAnimationFrame(frame); frame = 0; };
   const start = () => {
-    if (!frame && visible && !paused && !motion.matches && !document.hidden) {
+    if (!frame && visible && !paused && !motion.matches && !document.hidden && !root.closest('[inert]')) {
       last = performance.now();
       frame = requestAnimationFrame(loop);
     }
@@ -129,6 +129,8 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     if (visible && !paused && !motion.matches) { void loadThree(); start(); }
     else stop();
   }, { rootMargin: pause ? '0px' : '300px 0px' }).observe(stage);
+  // The wordmark releases its inert content and emits resize after the reveal.
+  if (upright) addEventListener('resize', start, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 
   function syncReading() {
@@ -167,7 +169,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     loading = true;
     try {
       const mod = await import('./pendulum-3d.js');
-      render = mod.createTile({ canvas, stage, getGeometry: () => ({ w, h, S, pivotX, rope }) });
+      render = mod.createTile({ canvas, stage, upright, getGeometry: () => ({ w, h, S, pivotX, rope }) });
       render(theta, omega);
       root.classList.add('pd-3d');
       canvas.addEventListener('webglcontextlost', () => {
