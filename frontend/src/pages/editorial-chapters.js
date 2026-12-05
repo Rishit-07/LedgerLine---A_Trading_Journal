@@ -1,3 +1,4 @@
+import './editorial-chapter-visuals.css';
 import { bindExampleCounters } from './editorial-motion.js';
 // Public editorial copy and clearly labelled examples; no account data.
 const shortcuts = [
@@ -22,10 +23,14 @@ const weights = [
   ['Forecast calibration', 10, 'Did your stated confidence line up with what happened?'],
 ];
 const useCases = [
-  ['Day trader', 'Use Weekly Reports to see which mistakes keep showing up. Pick one to track in your next session.', '/reports'],
-  ['Swing trader', 'Write the reason for entering while it’s still fresh. At the exit, compare what happened with that original thesis.', '/journal'],
-  ['Options trader', 'Use Sizing Lab to compare how different position sizes behave across a string of wins and losses.', '/sizing'],
-  ['Mentor', 'Set weekly work in the mentor space and review the progress each student chooses to share.', '/mentorship'],
+  ['Day trader', 'Spot repeat mistakes in Weekly Reports.', '/reports', 'See weekly reports',
+    '<path d="M16 74h128M22 64h24V46H22zm42 0h24V24H64zm42 0h24V38h-24z"/><path d="m112 19 6 6 12-12" class="ed-visual-accent"/>'],
+  ['Swing trader', 'Compare your exit with the reason you entered.', '/journal', 'Open the journal',
+    '<rect x="31" y="15" width="97" height="63" rx="7"/><path d="M49 28h61M49 61h61M49 49h42"/><path d="M49 39h27m17 10 8 8 15-16" class="ed-visual-accent"/>'],
+  ['Options trader', 'Compare position sizes across wins and losses.', '/sizing', 'Open Sizing Lab',
+    '<path d="M16 50h128M32 34h96M32 67h96"/><circle cx="62" cy="34" r="6"/><circle cx="99" cy="67" r="6"/><path d="M50 38 39 34l11-4m62 33 11 4-11 4" class="ed-visual-accent"/>'],
+  ['Mentor', 'Assign weekly work and review progress students share.', '/mentorship', 'Explore mentorship',
+    '<rect x="21" y="18" width="118" height="58" rx="7"/><path d="M62 19v56m17-40h39M79 53h39M79 64h26"/><path d="m32 36 6 6 11-12m-17 24 6 6 11-12" class="ed-visual-accent"/>'],
 ];
 const values = [
   ['Private by default', 'Choose if you want to share part of your journal or publish a portfolio.'],
@@ -41,6 +46,22 @@ function notes(label, entries, extraClass = '') {
   return `<div class="ed-reading-notes ${extraClass}"><h3>${label}</h3>
     <dl class="ed-reading-list">${entries.map(([title, body]) => `<div><dt>${title}</dt><dd>${body}</dd></div>`).join('')}</dl>
   </div>`;
+}
+
+function sampleMonthChart() {
+  return `<figure class="ed-sample-figure" data-ed-scene="sample-curve">
+    <figcaption><span>Sample monthly review</span><strong>+14.6 R</strong></figcaption>
+    <svg viewBox="0 0 480 136" role="img" aria-labelledby="ed-month-chart-title ed-month-chart-desc">
+      <title id="ed-month-chart-title">Illustrative cumulative result over one month</title>
+      <desc id="ed-month-chart-desc">The example starts at zero, dips in the second week, and ends at plus 14.6 times the amount risked.</desc>
+      <path class="ed-sample-chart-grid" d="M18 20H462M18 55H462M18 90H462M18 124H462M18 20V124M166 20V124M314 20V124M462 20V124"/>
+      <path class="ed-sample-chart-fill" d="M18 115 54 105 92 85 130 91 166 104 205 89 242 64 279 72 314 51 350 54 390 34 427 40 462 23V124H18Z"/>
+      <path class="ed-sample-chart-line" pathLength="1" d="M18 115 54 105 92 85 130 91 166 104 205 89 242 64 279 72 314 51 350 54 390 34 427 40 462 23"/>
+      <circle class="ed-sample-chart-end" cx="462" cy="23" r="5"/>
+    </svg>
+    <div class="ed-sample-chart-weeks" aria-hidden="true"><span>Week 1</span><span>Week 2</span><span>Week 3</span><span>Week 4</span></div>
+    <p>Illustrative data, not trading results. R expresses results relative to the amount risked.</p>
+  </figure>`;
 }
 
 export function chapterMarkup(arrow) {
@@ -124,9 +145,10 @@ export function chapterMarkup(arrow) {
 <section class="ed-folio ed-for" id="ed-use-cases" aria-labelledby="ed-for-title">
   ${lead('07','BUILT FOR','DIFFERENT WAYS TO TRADE')}
   <h2 id="ed-for-title">Start with how you trade.</h2>
-  <p class="ed-use-guide">You don’t need to use every tool on day one. Choose the part of your routine that’s hardest to review, then start there.</p>
-  <div class="ed-index" data-ed-scene="tabs">
-    ${useCases.map(([name,desc,href],i)=>`<article data-ed-exhibit="tab"><span class="ed-index-tab" aria-hidden="true">0${i+1}</span><h3>${name}</h3><p>${desc}</p>${link(href,'Explore this workflow')}</article>`).join('')}
+  <div class="ed-workflow-tiles" data-ed-scene="workflow-tiles">
+    ${useCases.map(([name,desc,href,action,art],i)=>`<article style="--ed-visual-order:${i}">
+      <div class="ed-workflow-illustration"><svg viewBox="0 0 160 92" fill="none" aria-hidden="true">${art}</svg></div>
+      <h3>${name}</h3><p>${desc}</p>${link(href,action)}</article>`).join('')}
   </div>
 </section>
 <section class="ed-folio ed-privacy" id="privacy" aria-labelledby="ed-privacy">
@@ -152,11 +174,7 @@ export function chapterMarkup(arrow) {
   ${lead('09','THE EXAMPLE ACCOUNT','ILLUSTRATIVE, NOT LIVE RESULTS')}
   <h2 id="ed-example-title">A month in the notebook.</h2>
   <dl data-ed-scene="month"><div><dt aria-label="88%"><span aria-hidden="true" data-ed-stat="88" data-suffix="%">88%</span></dt><dd>of sample trades followed the plan</dd></div><div><dt aria-label="+14.6 R"><span aria-hidden="true" data-ed-stat="14.6" data-decimals="1" data-prefix="+" data-suffix="R">+14.6R</span></dt><dd>sample month in units of risk</dd></div><div><dt aria-label="12 days"><span aria-hidden="true" data-ed-stat="12" data-suffix=" days">12 days</span></dt><dd>sample journaling streak</dd></div><div><dt aria-label="2 minutes"><span aria-hidden="true" data-ed-stat="2" data-suffix=" min">2 min</span></dt><dd>to review a sample closed trade</dd></div></dl>
-  ${notes('What to look for in your own report', [
-    ['Plan adherence', 'Check which rules you broke most often, not just how frequently you followed the plan.'],
-    ['Result in units of risk', 'Read R as the amount risked on the trade. It puts trades of different sizes on the same scale.'],
-    ['A habit to carry forward', 'Use the review to decide what you’ll keep recording next month, even when results are uneven.'],
-  ], 'ed-reading-wide')}
+  ${sampleMonthChart()}
 </section>`;
 }
 

@@ -86,3 +86,21 @@
   .ed-work-arc button:not([aria-selected="true"]) .ed-arc-face::before { opacity:0; }
   .ed-work-arc button[aria-selected="true"] .ed-arc-face::before { opacity:1; }
 }
+
+
+/* The page scroll stays native. The wrapper gives the sticky paper stage
+   enough travel to go from Plan to Log to Review while all remain in view. */
+@media (prefers-reduced-motion:no-preference) and (min-height:520px) {
+  .ed-work-runway { position:relative; }
+  /* Moving cards and swapped panels must not become scroll anchor targets. */
+  .ed-work-runway,.ed-work .ed-card-track { overflow-anchor:none; }
+  .ed-work-runway::after {
+    content:"";display:block;block-size:clamp(265px,49svh,510px);
+    pointer-events:none;
+  }
+  .ed-work-stage {
+    position:sticky;top:var(--ed-measured-nav,var(--ed-nav-h));
+    display:flow-root;z-index:1;
+    background:inherit;
+  }
+}

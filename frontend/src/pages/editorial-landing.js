@@ -9,7 +9,7 @@ import './editorial-flow.css';
 import './editorial-chapter-content.css';
 import './editorial-reading.css';
 import { chapterHandoff } from './editorial-flow.js';
-import { workflowArcProgress, workflowCardPose } from './editorial-arc.js';
+import { workflowArcProgress, workflowCardPose, workflowScrollProgress } from './editorial-arc.js';
 import { notebookPose, bindEditorialExhibits, collectScrollScenes } from './editorial-motion.js';
 import { initPendulum } from '../pendulum.js';
 import { chapterMarkup, bindEditorialChapters } from './editorial-chapters.js';
@@ -88,6 +88,7 @@ const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headlin
 </section>
 <section class="ed-work" id="tools" aria-labelledby="ed-work-title">
   <span id="lp-hz" class="ed-anchor"></span>
+  <div class="ed-work-runway"><div class="ed-work-stage">
   <div class="ed-section-line"><span>01 / THE WORKFLOW</span><span>PLAN · LOG · REVIEW</span></div>
   <h2 id="ed-work-title">Make the next trade more deliberate.</h2>
   <div class="ed-tablist ed-work-arc" role="tablist" aria-label="Journal workflow">${chapters.map(({key,name,page}, i)=>`<button type="button" id="ed-tab-${key}" role="tab" aria-label="${name}" aria-controls="ed-panel-${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-no-icon>
@@ -98,6 +99,7 @@ const front = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headlin
       <span class="ed-arc-detail">${page}</span>
     </span>
   </button>`).join('')}</div>
+  </div></div>
   <div class="ed-card-track">${chapters.map(panel).join('')}</div>
   <div class="ed-card-rail" role="group" aria-label="Workflow cards">
     <button type="button" class="ed-card-step ed-card-prev" aria-label="Previous workflow card" data-no-icon>${arrow}</button>
@@ -188,7 +190,9 @@ export function mountEditorialLanding(landing) {
   const counter = main.querySelector('.ed-card-count');
   const arc = main.querySelector('.ed-work-arc');
   const rail = main.querySelector('.ed-card-rail');
-  let cardIndex = 0, arrival, manual = false, lastArc = NaN;
+  const workRunway = main.querySelector('.ed-work-runway');
+  const workStage = main.querySelector('.ed-work-stage');
+  let cardIndex = 0, arrival, manualAt = null, lastArc = NaN;
   const drawArc = progress => {
     if (progress === lastArc) return;
     lastArc = progress;
@@ -208,7 +212,7 @@ export function mountEditorialLanding(landing) {
   const activate = (tab, direction, fromScroll = false) => {
     const index = tabs.indexOf(tab);
     if (!fromScroll) {
-      manual = true;
+      manualAt = scrollY;
       arc.classList.add('ed-arc-manual');
       counter.setAttribute('aria-live', 'polite');
       drawArc(index);
@@ -299,6 +303,8 @@ export function mountEditorialLanding(landing) {
     // Read the section positions together before writing any scroll-linked styles.
     const drawScenes = scenes(viewport.top, viewport.height);
     const arcRect = arc.getBoundingClientRect();
+    const workRunwayRect = workRunway.getBoundingClientRect();
+    const workTravel = workRunwayRect.height - workStage.getBoundingClientRect().height;
     const tops = new Map(sections.map(section => [section, section.getBoundingClientRect().top]));
     drawScenes();
     if (navLayoutHeight && navLayoutHeight !== measuredNav) {
@@ -311,13 +317,17 @@ export function mountEditorialLanding(landing) {
       entry.previous = value;
       entry.edge.style.setProperty('--ed-crease', value.toFixed(3));
     }
-    // A click or touch remains in charge until this workflow leaves the viewport.
-    // Never replace a panel while one of its links or controls has focus.
-    if (flow.bottom <= viewport.top || flow.top >= viewport.bottom) manual = false;
+    // Let taps and buttons select a card without fighting the current scroll
+    // position. A new vertical gesture resumes motion; keyboard focus stays put.
+    if (manualAt !== null && (Math.abs(scrollY - manualAt) >= 32 ||
+      flow.bottom <= viewport.top || flow.top >= viewport.bottom)) manualAt = null;
     const focus = document.activeElement;
-    const isEditing = arc.contains(focus) || track.contains(focus) || rail.contains(focus);
-    if (!motion.matches && !manual && !isEditing) {
-      const arcProgress = workflowArcProgress(arcRect.top, viewport.top, viewport.height);
+    const isEditing = track.contains(focus) ||
+      ((arc.contains(focus) || rail.contains(focus)) && focus.matches(':focus-visible'));
+    if (!motion.matches && manualAt === null && !isEditing) {
+      const arcProgress = workTravel > 1
+        ? workflowScrollProgress(workRunwayRect.top, viewport.top, workTravel)
+        : workflowArcProgress(arcRect.top, viewport.top, viewport.height);
       arc.classList.remove('ed-arc-manual');
       if (counter.getAttribute('aria-live') !== 'off') counter.setAttribute('aria-live', 'off');
       drawArc(arcProgress);

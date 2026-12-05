@@ -7,6 +7,11 @@ export function workflowArcProgress(top, navBottom, height) {
   return 2 * Math.max(0, Math.min(1, (initial - top) / (initial - settled)));
 }
 
+// Measure the stationary wrapper, not the sticky stage or its moving cards.
+export function workflowScrollProgress(top, navBottom, travel) {
+  return 2 * Math.max(0, Math.min(1, (navBottom - top) / Math.max(1, travel)));
+}
+
 export function workflowCardPose(index, progress) {
   const offset = Math.max(-2, Math.min(2, index - progress));
   const distance = Math.abs(offset);

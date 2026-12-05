@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { workflowArcProgress, workflowCardPose } from '../src/pages/editorial-arc.js';
+import { workflowArcProgress, workflowCardPose, workflowScrollProgress } from '../src/pages/editorial-arc.js';
 
 test('workflow arc follows entry scroll and remains bounded', () => {
   for (const [top, height] of [[64,768],[108,673]]) {
@@ -24,4 +24,15 @@ test('the focused card faces forward and side cards turn in opposite directions'
   assert.ok(Math.abs(left.x)>23);
   assert.ok(workflowCardPose(0,0).depth>workflowCardPose(0,1.5).depth);
   assert.ok(workflowCardPose(2,1).x>workflowCardPose(2,1.7).x);
+});
+
+
+test('sticky workflow moves sideways over its reserved distance and reverses', () => {
+  const nav = 108, runway = 320;
+  const stops = [140, nav, nav - 80, nav - 160, nav - 240, nav - runway, nav - runway - 40];
+  const poses = stops.map(top => workflowScrollProgress(top, nav, runway));
+  assert.deepEqual(poses, [0,0,.5,1,1.5,2,2]);
+  const x = poses.slice(1,6).map(p => workflowCardPose(1,p).x);
+  assert.ok(x.every((value,i) => i===0 || value < x[i-1]));
+  assert.deepEqual([...stops].reverse().map(top => workflowScrollProgress(top,nav,runway)), [...poses].reverse());
 });

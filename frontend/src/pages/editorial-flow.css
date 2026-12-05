@@ -69,7 +69,7 @@
 /* Make the content itself occupy the space on tall portrait viewports,
    instead of centering a desktop-sized block between two empty fields. */
 @media (min-width:781px) and (max-width:1200px) and (max-aspect-ratio:4/5) {
-  #landing.ed-landing .lp-pane > :is(.ed-folio,.ed-work) { justify-content:space-evenly; }
+  #landing.ed-landing .lp-pane > .ed-folio { justify-content:space-evenly; }
   #landing.ed-landing .lp-pane > .ed-folio:has(.ed-split) { justify-content:flex-start; }
   .ed-landing .ed-folio .ed-split {
     flex:1 0 auto;
