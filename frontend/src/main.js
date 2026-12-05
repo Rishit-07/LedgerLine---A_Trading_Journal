@@ -30,6 +30,7 @@ import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
 import { resolveLandingVariant } from './pages/landing-variant.js';
 import { mountEditorialLanding, mountNotebookHero } from './pages/editorial-landing.js';
+import { mountPendulumHero } from './pages/pendulum-hero.js';
 
 initControls();
 initFilePickers();
@@ -92,9 +93,15 @@ if (!communityDestination && !subscriptionDestination && !['/replay','/ai-report
 if(subscriptionDestination){location.replace(subscriptionDestination);}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
+  let smoothScroll;
   const variant = resolveLandingVariant(location.search);
   const editorial = variant === 'editorial' && mountEditorialLanding(landing);
+  const landingParams = new URLSearchParams(location.search);
   if (variant === 'notebook') mountNotebookHero(landing);
+  const pendulumHero = variant === 'notebook' && landingParams.get('hero') !== 'notebook' && mountPendulumHero(landing, (book) => {
+    if (smoothScroll && !matchMedia('(prefers-reduced-motion: reduce)').matches) smoothScroll.scrollTo(book);
+    else book.scrollIntoView({ behavior: 'instant', block: 'start' });
+  });
   if (editorial) {
     themeToggle = landing.querySelector('[data-action="toggleTheme"]');
     setTheme(root.classList.contains('dark'));
@@ -128,7 +135,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   );
 
   initLandingPricing();
-  if (editorial && location.hash.length > 1) {
+  if ((editorial || (pendulumHero && location.hash === '#trade-book')) && location.hash.length > 1) {
     try { document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({behavior:'instant',block:'start'}); } catch { /* malformed fragment */ }
   }
   if (editorial && new URLSearchParams(location.search).get('intro') !== '0') {
@@ -136,8 +143,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     setTheme(root.classList.contains('dark'));
   }
   if (!editorial) {
-    let smoothScroll;
-    if (variant !== 'notebook' || new URLSearchParams(location.search).get('intro') !== '0') {
+    if (!pendulumHero && (variant !== 'notebook' || landingParams.get('intro') !== '0')) {
       initLetterPortal(landing, { scrollTo(target, options) {
         if (smoothScroll) smoothScroll.scrollTo(target, options);
         else window.scrollTo({top:target,behavior:'instant'});

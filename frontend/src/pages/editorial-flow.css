@@ -53,7 +53,7 @@
   .ed-landing .ed-card-track .ed-demo { min-height:clamp(230px,29svh,355px); }
   .ed-landing .ed-original-pendulum .pd-stage { height:clamp(310px,45svh,580px); }
   .ed-hero-sheet .ed-hero-composition .ed-object { width:clamp(205px,min(31vw,44svh),445px); }
-  .ed-hero-copy h1 { font-size:clamp(85px,10.1vw,169px); }
+  .ed-hero-copy :is(h1,h2) { font-size:clamp(85px,10.1vw,169px); }
 }
 @media (max-width:740px) {
   .ed-hero-ledger { grid-template-columns:1fr; }

@@ -7,14 +7,14 @@
   gap:clamp(12px,3.2vw,58px);
 }
 .ed-hero-copy { position:relative;z-index:2;min-width:0; }
-.ed-hero-copy h1 {
+.ed-hero-copy :is(h1,h2) {
   margin:0;
   font:400 clamp(77px,9.3vw,157px)/.84 var(--ed-display);
   letter-spacing:-.057em;
   color:var(--ed-ink);
 }
-.ed-hero-copy h1 span { display:block; }
-.ed-hero-copy h1 span:last-child { color:var(--ed-link); }
+.ed-hero-copy :is(h1,h2) span { display:block; }
+.ed-hero-copy :is(h1,h2) span:last-child { color:var(--ed-link); }
 .ed-hero-copy > p {
   max-width:30ch;
   margin:clamp(12px,2vw,27px) 0 clamp(10px,1.6vw,18px);
@@ -50,8 +50,8 @@
 @media (max-width:780px) {
   .ed-hero-composition { grid-template-columns:minmax(0,1fr);gap:5px; }
   .ed-hero-copy { padding-top:clamp(9px,2.5vw,24px); }
-  .ed-hero-copy h1 { font-size:clamp(52px,10.8vw,88px);line-height:.92; }
-  .ed-hero-copy h1 span { display:inline; }
+  .ed-hero-copy :is(h1,h2) { font-size:clamp(52px,10.8vw,88px);line-height:.92; }
+  .ed-hero-copy :is(h1,h2) span { display:inline; }
   .ed-hero-copy > p { max-width:34ch;margin-top:12px;margin-bottom:9px; }
   .ed-hero-sheet .ed-hero-composition .ed-stage { height:clamp(220px,37svh,350px); }
   .ed-hero-sheet .ed-hero-composition .ed-object {
@@ -61,7 +61,7 @@
 }
 
 @media (min-width:781px) and (max-height:670px) {
-  .ed-hero-copy h1 { font-size:clamp(72px,12svh,112px); }
+  .ed-hero-copy :is(h1,h2) { font-size:clamp(72px,12svh,112px); }
   .ed-hero-sheet .ed-hero-composition .ed-stage { height:clamp(242px,53svh,370px); }
   .ed-hero-sheet .ed-hero-composition .ed-object { width:clamp(150px,32svh,265px); }
 }

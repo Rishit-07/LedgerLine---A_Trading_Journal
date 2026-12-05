@@ -281,3 +281,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Public landing
 - The default homepage uses the notebook hero over the original landing sections. It uses crisp paper and deep navy instead of the original warm cream and gray; this does not change the signed-in workspace or either landing preview.
+
+## Public Pendulum hero preview
+- Only the public hero uses the powder-blue Pendulum palette. The existing logo, Trade Book, homepage chapters, and signed-in dashboard are preserved. The prior homepage remains available with `?hero=notebook`.
