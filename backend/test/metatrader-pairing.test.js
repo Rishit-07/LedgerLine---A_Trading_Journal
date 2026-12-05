@@ -1,0 +1,215 @@
+// Real PostgreSQL. Use a disposable database; tests create and drop an isolated schema.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import pg from 'pg';
+import { createMetaTraderApi } from '../src/metatrader.js';
+import { limitClassFor } from '../src/guard.js';
+
+const databaseUrl = process.env.BILLING_TEST_DATABASE_URL || process.env.STREAK_TEST_DATABASE_URL;
+const readMigration = name => readFile(new URL('../../database/' + name, import.meta.url), 'utf8');
+const sha = value => createHash('sha256').update(value).digest('hex');
+const testDate = '2026-12-05T12:00:00.000Z';
+const advanced = (date, ms) => new Date(date.getTime() + ms);
+
+test('anonymous MT5 pairing remains behind a strict HTTP edge limit', () => {
+  assert.equal(limitClassFor('/api/metatrader/pair', 'POST'), 'strict');
+  assert.equal(limitClassFor('/api/metatrader/ingest', 'POST'), 'costly');
+});
+
+async function call(api, operation, body, { uid, ip = '203.0.113.1', token, method = 'POST' } = {}) {
+  const headers = { 'content-type': 'application/json' };
+  if (token) headers.authorization = 'Bearer ' + token;
+  const request = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]),
+    { headers, uid, ip, method });
+  let reply = { status: 0, body: null, headers: {} };
+  await api[operation](request, {
+    setHeader(name, value) { reply.headers[name] = value; },
+    writeHead(status, headers) { reply = { ...reply, status, headers: { ...reply.headers, ...headers } }; },
+    end(body) { reply.body = JSON.parse(body); },
+  });
+  return reply;
+}
+
+test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUrl, timeout: 30_000 }, async t => {
+  const schema = 'mt5_pair_test_' + randomUUID().replaceAll('-', '');
+  const control = new pg.Pool({ connectionString: databaseUrl });
+  const pool = new pg.Pool({ connectionString: databaseUrl, options: '-c search_path=' + schema + ',public', max: 8 });
+  let clock = new Date(testDate);
+  const options = {
+    // Inject only the HTTP identity/peer; real SQL enforces plans, grace, limits and ownership.
+    authenticate: async (request, response) => {
+      if (request.uid) return { uid: request.uid };
+      response.writeHead(401); response.end('{}');
+    },
+    address: request => request.ip,
+    now: () => clock,
+  };
+  const api = createMetaTraderApi(pool, options);
+  const issue = (uid, ip, name = 'MT5 demo terminal') => call(api, 'handler', { action: 'pair_code', name }, { uid, ip });
+  const redeem = (code, ip = '203.0.113.3', instance = api) => call(instance, 'pair', { code }, { ip });
+  const status = uid => call(api, 'handler', undefined, { uid, method: 'GET' });
+  const legacy = (uid, label = 'MT4 existing', platform = 'mt4') => call(api, 'handler', { action: 'link', label, platform }, { uid });
+
+  async function account(paid = true) {
+    const uid = randomUUID();
+    await pool.query('INSERT INTO ledgerline_accounts VALUES($1)', [uid]);
+    await pool.query('INSERT INTO user_profile(user_id) VALUES($1)', [uid]);
+    if (paid) await pool.query('INSERT INTO report_subscriptions VALUES($1,$2)', [uid, advanced(clock, 86400_000)]);
+    return uid;
+  }
+
+  t.after(async () => {
+    await pool.end();
+    await control.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE').finally(() => control.end());
+  });
+  await control.query('CREATE SCHEMA ' + schema);
+  await pool.query(`
+    CREATE TABLE ledgerline_accounts(firebase_uid text PRIMARY KEY);
+    CREATE TABLE report_subscriptions(user_id text PRIMARY KEY,valid_until timestamptz);
+    CREATE TABLE mentor_entitlements(user_id text PRIMARY KEY,active boolean,expires_at timestamptz);
+    CREATE TABLE user_profile(user_id text PRIMARY KEY,markets text[] NOT NULL DEFAULT '{}');
+    CREATE TABLE trades(
+      id bigserial PRIMARY KEY,user_id text,opened_at timestamptz,closed_at timestamptz,
+      market text,symbol text,side text,qty numeric,entry numeric,"exit" numeric,stop numeric,target numeric,
+      fees numeric,r_multiple numeric,broker_ref text
+    );
+  `);
+  await pool.query(await readMigration('migrations/051_metatrader.sql'));
+  let grandfatheredToken;
+  await t.test('before migration the old API stays functional and pair fails closed', async () => {
+    const uid = await account();
+    const initial = await status(uid);
+    assert.equal(initial.status, 200);
+    assert.equal(initial.body.pairingAvailable, false);
+    const legacyReply = await legacy(uid);
+    grandfatheredToken = legacyReply.body.token;
+    assert.match(grandfatheredToken, /^llmt_/);
+    assert.equal((await call(api, 'ingest', { trades: [] }, { token: grandfatheredToken })).status, 200);
+    assert.equal((await issue(uid)).body.reason, 'pairing_unavailable');
+    assert.equal((await redeem('ZQQP62HX')).body.reason, 'pairing_unavailable');
+  });
+  await pool.query(await readMigration('migrations/082_mt5_pairing.sql'));
+
+  let pairedToken;
+  await t.test('auth issue, replacement, one-time redeem, heartbeat, first real saved trade and revoke', async () => {
+    assert.equal((await issue(undefined)).status, 401);
+    const uid = await account();
+    const a = await issue(uid);
+    const b = await issue(uid);
+    assert.equal(a.status, 200);
+    assert.equal(b.status, 200);
+    assert.equal(a.body.pairingId, b.body.pairingId);
+    assert.match(b.body.code, /^[A-HJ-NP-Z2-9]{8}$/);
+    assert.equal(b.body.expiresAt, advanced(clock, 600_000).toISOString());
+    const { rows: [pending] } = await pool.query('SELECT * FROM mt5_pairing_codes WHERE user_id=$1', [uid]);
+    assert.match(pending.code_hash, /^[a-f0-9]{64}$/);
+    assert.notEqual(pending.code_hash, b.body.code);
+    assert.equal((await redeem(a.body.code)).body.reason, 'invalid_pairing_code');
+    assert.equal((await status(uid)).body.pairingAvailable, true);
+    assert.deepEqual((await status(uid)).body.links, []);
+
+    const typed = b.body.code.toLowerCase().replace(/^(.{4})/, '$1-');
+    const pair = await redeem(typed);
+    assert.equal(pair.status, 200);
+    assert.equal(pair.headers['Cache-Control'], 'no-store');
+    pairedToken = pair.body.token;
+    assert.match(pairedToken, /^llmt_[A-Za-z0-9_-]{43}$/);
+    assert.equal((await redeem(typed)).body.reason, 'invalid_pairing_code');
+    const { rows: [stored] } = await pool.query('SELECT token_hash FROM mt_links WHERE id=$1', [b.body.pairingId]);
+    assert.equal(stored.token_hash, sha(pairedToken));
+
+    const view = async () => (await status(uid)).body.links[0];
+    const attached = await view();
+    assert.deepEqual(attached, {
+      id: b.body.pairingId, label: 'MT5 demo terminal', platform: 'mt5', createdAt: clock.toISOString(),
+      lastSeenAt: null, pairedAt: clock.toISOString(), firstTradeImportedAt: null,
+    });
+    assert.equal((await call(api, 'ingest', { trades: [] }, { token: pairedToken })).status, 200);
+    assert.equal((await view()).lastSeenAt, clock.toISOString());
+    assert.equal((await view()).firstTradeImportedAt, null);
+
+    clock = advanced(clock, 5000);
+    const trade = { ticket: '9', symbol: 'EURUSD', type: 'buy', volume: 1, open_time: 1796472000,
+      close_time: 1796472050, open_price: 1.02, close_price: 1.03, sl: 1.01, tp: 0, commission: 0 };
+    const report = await call(api, 'ingest', { account: 42, trades: [trade] }, { token: pairedToken });
+    assert.equal(report.status, 200);
+    assert.equal(report.body.imported, 1);
+    const first = (await view()).firstTradeImportedAt;
+    assert.equal(first, clock.toISOString());
+    clock = advanced(clock, 1000);
+    assert.equal((await call(api, 'ingest', { account: 42, trades: [trade] }, { token: pairedToken })).body.duplicates, 1);
+    assert.equal((await view()).firstTradeImportedAt, first);
+    assert.equal((await call(api, 'handler', { action: 'revoke', id: attached.id }, { uid })).status, 200);
+    assert.equal((await call(api, 'ingest', { trades: [] }, { token: pairedToken })).status, 401);
+  });
+  await t.test('wrong, expired and used codes cannot be distinguished or redeemed', async () => {
+    const uid = await account();
+    const issued = await issue(uid);
+    const wrong = (issued.body.code.startsWith('A') ? 'B' : 'A') + issued.body.code.slice(1);
+    const invalid = await redeem(wrong, '203.0.113.10');
+    assert.equal(invalid.status, 400);
+    clock = advanced(clock, 600_000);
+    const expired = await redeem(issued.body.code, '203.0.113.10');
+    assert.deepEqual(expired, invalid);
+  });
+  await t.test('rate limits per account across different IPs and per IP across API instances', async () => {
+    const uid = await account();
+    for (let i = 1; i <= 5; i++) assert.equal((await issue(uid, '198.51.100.' + i)).status, 200);
+    const blocked = await issue(uid, '192.0.2.61');
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.reason, 'rate_limit');
+    assert.equal(blocked.headers['Retry-After'], '600');
+    const other = createMetaTraderApi(pool, options);
+    for (let i = 0; i < 20; i++) assert.equal((await redeem('invalid!', '192.0.2.101', i % 2 ? other : api)).status, 400);
+    const blockedIp = await redeem('invalid!', '192.0.2.101', other);
+    assert.equal(blockedIp.status, 429);
+    assert.equal(blockedIp.headers['Retry-After'], '600');
+    assert.equal((await redeem('invalid!', '192.0.2.102')).status, 400);
+    clock = advanced(clock, 600_000);
+    assert.equal((await issue(uid, '192.0.2.61')).status, 200);
+    assert.equal((await redeem('invalid!', '192.0.2.101', other)).status, 400);
+  });
+  await t.test('pending code uses one shared slot; concurrent redeem works exactly once', async () => {
+    const uid = await account();
+    assert.equal((await legacy(uid)).status, 200);
+    assert.equal((await legacy(uid, 'Old MT5', 'mt5')).status, 200);
+    const issued = await issue(uid, '192.0.2.63');
+    assert.equal(issued.status, 200);
+    assert.equal((await legacy(uid)).body.reason, 'connection_limit');
+    const replies = await Promise.all([redeem(issued.body.code, '192.0.2.104'), redeem(issued.body.code, '192.0.2.105'), legacy(uid)]);
+    assert.deepEqual(replies.map(r => r.status).sort(), [200, 400, 409]);
+    const links = (await status(uid)).body.links;
+    assert.equal(links.length, 3);
+    assert.equal((await issue(uid, '192.0.2.63')).body.reason, 'connection_limit');
+  });
+  await t.test('plan and grace enforced when issuing, redeeming and ingesting', async () => {
+    const free = await account(false);
+    assert.equal((await issue(free)).body.reason, 'needs_plan');
+    const uid = await account(false);
+    // Paid until yesterday: still in the same three-day grace as legacy ingest.
+    await pool.query('INSERT INTO report_subscriptions VALUES($1,$2)', [uid, advanced(clock, -86400_000)]);
+    const code = await issue(uid);
+    assert.equal(code.status, 200);
+    await pool.query('UPDATE report_subscriptions SET valid_until=$2 WHERE user_id=$1', [uid, advanced(clock, -4 * 86400_000)]);
+    assert.equal((await redeem(code.body.code, '192.0.2.106')).body.reason, 'needs_plan');
+    await pool.query('INSERT INTO mentor_entitlements VALUES($1,true,NULL)', [uid]);
+    const pair = await redeem(code.body.code, '192.0.2.106');
+    assert.equal(pair.status, 200);
+    await pool.query('UPDATE mentor_entitlements SET active=false WHERE user_id=$1', [uid]);
+    assert.equal((await call(api, 'ingest', { trades: [] }, { token: pair.body.token })).body.reason, 'needs_plan');
+  });
+  await t.test('rollback keeps minted and old tokens and removes pairing-only schema', async () => {
+    const uid = await account();
+    const issued = await issue(uid);
+    const pair = await redeem(issued.body.code, '192.0.2.107');
+    await pool.query(await readMigration('rollback/082_mt5_pairing.sql'));
+    assert.equal((await status(uid)).body.pairingAvailable, false);
+    for (const token of [grandfatheredToken, pair.body.token]) {
+      assert.equal((await call(api, 'ingest', { trades: [] }, { token })).status, 200);
+    }
+    assert.equal((await issue(uid)).body.reason, 'pairing_unavailable');
+  });
+});

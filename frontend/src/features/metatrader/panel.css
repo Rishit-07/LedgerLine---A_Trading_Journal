@@ -130,3 +130,23 @@
 .mt-progress-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mt-progress-amount[data-sign="positive"] { color: color-mix(in srgb, var(--up) 52%, var(--ink)); }
 .mt-progress-amount[data-sign="negative"] { color: color-mix(in srgb, var(--neg) 60%, var(--ink)); }
+
+/* The setup is one compact card, using the existing Settings tokens. */
+[data-mt] :is(.mt-wizard,.mt-guide) [hidden] { display:none !important; }
+[data-mt] .mt-card-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.6rem; }
+[data-mt] .mt-wizard .mt-steps { padding-top:.8rem; border-top:1px solid var(--mt-edge); }
+[data-mt] .mt-step > div { min-width:0; }
+[data-mt] .mt-pair-code {
+  padding:.35rem .65rem; border:1px solid var(--mt-edge); border-radius:8px;
+  background:var(--mt-number-bg); color:var(--ink); font:700 1rem var(--font-mono);
+  font-variant-numeric:tabular-nums; letter-spacing:.09em; user-select:all;
+}
+[data-mt] .mt-wizard .mt-actions { margin-block:0 .5rem; }
+[data-mt] .mt-pair-checks { display:grid; gap:.25rem; margin:.5rem 0; padding-inline-start:1.15rem; color:var(--sub); }
+[data-mt] .mt-pair-checks [data-complete=true] { color:var(--ink); font-weight:700; }
+[data-mt] .mt-pair-feedback:empty { display:none; }
+[data-mt] .mt-wizard-help { margin-top:.75rem; }
+[data-mt] .mt-guide > summary { color:var(--ink); font-weight:700; cursor:pointer; }
+[data-mt] .mt-guide[open] > summary { margin-bottom:.5rem; }
+[data-mt] .mt-guide .mt-video { margin-bottom:.35rem; }
+[data-mt] .mt-manual[open] .mt-steps { padding-top:.75rem; }

@@ -300,3 +300,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - A Clock widget (size S, M or L) is available in Dashboard > Customise. It is not in the default layout; people add it.
 - Settings > Clock sets the face (digital rectangle or analog circle), 12 or 24 hours, seconds on or off, and one to four places. Saved in Neon (migration 081, `user_profile.clock_prefs`) so it follows the person across devices.
 - Run migration 081 in Neon before using it.
+
+## Read-only MT5 pairing wizard
+- Connect MT5 uses one compact three-step Settings card with a timed code and separate terminal and first-import checks. The previous manual setup is retained under a collapsed control. Report import is separate.
+- The new bridge is distributed as inspectable MQ5 source until a real MetaEditor build is verified. The video is a captioned illustration, not a desktop recording. MT5 mobile is not supported; plan gates are unchanged.

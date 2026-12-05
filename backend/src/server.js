@@ -280,6 +280,7 @@ const routes = new Map([
   ['/api/not-found', { methods: ['POST'], handler: openingApi.notFound }],
   ['/api/metatrader', { methods: ['GET', 'POST'], handler: metatrader.handler }],
   ['/api/metatrader/ingest', { methods: ['POST'], handler: metatrader.ingest }],
+  ['/api/metatrader/pair', { methods: ['POST'], handler: metatrader.pair }],
   ['/api/mentor-tools', { methods: ['GET', 'POST'], handler: mentorTools.handler }],
   ['/api/newsletter', { methods: ['POST'], handler: turnstile.gate(newsletter.subscribe) }],
   ['/api/newsletter/confirm', { methods: ['POST'], handler: newsletter.confirm }],

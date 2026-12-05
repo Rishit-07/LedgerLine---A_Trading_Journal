@@ -1,24 +1,26 @@
 /* MetaTrader integration. Two ways in: a saved history report (any plan, limited per month on Free) and an installed read-only bridge
    (Pro). The bridge only sends closed trades, using a token that can be revoked here. Nothing here can place or change an order,
    and no broker password or investor password is ever asked for or stored. */
-import { createHash, randomBytes } from 'node:crypto';
 import { hasPlan, activePlan } from './entitlements.js';
 import { FREE_MT_IMPORTS_PER_MONTH } from './billing-config.js';
 import { parseReport, toTrade, MAX_ROWS } from './metatrader-parse.js';
 import { readJson, send } from './http.js';
+import {
+  createMetaTraderPairing, findPending, hasPairingSchema, hash,
+  linkTransaction, newBridgeToken, requireLinkRoom, terminalName,
+} from './metatrader-pairing.js';
 
 const fail = (status, error, reason) => { throw Object.assign(new Error(error), { status, reason }); };
-const hash = (token) => createHash('sha256').update(token).digest('hex');
-const MAX_LINKS = 3;
 const RECENT_TRADES = 7;
 
-export function createMetaTraderApi(pool, { authenticate, now = () => new Date(), plans = { hasPlan, activePlan } }) {
+export function createMetaTraderApi(pool, { authenticate, now = () => new Date(), plans = { hasPlan, activePlan }, address }) {
+  const pairing = createMetaTraderPairing(pool, { now, plans, address });
   const one = async (sql, p) => (await pool.query(sql, p)).rows[0];
   const monthStart = () => { const d = now(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); };
   const used = async (uid, db = pool) => Number((await db.query('SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1 AND imported_at>=$2', [uid, monthStart()])).rows[0].n);
 
   /** Save trades in one transaction. `cap` is how many new trades this call may add (Infinity on a paid plan). */
-  async function store(uid, trades, source, cap) {
+  async function store(uid, trades, source, cap, firstTradeLink) {
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
@@ -45,6 +47,11 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       // Imported trades must not vanish behind the "My markets" filter: add any market they used to the profile.
       if (imported) await db.query(`UPDATE user_profile SET markets = ARRAY(SELECT DISTINCT m FROM unnest(markets || $2::text[]) AS m ORDER BY m)
         WHERE user_id=$1 AND NOT (markets @> $2::text[])`, [uid, [...new Set(stored)]]);
+      // Count only a trade committed by this terminal, not a report, duplicate, or heartbeat.
+      if (imported && firstTradeLink) await db.query(
+        'UPDATE mt_links SET first_trade_imported_at=$2 WHERE id=$1 AND first_trade_imported_at IS NULL',
+        [firstTradeLink, now()],
+      );
       await db.query('COMMIT');
       return { imported, duplicates, limited, ...(source === 'report' ? { recentTrades } : {}) };
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
@@ -52,7 +59,13 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
 
   async function status(uid, includeRecent = false) {
     const { plan } = await plans.activePlan(pool, uid, now());
-    const links = (await pool.query('SELECT id,label,platform,created_at AS "createdAt",last_seen_at AS "lastSeenAt" FROM mt_links WHERE user_id=$1 AND revoked_at IS NULL ORDER BY created_at', [uid])).rows;
+    // Read optional fields without breaking existing terminals or report imports before migration 082.
+    const links = (await pool.query(
+      `SELECT l.id,l.label,l.platform,l.created_at AS "createdAt",l.last_seen_at AS "lastSeenAt",
+         (to_jsonb(l)->>'paired_at')::timestamptz AS "pairedAt",
+         (to_jsonb(l)->>'first_trade_imported_at')::timestamptz AS "firstTradeImportedAt"
+       FROM mt_links l WHERE l.user_id=$1 AND l.revoked_at IS NULL ORDER BY l.created_at`, [uid],
+    )).rows;
     const live = plan !== 'free';
     const recentLiveTrades = includeRecent && live && links.length ? (await pool.query(
       `SELECT t.id::text AS id, t.symbol, t.side, t.closed_at AS "closedAt", t.r_multiple AS result
@@ -61,7 +74,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
        ORDER BY i.imported_at DESC, i.trade_id DESC LIMIT $3`,
       [uid, new Date(now().getTime() - 10 * 60_000), RECENT_TRADES],
     )).rows.reverse() : [];
-    return { plan, live, limit: live ? null : FREE_MT_IMPORTS_PER_MONTH, used: await used(uid), links,
+    return { plan, live, pairingAvailable: await hasPairingSchema(pool), limit: live ? null : FREE_MT_IMPORTS_PER_MONTH, used: await used(uid), links,
       ...(includeRecent ? { recentLiveTrades } : {}) };
   }
 
@@ -77,13 +90,18 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
   }
 
   async function link(uid, data) {
-    if (!await plans.hasPlan(pool, uid, 'pro', now())) fail(403, 'Live sync is part of Pro.', 'needs_plan');
-    const label = String(data.label ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
+    const label = terminalName(data.label);
     if (!label) fail(400, 'Give this terminal a name, like "My MT5".');
     const platform = data.platform === 'mt4' ? 'mt4' : 'mt5';
-    if (Number((await one('SELECT count(*) AS n FROM mt_links WHERE user_id=$1 AND revoked_at IS NULL', [uid])).n) >= MAX_LINKS) fail(409, `You can have ${MAX_LINKS} connected terminals. Disconnect one first.`);
-    const token = 'llmt_' + randomBytes(32).toString('base64url');
-    await pool.query('INSERT INTO mt_links(user_id,label,platform,token_hash) VALUES($1,$2,$3,$4)', [uid, label, platform, hash(token)]);
+    const token = await linkTransaction(pool, uid, async db => {
+      const time = now();
+      if (!await plans.hasPlan(db, uid, 'pro', time)) fail(403, 'Live sync is part of Pro.', 'needs_plan');
+      const pending = await hasPairingSchema(db) && await findPending(db, uid, time);
+      await requireLinkRoom(db, uid, pending ? 1 : 0);
+      const value = newBridgeToken();
+      await db.query('INSERT INTO mt_links(user_id,label,platform,token_hash) VALUES($1,$2,$3,$4)', [uid, label, platform, hash(value)]);
+      return value;
+    });
     return { token, ...await status(uid) };      // the only time the token is ever shown
   }
 
@@ -93,6 +111,22 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     return status(uid);
   }
 
+  function expectedFailure(response, e) {
+    if (e.retryAfter) response.setHeader('Retry-After', String(e.retryAfter));
+    return send(response, e.status, { error: e.message, ...(e.reason ? { reason: e.reason } : {}) });
+  }
+
+  const pair = async (request, response) => {
+    try {
+      return send(response, 200, await pairing.redeem(request, r => readJson(r, 512)));
+    } catch (e) {
+      request.resume();
+      if (e.status) return expectedFailure(response, e);
+      console.error('MetaTrader pairing request failed.');
+      return send(response, 503, { error: 'MT5 pairing is temporarily unavailable.', reason: 'pairing_unavailable' });
+    }
+  };
+
   const handler = async (request, response) => {
     const claims = await authenticate(request, response);
     if (!claims) return;
@@ -100,11 +134,11 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       if (request.method === 'GET') return send(response, 200, await status(claims.uid, true));
       const { error, data } = await readJson(request, 2_000_000);
       if (error || !data || typeof data !== 'object') return send(response, error ?? 400, { error: 'Check the details and try again.' });
-      const action = { import: importReport, link, revoke }[data.action];
-      if (!action) return send(response, 400, { error: 'Unknown action.' });
-      return send(response, 200, await action(claims.uid, data));
+      const actions = { import: importReport, link, revoke, pair_code: pairing.issue };
+      if (!Object.hasOwn(actions, data.action)) return send(response, 400, { error: 'Unknown action.' });
+      return send(response, 200, await actions[data.action](claims.uid, data, request));
     } catch (e) {
-      if (e.status) return send(response, e.status, { error: e.message, ...(e.reason ? { reason: e.reason } : {}) });
+      if (e.status) return expectedFailure(response, e);
       console.error('MetaTrader request failed.'); return send(response, 503, { error: 'MetaTrader is temporarily unavailable.' });
     }
   };
@@ -113,7 +147,8 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
   const ingest = async (request, response) => {
     try {
       const token = /^Bearer (llmt_[A-Za-z0-9_-]{20,80})$/.exec(request.headers.authorization ?? '')?.[1];
-      const row = token && await one('SELECT id,user_id FROM mt_links WHERE token_hash=$1 AND revoked_at IS NULL', [hash(token)]);
+      const row = token && await one(`SELECT l.id,l.user_id,(to_jsonb(l)->>'paired_at' IS NOT NULL) AS paired
+        FROM mt_links l WHERE l.token_hash=$1 AND l.revoked_at IS NULL`, [hash(token)]);
       if (!row) return send(response, 401, { error: 'This token is not valid. Create a new one in Settings.' });
       if (!await plans.hasPlan(pool, row.user_id, 'pro', now())) return send(response, 403, { error: 'Live sync needs an active Pro plan.', reason: 'needs_plan' });
       const { error, data } = await readJson(request, 400_000);
@@ -132,10 +167,10 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       const parsed = data.trades.map((t) => toTrade({ ticket: String(t.ticket ?? '').replace(/\D/g, '').slice(0, 32), account, symbol: t.symbol, type: String(t.type ?? ''),
         volume: Number(t.volume), openedAt: at(t.open_time), closedAt: at(t.close_time), entry: Number(t.open_price), exit: Number(t.close_price),
         stop: Number(t.sl), target: Number(t.tp), commission: Number(t.commission) }));
-      const result = parsed.length ? await store(row.user_id, parsed.filter((p) => p.trade).map((p) => p.trade), 'live', Infinity) : { imported: 0, duplicates: 0, limited: 0 };
-      await pool.query('UPDATE mt_links SET last_seen_at=now() WHERE id=$1', [row.id]);
+      const result = parsed.length ? await store(row.user_id, parsed.filter((p) => p.trade).map((p) => p.trade), 'live', Infinity, row.paired ? row.id : null) : { imported: 0, duplicates: 0, limited: 0 };
+      await pool.query('UPDATE mt_links SET last_seen_at=$2 WHERE id=$1', [row.id, now()]);
       return send(response, 200, { ...result, skipped: parsed.filter((p) => p.skip).length });
     } catch { console.error('MetaTrader ingest failed.'); return send(response, 503, { error: 'Try again shortly.' }); }
   };
-  return { handler, ingest, status, store, MAX_ROWS };
+  return { handler, ingest, pair, status, store, MAX_ROWS };
 }
