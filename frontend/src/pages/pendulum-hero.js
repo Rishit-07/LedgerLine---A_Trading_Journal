@@ -1,6 +1,7 @@
 import { initPendulum } from '../pendulum.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './pendulum-hero.css';
+import './pendulum-landing-flow.css';
 
 const down = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15m-5-5 5 5 5-5"/></svg>';
 
@@ -34,6 +35,8 @@ export function mountPendulumHero(landing, openBook) {
   heading.innerHTML = '<span>Trade</span> <span>Book.</span>';
   previousHeading.replaceWith(heading);
   book.id = 'trade-book';
+  const faqHeading = landing.querySelector('#faq h2');
+  if (faqHeading) faqHeading.textContent = 'Plainly answered.';
 
   stage.insertAdjacentHTML('beforeend', '<div class="pd-opening-cord" aria-hidden="true"></div>');
   stage.insertAdjacentHTML('afterend', `<div class="pd-opening-controls">

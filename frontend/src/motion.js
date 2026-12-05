@@ -21,6 +21,7 @@ function followSection(selector, update, start = 'top top') {
 export function initMotion(scroller) {
   const motion = gsap.matchMedia();
   const notebook = one('.ll-notebook-home');
+  const pendulumOpening = one('.ll-pendulum-home');
   motion.add('(prefers-reduced-motion: no-preference)', () => {
     const progressBar = one('#lp-prog');
     ScrollTrigger.create({
@@ -41,6 +42,15 @@ export function initMotion(scroller) {
     all('[data-rv]').forEach((element) => reveal(element, 'top 90%'));
 
     const words = all('.lp-sw');
+    if (pendulumOpening && words.length) {
+      const line = words[0].parentElement;
+      const paintWords = ({ progress }) => {
+        words.forEach((word, index) => {
+          word.style.opacity = String(.36 + .64 * clamp(progress * (words.length + 1) - index));
+        });
+      };
+      ScrollTrigger.create({ trigger:line, start:'top 88%', end:'center 52%', onUpdate:paintWords, onRefresh:paintWords });
+    }
     if (!notebook) followSection('#lp-mf', (progress) => {
       words.forEach((word, index) => {
         word.style.opacity = (index + 1) / words.length <= progress * 1.12 + 0.02 ? 1 : 0.14;
@@ -71,7 +81,8 @@ export function initMotion(scroller) {
     };
   });
 
-  motion.add('(min-width: 901px) and (prefers-reduced-motion: no-preference)', () => {
+  const horizontalMethod = pendulumOpening ? ' and (min-aspect-ratio: 1/1)' : '';
+  motion.add('(min-width: 901px) and (prefers-reduced-motion: no-preference)' + horizontalMethod, () => {
     const track = one('#lp-hztrack');
     const bar = one('#lp-hzbar');
     const rail = one('.lp-hzrail');
