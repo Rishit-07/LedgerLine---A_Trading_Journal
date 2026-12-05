@@ -1,0 +1,16 @@
+// This branch's classic comparison uses animation libraries that the
+// editorial landing does not need to download on its first paint.
+import { initSmoothScroll } from './smooth-scroll.js';
+import { initMotion } from './motion.js';
+import { initPendulum } from './pendulum.js';
+import { initSectionRail } from './section-rail.js';
+import { initToolWheel } from './tool-wheel.js';
+
+export function initClassicLanding(landing) {
+  const scroller = initSmoothScroll(landing);
+  initMotion();
+  initPendulum();
+  initSectionRail();
+  initToolWheel();
+  return scroller;
+}

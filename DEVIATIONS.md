@@ -254,3 +254,4 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ### Editorial chapter handoffs
 - After the original notebook-to-workflow handoff, paper edges and chapter content respond to native scroll. Links and text remain available, and reduced-motion mode shows the static layout.
 - The Questions chapter reuses the classic draggable question-and-answer pendulum, with a pause control and a static list in reduced-motion mode. The separate discipline pendulum is removed. The footer uses the existing LedgerLine characters in a staggered drop when the wordmark comes into view.
+- The classic comparison's animation libraries are loaded only when the classic layout is selected. The preview loads the original pendulum's 3D renderer only when its stage enters view.

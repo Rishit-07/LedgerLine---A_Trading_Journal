@@ -21,14 +21,9 @@ import { startSiteAnalytics } from './site-analytics.js';
 startErrorCapture();
 import { installTwoStep } from './mfa.js';
 import { installDeviceSession } from './device-session.js';
-import { initMotion } from './motion.js';
-import { initSmoothScroll } from './smooth-scroll.js';
 import { initLetterPortal } from './letter-portal.js';
-import { initPendulum } from './pendulum.js';
 import './pendulum.css';
-import { initSectionRail } from './section-rail.js';
 import { initLandingPricing } from './landing-pricing.js';
-import { initToolWheel } from './tool-wheel.js';
 import { transitionTheme } from './theme-transition.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
@@ -139,13 +134,15 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
     setTheme(root.classList.contains('dark'));
   }
   if (!editorial) {
-    const smoothScroll = initSmoothScroll(landing);
-    initLetterPortal(landing, smoothScroll, toggleLandingTheme);
+    let smoothScroll;
+    initLetterPortal(landing, { scrollTo(target, options) {
+      if (smoothScroll) smoothScroll.scrollTo(target, options);
+      else window.scrollTo({top:target,behavior:'instant'});
+    } }, toggleLandingTheme);
     setTheme(root.classList.contains('dark'));
-    initMotion();
-    initPendulum();
-    initSectionRail();
-    initToolWheel();
+    void import('./classic-landing.js').then(({ initClassicLanding }) => {
+      smoothScroll = initClassicLanding(landing);
+    }).catch((error) => console.warn('Classic landing enhancements unavailable', error));
   }
 } else if (Object.hasOwn(adminPages, path)) {
   import('./features/admin/console.js').then(({ renderAdminConsole }) => renderAdminConsole(path, landing)).catch(renderLoadError);
