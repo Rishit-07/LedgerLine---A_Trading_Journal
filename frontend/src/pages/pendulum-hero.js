@@ -35,8 +35,14 @@ export function mountPendulumHero(landing, openBook) {
   heading.innerHTML = '<span>Trade</span> <span>Book.</span>';
   previousHeading.replaceWith(heading);
   book.id = 'trade-book';
-  const faqHeading = landing.querySelector('#faq h2');
-  if (faqHeading) faqHeading.textContent = 'Plainly answered.';
+  // The original side rail pointed to both Start and the old lower pendulum.
+  // Now each marker has a different destination; existing #pendulum links still work.
+  landing.querySelector('.si [data-t="#lp-hero"]')?.setAttribute('aria-label', 'Q&A pendulum');
+  const previousPendulumMarker = landing.querySelector('.si [data-t="#pendulum"]');
+  if (previousPendulumMarker) {
+    previousPendulumMarker.dataset.t = '#trade-book';
+    previousPendulumMarker.setAttribute('aria-label', 'Trade Book');
+  }
 
   stage.insertAdjacentHTML('beforeend', '<div class="pd-opening-cord" aria-hidden="true"></div>');
   stage.insertAdjacentHTML('afterend', `<div class="pd-opening-controls">

@@ -42,15 +42,6 @@ export function initMotion(scroller) {
     all('[data-rv]').forEach((element) => reveal(element, 'top 90%'));
 
     const words = all('.lp-sw');
-    if (pendulumOpening && words.length) {
-      const line = words[0].parentElement;
-      const paintWords = ({ progress }) => {
-        words.forEach((word, index) => {
-          word.style.opacity = String(.36 + .64 * clamp(progress * (words.length + 1) - index));
-        });
-      };
-      ScrollTrigger.create({ trigger:line, start:'top 88%', end:'center 52%', onUpdate:paintWords, onRefresh:paintWords });
-    }
     if (!notebook) followSection('#lp-mf', (progress) => {
       words.forEach((word, index) => {
         word.style.opacity = (index + 1) / words.length <= progress * 1.12 + 0.02 ? 1 : 0.14;
@@ -81,8 +72,9 @@ export function initMotion(scroller) {
     };
   });
 
-  const horizontalMethod = pendulumOpening ? ' and (min-aspect-ratio: 1/1)' : '';
-  motion.add('(min-width: 901px) and (prefers-reduced-motion: no-preference)' + horizontalMethod, () => {
+  const horizontalMethod = '(min-width:901px) and (prefers-reduced-motion:no-preference)' +
+    (pendulumOpening ? ', (max-width:900px) and (min-height:560px) and (prefers-reduced-motion:no-preference)' : '');
+  motion.add(horizontalMethod, () => {
     const track = one('#lp-hztrack');
     const bar = one('#lp-hzbar');
     const rail = one('.lp-hzrail');
@@ -90,7 +82,7 @@ export function initMotion(scroller) {
     const cards = all('.lp-hzc');
     const method = followSection('#lp-hz', (progress) => {
       const width = document.documentElement.clientWidth;
-      const viewportWidth = notebook ? track.parentElement.clientWidth : width;
+      const viewportWidth = (notebook || pendulumOpening) ? track.parentElement.clientWidth : width;
       track.style.transform = 'translateX(' + -progress * Math.max(0, track.scrollWidth - viewportWidth) + 'px)';
       bar.style.width = progress * rail.clientWidth + 'px';
       numbers.forEach((number, index) => {
@@ -99,7 +91,8 @@ export function initMotion(scroller) {
       cards.forEach((card) => {
         if (card.getBoundingClientRect().left < width * 0.8) card.classList.add('in');
       });
-    }, notebook ? () => 'top ' + notebook.querySelector('.lp-top').getBoundingClientRect().bottom + 'px' : undefined);
+    }, notebook || (pendulumOpening && !matchMedia('(min-width: 901px)').matches)
+      ? () => 'top ' + (notebook ?? pendulumOpening).querySelector('.lp-top').getBoundingClientRect().bottom + 'px' : undefined);
     const cta = track.querySelector('.sample-journal-cta');
     const keepFocusVisible = () => {
       const rect = cta.getBoundingClientRect();

@@ -285,4 +285,4 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ## Public Pendulum hero preview
 - The original wordmark intro reveals a full-screen powder-blue Q&A pendulum, followed by the Trade Book. The pendulum weight stays upright on its swing; the original questions and the pause-and-read controls remain. The signed-in dashboard is unchanged. The prior homepage remains available with `?hero=notebook`.
 
-- The Pendulum landing chapters size to the viewport without scroll snapping. The Idea reveals by word; the Method stays horizontal on wide screens and reads vertically in portrait.
+- After the Pendulum and Trade Book, the homepage uses the original landing design, scroll animations and responsive behavior. Current authentication, pricing and legal links remain connected. The upright pendulum has a longer cord and larger weight on portrait screens.

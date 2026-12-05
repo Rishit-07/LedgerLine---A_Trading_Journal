@@ -1,101 +1,21 @@
-/* Each chapter has room for a viewport, but content can grow and the page
-   always scrolls naturally. No scroll snapping or fixed-height clipping. */
-#landing.ll-pendulum-home {
+/* Keep the current Trade Book and wordmark colors. The chapters below the
+   Trade Book use the original landing palette, layout and animation. */
+.ll-pendulum-home {
   --chapter-size:calc(100svh / var(--ui-zoom,1) - var(--notebook-nav-height,66px));
-  --chapter-gutter:clamp(22px,5.7vw,104px);
 }
-#landing.ll-pendulum-home #main-content > :is(.lp-sec,#faq,#signin) {
-  min-block-size:var(--chapter-size);
-  padding:clamp(35px,7svh,104px) var(--chapter-gutter) !important;
+#landing.ll-pendulum-home :is(#trade-book,.letter-cover,.lp-top) {
+  --bg:#fcfcff;
+  --ink:#101827;
+  --sub:#37465c;
 }
-#landing.ll-pendulum-home #main-content > :is(.lp-sec,#faq) {
-  display:grid;
-  align-content:center;
+.dark #landing.ll-pendulum-home :is(#trade-book,.letter-cover,.lp-top) {
+  --bg:#0e1420;
+  --ink:#f3f6ff;
+  --sub:#c0ccee;
 }
-#landing.ll-pendulum-home #main-content > :is(#signin,#trade-book) { min-block-size:var(--chapter-size) !important; }
-#landing.ll-pendulum-home #main-content > section:not(#trade-book) {
-  background-clip:padding-box;
-}
-#landing.ll-pendulum-home #lp-mf > div {
-  min-block-size:var(--chapter-size);
-  padding:clamp(36px,9svh,128px) var(--chapter-gutter);
-  align-items:center;
-  text-align:center;
-}
-#landing.ll-pendulum-home #lp-mf > div > .lp-lab {
-  margin-block-end:clamp(16px,3svh,34px) !important;
-}
-#landing.ll-pendulum-home #lp-mf > div > :last-child {
-  max-inline-size:min(100%, 19ch) !important;
-  font-size:clamp(38px,9.3vw,140px) !important;
-  line-height:1.04 !important;
-  text-wrap:balance;
-}
-#landing.ll-pendulum-home #lp-mf .lp-sw { transition:none; }
-
-/* Keep each step's explanation and record together as the desktop track moves. */
-#landing.ll-pendulum-home #lp-hz .lp-hzp {
-  gap:clamp(18px,4vw,94px);
-  align-items:center;
-  justify-content:center;
-}
-#landing.ll-pendulum-home .sample-method-card { inline-size:min(100%,440px); }
-#landing.ll-pendulum-home .sample-method-card-title { font-size:clamp(17px,1.85vw,25px); }
-#landing.ll-pendulum-home .sample-method-card dl > div { font-size:clamp(14px,1.45vw,19px); }
-#landing.ll-pendulum-home #lp-hz .lp-hzn { pointer-events:none; }
-
-#landing.ll-pendulum-home #faq > div {
-  width:min(100%,1240px);
-  margin-inline:auto;
-}
-#landing.ll-pendulum-home #faq .lp-faq button { min-block-size:48px; }
-#landing.ll-pendulum-home .lp-ft { padding:clamp(14px,3svh,44px) var(--chapter-gutter) 28px !important; }
-#landing.ll-pendulum-home .lp-ft .lp-wm {
-  font-size:clamp(36px,13.1vw,196px) !important;
-  letter-spacing:-.049em !important;
-  text-align:center;
-}
-#landing.ll-pendulum-home .lp-ft > div > :nth-child(2) { margin-top:clamp(20px,4svh,58px) !important; }
-
-@media (min-width:901px) and (min-aspect-ratio:1/1) and (prefers-reduced-motion:no-preference) {
-  #landing.ll-pendulum-home #lp-hz > div { height:var(--chapter-size); }
-}
-@media (min-width:901px) and (min-aspect-ratio:1/1) and (max-height:690px) and (prefers-reduced-motion:no-preference) {
-  #landing.ll-pendulum-home #lp-hz .lp-hzp { padding-top:18px; }
-}
-
-@media (max-width:900px), (aspect-ratio < 1/1), (prefers-reduced-motion:reduce) {
-  /* The Method is a continuous vertical story on portrait screens, even
-     when a mobile browser reports desktop widths. No offscreen cards. */
-  #landing.ll-pendulum-home :is(#lp-hz,#lp-hz > div) { height:auto; }
-  #landing.ll-pendulum-home #lp-hz > div {
-    display:block; position:relative; top:auto; padding:0; overflow:visible;
-  }
-  #landing.ll-pendulum-home #lp-hz > div > .lp-sec {
-    position:relative !important; top:auto !important;
-    text-align:center;
-    padding:clamp(27px,4.7svh,76px) var(--chapter-gutter) 0 !important;
-  }
-  #landing.ll-pendulum-home #lp-hztrack {
-    display:grid; height:auto; width:100%; transform:none !important; will-change:auto;
-    padding-inline:var(--chapter-gutter);
-  }
-  #landing.ll-pendulum-home #lp-hz .lp-hzp {
-    display:grid; inline-size:min(100%,840px); min-block-size:var(--chapter-size); block-size:auto;
-    margin-inline:auto; text-align:center; gap:clamp(16px,2.7svh,38px);
-    padding:clamp(24px,5svh,76px) 0; align-content:center; justify-items:center;
-    grid-template-columns:minmax(0,1fr);
-  }
-  #landing.ll-pendulum-home #lp-hz .lp-hzp + .lp-hzp { border-block-start:1px solid var(--track); }
-  #landing.ll-pendulum-home #lp-hz :is(.lp-hzn,.lp-hzrail,#lp-hzbar) { display:none; }
-  #landing.ll-pendulum-home .sample-method-copy h3 { font-size:clamp(54px,10vw,113px); }
-  #landing.ll-pendulum-home .sample-method-hook { font-size:clamp(22px,4.2vw,43px); }
-  #landing.ll-pendulum-home .sample-method-description {
-    margin-inline:auto; font-size:clamp(16px,2.45vw,24px);
-  }
-  #landing.ll-pendulum-home .sample-method-card { text-align:start; inline-size:min(100%,620px); }
-  #landing.ll-pendulum-home .sample-method-card dl > div { padding-block:clamp(9px,1.15svh,18px); }
-}
+#landing.ll-pendulum-home .lp-top { background:var(--bg); }
+#landing.ll-pendulum-home .letter-cover { --letter-bg:var(--bg); --letter-ink:var(--ink); }
+#landing.ll-pendulum-home #trade-book { min-block-size:var(--chapter-size); }
 
 @media (max-width:900px), (aspect-ratio < 1/1) {
   #landing.ll-pendulum-home #trade-book .ed-hero-sheet { min-block-size:var(--chapter-size); }
@@ -114,31 +34,34 @@
   #landing.ll-pendulum-home #trade-book .ed-hero-composition .ed-object {
     left:50%; width:clamp(156px,37vw,485px);
   }
-  #landing.ll-pendulum-home :is(.lp-sec,#faq) > :is(.lp-lab,.lp-eh,.lp-pricing-lede,.lp-pricing-foot,.lp-sub) {
-    text-align:center; margin-inline:auto;
+}
+
+/* The original Method cards share one scroll stage. Size each card pair to
+   the available screen rather than the old fixed 1440px canvas. */
+@media (min-width:901px) and (prefers-reduced-motion:no-preference) {
+  #landing.ll-pendulum-home #lp-hz > div { container-type:inline-size; }
+  #landing.ll-pendulum-home #lp-hz .lp-hzp { width:100cqw; padding-inline:clamp(22px,5vw,56px); }
+}
+@media (max-width:900px) and (min-height:560px) and (prefers-reduced-motion:no-preference) {
+  #landing.ll-pendulum-home #lp-hz { height:calc(var(--chapter-size) + 175svh); }
+  #landing.ll-pendulum-home #lp-hz > div {
+    position:sticky; top:var(--notebook-nav-height,66px);
+    height:var(--chapter-size); padding:0;
+    container-type:inline-size;
   }
-  #landing.ll-pendulum-home #main-content > .lp-sec {
-    row-gap:0;
+  #landing.ll-pendulum-home #lp-hz > div > .lp-sec {
+    position:absolute !important; top:0 !important;
+    padding:12px 24px 0 !important;
   }
-  #landing.ll-pendulum-home #main-content > .lp-sec .lp-eh { font-size:clamp(36px,6.8vw,82px); }
-  #landing.ll-pendulum-home #main-content > .lp-sec .lp-grid { margin-block-start:clamp(20px,4vw,48px); }
-  #landing.ll-pendulum-home .landing-split {
-    flex-direction:column; gap:clamp(17px,3.5svh,48px) !important;
-    width:min(100%,900px); margin-inline:auto; align-items:stretch !important;
+  #landing.ll-pendulum-home #lp-hztrack { display:flex; width:max-content; height:100%; }
+  #landing.ll-pendulum-home #lp-hz .lp-hzp {
+    width:100cqw; height:100%; min-height:0;
+    display:grid; align-content:center; justify-items:start; gap:clamp(10px,2vh,21px);
+    padding:30px 24px 22px;
   }
-  #landing.ll-pendulum-home .landing-split > div { flex:auto !important; min-inline-size:0; }
-  #landing.ll-pendulum-home .landing-split .lp-dev { width:min(100%,820px) !important; margin-inline:auto; }
-  #landing.ll-pendulum-home #clubs .landing-split > :last-child { order:-1; }
-  #landing.ll-pendulum-home #faq > div {
-    grid-template-columns:minmax(0,1fr) !important;
-    gap:clamp(19px,4svh,61px) !important;
-    width:min(100%,900px);
-  }
-  #landing.ll-pendulum-home #faq > div > :first-child { text-align:center; }
-  #landing.ll-pendulum-home #faq h2 { font-size:clamp(44px,8.1vw,99px); margin-block-start:10px !important; }
-  #landing.ll-pendulum-home #faq .lp-faq button {
-    font-size:clamp(16px,3.2vw,29px);
-    padding-block:clamp(10px,2.4svh,34px);
-    gap:12px;
-  }
+  #landing.ll-pendulum-home #lp-hz .lp-hzp > :nth-child(2) > div { margin-block:6px 0 !important; }
+  #landing.ll-pendulum-home #lp-hz .lp-hzp > :nth-child(2) > :nth-child(2) { font-size:clamp(42px,10vh,70px) !important; }
+  #landing.ll-pendulum-home #lp-hz .lp-hzc { padding:16px !important; max-width:100%; }
+  #landing.ll-pendulum-home #lp-hz :is(.lp-hzrail,#lp-hzbar) { display:block; left:24px; bottom:10px; }
+  #landing.ll-pendulum-home #lp-hz .lp-hzrail { right:24px; }
 }

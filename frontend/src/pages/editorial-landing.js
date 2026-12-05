@@ -407,7 +407,7 @@ function paintNotebook(sheet, progress) {
 
 // Swap only the hero; the existing navigation, chapter nodes, and footer
 // remain the same elements used by the classic page.
-export function mountNotebookHero(landing) {
+export function mountNotebookHero(landing, { classicChapters = false } = {}) {
   const original = landing.querySelector('#lp-hero.lp-hero');
   const nav = landing.querySelector('.lp-top');
   if (!original || !nav) return;
@@ -417,9 +417,10 @@ export function mountNotebookHero(landing) {
   hero.classList.add('ed-hero--classic');
   const sample = hero.querySelector('[data-open-book]');
   sample.setAttribute('href', '#lp-hz');
-  if (mountLandingSampleTrade(landing)) sample.firstChild.nodeValue = 'See a sample trade ';
+  if (classicChapters) sample.firstChild.nodeValue = 'See the workflow ';
+  else if (mountLandingSampleTrade(landing)) sample.firstChild.nodeValue = 'See a sample trade ';
   original.replaceWith(hero);
-  landing.classList.add('ll-notebook-home');
+  if (!classicChapters) landing.classList.add('ll-notebook-home');
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const sheet = hero.querySelector('.ed-hero-sheet');

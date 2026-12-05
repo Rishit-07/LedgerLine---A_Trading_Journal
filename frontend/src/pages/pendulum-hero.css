@@ -117,3 +117,11 @@
   #landing .pd-opening[data-pd-reading] .pd-layer { padding:22px 0; }
   #landing .pd-opening .pd-tag { font-size:12px; }
 }
+
+@media (max-aspect-ratio:4/5) {
+  #landing .pd-opening:not([data-pd-reading]) .pd-layer { padding:24svh 0 0; }
+  #landing .pd-opening:not([data-pd-reading]) .pd-text {
+    max-inline-size:min(90%,1100px);
+    font-size:clamp(58px,17vw,158px);
+  }
+}

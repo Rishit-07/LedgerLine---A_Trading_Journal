@@ -97,8 +97,9 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   const variant = resolveLandingVariant(location.search);
   const editorial = variant === 'editorial' && mountEditorialLanding(landing);
   const landingParams = new URLSearchParams(location.search);
-  if (variant === 'notebook') mountNotebookHero(landing);
-  const pendulumHero = variant === 'notebook' && landingParams.get('hero') !== 'notebook' && mountPendulumHero(landing, (book) => {
+  const usePendulumOpening = variant === 'notebook' && landingParams.get('hero') !== 'notebook';
+  if (variant === 'notebook') mountNotebookHero(landing, { classicChapters: usePendulumOpening });
+  const pendulumHero = usePendulumOpening && mountPendulumHero(landing, (book) => {
     if (smoothScroll && !matchMedia('(prefers-reduced-motion: reduce)').matches) smoothScroll.scrollTo(book);
     else book.scrollIntoView({ behavior: 'instant', block: 'start' });
   });

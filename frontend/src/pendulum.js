@@ -28,6 +28,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
   const openingCord = root.querySelector('.pd-opening-cord');
+  const portraitOpening = upright && matchMedia('(max-aspect-ratio: 4/5)');
   let index = 0; /* pair currently shown on the question side */
   const showQuestion = (i) => { textQ.textContent = PAIRS[i].q; layerQ.style.setProperty('--pd-c', PAIRS[i].hue); };
   const showAnswer = (i) => { textA.textContent = PAIRS[i].a; layerA.style.setProperty('--pd-c', PAIRS[(i + 3) % PAIRS.length].hue); };
@@ -35,7 +36,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   showAnswer(0);
   if (motion.matches && !pause) { root.classList.add('pd-still'); return; }
 
-  let w = 0, h = 0, S = 110, pivotX = 0, rope = 0;
+  let w = 0, h = 0, S = 110, pivotX = 0, rope = 0, arcScale = 1;
   let theta = -1.15, omega = 0, grabbed = false;
   const samples = [];
   let visible = false, frame = 0, last = 0, render = null, paused = false;
@@ -45,7 +46,17 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     S = clamp(w * 0.13, 84, 150);
     pivotX = w / 2;
     rope = Math.min(h * 0.74, h - S * 0.9, (w - S * Math.SQRT2) / 2) - S / 2;
+    arcScale = 1;
+    if (portraitOpening?.matches) {
+      S = clamp(w * .31, 96, 232);
+      const sideReach = Math.max(1, (w - S) / 2 - 12);
+      const reach = Math.max(h * .42, sideReach + S * .12);
+      rope = reach - S / 2;
+      // A longer cord on tall screens, with the same timing and no clipped weight.
+      arcScale = Math.min(1, sideReach / (reach * Math.sin(LIMIT)));
+    }
   }
+  const visibleAngle = () => arcScale === 1 ? theta : Math.asin(Math.sin(theta) * arcScale);
   const tileAt = (t) => ({ x: pivotX + (rope + S / 2) * Math.sin(t), y: (rope + S / 2) * Math.cos(t) });
   const local = (e) => {
     const r = stage.getBoundingClientRect();
@@ -54,15 +65,16 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   };
 
   function wipe() {
-    const x = pivotX + h * Math.tan(theta);
+    const angle = visibleAngle();
+    const x = pivotX + h * Math.tan(angle);
     layerA.style.clipPath = `polygon(0px 0px, ${pivotX}px 0px, ${x}px ${h}px, 0px ${h}px)`;
     layerQ.style.clipPath = `polygon(${pivotX}px 0px, ${w}px 0px, ${w}px ${h}px, ${x}px ${h}px)`;
-    const p = tileAt(theta);
+    const p = tileAt(angle);
     grab.style.transform = `translate(${p.x - S / 2}px, ${p.y - S / 2}px)` + (upright ? '' : ` rotate(${theta}rad)`);
     grab.style.width = grab.style.height = S + 'px';
     if (openingCord) {
       openingCord.style.setProperty('--opening-rope', (upright ? rope + S / 2 : rope) + 'px');
-      openingCord.style.setProperty('--opening-angle', -theta + 'rad');
+      openingCord.style.setProperty('--opening-angle', -angle + 'rad');
     }
   }
 
@@ -91,7 +103,9 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
   grab.addEventListener('pointermove', (e) => {
     if (!grabbed) return;
     const p = local(e);
-    theta = clamp(Math.atan2(p.x - pivotX, Math.max(8, p.y)), -LIMIT, LIMIT);
+    const angle = Math.atan2(p.x - pivotX, Math.max(8, p.y));
+    theta = arcScale === 1 ? clamp(angle, -LIMIT, LIMIT)
+      : Math.asin(clamp(Math.sin(angle) / arcScale, -Math.sin(LIMIT), Math.sin(LIMIT)));
     samples.push({ t: performance.now(), theta });
     if (samples.length > 6) samples.shift();
   });
@@ -112,7 +126,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     last = now;
     if (!grabbed) step(dt);
     wipe();
-    render?.(theta, omega);
+    render?.(visibleAngle(), omega);
   }
   const stop = () => { if (frame) cancelAnimationFrame(frame); frame = 0; };
   const start = () => {
@@ -170,7 +184,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
     try {
       const mod = await import('./pendulum-3d.js');
       render = mod.createTile({ canvas, stage, upright, getGeometry: () => ({ w, h, S, pivotX, rope }) });
-      render(theta, omega);
+      render(visibleAngle(), omega);
       root.classList.add('pd-3d');
       canvas.addEventListener('webglcontextlost', () => {
         render = null;
