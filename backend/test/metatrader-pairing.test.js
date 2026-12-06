@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import pg from 'pg';
 import { createMetaTraderApi } from '../src/metatrader.js';
+import { createCalendarHandlers } from '../src/calendar.js';
 import { limitClassFor } from '../src/guard.js';
 
 const databaseUrl = process.env.BILLING_TEST_DATABASE_URL || process.env.STREAK_TEST_DATABASE_URL;
@@ -70,13 +71,15 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
     CREATE TABLE ledgerline_accounts(firebase_uid text PRIMARY KEY);
     CREATE TABLE report_subscriptions(user_id text PRIMARY KEY,valid_until timestamptz);
     CREATE TABLE mentor_entitlements(user_id text PRIMARY KEY,active boolean,expires_at timestamptz);
-    CREATE TABLE user_profile(user_id text PRIMARY KEY,markets text[] NOT NULL DEFAULT '{}');
+    CREATE TABLE user_profile(user_id text PRIMARY KEY,markets text[] NOT NULL DEFAULT '{}',timezone text NOT NULL DEFAULT 'Asia/Kolkata');
     CREATE TABLE trades(
       id bigserial PRIMARY KEY,user_id text,opened_at timestamptz,closed_at timestamptz,
       market text,symbol text,side text,qty numeric,entry numeric,"exit" numeric,stop numeric,target numeric,
-      fees numeric,r_multiple numeric,broker_ref text,
+      fees numeric,r_multiple numeric,broker_ref text,setup text,
       CHECK ((closed_at IS NULL) = (r_multiple IS NULL))
     );
+    CREATE TABLE trade_checks(user_id text,trade_id bigint,kept boolean);
+    CREATE TABLE journal_entries(id bigserial,user_id text,trade_id bigint,date date,note text,mood text,tags text[],is_rest_day boolean);
   `);
   await pool.query(await readMigration('migrations/051_metatrader.sql'));
   let grandfatheredToken;
@@ -148,6 +151,53 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
     assert.equal(fresh.body.imported,1);
     assert.equal((await pool.query('SELECT broker_details FROM trades WHERE user_id=$1',[other])).rows[0].broker_details.currency,'EUR');
     await assert.rejects(pool.query(rollback), /Broker details would be lost/);
+  });
+
+  await t.test('a named report reconciles its exact old import and matches live by account and ticket', async () => {
+    const uid=await account();
+    const line='2026.11.29 07:00,978,EURUSD,buy,1,1.10,1.09,0,2026.11.29 08:10,1.11,-2,0,110';
+    const csv='Time,Position,Symbol,Type,Volume,Price,S/L,T/P,Time,Price,Commission,Swap,Profit\n'+line;
+    const named='Account:,5012345 (USD)\n'+csv;
+    const report = text => call(api,'handler',{action:'import',text},{uid});
+    assert.equal((await report(csv)).body.imported,1);
+    const before=(await pool.query('SELECT id,broker_ref FROM trades WHERE user_id=$1',[uid])).rows[0];
+    assert.equal(before.broker_ref,'mt:x:978');
+    const upload=(await report(named)).body;
+    assert.equal(upload.imported,0);
+    assert.equal(upload.duplicates,1);
+    const after=(await pool.query('SELECT id,broker_ref FROM trades WHERE user_id=$1',[uid])).rows;
+    assert.deepEqual(after,[{id:before.id,broker_ref:'mt:5012345:978'}]);
+    const token=(await legacy(uid,'Demo MT5','mt5')).body.token;
+    const sent=await call(api,'ingest',{account:'5012345',trades:[{
+      ticket:'978',symbol:'EURUSD',type:'buy',volume:1,open_time:Date.parse('2026-11-29T07:00:00Z')/1000,
+      close_time:Date.parse('2026-11-29T08:10:00Z')/1000,open_price:1.1,close_price:1.11,sl:1.09,
+    }]},{token});
+    assert.equal(sent.body.duplicates,1);
+    assert.equal(sent.body.imported,0);
+    assert.equal((await report(named.replace('5012345','6012345'))).body.imported,1);
+  });
+
+  await t.test('calendar day uses the chosen trading timezone and returns private broker amounts', async () => {
+    const uid=await account();
+    await pool.query("UPDATE user_profile SET timezone='America/Los_Angeles' WHERE user_id=$1",[uid]);
+    await pool.query(`INSERT INTO trades(user_id,opened_at,closed_at,r_multiple,broker_details)
+      VALUES($1,'2026-11-30T02:00:00Z','2026-11-30T09:00:00Z',1,'{"profit":110,"currency":"USD"}')`,[uid]);
+    await pool.query(`INSERT INTO trades(user_id,opened_at,closed_at,r_multiple)
+      VALUES($1,'2026-11-30T04:00:00Z','2026-11-30T06:00:00Z',1)`,[await account()]);
+    const calendar=createCalendarHandlers(pool,async()=>({uid}),{now:()=>new Date(testDate)});
+    const readDay=async date=>{
+      let status,body;
+      await calendar.day({url:'/api/calendar/day?date='+date},{writeHead(code){status=code;},end(json){body=JSON.parse(json);}});
+      assert.equal(status,200);return body;
+    };
+    const open=await readDay('2026-11-29');
+    assert.equal(open.timezone,'America/Los_Angeles');
+    assert.equal(open.trades.length,1);
+    assert.equal(open.trades[0].closedOnDay,false);
+    const close=await readDay('2026-11-30');
+    assert.equal(close.trades.length,1);
+    assert.equal(close.trades[0].closedOnDay,true);
+    assert.deepEqual(close.trades[0].brokerDetails,{profit:110,currency:'USD'});
   });
 
   let pairedToken;

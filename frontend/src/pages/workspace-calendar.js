@@ -1,3 +1,4 @@
+import { formatBrokerAmount } from './broker-profit.js';
 import { paginate } from './pagination.js';
 import './audit-workspace.css';
 import dashboardMarkup from './dashboard.html?raw';
@@ -114,7 +115,7 @@ export const calendar = {
       const date = new Date(activeDay+'T00:00:00Z');
       const weekday = new Intl.DateTimeFormat('en-IN',{weekday:'long',timeZone:'UTC'}).format(date);
       const heading = new Intl.DateTimeFormat('en-US',{day:'numeric',month:'short',timeZone:'UTC'}).format(date);
-      panel.replaceChildren(node('small',weekday+' · IST','calendar-kicker'),node('h2',heading+' agenda'));
+      panel.replaceChildren(node('small',weekday+(dayData?.timezone?' · '+dayData.timezone:''),'calendar-kicker'),node('h2',heading+' agenda'));
       if (!dayData) {
         const status=node('p',dayError?'Could not load this day.':'Loading journal…','ws-empty');
         status.setAttribute('role','status');
@@ -126,7 +127,8 @@ export const calendar = {
         }
       }
       const journal=dayData??{trades:[],notes:[]};
-      const closed=journal.trades.filter((trade)=>trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay);
+      const closed=journal.trades.filter((trade)=>trade.closedOnDay ?? (trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay));
+      const journalTime = dayData?.timezone ? new Intl.DateTimeFormat('en-IN',{timeZone:dayData.timezone,timeStyle:'short'}) : istTime;
       const scored=closed.filter(trade=>Number.isFinite(trade.result));
       const net=scored.length?scored.reduce((total,trade)=>total+trade.result,0):null;
       const breaks=closed.reduce((total,trade)=>total+(trade.breaks??0),0);
@@ -138,9 +140,11 @@ export const calendar = {
         const closedHere=closed.includes(trade);
         const action=node('a','','n-in calendar-day-trade');
         action.href='/history?'+new URLSearchParams({tradeId:trade.id});
-        action.append(node('small',istTime.format(new Date(closedHere?trade.closedAt:trade.openedAt))),
+        action.append(node('small',journalTime.format(new Date(closedHere?trade.closedAt:trade.openedAt))),
           node('span',trade.symbol),node('strong',closedHere?tradeResultLabel(trade):'Opened',
             closedHere?(trade.result>0?'is-win':trade.result<0?'is-loss':''):''));
+        const profit=closedHere && formatBrokerAmount(trade.brokerDetails?.profit,trade.brokerDetails?.currency);
+        if(profit) action.append(node('small','Broker profit: '+profit));
         trades.append(action);
       }
       paginate(trades,'Daily trades');

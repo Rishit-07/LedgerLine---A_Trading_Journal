@@ -40,6 +40,22 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       const stored = [];
       const recentTrades = [];
       for (const t of trades) {
+        // A known-account report can identify a previously imported copy of
+        // that same row. Repair only its key, never merge/delete journal rows.
+        if (source === 'report' && t.legacyReportRef && t.qty != null) {
+          await db.query(`WITH moved AS (
+            UPDATE mt_imported i SET ref=$3
+            FROM trades t
+            WHERE i.user_id=$1 AND i.ref=$2 AND i.source='report'
+            AND t.user_id=i.user_id AND t.id=i.trade_id AND t.broker_ref=i.ref
+            AND t.symbol=$4 AND t.side=$5 AND t.opened_at=$6 AND t.closed_at=$7
+            AND t.qty=$8 AND t.entry=$9 AND t.exit=$10
+            AND NOT EXISTS (SELECT 1 FROM mt_imported WHERE user_id=$1 AND ref=$3)
+            RETURNING i.trade_id
+          )
+          UPDATE trades SET broker_ref=$3 FROM moved WHERE user_id=$1 AND id=moved.trade_id`,
+          [uid, t.legacyReportRef, t.ref, t.symbol, t.side, t.openedAt, t.closedAt, t.qty, t.entry, t.exit]);
+        }
         const claim = await db.query('INSERT INTO mt_imported(user_id,ref,source,imported_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING ref', [uid, t.ref, source, now()]);
         if (!claim.rows.length) {
           duplicates++;

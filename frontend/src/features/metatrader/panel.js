@@ -166,8 +166,8 @@ export function bindMetaTrader(root,request){
     const steps=el('ol',undefined,'mt-broker-steps');
 
     const dl=el('div',undefined,'mt-actions');
-    for(const [label,file] of [['Download MT5 script','LedgerlineBridge.mq5'],['Download MT4 script','LedgerlineBridge.mq4']]){const a=el('a',label,'btn btn-secondary');a.href='/metatrader/'+file;a.download=file;dl.append(a);}
-    steps.append(step(1,'Add the script to MetaTrader',el('p','In MetaTrader choose File, Open Data Folder. Put the file in MQL5/Experts (MT5) or MQL4/Experts (MT4), then restart MetaTrader.'),dl));
+    for(const [label,file] of [['Download MT5 source','LedgerlineBridge.mq5'],['Download MT4 source','LedgerlineBridge.mq4']]){const a=el('a',label,'btn btn-secondary');a.href='/metatrader/'+file+(file.endsWith('.mq5')?'?v=1.01':'');a.download=file;dl.append(a);}
+    steps.append(step(1,'Add the script to MetaTrader',el('p','In MetaTrader choose File, Open Data Folder. Save the source in MQL5/Experts (MT5) or MQL4/Experts (MT4). Open it in MetaEditor and press F7 to compile.'),dl));
 
     const addr=el('div',undefined,'mt-actions');addr.append(el('code',origin,'mt-code'),copyButton('Copy site address',origin));
     steps.append(step(2,'Let MetaTrader reach Ledgerline',el('p','Open Tools, Options, Expert Advisors. Tick Allow WebRequest for listed URL and add this address. MetaTrader blocks the connection until you do.'),addr));
@@ -184,7 +184,7 @@ export function bindMetaTrader(root,request){
     });
     const row=el('div',undefined,'mt-actions');row.append(name,kind,make);
     const endpoint=el('div',undefined,'mt-actions');endpoint.append(el('code',apiUrl,'mt-code'),copyButton('Copy bridge URL',apiUrl));
-    const three=[el('p','Create a connection. Attach the bridge to a chart. In its Inputs, paste the token into Token and this full sync URL into LedgerlineUrl.'),endpoint];
+    const three=[el('p','Create a connection and select the matching platform. Attach the compiled Expert Advisor to a chart. In Inputs, paste the token into Token and confirm LedgerlineUrl matches this full sync URL. If you see Waiting, check MT5’s Experts tab for the error.'),endpoint];
     if(secret){
       const box=el('div',undefined,'mt-token');
       box.append(el('p','Copy this token now. It is shown once and Ledgerline keeps only a fingerprint.'),el('code',secret),copyButton('Copy token',secret));three.push(box);

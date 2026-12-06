@@ -1,3 +1,4 @@
+import { formatBrokerAmount } from './broker-profit.js';
 import {fileAction,startedDownload} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
 const india = 'Asia/Kolkata';
@@ -143,7 +144,7 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
         button.setAttribute('aria-label', button.title);
         if (key === currentDay) button.setAttribute('aria-current', 'date');
         button.append(element('span', day, 'dash-date-number'));
-        if (count) button.append(element('strong', value), element('small', tradeCount(count)));
+        if (count) button.append(element('strong', value), element('small', count + ' closed'));
         if (opened) button.append(element('small', opened + ' opened', 'dash-entry-marker'));
         if (onDaySelected && entry?.checks > entry?.kept) {
           button.append(element('span', '', 'calendar-rule-marker'));
@@ -246,6 +247,8 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     renderTrades(trades, dayData.trades, 'No trades opened or closed on this date.');
     const rows = trades.querySelectorAll('li > div');
     dayData.trades.forEach((trade, index) => {
+      const profit = formatBrokerAmount(trade.brokerDetails?.profit, trade.brokerDetails?.currency);
+      if (profit) rows[index]?.append(element('small', 'Broker profit: ' + profit));
       if (trade.setup) rows[index]?.append(element('small', 'Setup ' + trade.setup));
       const fills = [trade.qty == null ? '' : 'Qty ' + trade.qty, trade.entry == null ? '' : 'Entry ' + trade.entry,
         trade.exit == null ? '' : 'Exit ' + trade.exit].filter(Boolean);
@@ -254,7 +257,7 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
       if (trade.closedAt) rows[index]?.append(element('small', 'Closed ' + formatTime.format(new Date(trade.closedAt))));
     });
     journal.append(element('h3', 'Trading activity'));
-    const closed = dayData.trades.filter(({ closedAt }) => closedAt && tradingDate.format(new Date(closedAt)) === dayInput.value);
+    const closed = dayData.trades.filter(({ closedAt, closedOnDay }) => closedOnDay ?? (closedAt && tradingDate.format(new Date(closedAt)) === dayInput.value));
     if (closed.length) {
       const net = closed.reduce((sum, trade) => sum + Math.round(trade.result * 10_000), 0) / 10_000;
       journal.append(element('p', result(net) + ' realized · ' + tradeCount(closed.length) + ' closed', 'dash-muted'));

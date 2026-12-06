@@ -142,9 +142,9 @@ export function parseReport(text, offsetMinutes = 0) {
   const accountText = header?.slice(1).join(' ') || plain(body.slice(0, 20_000));
   const accountInfo = header ? /^\s*(\d{4,16})(?:\s*\(([A-Z]{3})(?=[,)])|\b)/.exec(accountText)
     : /\bAccount:?\s*(\d{4,16})(?:\s*\(([A-Z]{3})(?=[,)])|\b)/i.exec(accountText);
-  // Preserve the established reference key for re-imports, even where the old
-  // importer found no account ID. Avoid changing identity based on a display field.
-  const account = (plain(body.slice(0, 20_000)).match(/Account:?\s*(\d{4,12})/i) ?? [])[1] ?? '';
+  // Check the original reference only when re-uploading a matching historical import.
+  const legacyAccount = (plain(body.slice(0, 20_000)).match(/Account:?\s*(\d{4,12})/i) ?? [])[1] ?? '';
+  const account = accountInfo?.[1] || legacyAccount;
   const currencyCell = rows.slice(0, 25).find(row => /^(?:Currency|Deposit currency):?$/i.test(row[0] ?? ''))?.[1];
   const currency = currencyCell || accountInfo?.[2];
   let col = null, ignore = false, recognized = false; const trades = [], skipped = []; let seen = 0;
@@ -173,7 +173,13 @@ export function parseReport(text, offsetMinutes = 0) {
       stop: col.sl === undefined ? NaN : number(cells[col.sl]), target: col.tp === undefined ? NaN : number(cells[col.tp]),
       commission: number(cells[col.commission]), currency, profit: number(cells[col.profit]), swap: number(cells[col.swap]),
       fee: number(cells[col.fee]), tax: number(cells[col.tax]) });
-    if (out.trade) trades.push(out.trade);
+    if (out.trade) {
+      if (account && account !== legacyAccount) {
+        const ticket = out.trade.ref.split(':')[2];
+        out.trade.legacyReportRef = `mt:${legacyAccount || 'x'}:${ticket}`;
+      }
+      trades.push(out.trade);
+    }
     else if (out.skip.reason === 'Still open.') {
       const blank = (v) => !v || /^(?:[-–—]+|0)$/.test(v);
       const invalid = (!openedAt && !blank(openValue)) || (!closedAt && !blank(closeValue));

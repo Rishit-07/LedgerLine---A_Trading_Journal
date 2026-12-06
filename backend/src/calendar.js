@@ -346,7 +346,8 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
       const query = new URL(request.url, 'http://localhost').searchParams;
       const day = query.get('date');
       const market = query.get('view') === 'market';
-      const current = market ? today() : dayIn(await tzOf(claims.uid));
+      const timezone = market ? 'Asia/Kolkata' : await tzOf(claims.uid);
+      const current = market ? today() : dayIn(timezone);
       if (!validDay(day) || day < (market ? shift(current, -34) : '0001-01-01') || day > (market ? shift(current, 14) : current)) {
         return send(response, 400, { error: 'Choose a day in the calendar range.' });
       }
@@ -356,7 +357,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
           const brokerHours = await hours(day);
           const marketHours = brokerHours.status === 'live' ? brokerHours : await publishedHours(pool, day) ?? brokerHours;
           data = { marketHours };
-        } else data = await loadJournal(pool, claims.uid, day, selectedMarkets(query));
+        } else data = await loadJournal(pool, claims.uid, day, selectedMarkets(query), timezone);
         send(response, 200, data);
       } catch (error) {
         console.error('Could not load the trading day (' + (error.code ?? 'unknown error') + ').');
@@ -370,28 +371,30 @@ function session(item) {
   return { exchange: item.exchange, opensAt: time(item.start_time), closesAt: time(item.end_time) };
 }
 
-async function loadJournal(pool, uid, day, markets) {
+async function loadJournal(pool, uid, day, markets, timezone) {
   const [trades, notes] = await Promise.all([
     pool.query(`
       WITH session_day AS (
-        SELECT $2::date::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1) AS start_time,
-          ($2::date + 1)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1) AS end_time
+        SELECT $2::date::timestamp AT TIME ZONE $4 AS start_time,
+          ($2::date + 1)::timestamp AT TIME ZONE $4 AS end_time
       )
       SELECT t.id::text, t.symbol, t.market, t.side, t.setup, t.qty::float, t.entry::float, t.exit::float,
         t.stop::float, t.target::float, t.r_multiple::float AS result,
         (SELECT count(*)::int FROM trade_checks c WHERE c.user_id=t.user_id AND c.trade_id=t.id AND NOT c.kept) AS breaks,
-        t.opened_at AS "openedAt", t.closed_at AS "closedAt"
+        t.opened_at AS "openedAt", t.closed_at AS "closedAt",
+        coalesce(t.closed_at >= d.start_time AND t.closed_at < d.end_time, false) AS "closedOnDay",
+        to_jsonb(t)->'broker_details' AS "brokerDetails"
       FROM trades t CROSS JOIN session_day d WHERE t.user_id = $1 AND ($3::text[] IS NULL OR t.market=ANY($3)) AND (
         (t.opened_at >= d.start_time AND t.opened_at < d.end_time) OR
         (t.closed_at >= d.start_time AND t.closed_at < d.end_time)
       )
       ORDER BY coalesce(t.closed_at, t.opened_at) DESC, t.id DESC
-    `, [uid, day, markets]),
+    `, [uid, day, markets, timezone]),
     pool.query(`
       SELECT j.note, j.mood, j.tags, j.is_rest_day AS "isRestDay", t.symbol FROM journal_entries j
       LEFT JOIN trades t ON t.user_id = j.user_id AND t.id = j.trade_id
       WHERE j.user_id = $1 AND j.date = $2::date AND (j.trade_id IS NULL OR $3::text[] IS NULL OR t.market=ANY($3)) ORDER BY j.id
     `, [uid, day, markets]),
   ]);
-  return { trades: trades.rows, notes: notes.rows };
+  return { trades: trades.rows, notes: notes.rows, timezone };
 }

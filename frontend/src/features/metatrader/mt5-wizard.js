@@ -29,7 +29,6 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   steps.hidden = true;
   const connect = button('Connect MT5', () => {
     opened = !opened;
-    if (opened && !pairing) void issue();
     render();
   });
   connect.classList.replace('btn-secondary', 'btn-primary');
@@ -38,10 +37,10 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   headline.append(heading, connect);
 
   const download = node('a', 'Download MT5 source', 'btn btn-secondary');
-  download.href = '/metatrader/LedgerlineMT5.mq5';
+  download.href = '/metatrader/LedgerlineMT5.mq5?v=1.01';
   download.download = 'LedgerlineMT5.mq5';
   const install = numberedStep(1, 'Install the bridge',
-    node('p', 'In MT5 desktop, choose File → Open Data Folder. Save the source to MQL5/Experts, open it in MetaEditor and press F7 to compile. Then attach LedgerlineMT5 to any chart from Navigator → Expert Advisors.'),
+    node('p', 'In MT5 desktop, choose File → Open Data Folder. Save the source to MQL5/Experts, open it in MetaEditor and press F7 to compile.'),
     download);
 
   const address = node('code', bridgeOrigin, 'mt-code');
@@ -82,11 +81,11 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   const troubleshoot = node('details', '', 'mt-faq mt-wizard-help');
   const checksList = node('ul');
   for (const hint of [
-    'Keep MT5 desktop open and signed in. Confirm LedgerlineMT5 is attached to a chart in Navigator.',
+    'Keep MT5 desktop open and signed in. Confirm LedgerlineMT5 is attached to a chart and check the Experts tab at the bottom of MT5.',
     'Reopen Tools → Options → Expert Advisors. Check that Allow WebRequest for listed URL is ticked and the LedgerLine address is listed.',
     'In the bridge’s Inputs tab, check PairingCode. If it expired or was already used, generate a new one.',
     'Look at the Experts tab for a connection message. You do not need to grant the bridge permission to place trades.',
-    'Only fully closed positions are imported. When the original stop is missing or unusable, the trade is saved with R unavailable.',
+    'The first sync checks the last 30 days for fully closed positions. For older trades, import an MT5 history report. A missing stop does not block import.',
   ]) checksList.append(node('li', hint));
   troubleshoot.append(node('summary', 'Not connecting?'), checksList);
   const pair = numberedStep(3, 'Pair this terminal', codeRow, instruction, error, checks, check, troubleshoot);
@@ -121,8 +120,8 @@ export function createMt5Wizard({ requestCode, checkNow }) {
     const expires = hasCode ? new Date(pairing.expiresAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : '';
     text(instruction, link ? 'This pairing code has been used.'
       : expired ? 'This code expired. Get a new one to continue.'
-      : hasCode ? 'Enter this code in PairingCode under the bridge’s Inputs, then select OK. It expires at ' + expires + '.'
-      : 'When the bridge is ready, generate a code. It works once and expires in 10 minutes.');
+      : hasCode ? 'In Navigator → Expert Advisors, attach LedgerlineMT5 to a chart. In Inputs, paste this code into PairingCode and select OK. It expires at ' + expires + '.'
+      : 'After compiling the bridge and allowing the address, generate a code. It works once and expires in 10 minutes.');
     text(error, message);
     checks.hidden = !pairing;
     const recentlySeen = link?.lastSeenAt && Date.now() - Date.parse(link.lastSeenAt) < 600_000;

@@ -3,7 +3,7 @@
 // Leave MT5 desktop open and signed in. Keep algo trading for this EA off.
 // See Settings > MetaTrader > Connect MT5 for setup.
 #property strict
-#property version "1.00"
+#property version "1.01"
 #property description "Read-only closed-trade sync for LedgerLine."
 input string PairingCode = ""; // One-time code from LedgerLine Settings
 
@@ -152,14 +152,16 @@ bool PairTerminal()
       codeValue = "";
       if(token == "")
       {
-         Say("The server did not return a valid connection. In LedgerLine, check your connections before trying again.");
+         Say("This URL did not return a LedgerLine connection. Check LedgerLine Settings before requesting another code.");
          stopped = true;
          return false;
       }
       return true;
    }
    if(status == -1)
-      Say("Check that the LedgerLine site is allowed in Tools > Options > Expert Advisors > Allow WebRequest.");
+      Say("WebRequest failed (MT5 error " + (string)GetLastError() + "). Check the network and the allowed LedgerLine address under Tools > Options > Expert Advisors.");
+   else if(status >= 300 && status < 400)
+      Say("The LedgerLine address redirected. Check that the bridge is the latest download.");
    else if(status == 429)
       Say("Too many pairing attempts. Wait and start a new pairing code in LedgerLine Settings if this one expires.");
    else if(status >= 500)
@@ -280,8 +282,13 @@ bool Ingest(const string items, const int count)
    int status = Post(IngestPath, body, token, result);
    if(status == 200)
    {
-      if(count > 0) Say("The journal accepted a closed-position batch. Check LedgerLine for imported trades.");
-      else Say("Terminal checked in. Close a demo trade to test an import.");
+      const string reply = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
+      if(!ReportSyncResult(reply, count))
+      {
+         Say("The sync URL did not return a LedgerLine import result. History will retry.");
+         return false;
+      }
+      if(count == 0) Say("Terminal checked in. Waiting for fully closed trades.");
       return true;
    }
    if(status == 401)
@@ -289,12 +296,20 @@ bool Ingest(const string items, const int count)
       // Do not erase a newer credential created by another chart.
       if(ReadCredential() == token) FileDelete(credentialPath);
       token = "";
-      codeValue = "";
+      credentialSaved = false;
+      heartbeat = false;
+      // An explicitly entered code can replace a stale saved token. A code
+      // consumed by this run was cleared by PairTerminal and cannot be reused.
+      if(codeValue != "" && TimeLocal() < pairingUntil)
+      {
+         Say("Saved connection is no longer valid. Trying the entered pairing code.");
+         return false;
+      }
       stopped = true;
       Say("The connection was revoked or is invalid. Make a new code in LedgerLine Settings and update the bridge Inputs.");
    }
    else if(status == 403) Say("Sync paused. Check that your LedgerLine Pro or Mentor plan is active.");
-   else if(status == -1) Say("Cannot reach LedgerLine. Check your network and MT5's Allow WebRequest list.");
+   else if(status == -1) Say("WebRequest failed (MT5 error " + (string)GetLastError() + "). Check the network and the allowed LedgerLine address.");
    else Say("LedgerLine did not accept the sync. It will retry.");
    return false;
 }
@@ -321,26 +336,31 @@ int ServerOffsetSeconds()
 void Send()
 {
    if(!SessionMatches() || token == "") return;
-   if(!HistorySelect(lastSent - 86400, TimeCurrent() + 60)) return;
+   const datetime until = TimeCurrent();
+   const datetime since = (datetime)MathMax(0, (long)lastSent - 300);
+   if(until < since || !HistorySelect(since, until)) return;
    // 1. positions that had a closing deal after the last send
    ulong positions[]; int found = 0;
-   for(int i = 0; i < HistoryDealsTotal() && found < 150; i++)
+   for(int i = 0; i < HistoryDealsTotal(); i++)
    {
       ulong deal = HistoryDealGetTicket(i);
       if(deal == 0) continue;
       long entry = HistoryDealGetInteger(deal, DEAL_ENTRY), type = HistoryDealGetInteger(deal, DEAL_TYPE);
-      if((entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_INOUT) || (type != DEAL_TYPE_BUY && type != DEAL_TYPE_SELL)) continue;
-      if((datetime)HistoryDealGetInteger(deal, DEAL_TIME) <= lastSent) continue;
+      if((entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_OUT_BY && entry != DEAL_ENTRY_INOUT) || (type != DEAL_TYPE_BUY && type != DEAL_TYPE_SELL)) continue;
       ulong pos = (ulong)HistoryDealGetInteger(deal, DEAL_POSITION_ID);
-      bool have = false;
-      for(int k = 0; k < found; k++) if(positions[k] == pos) { have = true; break; }
-      if(!have) { ArrayResize(positions, found + 1); positions[found++] = pos; }
+      if(pos == 0) continue;
+      if(ArrayResize(positions, found + 1, 256) < 0) return;
+      positions[found++] = pos;
    }
    // 2. add up every deal of each position
-   string items = ""; int count = 0; datetime newest = lastSent;
+   if(found > 1 && !ArraySort(positions)) return;
+   string items = ""; int count = 0;
+   bool posted = false;
    for(int p = 0; p < found; p++)
    {
-      if(!HistorySelectByPosition(positions[p])) continue;
+      if(p > 0 && positions[p] == positions[p - 1]) continue;
+      // Do not advance the history window if the terminal could not read a position.
+      if(!HistorySelectByPosition(positions[p])) return;
       double volIn = 0, volOut = 0, sumIn = 0, sumOut = 0, fees = 0, profit = 0, swap = 0, fee = 0, sl = 0, tp = 0;
       datetime openTime = 0, closeTime = 0; string symbol = ""; bool buyFirst = true, reversed = false, gotOpen = false;
       for(int i = 0; i < HistoryDealsTotal(); i++)
@@ -366,18 +386,53 @@ void Send()
                if(HistoryOrderSelect(ord)) { sl = HistoryOrderGetDouble(ord, ORDER_SL); tp = HistoryOrderGetDouble(ord, ORDER_TP); }
             }
          }
-         else if(entry == DEAL_ENTRY_OUT) { volOut += v; sumOut += v * price; if(t > closeTime) closeTime = t; }
+         else if(entry == DEAL_ENTRY_OUT || entry == DEAL_ENTRY_OUT_BY) { volOut += v; sumOut += v * price; if(t > closeTime) closeTime = t; }
       }
       if(reversed) { Say("A position reversed in one deal and was skipped."); continue; }
       // still open, or only partly closed: it is sent when the last part closes
-      if(!gotOpen || volIn <= 0 || MathAbs(volIn - volOut) > 0.0000001) continue;
+      if(!gotOpen || volIn <= 0 || closeTime < since || closeTime > until || MathAbs(volIn - volOut) > 0.0000001) continue;
       if(count > 0) items += ",";
       items += "{\"ticket\":\"" + (string)positions[p] + "\",\"symbol\":\"" + JsonSymbol(symbol) + "\",\"type\":\"" + (buyFirst ? "buy" : "sell") + "\","
-            + "\"volume\":" + Num(volIn, 2) + ",\"open_time\":" + (string)(long)openTime + ",\"open_price\":" + Num(sumIn / volIn)
+            + "\"volume\":" + Num(volIn) + ",\"open_time\":" + (string)(long)openTime + ",\"open_price\":" + Num(sumIn / volIn)
             + ",\"sl\":" + Num(sl) + ",\"tp\":" + Num(tp) + ",\"close_time\":" + (string)(long)closeTime + ",\"close_price\":" + Num(sumOut / volOut)
             + ",\"commission\":" + Num(fees) + ",\"profit\":" + Num(profit)
             + ",\"swap\":" + Num(swap) + ",\"fee\":" + Num(fee) + "}";
-      count++; if(closeTime > newest) newest = closeTime;
+      if(++count == 75)
+      {
+         if(!Ingest("[" + items + "]", count)) return;
+         posted = true;
+         items = "";
+         count = 0;
+      }
    }
-   if(Ingest("[" + items + "]", count)) lastSent = newest;
+   if(count > 0 || !posted)
+      if(!Ingest("[" + items + "]", count)) return;
+   lastSent = until;
+}
+
+
+// A Worker error page can be HTTP 200. Only accept the ingest response shape;
+// never print response bodies, account identifiers, credentials or trade details.
+int ResultCount(const string body, const string field)
+{
+   int key = StringFind(body, "\"" + field + "\"");
+   if(key < 0) return -1;
+   int colon = StringFind(body, ":", key + StringLen(field) + 2);
+   if(colon < 0) return -1;
+   string value = StringSubstr(body, colon + 1);
+   StringTrimLeft(value);
+   ushort c = StringGetCharacter(value, 0);
+   if(c < 48 || c > 57) return -1;
+   return (int)StringToInteger(value);
+}
+
+bool ReportSyncResult(const string body, const int sent)
+{
+   int added = ResultCount(body, "imported"), duplicates = ResultCount(body, "duplicates"), skipped = ResultCount(body, "skipped");
+   if(added < 0 || duplicates < 0 || skipped < 0 || added + duplicates + skipped != sent) return false;
+   if(added > 0 || skipped > 0)
+      Print("LedgerLine: ", added, " imported, ", duplicates, " already saved, ", skipped, " skipped by LedgerLine.");
+   if(StringFind(body, "\"brokerDetailsAvailable\":false") >= 0)
+      Print("LedgerLine: broker amounts are temporarily unavailable. Keep your report for re-import.");
+   return true;
 }
