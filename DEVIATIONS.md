@@ -307,3 +307,9 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 - MetaTrader accepts up to five reports per selection with one broker time zone, shows results per file, and keeps failed or plan-limited files available for retry. The monthly trade limit and duplicate detection are unchanged. Setup steps no longer inherit the Streak timeline's connector decoration.
 - MetaTrader report uploads no longer ask for a broker time zone. Closed imports with a missing or unusable stop are visible as closed with R unavailable, without counting their unknown results in R-based metrics (migration 083).
+
+## Google Meet links for sessions
+- Mentors can create a Meet link from the session form with their own Google sign-in (Google Identity Services, `calendar.events` scope). The access token lives in memory for that one call; Ledgerline stores no Google token and uses no client secret.
+- The button appears only when `VITE_GOOGLE_CLIENT_ID` is set at build time; otherwise the form keeps the paste-a-link flow and the `meet.new` shortcut. The client ID is public by design, but it is read from the environment, not committed.
+- Needs, in Google Cloud: Calendar API enabled; the live site and `http://localhost:5173` under Authorized JavaScript origins; the OAuth consent screen set up. `calendar.events` is a sensitive scope, so until Google verifies the app only listed test users can sign in.
+- The CSP in `frontend/scripts/write-headers.mjs` now allows `https://accounts.google.com/gsi/client` for scripts.

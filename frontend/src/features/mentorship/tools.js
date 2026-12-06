@@ -1,3 +1,4 @@
+import { createMeet, googleMeetReady } from './google-meet.js';
 import { el, btn, field, fail, connectTabs } from './ui.js';
 import { focusTarget, mentorWeek } from './workflow.js';
 import { progressRoster } from './progress.js';
@@ -98,9 +99,17 @@ export function mentorTools(root, { request, readOnly, studentId }) {
       row.append(bt); sess.append(row); sessions.set(s.id, row);
     }
     const sTitle = field('Title', input(), true), sWhen = field('Starts', input('datetime-local'), true), sLink = field('Meeting link (Meet, Teams, Zoom or Chat Space)', input('url', 'https://meet.google.com/abc-defg-hij'), true), sSeats = field('Seats (empty for no limit)', input('number')), sDesc = field('What will you cover', area());
-    const meetBtn = el('a', 'btn btn-secondary', 'Create a Meet'); meetBtn.href = 'https://meet.new'; meetBtn.target = '_blank'; meetBtn.rel = 'noopener noreferrer';
+    let meetBtn = el('a', 'btn btn-secondary', 'Create a Meet'); meetBtn.href = 'https://meet.new'; meetBtn.target = '_blank'; meetBtn.rel = 'noopener noreferrer';
+    if (googleMeetReady()) {
+      meetBtn = btn('Create a Meet with Google', 'btn-secondary', async () => {
+        const title = sTitle.querySelector('input').value.trim(), when = sWhen.querySelector('input').value;
+        if (!title || !when) { toast('Add the title and start time first.'); return; }
+        try { sLink.querySelector('input').value = await createMeet({ title, startsAt: new Date(when) }); toast('Meet link added. It is also on your Google Calendar.'); }
+        catch (e) { toast(e.message); }
+      });
+    }
     if (!d.sessions.length) sess.append(empty('No sessions scheduled.'));
-    const scheduleEditor = compose('Schedule a session', form([sTitle, sWhen, sLink, sSeats, sDesc], 'Schedule session', () => ({ action: 'session', title: sTitle.querySelector('input').value, starts_at: new Date(sWhen.querySelector('input').value).toISOString(), link: sLink.querySelector('input').value, capacity: sSeats.querySelector('input').value, description: sDesc.querySelector('textarea').value }), 'Session scheduled. Students were told.'), meetBtn, el('p', 'mt-note', 'Start an instant meeting and paste its link above.'));
+    const scheduleEditor = compose('Schedule a session', form([sTitle, sWhen, sLink, sSeats, sDesc], 'Schedule session', () => ({ action: 'session', title: sTitle.querySelector('input').value, starts_at: new Date(sWhen.querySelector('input').value).toISOString(), link: sLink.querySelector('input').value, capacity: sSeats.querySelector('input').value, description: sDesc.querySelector('textarea').value }), 'Session scheduled. Students were told.'), meetBtn, el('p', 'mt-note', googleMeetReady() ? 'Sign in with Google once per link. Ledgerline does not keep your Google access.' : 'Start an instant meeting and paste its link above.'));
     wrap.append(section('Live sessions', el('p', 'mt-note', 'Students register for a session. The link stays hidden until they have registered, and it opens 15 minutes before the start. You see who registered and who joined.'), sess,
       ...(readOnly ? [] : [scheduleEditor])));
     // Assignments

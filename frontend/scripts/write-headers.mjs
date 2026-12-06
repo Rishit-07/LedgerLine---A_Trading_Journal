@@ -14,7 +14,7 @@ const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/scrip
 
 const policy = [
   "default-src 'self'",
-  `script-src 'self' 'inline-speculation-rules' ${hashes.join(' ')} https://apis.google.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://challenges.cloudflare.com`,
+  `script-src 'self' 'inline-speculation-rules' ${hashes.join(' ')} https://apis.google.com https://accounts.google.com/gsi/client https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://challenges.cloudflare.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.googleusercontent.com",
   "media-src 'self' blob: data:",
