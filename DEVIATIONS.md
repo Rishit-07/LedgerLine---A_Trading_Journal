@@ -315,3 +315,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - The button appears only when `VITE_GOOGLE_CLIENT_ID` is set at build time; otherwise the form keeps the paste-a-link flow and the `meet.new` shortcut. The client ID is public by design, but it is read from the environment, not committed.
 - Needs, in Google Cloud: Calendar API enabled; the live site and `http://localhost:5173` under Authorized JavaScript origins; the OAuth consent screen set up. `calendar.events` is a sensitive scope, so until Google verifies the app only listed test users can sign in.
 - The CSP in `frontend/scripts/write-headers.mjs` now allows `https://accounts.google.com/gsi/client` for scripts.
+
+## Dashboard monthly headline
+- The private dashboard shows broker-reported monthly cash P&L before separate charges in place of the headline R. USD is preferred when present; other currencies stay separate. Missing cash is not shown as zero. This is not an account balance. R-based analytics and public views are unchanged.

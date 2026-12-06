@@ -236,7 +236,7 @@
 .dash-hero { background: radial-gradient(circle,color-mix(in srgb,var(--ink) 9%,transparent) .8px,transparent 1px) 0 0/16px 16px,var(--bg); }
 .dash-hero h1,.dash-hero .dash-month { font-family: inherit; font-weight: 750; letter-spacing: -.05em; }
 .dash-hero h1 { margin-top: 20px; }
-.dash-hero .dash-month { font-size: clamp(54px,7vw,96px); }
+.dash-hero .dash-month { font-size: clamp(32px,7vw,96px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dash-hero .dash-label { color: var(--sub); }
 .dash-score-ring > div { display:grid; justify-items:center; color:var(--ink); }
 .dash-score-ring small { font-weight:700; line-height:1.2; font-size:9px; color:var(--acc); text-transform:uppercase; }
