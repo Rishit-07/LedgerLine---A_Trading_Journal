@@ -64,8 +64,9 @@ test('both themes retain readable white labels on saturated primary buttons, inc
   }
 });
 
-test('the shared surfaces and link colors retain light token fallbacks', () => {
-  assert.equal(token(light, 'bg'), '#f3f2ec');
-  assert.equal(token(light, 'acc'), '#4f5bd5');
-  for (const name of ['raised-bg', 'inset-bg']) assert.equal(token(light, name), undefined);
+test('light panels and inset controls remain distinct from the canvas', () => {
+  const surface = name => rgb(token(light, name));
+  assert.ok(luminance(surface('raised-bg')) > luminance(surface('bg')));
+  assert.ok(luminance(surface('inset-bg')) < luminance(surface('bg')));
+  assert.notDeepEqual(surface('acc'), surface('acc-fill'));
 });

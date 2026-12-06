@@ -323,3 +323,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - MetaTrader’s report-only view shows the selected file without applying a source filter to the main Dashboard or Calendar. It displays an explicitly reported balance separately from cash P&L, without changing saved trades.
 
 - The Dashboard automatically shows the latest complete import’s explicit statement net P&L. This is the file’s full reporting period, not a monthly estimate. Journal totals remain separate. With no verified statement, the headline uses journal cash before charges, R if no cash is available, or a blank amount when neither is known.
+
+
+## Shared visual system
+- The design pass uses a 4px spacing scale, matching inset corners, and three levels of surface depth. Neutral surfaces now do most of the work; blue is reserved for emphasis. Public landing sections and animations, page structure, workflows and trade calculations are unchanged.

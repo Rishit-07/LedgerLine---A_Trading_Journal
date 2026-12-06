@@ -26,7 +26,7 @@
 .onboarding-progress li { position: relative; display: grid; justify-items: center; align-content: start; gap: 8px; color: var(--sub); text-align: center; font-size: 13px; font-weight: 700; }
 .onboarding-progress span { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 50%; }
 .onboarding-progress [aria-current] { color: var(--acc); }
-.onboarding-progress .is-complete span { color: var(--on-indigo); background: var(--acc); box-shadow: none; }
+.onboarding-progress .is-complete span { color: var(--on-acc-fill); background: var(--acc-fill); box-shadow: none; }
 .onboarding-form { width: min(100%, 1000px); margin-inline: auto; }
 .onboarding-panels { display: grid; justify-items: center; gap: 28px; animation: onboarding-rise 360ms cubic-bezier(.2,.8,.3,1) both; }
 .onboarding-card { width: min(100%, 700px); padding: clamp(24px, 4vw, 40px); border-radius: 36px; }

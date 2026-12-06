@@ -1,54 +1,79 @@
 :root {
-  --bg: #f3f2ec;
-  --sd: #d2cfc3;
+  /* A neutral canvas, quiet blue-gray panels, and blue reserved for emphasis. */
+  --bg: #f6f7fa;
+  --raised-bg: #ffffff;
+  --inset-bg: #eef1f7;
+  --float-bg: #ffffff;
+  --edge: #d7dce7;
+  --edge-inset: #dee3ec;
+  --shadow-near: #25334d12;
+  --shadow-far: #25334d23;
+  --sd: #dce2ed;
   --sl: #ffffff;
-  --ink: #1f1f1c;
-  --mut: #6e6d66;
-  --sub: #5a5953;
-  --acc: #4f5bd5;
-  --acc-fill: #493cc7;
+  --ink: #182236;
+  --mut: #526079;
+  --sub: #3f4d65;
+  --acc: #354cc0;
+  --acc-fill: #3b50c5;
   --on-acc-fill: #fff;
   --btn-sheen: rgb(255 255 255 / .07);
-  --acc2: #3a45b8;
-  --acc3: #6b76ea;
-  --track: #e2e0d6;
+  --acc2: #293e9d;
+  --acc3: #6179e2;
+  --track: #dfe4ee;
   --dn: #8e8ca0;
   --neg: #d9694f;
-  --up: #1fa971;
-  --down: #e5484d;
-  --glow: rgba(79, 91, 213, 0.12);
+  --up: #08754f;
+  --down: #b42d40;
+  --glow: rgba(53, 76, 192, 0.09);
   --font-sans: 'Schibsted Grotesk Variable', Arial, sans-serif;
   --font-mono: 'IBM Plex Mono', monospace;
-  --surface-raised: 9px 9px 18px var(--sd), -9px -9px 18px var(--sl);
-  --surface-inset: inset 6px 6px 12px var(--sd), inset -6px -6px 12px var(--sl);
+  /* Depth comes from surface tone first. Shadows reinforce, rather than create, the boundary. */
+  --surface-raised: inset 0 0 0 1px var(--edge), 0 2px 6px var(--shadow-near);
+  --surface-inset: inset 0 0 0 1px var(--edge-inset), inset 0 1px 3px var(--shadow-near);
+  --surface-floating: inset 0 0 0 1px var(--edge), 0 4px 10px var(--shadow-near), 0 16px 32px var(--shadow-far);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
   --radius-raised: 28px;
-  --radius-inset: 20px;
+  --radius-inset: calc(var(--radius-raised) - var(--space-2));
+  --radius-control: 12px;
+  /* Use the same inset for padding and the concentric corner calculation. */
+  --radius-nested: max(var(--space-2), calc(var(--radius-parent, var(--radius-raised)) - var(--surface-gutter, var(--space-2))));
   --on-indigo: #fff;
   color-scheme: light;
 }
 
 :root.dark {
-  /* Deep charcoal surfaces, with distinct raised and pressed treatments. */
-  --bg: #141720;
-  --raised-bg: #1f2333;
-  --inset-bg: #10141e;
+  /* Increase lightness as surfaces rise; retain neutral room around the blue accent. */
+  --bg: #121722;
+  --raised-bg: #1c2433;
+  --inset-bg: #0e141f;
+  --float-bg: #263144;
+  --edge: #3a4860;
+  --edge-inset: #344259;
+  --shadow-near: #080c1660;
+  --shadow-far: #080c1699;
   --sd: #0e111a;
   --sl: #2b3145;
   --ink: #e9ebf4;
-  --mut: #959bb2;
-  --sub: #aeb3c6;
+  --mut: #aab5cb;
+  --sub: #c1cbe0;
   /* One indigo family; readable accent ink and white-labelled fills need different tones. */
-  --acc: #928df7;
-  --acc-fill: #5c5de7;
+  --acc: #a0b1ff;
+  --acc-fill: #5365d3;
   --on-acc-fill: #fff;
-  --acc2: #554acc;
-  --acc3: #7b72e7;
-  --track: #111520;
+  --acc2: #8398fb;
+  --acc3: #8c9ef2;
+  --track: #303c50;
   --dn: #959bb2;
   --neg: #ff8a70;
   --up: #34d399;
   --down: #ff6b6b;
-  --glow: rgba(146, 141, 247, 0.10);
+  --glow: rgba(160, 177, 255, 0.08);
   --btn-sheen: rgb(255 255 255 / .05);
   color-scheme: dark;
 }
