@@ -250,7 +250,7 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     renderTrades(trades, dayData.trades, 'No trades opened or closed on this date.');
     const rows = trades.querySelectorAll('li > div');
     dayData.trades.forEach((trade, index) => {
-      const cash = calendarTradeCash(trade.brokerDetails);
+      const cash = calendarTradeCash(trade.brokerDetails,trade.manualCash);
       if (cash) rows[index]?.append(element('small', 'Broker cash: ' + calendarCash([cash],1).text));
       if (trade.setup) rows[index]?.append(element('small', 'Setup ' + trade.setup));
       const fills = [trade.qty == null ? '' : 'Qty ' + trade.qty, trade.entry == null ? '' : 'Entry ' + trade.entry,
@@ -262,7 +262,7 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     journal.append(element('h3', 'Trading activity'));
     const closed = dayData.trades.filter(({ closedAt, closedOnDay }) => closedOnDay ?? (closedAt && tradingDate.format(new Date(closedAt)) === dayInput.value));
     if (closed.length) {
-      const cash = calendarCash(closed.map(trade=>calendarTradeCash(trade.brokerDetails)),closed.length);
+      const cash = calendarCash(closed.map(trade=>calendarTradeCash(trade.brokerDetails,trade.manualCash)),closed.length);
       journal.append(element('p', cash.text + ' · ' + tradeCount(closed.length) + ' closed', 'dash-muted'),
         element('small',cash.note,'dash-muted'));
     }

@@ -261,3 +261,8 @@
 
 .dash-month[data-result-tone="positive"] { color: var(--up); color: color-mix(in srgb, var(--up) 65%, var(--ink)); }
 .dash-month[data-result-tone="negative"] { color: var(--down); color: color-mix(in srgb, var(--down) 65%, var(--ink)); }
+
+.trade-manual-cash { display:grid; gap:8px; margin:0; padding:0; border:0; min-width:0; }
+.trade-manual-cash[hidden] { display:none; }
+.trade-manual-cash label { display:grid; gap:5px; }
+.trade-manual-cash :is(input,select) { width:100%; min-width:0; padding:10px 14px; border:0; border-radius:14px; color:var(--ink); background:var(--bg); }

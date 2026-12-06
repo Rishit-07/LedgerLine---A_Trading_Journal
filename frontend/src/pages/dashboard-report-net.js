@@ -1,3 +1,4 @@
+import { calendarCash } from './calendar-cash.js';
 import { dashboardMonthCash } from './broker-profit.js';
 import { dashboardMonthResult } from './dashboard-overview.js';
 
@@ -20,6 +21,11 @@ export function dashboardReportNet(statement) {
 }
 
 export function dashboardJournalResult(data) {
+  if (Array.isArray(data.monthlyCash) && data.monthlyCash.length) {
+    const cash=calendarCash(data.monthlyCash,data.monthlyClosedCount);
+    if (cash.text !== '—') return {label:'This month’s journal cash P&L',value:cash.text,
+      tone:cash.state<0?'negative':cash.state>0?'positive':'neutral', note:cash.note, others:'',usesSharedCash:true};
+  }
   const cash = dashboardMonthCash(data.monthlyBrokerProfit,data.monthlyClosedCount);
   if (cash.value !== '—') return { ...cash, label: cash.label.replace('broker P&L','reported P&L') };
   const scored = dashboardMonthResult(data.monthlyBooked, data.monthlyClosedCount, data.monthlyScoredCount);
@@ -34,9 +40,9 @@ export function dashboardHeadline(data) {
   const statement = dashboardReportNet(data.latestStatementNet);
   if (!statement) return journal;
   const monthly = journal.value==='—' ? 'Not available' : journal.value +
-    (journal.label.endsWith('· R')?'':' before charges');
+    (journal.label.endsWith('· R')||journal.usesSharedCash?'':' before charges');
   return { ...statement, journalNote: 'Journal this month: ' + monthly +
-    (journal.others?' · '+journal.others:'')+'.' };
+    (journal.others?' · '+journal.others:'')+'.'+(journal.usesSharedCash?' '+journal.note:'') };
 }
 
 export function paintDashboardHeadline(page, data) {

@@ -1,3 +1,4 @@
+import { calendarCash, calendarTradeCash } from '../../pages/calendar-cash.js';
 const make = (tag, className, text = '') => {
   const node = document.createElement(tag);
   node.className = className;
@@ -5,7 +6,6 @@ const make = (tag, className, text = '') => {
   return node;
 };
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-const amountFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
 
 export function createTradeProgress() {
   const element = make('div', 'mt-progress');
@@ -67,15 +67,17 @@ export function createTradeProgress() {
     task = task.then(async () => {
       for (const trade of trades.slice(-7)) {
         if (token !== revision || !element.isConnected) return;
-        const n = trade.result == null ? NaN : Number(trade.result);
+        const cash=calendarCash([calendarTradeCash(trade.brokerDetails)],1);
         const date = trade.closedAt ? new Date(trade.closedAt) : null;
         const row = make('li', 'mt-progress-trade');
         const meta = [trade.side === 'long' ? 'Long' : trade.side === 'short' ? 'Short' : '', date && Number.isFinite(+date) ? dateFormat.format(date) : ''].filter(Boolean).join(' · ');
         const details = make('span', 'mt-progress-details');
         details.append(make('strong', '', trade.symbol || 'Trade'), make('small', '', meta));
-        const amount = make('strong', 'mt-progress-amount', Number.isFinite(n) ? `${amountFormat.format(n)} R` : 'No R recorded');
-        if (n > 0) amount.dataset.sign = 'positive';
-        if (n < 0) amount.dataset.sign = 'negative';
+        const amount = make('strong', 'mt-progress-amount', cash.text==='—'?'Cash not recorded':cash.text);
+        amount.title=cash.note;
+        if(cash.partial) details.append(make('small','','Before charges'));
+        if (cash.state > 0) amount.dataset.sign = 'positive';
+        if (cash.state < 0) amount.dataset.sign = 'negative';
         row.append(details, amount);
 
         const oldest = feed.children.length >= 3 ? feed.firstElementChild : null;

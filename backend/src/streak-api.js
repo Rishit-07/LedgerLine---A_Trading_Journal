@@ -1,3 +1,4 @@
+import { countedTrade } from './trade-count-scope.js';
 import { readJson, send } from './http.js';
 import { localDay } from './streak-logic.js';
 import { pairStats } from './streak-social.js';
@@ -74,7 +75,8 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
       const columns = `
         SELECT t.id::text, t.symbol, t.market, t.side, t.setup, t.opened_at AS "openedAt", t.closed_at AS "closedAt", t.reviewed_at IS NOT NULL AS reviewed,
           t.r_multiple::float AS result, t.stop::float,t.target::float,t.entry::float,t.exit::float,t.qty::float,
-          (to_jsonb(t)->'broker_details') AS "brokerDetails",
+          (to_jsonb(t)->'broker_details') AS "brokerDetails", (to_jsonb(t)->'manual_cash') AS "manualCash",
+          (to_jsonb(t)->>'calendar_duplicate_of') AS "duplicateOf",
           (SELECT mood FROM journal_entries WHERE user_id=$1 AND trade_id=t.id AND mood IS NOT NULL
              ORDER BY (tags @> ARRAY['review']::text[]) DESC,id DESC LIMIT 1) AS mood,
           coalesce((SELECT note FROM journal_entries WHERE user_id=$1 AND trade_id=t.id AND tags @> ARRAY['review']::text[]),'') AS note,
@@ -82,7 +84,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
             FROM trade_checks c JOIN rules r ON r.user_id=c.user_id AND r.id=c.rule_id WHERE c.user_id=$1 AND c.trade_id=t.id),'[]') AS checks
         FROM trades t WHERE t.user_id=$1
       `;
-      const { rows } = await pool.query(columns + 'AND ($2::bigint IS NULL OR t.id < $2) ORDER BY t.id DESC LIMIT 21', [uid, before]);
+      const { rows } = await pool.query(columns + 'AND '+countedTrade+' AND ($2::bigint IS NULL OR t.id < $2) ORDER BY t.id DESC LIMIT 21', [uid, before]);
       const { rows: restDays } = before ? { rows: [] } : await pool.query(`
         SELECT date::text AS day, note FROM journal_entries
         WHERE user_id=$1 AND is_rest_day ORDER BY date DESC LIMIT 20

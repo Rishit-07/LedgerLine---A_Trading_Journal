@@ -71,7 +71,7 @@ async function call(api, body, method = 'POST') {
 test('Report preview includes only committed journal trades without account refs', async () => {
   const tx = {
     async query(sql, params = []) {
-      if (sql.includes('trades_result_or_mt_import')) return { rows: [{ ready: true }] };
+      if (sql.includes('trades_result_or_mt_import') || sql.includes("attname='broker_details'")) return { rows: [{ ready: true }] };
       if (sql.includes('INSERT INTO mt_imported')) return { rows: params[1].endsWith(':7001') ? [{ ref: params[1] }] : [] };
       if (sql.includes('INSERT INTO trades')) return { rows: [{ id: '100' }] };
       return { rows: [] };
@@ -92,7 +92,7 @@ test('Report preview includes only committed journal trades without account refs
   assert.equal(result.body.duplicates, 2);
   assert.equal(result.body.skippedCount, 0);
   assert.deepEqual(result.body.recentTrades, [{
-    symbol: 'EURUSD', side: 'long', closedAt: '2026-11-02T11:00:00.000Z', result: 2,
+    symbol: 'EURUSD', side: 'long', closedAt: '2026-11-02T11:00:00.000Z', result: 2, brokerDetails: {profit:100,commission:-0.7,swap:0},
   }]);
 });
 

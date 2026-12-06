@@ -1,3 +1,5 @@
+import { cashFields, readManualCash } from './manual-trade-cash.js';
+import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { tradeResultLabel } from './workspace-ui.js';
 import './quick-trade.css';
 import { screenshotPicker, screenshotData } from '../components/trade-screenshots.js';
@@ -34,6 +36,7 @@ export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved,
   const before = screenshotPicker('before');
   details.append(before);
   const resultField = form.querySelector('[data-result-field]');
+  const cashField=cashFields();resultField.after(cashField);
   const checklist = form.querySelector('[data-trade-rules]');
   const progress = form.querySelector('[data-rule-progress]');
   const score = form.querySelector('[data-rule-score]');
@@ -56,7 +59,8 @@ export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved,
   function updateDetails() {
     resultField.hidden = fields.closed.disabled || !fields.closed.checked;
     fields.result.disabled = resultField.hidden;
-    fields.result.required = !resultField.hidden;
+    fields.result.required = false;
+    cashField.hidden = cashField.disabled = resultField.hidden;
     const symbols=new Set((getDashboard().recentTrades ?? []).filter(t=>t.market===fields.market.value).map(t=>t.symbol));
     form.querySelector('#ql-symbols').replaceChildren(...Array.from(symbols,symbol=>new Option(symbol)));
     form.querySelector('[data-trade-market]').textContent = marketNames[fields.market.value] ?? '';
@@ -158,10 +162,16 @@ export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved,
     try { occurredAt = localTradeInstant(fields.occurredAt.value, timezone); }
     catch { details.open = true; status.textContent = 'Choose a valid time in ' + timezone + '.'; return; }
     const optional = (name) => fields[name].value === '' ? null : fields[name].valueAsNumber;
+    let manualCash=null;
+    try { if (fields.closed.checked) manualCash=readManualCash(form); }
+    catch(error) { details.open=true;status.textContent=error.message;return; }
+    if(fields.closed.checked && !manualCash && optional('result')===null){
+      details.open=true;status.textContent='Enter cash P&L or an R result for the closed trade.';return;
+    }
     const trade = {
       requestId, symbol: fields.symbol.value.trim(), side: fields.side.value, market: fields.market.value,
       setup: fields.setup.value, stop: optional('stop'), target: optional('target'),
-      result: fields.closed.checked ? optional('result') : null, mood: fields.mood.value || null,
+      result: fields.closed.checked ? optional('result') : null, manualCash, mood: fields.mood.value || null,
       kept: new FormData(form).getAll('kept'), occurredAt,
     };
     const controls = [...form.querySelectorAll('input, select, button')].filter((control) => !control.disabled);
@@ -243,7 +253,7 @@ export function showReceipt(receipt, trade, rules, saved) {
   const rows = [
     ['Instrument', trade.symbol.toUpperCase()], ['Side', trade.side === 'long' ? 'Long' : 'Short'],
     ['Stop', trade.stop], ['Target', trade.target], ['Feeling', trade.mood],
-    ['Result', tradeResultLabel(trade)],
+    ['Result', trade.manualCash ? calendarCash([calendarTradeCash(null,trade.manualCash)],1).text : tradeResultLabel(trade)],
   ];
   if (saved?.openedAt) rows.unshift(['Logged', new Intl.DateTimeFormat('en-IN', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata',

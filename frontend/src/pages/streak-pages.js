@@ -1,3 +1,4 @@
+import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { bindWorkspaceGuide } from './workspace-guide.js';
 import { badgesMarkup, paintBadges } from './badge-shelf.js';
 import { showSkeleton } from '../skeleton.js';
@@ -302,6 +303,9 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
         ['Rules kept',trade.checks.length?trade.checks.filter((check)=>check.kept).length+' / '+trade.checks.length:null]]
         .map(([label,value])=>stat(label,typeof value==='number'?number.format(value):value??'—')));
       detail.append(metrics);
+      const cash=calendarCash([calendarTradeCash(trade.brokerDetails,trade.manualCash)],1);
+      if(cash.text!=='—') detail.append(stat(trade.manualCash?'Manually recorded net P&L':'Cash P&L',cash.text));
+      if(trade.duplicateOf) detail.append(element('p','Preserved copy · not counted in totals','dash-muted'));
       const amounts=brokerAmountRows(trade.brokerDetails);
       if(amounts.length){
         const figures=element('div','','trade-detail-metrics journal-trade-metrics');

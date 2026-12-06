@@ -1,3 +1,4 @@
+import { manualCashValue } from './manual-trade-cash.js';
 import { countedTrade } from './trade-count-scope.js';
 import {setupFields,setupColors,portfolioGroups,portfolioSetups} from '../../src/config/portfolio.js';
 import {createCandleLookup} from './replay-candles.js';
@@ -17,7 +18,7 @@ const today = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
 const string = (value, max, required = false) => typeof value === 'string' && value.length <= max && (!required || value.trim());
 const numeric = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 
-const profile = `SELECT display_name AS "displayName", markets, risk_per_trade_pct::float AS "riskPerTrade",
+const profile = `SELECT display_name AS "displayName", markets, p.timezone, risk_per_trade_pct::float AS "riskPerTrade",
   daily_loss_limit_r AS "dailyLossLimit", max_trades_per_day AS "maxTrades",
   coalesce(s.current,0) AS streak, coalesce(s.best,0) AS best, coalesce(s.level,1) AS level
   FROM user_profile p LEFT JOIN streak_state s ON s.user_id=p.user_id WHERE p.user_id=$1 AND p.onboarded_at IS NOT NULL`;
@@ -45,6 +46,7 @@ const portfolioContentLimits = {
 const portfolioStats = `SELECT (SELECT count(*)::int FROM trades WHERE user_id=$1 AND reviewed_at IS NOT NULL) AS reviews,
   (SELECT round(100.0 * count(*) FILTER (WHERE kept) / nullif(count(*),0))::int FROM trade_checks WHERE user_id=$1) AS adherence`;
 const fail = (status, message) => Object.assign(new Error(message), { status });
+const manualTradeOnly = 'broker_ref IS NULL AND NOT EXISTS (SELECT 1 FROM mt_imported i WHERE i.user_id=trades.user_id AND i.trade_id=trades.id)';
 const requireValue = (valid, message) => { if (!valid) throw fail(400, message); };
 
 function validateCandles(candles) {
@@ -139,15 +141,26 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
       FROM selected s LEFT JOIN ranked r USING (name) GROUP BY s.name`,[uid,names]);
   }
   const pageLoaders = {
-    history: async (uid) => {
+    history: async (uid, params) => {
       // Provenance is only returned to the signed-in owner in private History.
-      const ledger = await query(trades.replace('SELECT t.id::text,',
-        `SELECT (to_jsonb(t)->'broker_details') AS "brokerDetails", t.qty::float,
+      const historySql = trades.replace('SELECT t.id::text,',
+        `SELECT (to_jsonb(t)->'broker_details') AS "brokerDetails", (to_jsonb(t)->'manual_cash') AS "manualCash", (to_jsonb(t)->>'calendar_duplicate_of') AS "duplicateOf",
+          (t.broker_ref IS NULL AND mt.ref IS NULL) AS "canEditCash", t.qty::float,
           coalesce(mt.source, CASE WHEN t.broker_ref IS NULL AND t.client_request_id IS NOT NULL THEN 'journal' END) AS "tradeSource",
           mt.imported_at AS "importedAt", t.id::text,`).replace('FROM trades t LEFT JOIN LATERAL (',
         `FROM trades t LEFT JOIN mt_imported mt ON mt.user_id=t.user_id AND mt.ref=t.broker_ref AND mt.trade_id=t.id
-          LEFT JOIN LATERAL (`), [uid]);
-      return { trades: ledger.slice(0, 500), hasOlder: ledger.length > 500 };
+          LEFT JOIN LATERAL (`);
+      const lookup = params?.get('tradeId');
+      if (lookup) {
+        requireValue(tradeId.test(lookup),'Choose a valid trade.');
+        const [trade] = await query(historySql.replace('WHERE t.user_id=$1 ORDER BY','WHERE t.user_id=$1 AND t.id=$2 ORDER BY'),[uid,lookup]);
+        return { trade:trade ?? null };
+      }
+      const copies = params?.get('copies')==='1';
+      const ledger = await query(historySql.replace('WHERE t.user_id=$1 ORDER BY',
+        'WHERE t.user_id=$1 AND '+(copies?'NOT ('+countedTrade+')':countedTrade)+' ORDER BY'),[uid]);
+      const [copyCount] = await query(`SELECT count(*)::int AS count FROM trades t WHERE t.user_id=$1 AND NOT (${countedTrade})`,[uid]);
+      return { trades:ledger.slice(0,500),hasOlder:ledger.length>500,preservedCopies:copyCount?.count ?? 0 };
     },
     replay: async (uid) => ({ usage: await usage(uid,'replay'), trades: (await query(trades, [uid])).filter(({ closedAt }) => closedAt).slice(0, 500) }),
     mistake: async (uid) => ({
@@ -188,17 +201,28 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
 
   const writes = {
     history: async (uid, data) => {
+      if (data.action === 'cash') {
+        requireValue(tradeId.test(data.tradeId ?? '') && Object.hasOwn(data,'manualCash'),'Choose a closed trade and enter a cash amount.');
+        const cash = manualCashValue(data.manualCash);
+        const [saved] = await query(`UPDATE trades SET manual_cash=$3::jsonb
+          WHERE user_id=$1 AND id=$2 AND closed_at IS NOT NULL AND ${manualTradeOnly} AND ($3::jsonb IS NOT NULL OR r_multiple IS NOT NULL)
+          RETURNING id::text,manual_cash AS "manualCash"`,[uid,data.tradeId,cash]);
+        if (!saved) throw fail(409,'Cash can only be edited on your own closed trades without a broker import. A cash-only trade must keep a cash result.');
+        return saved;
+      }
       requireValue(data.action === 'close' && tradeId.test(data.tradeId), 'Choose an open trade.');
-      requireValue(numeric(data.result,-10000,10000) && (data.exit == null || numeric(data.exit,0.00000001,1e12)), 'Enter a valid result in R and an optional exit price.');
+      const cash = data.manualCash == null ? null : manualCashValue(data.manualCash);
+      requireValue((numeric(data.result,-10000,10000) || (data.result == null && !!cash)) &&
+        (data.exit == null || numeric(data.exit,0.00000001,1e12)), 'Enter a valid cash or R result and an optional exit price.');
       const image = data.afterScreenshot == null ? null : await prepareScreenshot(data.afterScreenshot);
-      const [closed] = await query(`WITH closed AS (UPDATE trades SET closed_at=now(),exit=$3,r_multiple=$4
-        WHERE user_id=$1 AND id=$2 AND closed_at IS NULL RETURNING user_id,id,closed_at
+      const [closed] = await query(`WITH closed AS (UPDATE trades SET closed_at=now(),exit=$3,r_multiple=$4${cash ? ',manual_cash=$6::jsonb' : ''}
+        WHERE user_id=$1 AND id=$2 AND closed_at IS NULL ${cash ? 'AND '+manualTradeOnly : ''} RETURNING user_id,id,closed_at
       ), screenshot AS (
         INSERT INTO trade_screenshots(user_id,trade_id,stage,image)
         SELECT user_id,id,'after',$5::bytea FROM closed WHERE $5::bytea IS NOT NULL
         ON CONFLICT (user_id,trade_id,stage) DO UPDATE SET image=excluded.image
       ) SELECT id::text,closed_at AS "closedAt" FROM closed`,
-        [uid,data.tradeId,data.exit ?? null,data.result,image]);
+        [uid,data.tradeId,data.exit ?? null,data.result ?? null,image,...(cash ? [cash] : [])]);
       if (!closed) throw fail(409,'This position is already closed or unavailable. Refresh your trades.');
       return closed;
     },
@@ -480,7 +504,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
         const [account] = await query(profile,[claims.uid]);
         if (!account) throw fail(409,'Finish onboarding first.');
         return send(response,200,{ account,today:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',dateStyle:'short'}).format(new Date()),
-          ...await pageLoaders[page](claims.uid) });
+          ...await pageLoaders[page](claims.uid, params) });
       } catch (error) {
         if (error.code==='P4201') return send(response,429,{error:'Your AI tokens refill at midnight IST.'});
         if (error.status) return send(response,error.status,{error:error.message,...(error.reason?{reason:error.reason}:{})});

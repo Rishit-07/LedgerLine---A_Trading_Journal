@@ -1,3 +1,5 @@
+import { manualCashValue } from './manual-trade-cash.js';
+import { calendarTradeCash } from '../../src/config/trade-cash.js';
 import { countedTrade } from './trade-count-scope.js';
 import { processScore } from './process-score.js';
 import { readJson, send } from './http.js';
@@ -88,11 +90,12 @@ function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolka
   }));
   return {
     monthlyBooked, monthlyClosedCount: monthClosed.length, monthlyScoredCount: month.length,
+    monthlyCash:monthClosed.map(t=>calendarTradeCash(t.brokerDetails,t.manualCash)).filter(Boolean),
     monthlyBrokerProfit: [...brokerTotals.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
     winRate: percent(recent.filter((trade) => trade.result > 0).length, recent.length),
     average: recent.length ? total(recent) / recent.length : null,
-    rulesFollowed: percent(keptCount, checkCount), today: today.map(({ brokerDetails, ...t }) => t),
-    recentTrades: recentTrades.map(({ brokerDetails, ...t }) => t),
+    rulesFollowed: percent(keptCount, checkCount), today: today.map(({ brokerDetails, manualCash, ...t }) => t),
+    recentTrades: recentTrades.map(({ brokerDetails, manualCash, ...t }) => t),
     open: trades.filter((trade) => !trade.closedAt), dailyLoss: dailyNet < 0 ? -dailyNet : 0,
     curve, peak, drawdown, periods, traderScore,
     days: days.map((date) => {
@@ -116,7 +119,7 @@ export function createDashboardHandler(pool, authenticate) {
         WITH today AS (SELECT (now() AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS day),
         visible_trades AS (
           SELECT t.id::text, t.symbol, t.market, t.side, t.stop::float, t.target::float, t.setup,
-            (to_jsonb(t)->'broker_details') AS "brokerDetails",
+            (to_jsonb(t)->'broker_details') AS "brokerDetails",(to_jsonb(t)->'manual_cash') AS "manualCash",
             t.r_multiple::float AS result, t.opened_at AS "openedAt", t.closed_at AS "closedAt",
             (t.opened_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS "openedDay",
             (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS "closedDay",
@@ -178,6 +181,7 @@ export function createTradeHandler(streaks, authenticate) {
       return send(response, error ?? 400, { error: 'Check the trade details and try again.' });
     }
     try {
+      const cash=manualCashValue(data.manualCash);
       const before = data.beforeScreenshot == null ? null : await prepareScreenshot(data.beforeScreenshot);
       const { result: openedAt, streak } = await streaks.recomputeStreak(claims.uid, async (db, profile, now) => {
         const { rows: [existing] } = await db.query(
@@ -185,14 +189,21 @@ export function createTradeHandler(streaks, authenticate) {
           [claims.uid, data.requestId],
         );
         if (existing) return existing.openedAt;
-        let occurredAt;
-        try { occurredAt = normalizeTradeTime(data.occurredAt, now); }
+        let occurredAt, closedAt;
+        try {
+          occurredAt=normalizeTradeTime(data.occurredAt,now);
+          if(data.closedAt != null) {
+            if(data.result===null&&!cash)throw Error('Enter cash P&L or R for a closed trade.');
+            closedAt=normalizeTradeTime(data.closedAt,now);
+            if(Date.parse(closedAt)<Date.parse(occurredAt))throw Error('Close time cannot be before open time.');
+          }
+        }
         catch (error) { throw new StreakError(400, error.message); }
         const { rows: [row] } = await db.query(`
           WITH saved AS (
-            INSERT INTO trades (user_id, symbol, market, side, r_multiple, stop, target, setup, opened_at, closed_at, client_request_id, entry)
+            INSERT INTO trades (user_id, symbol, market, side, r_multiple, stop, target, setup, opened_at, closed_at, client_request_id, entry${cash?', manual_cash':''})
             VALUES ($1,$2,$3,$4,$5::numeric,$6,$7,$8,$12::timestamptz,
-              CASE WHEN $5::numeric IS NOT NULL THEN $12::timestamptz END,$9,$13)
+              CASE WHEN $5::numeric IS NOT NULL${cash?' OR $16::jsonb IS NOT NULL':''} THEN coalesce($15::timestamptz,$12::timestamptz) END,$9,$13${cash?',$16::jsonb':''})
             RETURNING id, opened_at
           ), checks AS (
             INSERT INTO trade_checks (user_id, trade_id, rule_id, kept)
@@ -207,7 +218,7 @@ export function createTradeHandler(streaks, authenticate) {
             SELECT $1,id,'before',$14::bytea FROM saved WHERE $14::bytea IS NOT NULL
           )
           SELECT opened_at AS "openedAt" FROM saved
-        `, [claims.uid, symbol, data.market, data.side, data.result, data.stop, data.target, setup || null, data.requestId, data.kept, mood, occurredAt, data.entry ?? null,before]);
+        `, [claims.uid, symbol, data.market, data.side, data.result, data.stop, data.target, setup || null, data.requestId, data.kept, mood, occurredAt, data.entry ?? null,before,closedAt??null,...(cash?[cash]:[])]);
         return row.openedAt;
       });
       send(response, 200, { saved: true, openedAt, streak });

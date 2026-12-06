@@ -1,3 +1,4 @@
+import { countedTrade } from './trade-count-scope.js';
 /* MetaTrader integration. Two ways in: a saved history report (any plan, limited per month on Free) and an installed read-only bridge
    (Pro). The bridge only sends closed trades, using a token that can be revoked here. Nothing here can place or change an order,
    and no broker password or investor password is ever asked for or stored. */
@@ -116,7 +117,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         }
         imported++; if (t.result === null) withoutR++; stored.push(t.market);
         if (source === 'report') {
-          recentTrades.push({ symbol: t.symbol, side: t.side, closedAt: t.closedAt, result: t.result });
+          recentTrades.push({ symbol: t.symbol, side: t.side, closedAt: t.closedAt, result: t.result, ...(t.brokerDetails && brokerDetailsAvailable ? {brokerDetails:t.brokerDetails} : {}) });
           if (recentTrades.length > RECENT_TRADES) recentTrades.shift();
         }
       }
@@ -163,16 +164,16 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     )).rows;
     const live = plan !== 'free';
     const recentLiveTrades = includeRecent && live && links.length ? (await pool.query(
-      `SELECT t.id::text AS id, t.symbol, t.side, t.closed_at AS "closedAt", t.r_multiple AS result
+      `SELECT t.id::text AS id, t.symbol, t.side, t.closed_at AS "closedAt", t.r_multiple AS result, to_jsonb(t)->'broker_details' AS "brokerDetails"
        FROM mt_imported i JOIN trades t ON t.id=i.trade_id AND t.user_id=i.user_id
-       WHERE i.user_id=$1 AND i.source='live' AND i.imported_at>=$2
+       WHERE i.user_id=$1 AND i.source='live' AND i.imported_at>=$2 AND ${countedTrade}
        ORDER BY i.imported_at DESC, i.trade_id DESC LIMIT $3`,
       [uid, new Date(now().getTime() - 10 * 60_000), RECENT_TRADES],
     )).rows.reverse() : [];
     const withAccounts = await hasAccountSchema();
     if (withAccounts && links.length) {
       const counts = new Map((await pool.query(`SELECT b.link_id::text AS id, count(t.id)::int AS n FROM import_batches b
-        JOIN trades t ON t.import_batch_id=b.id WHERE b.user_id=$1 AND b.link_id IS NOT NULL AND b.undone_at IS NULL GROUP BY b.link_id`, [uid])).rows.map(r => [r.id, r.n]));
+        JOIN trades t ON t.import_batch_id=b.id AND t.user_id=b.user_id WHERE b.user_id=$1 AND ${countedTrade} AND b.link_id IS NOT NULL AND b.undone_at IS NULL GROUP BY b.link_id`, [uid])).rows.map(r => [r.id, r.n]));
       for (const l of links) l.trades = counts.get(String(l.id)) ?? 0;
     }
     return { plan, live, pairingAvailable: await hasPairingSchema(pool), limit: live ? null : FREE_MT_IMPORTS_PER_MONTH, used: await used(uid), links,

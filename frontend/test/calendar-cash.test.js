@@ -19,3 +19,15 @@ test('independent currencies and incomplete broker amounts are not turned into a
   assert.equal(mixed.partial,true);
   assert.match(mixed.note,/before charges.*2 of 3.*separately/);
 });
+
+test('manual net cash combines with complete broker cash but stays separate from before-charge amounts', () => {
+  const manual=calendarTradeCash(null,{currency:'USD',amount:-10});
+  const broker=calendarTradeCash({currency:'USD',profit:40,commission:-2,swap:0});
+  const incomplete=calendarTradeCash({currency:'USD',profit:12});
+  assert.equal(calendarCash([manual,broker],2).text,'$28.00');
+  const differentBasis=calendarCash([manual,broker,incomplete],3);
+  assert.match(differentBasis.text,/\$28\.00 net/);
+  assert.match(differentBasis.text,/\$12\.00 before charges/);
+  assert.match(differentBasis.note,/not added together/);
+  assert.equal(differentBasis.state,null);
+});

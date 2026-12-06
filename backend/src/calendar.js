@@ -259,7 +259,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
           ),
           closed AS (
             SELECT (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS day, t.symbol, t.r_multiple AS result,
-              rules.checks, rules.kept, to_jsonb(t)->'broker_details' AS broker
+              rules.checks, rules.kept, to_jsonb(t)->'broker_details' AS broker, to_jsonb(t)->'manual_cash' AS manual
             FROM trades t CROSS JOIN bounds b
             CROSS JOIN LATERAL (
               SELECT count(*)::int AS checks, (count(*) FILTER (WHERE c.kept))::int AS kept
@@ -267,14 +267,18 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
             ) rules
             WHERE t.user_id = $1 AND ${countedTrade} AND ${accountScope(4)} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND t.closed_at >= b.start_time AND t.closed_at < b.end_time
           ),
-          cash_groups AS (
-            SELECT day::text AS date, broker->>'currency' AS currency, count(*)::int AS count,
-              sum((broker->>'profit')::numeric)::float AS gross,
-              sum((broker->>'profit')::numeric
-                ${['commission','swap','fee','tax'].map(key => `+ CASE WHEN jsonb_typeof(broker->'${key}')='number' THEN (broker->>'${key}')::numeric ELSE 0 END`).join(' ')})::float AS net,
-              bool_and(coalesce(jsonb_typeof(broker->'commission')='number' AND jsonb_typeof(broker->'swap')='number',false)) AS complete
+          cash_rows AS (
+            SELECT day,broker->>'currency' AS currency,(broker->>'profit')::numeric AS gross,
+              (broker->>'profit')::numeric
+                ${['commission','swap','fee','tax'].map(key => `+ CASE WHEN jsonb_typeof(broker->'${key}')='number' THEN (broker->>'${key}')::numeric ELSE 0 END`).join(' ')} AS net,
+              coalesce(jsonb_typeof(broker->'commission')='number' AND jsonb_typeof(broker->'swap')='number',false) AS complete
             FROM closed WHERE jsonb_typeof(broker->'profit')='number' AND broker->>'currency' ~ '^[A-Z]{3}$'
-            GROUP BY day,broker->>'currency'
+            UNION ALL
+            SELECT day,manual->>'currency',(manual->>'amount')::numeric,(manual->>'amount')::numeric,true
+            FROM closed WHERE (broker IS NULL OR broker='null'::jsonb) AND jsonb_typeof(manual->'amount')='number' AND manual->>'currency' ~ '^[A-Z]{3}$'
+          ), cash_groups AS (
+            SELECT day::text AS date,currency,count(*)::int AS count,sum(gross)::float AS gross,sum(net)::float AS net,complete
+            FROM cash_rows GROUP BY day,currency,complete
           ), cash_days AS (
             SELECT date,json_agg(json_build_object('currency',currency,'count',count,'gross',gross,'net',net,'complete',complete)
               ORDER BY currency) AS cash FROM cash_groups GROUP BY date
@@ -402,7 +406,7 @@ async function loadJournal(pool, uid, day, markets, timezone, account) {
         (SELECT count(*)::int FROM trade_checks c WHERE c.user_id=t.user_id AND c.trade_id=t.id AND NOT c.kept) AS breaks,
         t.opened_at AS "openedAt", t.closed_at AS "closedAt",
         coalesce(t.closed_at >= d.start_time AND t.closed_at < d.end_time, false) AS "closedOnDay",
-        to_jsonb(t)->'broker_details' AS "brokerDetails"
+        to_jsonb(t)->'broker_details' AS "brokerDetails", to_jsonb(t)->'manual_cash' AS "manualCash"
       FROM trades t CROSS JOIN session_day d WHERE t.user_id = $1 AND ${countedTrade} AND ${accountScope(5)} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND (
         (t.opened_at >= d.start_time AND t.opened_at < d.end_time) OR
         (t.closed_at >= d.start_time AND t.closed_at < d.end_time)

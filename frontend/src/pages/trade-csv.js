@@ -1,3 +1,4 @@
+import { validCashCurrency } from '../../../src/config/trade-cash.js';
 import { markets } from './workspace-ui.js';
 
 function csvRows(text) {
@@ -25,9 +26,11 @@ export async function readTradeCsv(file) {
   const expected=['date','symbol','market','side','setup','result r'];
   const header=records.shift()?.map((value)=>value.trim().toLowerCase())??[];
   const extra=['closed at','source','imported at'];
-  const extended=header.length===expected.length+extra.length
-    && extra.every((value,index)=>value===header[expected.length+index]);
-  if((!extended && expected.length!==header.length) || expected.some((value,index)=>value!==header[index])){
+  const hasExtended=extra.every((value,index)=>value===header[expected.length+index]);
+  const extended=header.length===expected.length+extra.length && hasExtended;
+  const hasCash=header.length===expected.length+extra.length+3 && hasExtended &&
+    ['cash p&l','cash currency','cash basis'].every((value,index)=>value===header[expected.length+extra.length+index]);
+  if((!extended && !hasCash && expected.length!==header.length) || expected.some((value,index)=>value!==header[index])){
     throw new Error('Use the Ledgerline CSV header: Date, Symbol, Market, Side, Setup, Result R.');
   }
   if(!records.length||records.length>100)throw new Error('Import between 1 and 100 trades at a time.');
@@ -42,10 +45,28 @@ export async function readTradeCsv(file) {
       (result!==''&&(!Number.isFinite(Number(result))||Math.abs(Number(result))>10000))){
       throw new Error('Check row '+(index+2)+'. Use a time within the last 48 hours and valid trade details.');
     }
+    let manualCash, closedAt;
+    if(hasCash) {
+      const [value,currency,basis]=values.slice(9).map(v=>v.trim());
+      if(basis==='Manual net') {
+        const amount=Number(value);
+        if(!value||!validCashCurrency(currency)||!Number.isFinite(amount)||Math.abs(amount)>=1e12)
+          throw new Error('Check the manual cash amount and currency in row '+(index+2)+'.');
+        manualCash={amount,currency};
+      }
+      if(values[6]?.trim() && result==='' && !manualCash)
+        throw new Error('Row '+(index+2)+' is closed without an R result. Use the original MetaTrader report so it stays closed with its broker data.');
+      if(values[6]?.trim()) {
+        const close=Date.parse(values[6]);
+        if(!/(?:Z|[+-]\d{2}:\d{2})$/i.test(values[6].trim())||!Number.isFinite(close)||close<timestamp||close>now)
+          throw new Error('Check the close time in row '+(index+2)+'.');
+        closedAt=new Date(close).toISOString();
+      }
+    }
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([core,index])));
     const hex=Array.from(new Uint8Array(bytes).slice(0,16),(value)=>value.toString(16).padStart(2,'0')).join('');
     const requestId=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-');
     return {requestId,occurredAt:new Date(timestamp).toISOString(),symbol,market,side,setup,
-      result:result===''?null:Number(result),stop:null,target:null,kept:[]};
+      result:result===''?null:Number(result),stop:null,target:null,kept:[],...(manualCash?{manualCash}:{}),...(closedAt?{closedAt}:{})};
   }));
 }

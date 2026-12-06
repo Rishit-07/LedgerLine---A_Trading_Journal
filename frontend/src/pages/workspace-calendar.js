@@ -114,7 +114,7 @@ export const calendar = {
       const journal=dayData??{trades:[],notes:[]};
       const closed=journal.trades.filter((trade)=>trade.closedOnDay ?? (trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay));
       const journalTime = dayData?.timezone ? new Intl.DateTimeFormat('en-IN',{timeZone:dayData.timezone,timeStyle:'short'}) : istTime;
-      const cash=calendarCash(closed.map(trade=>calendarTradeCash(trade.brokerDetails)),closed.length);
+      const cash=calendarCash(closed.map(trade=>calendarTradeCash(trade.brokerDetails,trade.manualCash)),closed.length);
       const breaks=closed.reduce((total,trade)=>total+(trade.breaks??0),0);
       if(dayData&&activeDay<=data.today) panel.append(node('strong',cash.text,'calendar-day-net '+(cash.state>0?'is-win':cash.state<0?'is-loss':'')),
         node('small',cash.note,'dash-muted'),
@@ -125,7 +125,7 @@ export const calendar = {
         const closedHere=closed.includes(trade);
         const action=node('a','','n-in calendar-day-trade');
         action.href='/history?'+new URLSearchParams({tradeId:trade.id});
-        const amount=calendarCash([closedHere?calendarTradeCash(trade.brokerDetails):null],1);
+        const amount=calendarCash([closedHere?calendarTradeCash(trade.brokerDetails,trade.manualCash):null],1);
         action.append(node('small',journalTime.format(new Date(closedHere?trade.closedAt:trade.openedAt))),
           node('span',trade.symbol),node('strong',closedHere?amount.text:'Opened',amount.state>0?'is-win':amount.state<0?'is-loss':''));
         if(closedHere && amount.partial) action.append(node('small',amount.note));

@@ -6,7 +6,9 @@ import { readTradeCsv } from './trade-csv.js';
 import { tradeChart } from './history-chart.js';
 import { tradeScreenshots } from '../components/trade-screenshots.js';
 import { openCloseTrade } from './close-trade.js';
-import { brokerAmountRows, formatBrokerAmount } from './broker-profit.js';
+import { brokerAmountRows } from './broker-profit.js';
+import { calendarCash, calendarTradeCash } from './calendar-cash.js';
+import { openManualTradeCash } from './manual-trade-cash.js';
 
 const sessionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',dateStyle:'short'});
 
@@ -50,10 +52,12 @@ export const history = {
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
   <section class="n-out ws-card"><div class="ws-section-head"><h2>All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
-    <p class="dash-muted">R measures the original risk. Broker-reported profit is shown separately when available. Open a trade to see its source, prices, volume and charges.</p>
+    <p class="dash-muted">R measures the original risk. Cash comes from recorded broker amounts or a net amount entered by you. Verified copies are not counted or exported here. Open a trade to see its source, prices, volume and charges.</p>
     <p class="ws-empty" data-trade-empty role="status"></p>
     <div class="ws-table-wrap"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
+    <details data-preserved-copies hidden><summary>Preserved copies</summary><p>These original records and notes stay available but are not counted in totals.</p>
+      <div data-preserved-list></div></details>
   </section>
   <dialog class="n-out dash-dialog" data-import-dialog aria-labelledby="ws-import-title">
     <div class="dash-dialog-header"><h2 id="ws-import-title">Import CSV</h2><form method="dialog"><button class="btn btn-secondary" aria-label="Close import">×</button></form></div>
@@ -74,15 +78,25 @@ export const history = {
     const reviewPanel = select(page,'[data-history-detail]');
     const detail = select(page,'[data-detail-trade]');
     const exportButton = select(page,'[data-trades-export]');
+    const historyDate = new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:data.account.timezone??'Asia/Kolkata'});
     const selectedMarkets = data.account.markets;
-    if (selectedMarkets.length === 1) market.value = selectedMarkets[0];
-    else if (selectedMarkets.length > 1) {
-      market.add(new Option('My markets','preferred'),0);
-      market.value='preferred';
-    }
+    if (selectedMarkets.length > 1) market.add(new Option('My markets','preferred'));
     const requested = new URLSearchParams(location.search).get('tradeId');
-    if (requested && data.trades.some((trade)=>trade.id===requested)) market.value='';
-    let current = [], position = 0, resultFilter = 'all', selected, selectedId=requested;
+    let current = [], position = 0, resultFilter = 'all', selected, selectedId=requested, preservedSelection;
+    const copies = select(page,'[data-preserved-copies]');
+    copies.hidden = !data.preservedCopies;
+    copies.addEventListener('toggle',async()=>{
+      if (!copies.open || copies.dataset.loaded) return;
+      const list = select(copies,'[data-preserved-list]');
+      list.textContent='Loading saved copies…';
+      try {
+        const {trades}=await request('/api/workspace?page=history&copies=1','GET');
+        copies.dataset.loaded='true';
+        list.replaceChildren(...trades.map(t=>button(t.symbol+' · '+formatDate(t.openedAt),()=>{
+          preservedSelection=t; review(t);reviewPanel.scrollIntoView({block:'nearest'});
+        })));
+      } catch (error) { list.textContent=error.message; }
+    });
     function review(trade) {
       selected=trade;selectedId=trade?.id;
       for(const item of body.querySelectorAll('[data-review-id]')) item.setAttribute('aria-pressed',String(item.dataset.reviewId===selectedId));
@@ -101,6 +115,13 @@ export const history = {
         .map(([label,value])=>stat(label,typeof value==='number'?number.format(value):value??'—')));
       if (Number.isFinite(trade.qty)) metrics.append(stat('Volume',String(trade.qty)));
       rail.append(metrics);
+      if(trade.duplicateOf) {
+        const original=node('a','Open counted trade','btn btn-secondary');
+        original.href='/history?'+new URLSearchParams({tradeId:trade.duplicateOf});
+        rail.append(node('p','Preserved copy · not counted in totals','dash-muted'),original);
+      }
+      const cash=calendarCash([calendarTradeCash(trade.brokerDetails,trade.manualCash)],1);
+      if(cash.text!=='—') rail.append(stat(trade.manualCash?'Manually recorded net P&L':'Cash P&L',cash.text));
       const amounts=brokerAmountRows(trade.brokerDetails);
       if(amounts.length){
         const figures=node('div','','trade-detail-metrics');
@@ -117,6 +138,9 @@ export const history = {
       rail.append(node('h3','Trade note'),node('p',trade.note || 'No journal note for this trade.','n-in ws-list-card'));
       const links = node('div','','ws-actions');
       if (!trade.closedAt) links.append(button('Close trade',()=>openCloseTrade(page,trade,request,async()=>{
+        Object.assign(data,await reload());paint();
+      })));
+      if(trade.closedAt&&trade.canEditCash&&!trade.duplicateOf) links.append(button(trade.manualCash?'Edit cash P&L':'Add cash P&L',()=>openManualTradeCash(page,trade,request,async()=>{
         Object.assign(data,await reload());paint();
       })));
       const journal = node('a','Open journal','btn btn-primary');
@@ -154,9 +178,10 @@ export const history = {
         }else rules.textContent='—';
         const resultCell=node('td');
         resultCell.append(node('span',tradeResultLabel(trade),trade.result>0?'is-win':trade.result<0?'is-loss':''));
-        const reported=formatBrokerAmount(trade.brokerDetails?.profit,trade.brokerDetails?.currency);
-        if(reported!==null)resultCell.append(node('br'),node('small',reported+' reported','dash-muted'));
-        row.append(node('td',formatDate(trade.openedAt)),identity,node('td',trade.setup||'—'),resultCell,rules);
+        const amount=calendarCash([calendarTradeCash(trade.brokerDetails,trade.manualCash)],1);
+        if(trade.closedAt) resultCell.append(node('br'),node('small',amount.text==='—'?'Cash not recorded':
+          amount.text+(trade.manualCash?' · manual':amount.partial?' · before charges':''),'dash-muted'));
+        row.append(node('td',historyDate.format(new Date(trade.closedAt ?? trade.openedAt))),identity,node('td',trade.setup||'—'),resultCell,rules);
         const action=node('td');
         const open=button('Review',() => {
           review(trade);
@@ -167,7 +192,7 @@ export const history = {
         open.dataset.reviewId=trade.id;open.setAttribute('aria-pressed',String(trade.id===selectedId));
         action.append(open);row.append(action);return row;
       }));
-      const nextSelection=current.find((trade)=>trade.id===selectedId)??current[0];
+      const nextSelection=current.find((trade)=>trade.id===selectedId)??(preservedSelection?.id===selectedId?preservedSelection:null)??current[0];
       if (selected!==nextSelection || !detail.childElementCount) review(nextSelection);
       const total=Math.ceil(current.length/10);
       const previous=button('Previous',() => {position--;paint();}); previous.disabled=position===0;
@@ -179,9 +204,12 @@ export const history = {
       const grossWins=winners.reduce((total,{result})=>total+result,0);
       const grossLoss=-losers.reduce((total,{result})=>total+result,0);
       const color=(value)=>value>0?'is-win':value<0?'is-loss':'';
+      const closedAll=current.filter(t=>t.closedAt);
+      const cashTotal=calendarCash(closedAll.map(t=>calendarTradeCash(t.brokerDetails,t.manualCash)),closedAll.length);
       select(page,'[data-history-metrics]').replaceChildren(
+        metric('Cash P&L',cashTotal.text,cashTotal.note,color(cashTotal.state)),
         metric('Trades',String(current.length),current.filter(({closedAt})=>!closedAt).length+' open'),
-        metric('Win rate',rate(winRate),winners.length+' wins · '+losers.length+' losses'),
+        metric('Win rate (R)',rate(winRate),winners.length+' wins · '+losers.length+' losses'),
         metric('Average R',signedR(average),'Per trade with a recorded R',color(average)),
         metric('Net R',signedR(sum),winners.length?'Best trade '+signedR(Math.max(...winners.map(({result})=>result))):'',color(sum)),
         metric('Profit factor',grossLoss?number.format(grossWins/grossLoss):'—','Gross wins over gross losses'));
@@ -235,14 +263,24 @@ export const history = {
         const protectedValue=typeof value==='string' && /^[=+\-@\t\r]/.test(raw) ? "'"+raw : raw;
         return '"'+protectedValue.replaceAll('"','""')+'"';
       };
-      const csv=[['Date','Symbol','Market','Side','Setup','Result R','Closed at','Source','Imported at'],
-        ...current.map((t)=>[t.openedAt,t.symbol,t.market,t.side,t.setup,t.result,t.closedAt,tradeSourceLabel(t.tradeSource),t.importedAt])]
+      const csv=[['Date','Symbol','Market','Side','Setup','Result R','Closed at','Source','Imported at','Cash P&L','Cash Currency','Cash Basis'],
+        ...current.map((t)=>{
+          const cash=calendarTradeCash(t.brokerDetails,t.manualCash);
+          return [t.openedAt,t.symbol,t.market,t.side,t.setup,t.result,t.closedAt,tradeSourceLabel(t.tradeSource),t.importedAt,
+            cash?(cash.complete?cash.net:cash.gross):null,cash?.currency,
+            cash?(t.manualCash?'Manual net':cash.complete?'After recorded broker charges':'Before broker charges'):null];
+        })]
         .map((row)=>row.map(escape).join(',')).join('\r\n');
       const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
       const link=node('a'); link.href=url; link.download='ledgerline-trade-history.csv'; link.click(); startedDownload(exportButton);
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
     paint();
+    if(requested && /^[1-9][0-9]{0,17}$/.test(requested) && !data.trades.some(t=>t.id===requested)) {
+      void request('/api/workspace?page=history&tradeId='+encodeURIComponent(requested),'GET').then(({trade})=>{
+        if(trade && page.isConnected) { preservedSelection=trade;review(trade); }
+      }).catch(()=>{});
+    }
     if(location.hash==='#export') exportButton.click();
   }
 };

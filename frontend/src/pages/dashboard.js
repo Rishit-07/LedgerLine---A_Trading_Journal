@@ -52,7 +52,7 @@ function tradeList(container, trades, empty, showDate = false, cashView = false)
       close.addEventListener('click',()=>close.dispatchEvent(new CustomEvent('close-position',{bubbles:true,detail:trade})));
       row.append(close);
     } else if (cashView) {
-      const cash = calendarCash([calendarTradeCash(trade.brokerDetails)], 1);
+      const cash = calendarCash([calendarTradeCash(trade.brokerDetails,trade.manualCash)], 1);
       row.append(text('strong',cash.text,cash.state < 0 ? 'is-loss' : cash.state > 0 ? 'is-win' : ''));
       if(cash.text==='—') details.append(text('small', Number.isFinite(trade.result)
         ? tradeResultLabel(trade)+' · cash not recorded' : 'Cash not recorded'));
