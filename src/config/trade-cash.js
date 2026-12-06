@@ -7,11 +7,14 @@ export function calendarTradeCash(broker, manual) {
   if (!broker && validCashCurrency(manual?.currency) && Number.isFinite(manual.amount))
     return {currency:manual.currency,count:1,gross:manual.amount,net:manual.amount,complete:true};
 
-  if (!validCashCurrency(broker?.currency) || !Number.isFinite(broker.profit)) return null;
+  if (!validCashCurrency(broker?.currency)) return null;
+  if (Number.isFinite(broker.netProfit))
+    return {currency:broker.currency,count:1,gross:Number.isFinite(broker.profit)?broker.profit:broker.netProfit,net:broker.netProfit,complete:true};
+  if (!Number.isFinite(broker.profit)) return null;
   const gross = broker.profit;
   return { currency: broker.currency, count: 1, gross,
-    net: charges.reduce((value, key) => value + (Number.isFinite(broker[key]) ? broker[key] : 0), gross),
-    complete: Number.isFinite(broker.commission) && Number.isFinite(broker.swap) };
+    net: Number(charges.reduce((value, key) => value + (Number.isFinite(broker[key]) ? broker[key] : 0), gross).toFixed(8)),
+    complete: broker.cashComplete !== false && Number.isFinite(broker.commission) && Number.isFinite(broker.swap) };
 }
 
 export function calendarCash(groups, closedCount) {
@@ -26,7 +29,7 @@ export function calendarCash(groups, closedCount) {
   const values = [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency) || Number(b.complete)-Number(a.complete));
   const covered = values.reduce((sum, row) => sum + row.count, 0);
   const hasMixedBasis = values.some(a=>values.some(b=>a.currency===b.currency && a.complete!==b.complete));
-  const sign = values.map(row => Math.sign(row.complete ? row.net : row.gross));
+  const sign = values.map(row => Math.sign(Number((row.complete ? row.net : row.gross).toFixed(8))));
   const text = values.map(row => {
     if (!formatter.has(row.currency)) formatter.set(row.currency, new Intl.NumberFormat('en-US', {
       style: 'currency', currency: row.currency, currencyDisplay: row.currency === 'USD' ? 'symbol' : 'code',
@@ -42,5 +45,5 @@ export function calendarCash(groups, closedCount) {
      + (new Set(values.map(v=>v.currency)).size > 1 ? ' Currencies are shown separately.' : '') +
      (hasMixedBasis ? ' Net and before-charge amounts are not added together.' : '');
   return { text, note, partial: covered > 0 && (covered < closedCount || values.some(row => !row.complete)),
-    state: values.length === 1 && covered === closedCount ? sign[0] : null };
+    state: values.length === 1 && values[0].complete && covered === closedCount ? sign[0] : null };
 }

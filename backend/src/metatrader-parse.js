@@ -1,3 +1,4 @@
+import { csvRows, parseDealCsv } from './metatrader-deal-csv.js';
 /* MetaTrader (MT4 and MT5) history parsing. Pure functions, no database.
    Accepts the HTML or CSV a trader saves from the terminal (MT4: Account History > Save as Detailed Report;
    MT5: History > Report > HTML or Excel/CSV, "Positions" table). Times are the platform's server time and are stored as UTC. */
@@ -33,44 +34,30 @@ function htmlRows(text) {
   return rows;
 }
 
-function csvRows(text) {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (!lines.length) return [];
-  const head = lines.slice(0, 20).join('\n');
-  const delimiter = [';', '\t', ','].map((d) => [d, head.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
-  return lines.map((line) => {
-    const cells = []; let cell = '', quoted = false;
-    for (let i = 0; i < line.length; i++) {
-      const c = line[i];
-      if (quoted) { if (c === '"' && line[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
-      else if (c === '"') quoted = true;
-      else if (c === delimiter) { cells.push(cell.trim()); cell = ''; }
-      else cell += c;
-    }
-    cells.push(cell.trim());
-    return cells;
-  });
-}
-
 const norm = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
 const idxAll = (head, ...names) => head.map((h, i) => (names.includes(h) ? i : -1)).filter((i) => i >= 0);
 
 function columns(cells) {
   const head = cells.map(norm);
-  if (!head.includes('type') || !head.includes('profit') || !(head.includes('symbol') || head.includes('item'))) return null;
-  const times = idxAll(head, 'time', 'opentime', 'closetime'), prices = idxAll(head, 'price', 'openprice', 'closeprice');
-  const open = head.indexOf('opentime') >= 0 ? head.indexOf('opentime') : times[0];
-  const close = head.indexOf('closetime') >= 0 ? head.indexOf('closetime') : times[1];
-  const legacyTicket = idxAll(head, 'ticket', 'position', 'order', 'deal')[0];
-  // Match MT5 live sync's position identity, not an order/deal ID that
-  // happens to be listed first in an export. Keep the MT4 ticket fallback.
-  const ticket = idxAll(head, 'position', 'positionid', 'positionticket')[0] ?? legacyTicket;
-  const col = { ticket, legacyTicket, account: idxAll(head, 'account', 'accountnumber', 'accountlogin', 'login')[0], symbol: idxAll(head, 'symbol', 'item')[0], type: head.indexOf('type'),
-    volume: idxAll(head, 'volume', 'size', 'lots')[0], open, close, openPrice: head.indexOf('openprice') >= 0 ? head.indexOf('openprice') : prices[0],
-    closePrice: head.indexOf('closeprice') >= 0 ? head.indexOf('closeprice') : prices[1], sl: idxAll(head, 'sl', 'stoploss')[0], tp: idxAll(head, 'tp', 'takeprofit')[0],
-    commission: head.indexOf('commission'), profit: head.indexOf('profit'), swap: idxAll(head, 'swap', 'swaps')[0],
-    fee: idxAll(head, 'fee', 'fees')[0], tax: idxAll(head, 'tax', 'taxes')[0] };
-  return [col.ticket, col.symbol, col.volume, col.open, col.close, col.openPrice, col.closePrice].some((v) => v === undefined || v < 0) ? null : col;
+  const first = (...names) => idxAll(head,...names)[0];
+  const times = idxAll(head, 'time'), prices = idxAll(head, 'price');
+  const legacyTicket = first('ticket', 'position', 'order', 'deal');
+  // Explicit position IDs, not execution IDs, match the live MT5 bridge.
+  const ticket = first('position', 'positionid', 'positionticket') ?? legacyTicket ?? first('ticketid','orderid','dealid');
+  const col = { ticket, legacyTicket, symbol:first('symbol','item','instrument'), type:first('type','direction','side'),
+    account:first('account','accountnumber','accountlogin','login'), currency:first('currency','accountcurrency','depositcurrency'),
+    volume:first('volume','size','lots','lotsize'),
+    open:first('opentime','openingtime','entrytime','opendatetime','openingdatetime') ?? times[0],
+    close:first('closetime','closingtime','exittime','closedatetime','closingdatetime') ?? times[1],
+    openPrice:first('openprice','entryprice','openingprice') ?? prices[0],
+    closePrice:first('closeprice','exitprice','closingprice') ?? prices[1],
+    sl:first('sl','stoploss'), tp:first('tp','takeprofit'), commission:first('commission','commissions'),
+    profit:first('profit','grossprofit','grosspl','grosspnl'), net:first('netprofit','netpl','netpnl','netprofitloss'),
+    swap:first('swap','swaps'), fee:first('fee','fees'), tax:first('tax','taxes'),
+    namedPosition:first('positionid', 'positionticket'), order:first('order','orderid','orderticket'),
+    deal:first('deal','dealid','dealticket'), namedTicket:first('ticket','ticketid'), comment:first('comment','tradecomment') };
+  return [col.ticket,col.symbol,col.type,col.volume,col.open,col.close,col.openPrice,col.closePrice,col.profit ?? col.net]
+    .some(v => v === undefined) ? null : col;
 }
 
 export function number(text) {
@@ -164,7 +151,8 @@ export function parseReport(text, offsetMinutes = 0, { includeStatement = false 
   const body = String(text ?? '');
   if (!body.trim()) return { error: 'The file is empty.' };
   if (body.length > MAX_TEXT) return { error: 'That file is too large. Export a shorter date range.' };
-  const rows = /<tr[\s>]/i.test(body) ? htmlRows(body) : csvRows(body);
+  const html = /^\s*(?:<!doctype html|<html|<table|<tr[\s>])/i.test(body) || !body.includes('\n') && /<tr[\s>]/i.test(body);
+  const rows = html ? htmlRows(body) : csvRows(body);
   // The account number sits near the top; read only that part, with tags removed first, so no pattern can run away on a hostile file.
   // Read early header cells, not the HTML source prefix (which may contain long CSS).
   const header = rows.slice(0, 25).find(row => /^Account:?$/i.test(row[0] ?? ''));
@@ -176,6 +164,13 @@ export function parseReport(text, offsetMinutes = 0, { includeStatement = false 
   const account = accountInfo?.[1] || legacyAccount;
   const currencyCell = rows.slice(0, 25).find(row => /^(?:Currency|Deposit currency):?$/i.test(row[0] ?? ''))?.[1];
   const currency = currencyCell || accountInfo?.[2];
+  // Who the file says it belongs to. Shown to the user before saving; never trusted as proof of identity.
+  const head = (re) => String(rows.slice(0, 25).find(row => re.test(row[0] ?? ''))?.slice(1).find(Boolean) ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const who = { account: account || '', currency: /^[A-Z]{3}$/.test(currency ?? '') ? currency : '', accountName: head(/^(?:Name|Client):?$/i), company: head(/^Company:?$/i) };
+  if (!html) {
+    const dealHistory = parseDealCsv(rows, offsetMinutes, { who, toTrade, maxRows:MAX_ROWS });
+    if (dealHistory) return dealHistory;
+  }
   let col = null, ignore = false, recognized = false; const trades = [], skipped = []; let seen = 0;
   for (const cells of rows) {
     const section = reportSection(cells);
@@ -204,9 +199,22 @@ export function parseReport(text, offsetMinutes = 0, { includeStatement = false 
     const out = toTrade({ ticket, account: tradeAccount, symbol: cells[col.symbol], type, volume: number(cells[col.volume]),
       openedAt, closedAt, entry: number(cells[col.openPrice]), exit: number(cells[col.closePrice]),
       stop: col.sl === undefined ? NaN : number(cells[col.sl]), target: col.tp === undefined ? NaN : number(cells[col.tp]),
-      commission: number(cells[col.commission]), currency, profit: number(cells[col.profit]), swap: number(cells[col.swap]),
+      commission: number(cells[col.commission]), currency: cells[col.currency] || currency, profit: number(cells[col.profit]), swap: number(cells[col.swap]),
       fee: number(cells[col.fee]), tax: number(cells[col.tax]) });
     if (out.trade) {
+      const ids = Object.fromEntries([['mt5PositionId',col.namedPosition],['orderId',col.order],['dealId',col.deal],['ticketId',col.namedTicket]]
+        .flatMap(([key,index]) => /^\d{1,32}$/.test(cells[index] ?? '') ? [[key,cells[index]]] : []));
+      const comment = cells[col.comment]?.slice(0,1000);
+      const netProfit = number(cells[col.net]);
+      const explicitNet = Number.isFinite(netProfit) && Math.abs(netProfit)<1e12;
+      const rowCurrency = cells[col.currency] || currency;
+      // Keep legacy MT4/HTML output stable; capture named CSV fields without
+      // treating a plain ticket or a plain profit as the position or net P&L.
+      if (explicitNet || !html && (Object.keys(ids).length || comment)) {
+        out.trade.brokerDetails = {...out.trade.brokerDetails,
+          ...(!html ? ids : {}), ...(comment && !html ? {comment} : {}),
+          ...(currencies.has(rowCurrency) ? {currency:rowCurrency} : {}), ...(explicitNet ? {netProfit} : {})};
+      }
       const previousTicket = (cells[col.legacyTicket] ?? '').replace(/\D/g, '').slice(0, 32);
       // Only relabel a historical report row via the existing exact-match guard
       // when the file identifies one account. Never adopt an anonymous row
@@ -226,8 +234,5 @@ export function parseReport(text, offsetMinutes = 0, { includeStatement = false 
   }
   if (!recognized) return { error: 'This does not look like a MetaTrader history report. Save it from History (MT5) or Account History (MT4) as a report or CSV.' };
   if (!seen) return { error: noClosedPositions };
-  // Who the file says it belongs to. Shown to the user before saving; never trusted as proof of identity.
-  const head = (re) => String(rows.slice(0, 25).find(row => re.test(row[0] ?? ''))?.slice(1).find(Boolean) ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  const who = { account: account || '', currency: /^[A-Z]{3}$/.test(currency ?? '') ? currency : '', accountName: head(/^(?:Name|Client):?$/i), company: head(/^Company:?$/i) };
   return { trades, skipped, found: seen, who, ...(includeStatement ? { statement:statementAmounts(rows, currency) } : {}) };
 }

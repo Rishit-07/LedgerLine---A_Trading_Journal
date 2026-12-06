@@ -196,7 +196,10 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
       rules: await query('SELECT text, hard FROM rules WHERE user_id=$1 AND active ORDER BY position', [uid]),
       trades: (await query(trades,[uid])).filter(({closedAt})=>closedAt).slice(0,100),
     }),
-    calendar: async () => ({}),
+    calendar: async (uid) => {
+      const [profile] = await query('SELECT timezone FROM user_profile WHERE user_id=$1',[uid]);
+      return { today:new Intl.DateTimeFormat('en-CA',{timeZone:profile?.timezone ?? 'Asia/Kolkata',dateStyle:'short'}).format(new Date()) };
+    },
   };
 
   const writes = {

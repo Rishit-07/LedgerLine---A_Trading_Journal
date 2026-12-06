@@ -44,6 +44,20 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       const brokerDetailsAvailable = !hasBrokerData || (await db.query(`SELECT EXISTS (
         SELECT 1 FROM pg_attribute WHERE attrelid='trades'::regclass AND attname='broker_details' AND NOT attisdropped
       ) AS ready`)).rows[0]?.ready === true;
+      if (meta.dealCsv && !brokerDetailsAvailable)
+        fail(503, 'MT5 deal history cannot be saved until broker details are available.');
+      if (meta.dealCsv && trades.length) {
+        // Claiming the position ref below prevents concurrent CSV/live copies.
+        // Also reject conflicting reuse of a previously saved deal ID for this
+        // account, even when the later file supplies a different position ID.
+        const owners = Object.fromEntries(trades.flatMap(t => t.brokerDetails.mt5Deals.map(d => [d.dealId,t.ref])));
+        const {rows:[conflict]} = await db.query(`SELECT 1 FROM mt_imported i
+          JOIN trades t ON t.user_id=i.user_id AND t.id=i.trade_id
+          CROSS JOIN LATERAL jsonb_array_elements(coalesce(t.broker_details->'mt5Deals','[]'::jsonb)) d
+          WHERE i.user_id=$1 AND starts_with(i.ref,$2) AND $3::jsonb ? (d->>'dealId')
+            AND $3::jsonb->>(d->>'dealId') <> i.ref LIMIT 1`, [uid,`mt:${meta.who.account}:`,JSON.stringify(owners)]);
+        if (conflict) fail(409, 'A deal ID in this CSV belongs to a different saved position on the same account. Check the export before retrying.');
+      }
       let imported = 0, duplicates = 0, limited = 0, withoutR = 0, enriched = 0;
       const withAccounts = await hasAccountSchema(db);
       const accountOf = new Map(), batchOf = new Map(), tally = new Map();
@@ -94,9 +108,10 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
             const { rowCount } = await db.query(`UPDATE trades t SET broker_details=$3::jsonb || coalesce(t.broker_details,'{}'::jsonb)
               FROM mt_imported i WHERE i.user_id=$1 AND i.ref=$2 AND t.user_id=i.user_id AND t.id=i.trade_id
               AND t.broker_ref=i.ref AND t.symbol=$4 AND t.side=$5 AND t.opened_at=$6 AND t.closed_at=$7
+              AND (NOT $8::boolean OR (t.qty=round($9::numeric,8) AND t.entry=round($10::numeric,8) AND t.exit=round($11::numeric,8)))
               AND (t.broker_details->>'currency' IS NULL OR $3::jsonb->>'currency' IS NULL OR t.broker_details->>'currency'=$3::jsonb->>'currency')
               AND t.broker_details IS DISTINCT FROM ($3::jsonb || coalesce(t.broker_details,'{}'::jsonb))`,
-            [uid, t.ref, t.brokerDetails, t.symbol, t.side, t.openedAt, t.closedAt]);
+            [uid, t.ref, t.brokerDetails, t.symbol, t.side, t.openedAt, t.closedAt, !!meta.dealCsv, t.qty, t.entry, t.exit]);
             enriched += rowCount || 0;
           }
           continue;
@@ -188,10 +203,12 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     if (parsed.error) fail(400, parsed.error);
     const raw = data.offsetMinutes === undefined || data.offsetMinutes === '' ? 0 : Number(data.offsetMinutes);
     const offset = Number.isInteger(raw) && Math.abs(raw) <= 840 ? raw : 0;
-    const real = (ms) => new Date(ms - offset * 60_000).toISOString();
-    const opens = parsed.trades.map(t => t.openedAt.getTime()), closes = parsed.trades.map(t => t.closedAt.getTime());
+    const adjusted = offset && parsed.dealCsv ? parseReport(data.text, offset).trades : parsed.trades;
+    const real = (ms) => new Date(ms - (parsed.dealCsv ? 0 : offset) * 60_000).toISOString();
+    const opens = adjusted.map(t => t.openedAt.getTime()), closes = adjusted.map(t => t.closedAt.getTime());
     return {
       found: parsed.found,
+      ...(parsed.dealCsv ? {dealCsv:true,hasEmbeddedOffset:parsed.hasEmbeddedOffset} : {}),
       statement: parsed.statement,
       skippedCount: parsed.skipped.length,
       symbols: [...new Set(parsed.trades.map(t => t.symbol))].slice(0, 12),
@@ -233,10 +250,10 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     if (parsed.error) fail(400, parsed.error);
     const paid = await plans.hasPlan(pool, uid, 'pro', now());
     const statement = parsed.statement;
-    const snapshot = parsed.skipped.length ? undefined : Number.isFinite(statement?.netProfit)
+    const snapshot = parsed.dealCsv || parsed.skipped.length ? undefined : Number.isFinite(statement?.netProfit)
       ? {currency:statement.currency, netProfit:statement.netProfit} : null;
     const result = await store(uid, parsed.trades, 'report', paid ? Infinity : 0, null, snapshot,
-      { who: parsed.who, filename: data.filename, offsetMinutes: explicit ? offset : null });
+      { who: parsed.who, filename: data.filename, offsetMinutes: explicit && !parsed.hasEmbeddedOffset ? offset : null, dealCsv:parsed.dealCsv });
     const reasons = new Map();
     for (const { reason } of parsed.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
     const skippedReasons = [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);

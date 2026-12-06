@@ -128,6 +128,26 @@ export const history = {
         figures.append(...amounts.map(([label,value])=>stat(label,value)));
         rail.append(node('h3','Broker-reported amounts'),node('p','Profit is shown before the charges listed separately.','dash-muted'),figures);
       }
+      const broker=trade.brokerDetails;
+      if(broker?.mt5Deals?.length || broker?.comment || broker?.dealId || broker?.orderId || broker?.ticketId) {
+        const details=node('details','','n-in ws-list-card');
+        details.append(node('summary','MT5 execution details'));
+        for(const [label,key] of [['Position','mt5PositionId'],['Order','orderId'],['Deal','dealId'],['Ticket','ticketId'],['Comment','comment']])
+          if(broker[key]) details.append(node('p',label+': '+broker[key]));
+        if(broker.mt5Deals?.length) {
+          const executions=node('ul','','ws-stack');
+          for(const deal of broker.mt5Deals) {
+            const text='Deal '+deal.dealId+(deal.orderId?' · Order '+deal.orderId:'')+
+              ' · '+deal.direction+' · '+deal.volume+' @ '+deal.price;
+            const row=node('li',text);
+            if(deal.comment) row.append(node('p',deal.comment,'dash-muted'));
+            executions.append(row);
+          }
+          details.append(executions);
+          paginate(executions,'MT5 executions');
+        }
+        rail.append(details);
+      }
       if(trade.closedAt && trade.result == null)rail.append(node('p','This trade is closed. Without a usable original stop, it has no R result and is excluded from R-based statistics.','dash-muted'));
       rail.append(node('h3','Rules followed'));
       if(trade.checks){

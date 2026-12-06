@@ -268,11 +268,14 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
             WHERE t.user_id = $1 AND ${countedTrade} AND ${accountScope(4)} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND t.closed_at >= b.start_time AND t.closed_at < b.end_time
           ),
           cash_rows AS (
-            SELECT day,broker->>'currency' AS currency,(broker->>'profit')::numeric AS gross,
-              (broker->>'profit')::numeric
-                ${['commission','swap','fee','tax'].map(key => `+ CASE WHEN jsonb_typeof(broker->'${key}')='number' THEN (broker->>'${key}')::numeric ELSE 0 END`).join(' ')} AS net,
-              coalesce(jsonb_typeof(broker->'commission')='number' AND jsonb_typeof(broker->'swap')='number',false) AS complete
-            FROM closed WHERE jsonb_typeof(broker->'profit')='number' AND broker->>'currency' ~ '^[A-Z]{3}$'
+            SELECT day,broker->>'currency' AS currency,
+              CASE WHEN jsonb_typeof(broker->'profit')='number' THEN (broker->>'profit')::numeric ELSE (broker->>'netProfit')::numeric END AS gross,
+              CASE WHEN jsonb_typeof(broker->'netProfit')='number' THEN (broker->>'netProfit')::numeric
+              ELSE (broker->>'profit')::numeric
+                ${['commission','swap','fee','tax'].map(key => `+ CASE WHEN jsonb_typeof(broker->'${key}')='number' THEN (broker->>'${key}')::numeric ELSE 0 END`).join(' ')} END AS net,
+              coalesce(jsonb_typeof(broker->'netProfit')='number',false) OR
+                coalesce(broker->>'cashComplete' IS DISTINCT FROM 'false' AND jsonb_typeof(broker->'commission')='number' AND jsonb_typeof(broker->'swap')='number',false) AS complete
+            FROM closed WHERE (jsonb_typeof(broker->'profit')='number' OR jsonb_typeof(broker->'netProfit')='number') AND broker->>'currency' ~ '^[A-Z]{3}$'
             UNION ALL
             SELECT day,manual->>'currency',(manual->>'amount')::numeric,(manual->>'amount')::numeric,true
             FROM closed WHERE (broker IS NULL OR broker='null'::jsonb) AND jsonb_typeof(manual->'amount')='number' AND manual->>'currency' ~ '^[A-Z]{3}$'
@@ -282,6 +285,13 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
           ), cash_days AS (
             SELECT date,json_agg(json_build_object('currency',currency,'count',count,'gross',gross,'net',net,'complete',complete)
               ORDER BY currency) AS cash FROM cash_groups GROUP BY date
+          ), performance AS (
+            SELECT currency,
+              avg(net) FILTER (WHERE net>0)::float AS "averageWin",
+              avg(net) FILTER (WHERE net<0)::float AS "averageLoss",
+              max(net) FILTER (WHERE net>0)::float AS "largestWin",
+              min(net) FILTER (WHERE net<0)::float AS "largestLoss"
+            FROM cash_rows WHERE complete GROUP BY currency
           ), exits AS (
             SELECT day::text AS date, count(*)::int AS count, sum(result)::float AS result, count(result)::int AS scored,
               (count(*) FILTER (WHERE result > 0))::int AS wins, sum(checks) AS checks, sum(kept) AS kept
@@ -294,6 +304,11 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
             FROM exits FULL JOIN entries USING(date) LEFT JOIN cash_days USING(date)
           )
           SELECT coalesce((SELECT json_agg(daily ORDER BY date) FROM daily), '[]') AS days,
+            (SELECT json_build_object('scored',count(*),'wins',count(*) FILTER (WHERE net>0),
+              'losses',count(*) FILTER (WHERE net<0),'flat',count(*) FILTER (WHERE net=0),
+              'winRate',(count(*) FILTER (WHERE net>0))*100.0/nullif(count(*),0),
+              'amounts',coalesce((SELECT json_agg(performance ORDER BY currency) FROM performance),'[]'))
+              FROM cash_rows WHERE complete) AS "cashPerformance",
             ARRAY(SELECT DISTINCT date::text FROM journal_entries
               WHERE user_id=$1 AND is_rest_day AND date >= $2::date AND date < $2::date + interval '1 month') AS "restDays",
             (SELECT count(*)::int FROM exits) AS "tradingDays",

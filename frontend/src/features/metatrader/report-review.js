@@ -40,7 +40,7 @@ export function makeReportReview({ el, changed }) {
   function show(reviews) {
     results = reviews;
     const ready = results.filter(x => !x.error);
-    status.textContent = ready.length ? 'Review the account and time offset before saving.' : 'No reports are ready to import. Remove failed files or select them again to retry.';
+    status.textContent = ready.length ? 'Review the account and report times before saving.' : 'No reports are ready to import. Remove failed files or select them again to retry.';
     label.hidden = !ready.length;
     for (const item of reviews) {
       const row = el('div', undefined, 'mt-review-row');
@@ -56,7 +56,7 @@ export function makeReportReview({ el, changed }) {
       picker.append(new Option('Choose an offset', ''));
       for (let n = -840; n <= 840; n += 15) picker.append(new Option(offsetLabel(n), String(n)));
       const suggested = check.suggestedOffsetMinutes;
-      picker.value = validReportOffset(suggested) ? String(suggested) : '';
+      picker.value = time.hasEmbeddedOffset ? '0' : validReportOffset(suggested) ? String(suggested) : '';
       const control = el('label', undefined, 'mt-review-offset');
       control.append(document.createTextNode('Report server offset'), picker);
       const date = el('p', undefined, 'mt-note'); date.setAttribute('aria-live', 'polite');
@@ -68,7 +68,9 @@ export function makeReportReview({ el, changed }) {
         changed();
       }
       picker.addEventListener('change', apply);
-      row.append(control, date);
+      if (!time.hasEmbeddedOffset) row.append(control);
+      else row.append(el('small','Using the time offsets recorded in the CSV.','mt-note'));
+      row.append(date);
       list.append(row);
       apply();
     }

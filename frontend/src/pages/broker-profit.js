@@ -44,7 +44,7 @@ export function dashboardMonthCash(totals, closedCount) {
 
 export function brokerAmountRows(broker) {
   if (!broker) return [];
-  return [['profit','Reported profit'],['commission','Commission'],['swap','Swap'],['fee','Fee'],['tax','Tax']]
+  return [['netProfit','Net P&L'],['profit','Reported profit before charges'],['commission','Commission'],['swap','Swap'],['fee','Fee'],['tax','Tax']]
     .map(([key, label]) => [label,formatBrokerAmount(broker[key],broker.currency)])
     .filter(([, value]) => value !== null);
 }

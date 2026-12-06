@@ -95,6 +95,8 @@ export const calendar = {
     let dayVersion=0;
     const loadDay=(date,market)=>request('/api/calendar/day?'+new URLSearchParams({date,...(market?{view:'market'}:{})}),'GET');
 
+    const executionNumber = new Intl.NumberFormat(undefined,{maximumFractionDigits:8});
+    const executionValue = value => Number.isFinite(value) ? executionNumber.format(value) : 'Not recorded';
     function paintDay() {
       if (!activeDay) return;
       const date = new Date(activeDay+'T00:00:00Z');
@@ -114,27 +116,49 @@ export const calendar = {
       const journal=dayData??{trades:[],notes:[]};
       const closed=journal.trades.filter((trade)=>trade.closedOnDay ?? (trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay));
       const journalTime = dayData?.timezone ? new Intl.DateTimeFormat('en-IN',{timeZone:dayData.timezone,timeStyle:'short'}) : istTime;
+      const executionTime = new Intl.DateTimeFormat(undefined,{timeZone:dayData?.timezone ?? zone,dateStyle:'medium',timeStyle:'medium'});
       const cash=calendarCash(closed.map(trade=>calendarTradeCash(trade.brokerDetails,trade.manualCash)),closed.length);
       const breaks=closed.reduce((total,trade)=>total+(trade.breaks??0),0);
       if(dayData&&activeDay<=data.today) panel.append(node('strong',cash.text,'calendar-day-net '+(cash.state>0?'is-win':cash.state<0?'is-loss':'')),
         node('small',cash.note,'dash-muted'),
         node('p',closed.length+' closed · '+breaks+' rule '+(breaks===1?'break':'breaks')));
       const trades=node('div','','calendar-day-list');
-      panel.append(trades);
-      for (const trade of journal.trades) {
-        const closedHere=closed.includes(trade);
+      if (closed.length) panel.append(node('h3','Closed trades'),trades);
+      for (const trade of closed) {
         const action=node('a','','n-in calendar-day-trade');
         action.href='/history?'+new URLSearchParams({tradeId:trade.id});
-        const amount=calendarCash([closedHere?calendarTradeCash(trade.brokerDetails,trade.manualCash):null],1);
-        action.append(node('small',journalTime.format(new Date(closedHere?trade.closedAt:trade.openedAt))),
-          node('span',trade.symbol),node('strong',closedHere?amount.text:'Opened',amount.state>0?'is-win':amount.state<0?'is-loss':''));
-        if(closedHere && amount.partial) action.append(node('small',amount.note));
-        else if(closedHere && amount.text==='—') action.append(node('small',Number.isFinite(trade.result)
+        const amount=calendarCash([calendarTradeCash(trade.brokerDetails,trade.manualCash)],1);
+        action.append(node('small',journalTime.format(new Date(trade.closedAt))),
+          node('span',trade.symbol),node('strong',amount.text,amount.state>0?'is-win':amount.state<0?'is-loss':''));
+        {
+          const detail=node('div','','calendar-trade-execution');
+          detail.append(
+            node('small',(trade.side==='long'?'Buy':trade.side==='short'?'Sell':'Side not recorded')+
+              ' · '+(Number.isFinite(trade.qty)?executionValue(trade.qty)+' lots':'Size not recorded')),
+            node('small','Entry: '+executionValue(trade.entry)+' · Exit: '+executionValue(trade.exit)),
+            node('small','Opened: '+(trade.openedAt?executionTime.format(new Date(trade.openedAt)):'Not recorded')),
+            node('small','Closed: '+executionTime.format(new Date(trade.closedAt))));
+          action.append(detail);
+        }
+        if(amount.partial) action.append(node('small',amount.note));
+        else if(amount.text==='—') action.append(node('small',Number.isFinite(trade.result)
           ? tradeResultLabel(trade)+' · cash not recorded' : 'Cash not recorded'));
         trades.append(action);
       }
-      paginate(trades,'Daily trades');
-      if (dayData&&!journal.trades.length && activeDay<=data.today) panel.append(node('p','No trades recorded for this day.','ws-empty'));
+      if (closed.length) paginate(trades,'Daily trades');
+      if (dayData && !closed.length && activeDay<=data.today) panel.append(node('p','No trades closed this day.','ws-empty'));
+      const openedOnly=journal.trades.filter(trade=>!closed.includes(trade));
+      if (openedOnly.length) {
+        const entries=node('div','','calendar-day-list');
+        panel.append(node('h3','Opened this day'),entries);
+        for(const trade of openedOnly) {
+          const link=node('a','','n-in calendar-day-trade');
+          link.href='/history?'+new URLSearchParams({tradeId:trade.id});
+          link.append(node('small',journalTime.format(new Date(trade.openedAt))),node('span',trade.symbol));
+          entries.append(link);
+        }
+        paginate(entries,'Daily openings');
+      }
       if (['live','published'].includes(marketHours?.status)) {
         for (const {exchange,opensAt,closesAt} of marketHours.data) {
           if (!opensAt||!closesAt) continue;
@@ -200,7 +224,7 @@ export const calendar = {
       }
     }
     const paintCalendar=bindTradingCalendar(page,{
-      loadCalendar,
+      loadCalendar,signal,
       loadCalendarMonth:(month)=>request('/api/calendar/month?'+new URLSearchParams({month,includeNews:'1'}),'GET'),
       loadCalendarDay:loadDay,
       onDaySelected:selectDay,

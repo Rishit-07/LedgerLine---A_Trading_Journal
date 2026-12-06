@@ -48,7 +48,7 @@ export function bindMetaTrader(root,request){
   function importCard(){
     const card=el('section',undefined,'n-out mt-broker-card'),meter=el('p',undefined,'mt-meter');
     card.append(el('h3','Import reports (no connection needed)'));
-    card.append(el('p','Save a closed-trade history report from MT5 or MT4 as HTML or CSV. Select up to 5 reports. Closed trades without a usable stop are saved with R unavailable.'));
+    card.append(el('p','Upload an MT5 or MT4 Positions report (HTML or CSV), or an MT5 deals CSV with Account, Deal ID and Position ID. Include opening and closing deals. Select up to 5 reports.'));
     const bar=el('span',undefined,'mt-broker-bar'),fill=el('i');
     bar.setAttribute('aria-hidden','true');
     bar.append(fill);card.append(meter,bar);
