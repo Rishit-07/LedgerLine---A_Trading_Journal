@@ -43,13 +43,9 @@
 .dark .ed-landing .letter-cover { --letter-bg:#101621;--letter-ink:#f3f6ff;--letter-brand:#a7c3ff; }
 body:has(.letter-cover:not([hidden])) > .ck { z-index:100; }
 
-/* Same second-L aperture as the classic homepage, with the existing app icon. */
-.letter-site-logo {
-  position:absolute;left:50%;top:var(--letter-logo-baseline,34%);
-  display:block;width:clamp(38px,5.3vw,76px);height:auto;
-  transform:translate(-50%,calc(-100% - clamp(13px,2.5vw,32px)));
-  pointer-events:none;
-}
+/* The animated wordmark is the only branding visible during the reveal.
+   Restore the regular header logo as soon as the intro releases the page. */
+#landing:has(> .letter-cover:not([hidden])) :is(.lp-logo, .ed-brand) { visibility:hidden; }
 
 /* The intro moves the whole stage. Do not add the notebook's separate
    sticky offset until the aperture hands the page back to native scroll. */

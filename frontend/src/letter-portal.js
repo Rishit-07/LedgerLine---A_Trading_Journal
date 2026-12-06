@@ -31,7 +31,6 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
       <path d="M-88 9C-104-13-70-24-79-46S-42-65-31-83 0-96 16-87 33-102 52-81 58-55 82-52 97-34 89-22 111 1 103 24 72 34 81 57 57 73 39 68 25 100-5 87-45 101-55 75-92 67-82 45-113 31-88 9Z"/>
       <path d="M-111-38c-8-7-17 0-14 7s13 7 14-7ZM94 72c-6-8-17 4-13 11s17 0 13-11ZM46-110c-2-10-13-9-16-2s12 12 16 2Z"/>
     </g>` : '';
-  const logoMarkup = editorial ? '<img class="letter-site-logo" src="/ledgerline-icon.svg" width="100" height="100" alt="" fetchpriority="high">' : '';
   cover.innerHTML = `
     <svg class="letter-film" aria-hidden="true" focusable="false">
       <defs>
@@ -51,7 +50,6 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
         </g>
       </g>
     </svg>
-    ${logoMarkup}
     <div class="letter-cover-ui">
       <div class="letter-cover-actions">
         <button type="button" class="btn btn-secondary" data-letter-theme>Dark mode</button>
@@ -74,7 +72,6 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   const rest = svg.querySelector('.letter-word-rest');
   const revealGlyph = svg.querySelector('.letter-reveal-glyph');
   const ui = cover.querySelector('.letter-cover-ui');
-  const logo = cover.querySelector('.letter-site-logo');
   const skip = cover.querySelector('.letter-skip');
   cover.querySelector('[data-letter-theme]').addEventListener('click', toggleTheme);
   const coveredElements = [
@@ -160,10 +157,6 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     revealGlyph.style.opacity = 1 - opening;
     const restOpacity = 1 - smooth((progress - .11) / .37);
     rest.style.opacity = restOpacity;
-    if (logo) {
-      logo.style.setProperty('--letter-logo-baseline', (initialY - 45 * fit) + 'px');
-      logo.style.opacity = restOpacity;
-    }
     svg.style.opacity = 1 - smooth((progress - .91) / .085);
     ui.style.setProperty('--letter-cue-opacity', 1 - smooth(progress / .42));
   }
