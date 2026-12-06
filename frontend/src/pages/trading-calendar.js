@@ -1,4 +1,4 @@
-import { calendarCash, calendarTradeCash } from './calendar-cash.js';
+import { calendarCash, calendarMonthlyPerformance, calendarTradeCash } from './calendar-cash.js';
 import {fileAction,startedDownload} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
 const india = 'Asia/Kolkata';
@@ -67,37 +67,14 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     if (exportMonth) exportMonth.disabled = !summary;
     const metricsContainer = one('[data-calendar-metrics]');
     const workspaceMetrics = metricsContainer.hasAttribute('data-workspace-calendar-metrics');
-    const allCash = (summary?.days ?? []).flatMap(day => day.cash ?? []);
-    const monthCash = calendarCash(allCash, summary?.tradeCount);
-    const covered = allCash.reduce((n, row) => n + row.count, 0);
     const countBreaks = (summary?.days ?? []).reduce((total,day)=>total+((day.checks??0)-(day.kept??0)),0);
-    const performance = summary?.cashPerformance;
-    const money = key => calendarCash((performance?.amounts ?? []).flatMap(row =>
-      Number.isFinite(row[key]) ? [{currency:row.currency,count:1,gross:row[key],net:row[key],complete:true}] : []),0).text;
-    const scoredNote = performance && performance.scored < summary.tradeCount
-      ? 'Net cash recorded for '+performance.scored+' of '+summary.tradeCount+' closed trades.' : 'Based on recorded net cash.';
-    const metrics = workspaceMetrics ? [
-      ['Monthly P&L',monthCash.text,resultClass(monthCash.state),monthCash.note],['Closed-trade days',summary?.tradingDays ?? '—'],
-      ['Closed trades',summary?.tradeCount ?? '—'],
-      ['Winning trades',performance?.scored ? performance.wins : '—'],
-      ['Losing trades',performance?.scored ? performance.losses : '—'],
-      ['Win rate (net cash)',percent(performance?.winRate),'',scoredNote],
-      ['Average win',money('averageWin'),'is-win'],
-      ['Average loss',money('averageLoss'),'is-loss'],
-      ['Largest win',money('largestWin'),'is-win'],
-      ['Largest loss',money('largestLoss'),'is-loss'],
-      ['Cash coverage',summary?.tradeCount ? covered+' of '+summary.tradeCount : '—'],
-      ['Most traded asset',summary?.mostTraded ?? '—'],
-      ['Rule breaks',summary?countBreaks:'—',countBreaks?'is-loss':''],
-      ['News window',summary?.newsWindow?.samples ? result(summary.newsWindow.average)+' avg' : '—',resultClass(summary?.newsWindow?.average)],
-    ] : [
-      ['Closed trades', summary?.tradeCount ?? '—'],
-      ['Closed-trade days', summary?.tradingDays ?? '—'],
-      ['Cash coverage', summary?.tradeCount ? covered+' of '+summary.tradeCount : '—'],
-      ['Most traded asset', summary?.mostTraded ?? '—'],
-      ['Win rate (R)', percent(summary?.winRate)],
-      ['Month cash P&L', monthCash.text, resultClass(monthCash.state), monthCash.note],
-    ];
+    const metrics = calendarMonthlyPerformance(summary);
+    if (workspaceMetrics) {
+      metrics.push(['Rule breaks',summary?countBreaks:'—',countBreaks?'is-loss':''],
+        ['News window',summary?.newsWindow?.samples ? result(summary.newsWindow.average)+' avg' : '—',resultClass(summary?.newsWindow?.average)]);
+    } else {
+      metrics.push(['Win rate (R)',percent(summary?.winRate)]);
+    }
     metricsContainer.replaceChildren(...metrics.map(([label, value, state, note]) => {
       const tile = element('div', '', workspaceMetrics?'n-out ws-stat ws-metric':'dash-month-metric');
       tile.append(element('span', label), element('strong', value, state));

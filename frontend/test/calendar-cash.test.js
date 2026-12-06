@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calendarCash, calendarTradeCash } from '../src/pages/calendar-cash.js';
+import { calendarCash, calendarMonthlyPerformance, calendarTradeCash } from '../src/pages/calendar-cash.js';
 
 test('Calendar cash uses broker numbers, including signed charges, not R', () => {
   const a=calendarTradeCash({currency:'USD',profit:-1285,commission:-6.97,swap:0});
@@ -30,4 +30,25 @@ test('manual net cash combines with complete broker cash but stays separate from
   assert.match(differentBasis.text,/\$12\.00 before charges/);
   assert.match(differentBasis.note,/not added together/);
   assert.equal(differentBasis.state,null);
+});
+
+test('the shared monthly calendar tiles use net P&L and distinguish unknown outcomes from zero', () => {
+  const tiles = summary => Object.fromEntries(calendarMonthlyPerformance(summary).map(([name,value]) => [name,value]));
+  const november = tiles({tradeCount:4,tradingDays:2,mostTraded:'EURUSD',
+    days:[{cash:[{currency:'USD',count:3,gross:105,net:94.25,complete:true}]}],
+    cashPerformance:{scored:3,wins:2,losses:0,flat:1,winRate:200/3,
+      amounts:[{currency:'USD',averageWin:47.125,averageLoss:null,largestWin:64.25,largestLoss:null}]}});
+  assert.equal(november['Monthly P&L'],'$94.25');
+  assert.equal(november['Closed trades'],4);
+  assert.equal(november['Winning trades'],2);
+  assert.equal(november['Losing trades'],0);
+  assert.equal(november['Win rate (net cash)'],'66.67%');
+  assert.equal(november['Cash coverage'],'3 of 4');
+  assert.equal(november['Average win'],'$47.13');
+  assert.equal(november['Largest win'],'$64.25');
+  assert.equal(november['Largest loss'],'—');
+  const december = tiles({tradeCount:0,days:[],cashPerformance:{scored:0,wins:0,losses:0,winRate:null,amounts:[]}});
+  assert.equal(december['Closed trades'],0);
+  assert.equal(december['Monthly P&L'],'—');
+  assert.equal(december['Win rate (net cash)'],'—');
 });
