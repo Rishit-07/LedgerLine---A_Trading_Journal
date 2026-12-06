@@ -43,6 +43,16 @@ test('MT5 deal CSV matches reordered columns, partial fills, signed charges, clo
   assert.equal(t.brokerDetails.mt5Deals[1].comment,'scale "in"');
   assert.deepEqual([short.side,short.brokerDetails.netProfit,flat.brokerDetails.netProfit],['short',-10,0]);
 });
+test('automatic MT5 deal CSV time applies the broker clock per date and honors embedded offsets', () => {
+  const close = text => parseReport(text,'auto').trades.find(t => t.ref === 'mt:570789:777').closedAt.toISOString();
+  assert.equal(close(csv),'2026-11-30T23:10:00.000Z');
+  const summer = csv.replaceAll('2026.11.', '2026.07.').replaceAll('2026.12.01','2026.07.31');
+  assert.equal(close(summer),'2026-07-30T22:10:00.000Z');
+  const stamped = zone => csv.replaceAll(/(\d{2}:\d{2}:\d{2})(?=;)/g, '$1'+zone);
+  assert.equal(close(stamped('Z')),'2026-12-01T01:10:00.000Z');
+  assert.equal(close(stamped('+03:00')),'2026-11-30T22:10:00.000Z');
+  assert.match(parseReport(csv.replace('01:10:00;sell','01:10:00Z;sell'),'auto').error,/mixes timestamps/);
+});
 test('reject incomplete identity, conflicting deal IDs, invalid dates and oversold or reversing positions', () => {
   assert.match(parsed(csv.replace('Position ID','No Position')).error,/Position ID/);
   assert.match(parsed(csv.replace('570789;97;;in;801',';97;;in;801')).error,/account number/);
@@ -98,11 +108,13 @@ test('MT5 CSV through HTTP persists and deduplicates positions, and flows into H
   };
   const mtPath='/api/metatrader';
   const review=await call(mtPath,{action:'import_check',text:csv});
+  assert.equal(review.status,200,JSON.stringify(review));
   assert.equal(review.out.newTrades,3);
+  assert.equal(review.out.lastTradeAt,'2026-11-30T23:10:00.000Z');
   assert.equal(review.out.account.login,'570789');
   const preview=await call(mtPath,{action:'preview',text:csv,offsetMinutes:120,summaryOnly:true});
   assert.equal(preview.out.lastTradeAt,'2026-11-30T23:10:00.000Z');
-  const upload={action:'import',confirmOwnership:true,text:csv,offsetMinutes:120,filename:'MT5.csv'};
+  const upload={action:'import',confirmOwnership:true,text:csv,filename:'MT5.csv'};
   const simultaneous=await Promise.all([call(mtPath,upload),call(mtPath,upload)]);
   assert.deepEqual(simultaneous.map(x=>x.status),[200,200],JSON.stringify(simultaneous));
   assert.deepEqual(simultaneous.map(x=>x.out.imported).sort(),[0,3]);

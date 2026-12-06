@@ -75,7 +75,8 @@ export function dealTime(text, offset) {
     if (+raw.slice(2) > 59 || mins > 840) return null;
     offset = zone.toUpperCase() === 'Z' ? 0 : (zone[0] === '-' ? -1 : 1) * mins;
   }
-  return new Date(d.getTime() - offset * 60_000);
+  const minutes = typeof offset === 'function' ? offset(d) : offset;
+  return new Date(d.getTime() - minutes * 60_000);
 }
 
 // A bounded decimal sum avoids turning a break-even trade into a tiny win/loss.
