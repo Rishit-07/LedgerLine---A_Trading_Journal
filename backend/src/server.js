@@ -273,6 +273,7 @@ const routes = new Map([
   ['/api/mfa/enable', { methods: ['POST'], handler: (request, response) => twoStep.enable(request, response) }],
   ['/api/mfa/verify', { methods: ['POST'], handler: (request, response) => twoStep.verify(request, response) }],
   ['/api/mfa/disable', { methods: ['POST'], handler: (request, response) => twoStep.disable(request, response) }],
+  ['/api/account/clear-trades', { methods: ['POST'], handler: (request, response) => accountData.clearTrades(request, response) }],
   ['/api/account/export', { methods: ['GET'], handler: (request, response) => accountData.export(request, response) }],
   ['/api/mentorship', { methods: ['GET', 'POST'], handler: mentorship.handler }],
   ['/api/ledger-bot', { methods: ['GET', 'PUT'], handler: createLedgerBotApi(pool, { authenticate: authenticateRequest }) }],

@@ -89,6 +89,26 @@ export async function deleteAccount(pool, uid) {
   }
 }
 
+/** Start fresh: remove this account's trades (their journal notes and rule checks go with them) and the MetaTrader import records,
+    and switch off live-sync connections so nothing old flows back in. The account, profile and settings stay. */
+export async function clearTradeHistory(pool, uid) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SET LOCAL statement_timeout = '60s'");
+    const has = async (name) => (await client.query('SELECT to_regclass($1) AS t', [name])).rows[0].t !== null;
+    const count = async (sql) => (await client.query(sql, [uid])).rowCount;
+    if (await has('mt_imported')) await client.query('DELETE FROM mt_imported WHERE user_id=$1', [uid]);
+    const removed = await count('DELETE FROM trades WHERE user_id=$1');
+    if (await has('import_batches')) await client.query('DELETE FROM import_batches WHERE user_id=$1', [uid]);
+    if (await has('broker_accounts')) await client.query('DELETE FROM broker_accounts WHERE user_id=$1', [uid]);
+    if (await has('mt_links')) await client.query('UPDATE mt_links SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL', [uid]);
+    await client.query('COMMIT');
+    return removed;
+  } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+  finally { client.release(); }
+}
+
 export function createAccountDataApi(pool, authenticate, firebaseAuth) {
   return {
     async export(request, response) {
@@ -102,6 +122,15 @@ export function createAccountDataApi(pool, authenticate, firebaseAuth) {
         console.error('Could not export an account.');
         send(response, 503, { error: 'Your data export is unavailable. Try again in a moment.' });
       }
+    },
+    async clearTrades(request, response) {
+      const claims = await authenticate(request, response);
+      if (!claims) return;
+      const { data, error } = await readJson(request, 1024);
+      if (error) return send(response, error, { error: 'Send the confirmation as JSON.' });
+      if (data?.confirm !== 'DELETE MY TRADES') return send(response, 400, { error: 'Type DELETE MY TRADES to confirm.' });
+      try { send(response, 200, { cleared: true, removed: await clearTradeHistory(pool, claims.uid) }); }
+      catch { console.error('Could not clear a trade history.'); send(response, 503, { error: 'We could not clear your trade history. Nothing was removed. Try again in a moment.' }); }
     },
     async remove(request, response) {
       const claims = await authenticate(request, response);

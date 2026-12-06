@@ -116,7 +116,7 @@ export function settingsMarkup(notifications) {
     <div class="account-panel-divider"><h3>Export your data</h3><div class="account-action-list">
       ${accountAction({ title:'Download my data', detail:'Get a copy of the records LedgerLine holds about you.', icon:'download', attrs:'data-export-data' })}
       ${accountAction({ title:'Export trades as CSV', detail:'Open your trade history export.', icon:'download', href:'/history#export' })}
-    </div></div><div class="account-panel-divider"><h3>Delete your account</h3><p>Deleting removes your journal, settings, and community activity and cannot be undone.</p><button type="button" class="btn btn-danger" data-delete-account>Delete my account…</button></div><p data-data-status role="status"></p>`)}
+    </div></div><div class="account-panel-divider"><h3>Start your trade history over</h3><p>Removes every trade and the journal notes attached to them, and disconnects MetaTrader live sync, so you can import again from a clean start. Your account and settings stay.</p><button type="button" class="btn btn-danger" data-clear-trades>Clear my trade history…</button></div><div class="account-panel-divider"><h3>Delete your account</h3><p>Deleting removes your journal, settings, and community activity and cannot be undone.</p><button type="button" class="btn btn-danger" data-delete-account>Delete my account…</button></div><p data-data-status role="status"></p>`)}
     ${panel('portfolio','Portfolio',`<form class="ws-form" data-portfolio-settings>${portfolioVisibilityMarkup}<button class="btn btn-primary" disabled>Save portfolio settings</button><p role="status"></p></form><div class="account-actions"><a data-own-portfolio href="/portfolio">Open my portfolio</a></div>`)}
     ${panel('billing','Subscriptions','<p>See your current plan, access dates, monthly usage and invoices. Payment is in crypto.</p><a class="btn btn-primary" href="/subscriptions">Open subscriptions</a>')}
     </div>${editProfileDialog()}</div>`;
@@ -274,6 +274,32 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
       link.click();URL.revokeObjectURL(link.href);dataStatus.textContent='Your data was downloaded.';
     }catch(error){dataStatus.textContent=error.message;}
     finally{button.removeAttribute('aria-disabled');button.classList.remove('is-loading');}
+  };
+  page.querySelector('[data-clear-trades]').onclick=()=>{
+    const phrase='DELETE MY TRADES',dialog=document.createElement('dialog');
+    dialog.className='n-out dash-dialog';dialog.setAttribute('aria-label','Clear trade history');
+    dialog.innerHTML='<h2>Clear your trade history?</h2><p>This permanently removes all your trades and their journal notes, and disconnects MetaTrader live sync. It cannot be undone.</p><ol><li>Download a copy of your data first.</li><li>Type <strong>'+phrase+'</strong> below.</li></ol><form class="ws-form"><button class="btn btn-secondary" type="button" data-backup>Download my data</button><label>Confirmation<input name="confirm" autocomplete="off" required></label><p role="status"></p><div class="ws-actions"><button class="btn btn-secondary" type="button" data-cancel>Cancel</button><button class="btn btn-danger" type="submit" disabled>Clear trade history</button></div></form>';
+    const form=dialog.querySelector('form'),status=dialog.querySelector('[role=status]'),go=form.querySelector('[type=submit]'),backup=form.querySelector('[data-backup]');
+    let saved=false;
+    const sync=()=>{go.disabled=!(saved&&form.elements.confirm.value.trim()===phrase);};
+    form.elements.confirm.addEventListener('input',sync);
+    backup.onclick=async()=>{
+      backup.disabled=true;status.textContent='';
+      try{
+        const data=await request('/api/account/export','GET');
+        const link=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),download:'ledgerline-export.json'});
+        link.click();URL.revokeObjectURL(link.href);saved=true;status.textContent='Your data was downloaded.';sync();
+      }catch(error){status.textContent=error.message;}
+      finally{backup.disabled=false;}
+    };
+    dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
+    dialog.addEventListener('close',()=>dialog.remove());
+    form.onsubmit=async event=>{
+      event.preventDefault();go.disabled=true;
+      try{await request('/api/account/clear-trades','POST',{confirm:form.elements.confirm.value.trim()});dialog.close();dataStatus.textContent='Your trade history was cleared. You can import again.';}
+      catch(error){status.textContent=error.message;sync();}
+    };
+    page.append(dialog);dialog.showModal();
   };
   page.querySelector('[data-delete-account]').onclick=()=>{
     const dialog=document.createElement('dialog');
