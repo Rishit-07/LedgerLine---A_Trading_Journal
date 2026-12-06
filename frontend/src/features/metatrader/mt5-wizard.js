@@ -10,7 +10,7 @@ const pairFields = {
 };
 
 function numberedStep(number, title, ...body) {
-  const item = node('li', '', 'mt-step');
+  const item = node('li', '', 'mt-broker-step');
   const numberBadge = node('span', String(number), 'mt-n n-in');
   numberBadge.setAttribute('aria-hidden', 'true');
   const content = node('div');
@@ -23,8 +23,8 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   let pairing, links = [], available = true, busy = false, expiryTimer, hintTimer, opened = false;
   let message = '';
   const heading = node('h3', 'Connect MT5');
-  const section = node('section', '', 'n-out mt-card mt-wizard');
-  const steps = node('ol', '', 'mt-steps');
+  const section = node('section', '', 'n-out mt-broker-card mt-wizard');
+  const steps = node('ol', '', 'mt-broker-steps');
   steps.id = 'mt5-pairing-steps';
   steps.hidden = true;
   const connect = button('Connect MT5', () => {

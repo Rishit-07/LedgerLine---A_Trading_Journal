@@ -2,7 +2,7 @@ import './panel.css';
 import { createFileUpload } from '../../components/file-upload.js';
 import { createTradeProgress } from './progress.js';
 import { createMt5Wizard } from './mt5-wizard.js';
-import { readMetaTraderReport } from './report-file.js';
+import { importMetaTraderReports, MAX_REPORT_BYTES, MAX_REPORT_FILES } from './report-batch.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,cls,onclick)=>{const b=el('button',text,'btn '+cls);b.type='button';b.onclick=onclick;return b;};
@@ -14,7 +14,7 @@ export function bindMetaTrader(root,request){
   let state=null,secret='', mutation=0, saving=0, reportBusy=false;
   const reportMotion=createTradeProgress(), liveMotion=createTradeProgress();
   const seenLive=new Set();
-  let liveStatusMount, liveStatusSignature='', liveUpdate=0, liveRolling=false;
+  let liveStatusMount, reportUI, liveStatusSignature='', liveUpdate=0, liveRolling=false;
   const apiUrl=location.origin+'/api/metatrader/ingest';
   const wizard=createMt5Wizard({
     async requestCode() {
@@ -43,55 +43,94 @@ export function bindMetaTrader(root,request){
   const note=(p,text)=>{p.textContent=text;};
 
   function importCard(){
-    const card=el('section',undefined,'n-out mt-card'),meter=el('p',undefined,'mt-meter');
-    card.append(el('h3','Import a report'));
-    card.append(el('p','In MetaTrader open History (MT5) or Account History (MT4), right-click, choose a report, and save it as HTML or CSV. Trades need a stop loss so R can be worked out.'));
+    const card=el('section',undefined,'n-out mt-broker-card'),meter=el('p',undefined,'mt-meter');
+    card.append(el('h3','Import reports'));
+    card.append(el('p','In MetaTrader open History (MT5) or Account History (MT4), right-click, choose a report, and save it as HTML or CSV. Trades need a stop loss so R can be worked out. Select up to 5 reports from the same broker time zone.'));
     const zone=el('select');zone.className='n-in';zone.setAttribute('aria-label','Platform time zone');
     const offsets=[];for(let h=-12;h<=14;h++)offsets.push(h*60);for(const m of [210,270,330,345,570])offsets.push(m);offsets.sort((a,b)=>a-b);
     for(const m of offsets){const sign=m<0?'−':'+',abs=Math.abs(m),o=el('option',m===0?'UTC (times are already UTC)':`UTC${sign}${Math.floor(abs/60)}${abs%60?':'+String(abs%60).padStart(2,'0'):''}`);o.value=String(m);if(m===0)o.selected=true;zone.append(o);}
     const zoneLabel=el('label',undefined,'mt-zone');zoneLabel.append(el('span','Your broker’s time zone'),zone,el('small','Reports show your broker’s server time, which is often UTC+2 (UTC+3 in summer). Pick it so your trades land on the right hours and days. If you do not know, the clock in MetaTrader’s Market Watch shows it, or ask your broker.'));
-    if(state.limit!==null){
-      meter.textContent=`${state.used} of ${state.limit} free imports used this month`;
-      const bar=el('span',undefined,'mt-bar'),fill=el('i');fill.style.width=Math.min(100,state.used/state.limit*100)+'%';bar.append(fill);card.append(meter,bar);
-    }else card.append(el('p','No monthly limit on your plan.','mt-meter'));
-    const file=el('input');file.type='file';file.accept='.html,.htm,.csv,.txt';file.setAttribute('aria-label','MetaTrader report file');
-    const uploader=createFileUpload({input:file,label:'MetaTrader report file',accept:'.html,.htm,.csv,.txt',maxSize:1_500_000,maxFiles:1});
+    const bar=el('span',undefined,'mt-broker-bar'),fill=el('i');
+    bar.setAttribute('aria-hidden','true');
+    bar.append(fill);card.append(meter,bar);
+    const file=el('input');file.type='file';file.setAttribute('aria-label','MetaTrader report files');
+    let selected=[];
+    const uploader=createFileUpload({
+      input:file,label:'MetaTrader report files',accept:'.html,.htm,.csv,.txt',
+      maxSize:MAX_REPORT_BYTES,maxFiles:MAX_REPORT_FILES,multiple:true,
+      onFilesChange(files){ selected=files; },
+    });
     const out=el('p',undefined,'mt-result');out.setAttribute('role','status');
-    const go=btn('Import report','btn-primary',async()=>{
+    const details=el('div');
+    const go=btn('Import reports','btn-primary',async()=>{
       if(reportBusy)return;
-      if(!file.files[0]){note(out,'Choose a report file first.');return;}
-      if(file.files[0].size>1_500_000){note(out,'That file is too large. Export a shorter date range.');return;}
-      go.classList.add('is-loading');go.disabled=true;note(out,'');
+      if(!selected.length){note(out,'Choose one or more report files first.');return;}
+      const files=[...selected],offset=Number(zone.value),completed=[];
+      go.classList.add('is-loading');go.disabled=true;zone.disabled=true;uploader.root.inert=true;
+      note(out,'');details.replaceChildren();
       mutation++;saving++;reportBusy=true;
       reportMotion.reset();
-      reportMotion.setStatus('Reading your MetaTrader report', 'busy');
       try{
-        const r=await request('/api/metatrader','POST',{action:'import',text:await readMetaTraderReport(file.files[0]),offsetMinutes:Number(zone.value)});
-        state=r;paint();
-        const done=host.querySelector('.mt-result');
-        done.textContent=`${r.imported} imported, ${r.duplicates} already in your journal, ${r.skippedCount} skipped.`+(r.limited?` ${r.limited} more are waiting on Pro.`:'');
-        if(r.skipped?.length){const list=el('ul',undefined,'mt-skips');for(const s of r.skipped.slice(0,5))list.append(el('li',s.reason));done.append(list);}
-        if(r.limited)done.after(upgrade('Your free limit is reached. Pro removes it.'));
-        if(r.imported>0 && r.recentTrades?.length){
-          reportMotion.setStatus('Adding closed trades to your journal', 'busy');
-          await reportMotion.addRows(r.recentTrades);
+        const results=await importMetaTraderReports(files,offset,async body=>{
+          const result=await request('/api/metatrader','POST',body);
+          state=result;
+          renderImportUsage();
+          return result;
+        },(current,total)=>reportMotion.setStatus('Reading report '+current+' of '+total,'busy'));
+        const totals={imported:0,duplicates:0,skippedCount:0,limited:0,failed:0};
+        const recent=[],list=el('ul',undefined,'mt-import-results');
+        for(const {file,result,error} of results){
+          const row=el('li');
+          row.append(el('strong',file.name));
+          if(error){ totals.failed++;row.append(el('p',error)); }
+          else {
+            for(const key of ['imported','duplicates','skippedCount','limited']) totals[key]+=result[key]||0;
+            row.append(el('p',result.imported+' imported, '+result.duplicates+' already in your journal, '+result.skippedCount+' skipped.'+
+              (result.limited?' '+result.limited+' not imported due to your monthly limit.':'')));
+            if(result.skipped?.length){
+              const skipped=el('ul',undefined,'mt-skips');
+              for(const entry of result.skipped.slice(0,5))skipped.append(el('li',entry.reason));
+              row.append(skipped);
+            }
+            if(!result.limited)completed.push(file);
+            if(result.recentTrades?.length)recent.push(...result.recentTrades);
+          }
+          list.append(row);
         }
-        if(host.isConnected) reportMotion.setStatus(r.imported>0?'Import complete':'No new trades imported',r.imported>0?'done':'idle');
-      }catch(e){reportMotion.reset();note(out,e.message);go.classList.remove('is-loading');go.disabled=false;}
-      finally{
-        saving--;reportBusy=false;
-        const button=host.querySelector('[data-mt-import]');
-        if(button)button.disabled=false;
+        note(out,totals.imported+' trades imported across '+files.length+(files.length===1?' file.':' files.')+
+          (totals.failed?' '+totals.failed+(totals.failed===1?' file failed':' files failed')+' and can be retried.':'')+
+          (totals.limited?' '+totals.limited+' trades were over your monthly limit.':''));
+        details.append(list);
+        if(totals.limited)details.append(upgrade('Your free limit is reached. Pro removes it.'));
+        uploader.removeFiles(completed);
+        if(recent.length){
+          reportMotion.setStatus('Showing newly imported trades','busy');
+          await reportMotion.addRows(recent);
+        }
+        if(host.isConnected)reportMotion.setStatus(totals.imported?'Import complete':'No new trades imported',totals.imported?'done':'idle');
+      }finally{
+        saving--;reportBusy=false;go.disabled=false;zone.disabled=false;uploader.root.inert=false;
+        go.classList.remove('is-loading');
         poll();
       }
     });
-    go.dataset.mtImport='';go.disabled=reportBusy;
-    card.append(zoneLabel,uploader.root,go,reportMotion.element,out);return card;
+    go.dataset.mtImport='';
+    card.append(zoneLabel,uploader.root,go,reportMotion.element,out,details);
+    return {card,meter,bar,fill};
   }
+  function renderImportUsage(){
+    if(!reportUI)return;
+    const {meter,bar,fill}=reportUI;
+    bar.hidden=state.limit===null;
+    meter.textContent=state.limit===null?'No monthly limit on your plan.':
+      state.used+' of '+state.limit+' free imports used this month';
+    fill.style.width=state.limit ? Math.min(100,state.used/state.limit*100)+'%' : '0%';
+  }
+
   const upgrade=(text)=>{const box=el('div',undefined,'mt-lock');const a=el('a','See plans','btn btn-primary');a.href='/subscriptions?from=reports';box.append(el('p',text),a);return box;};
 
   function guideCard(){
-    const guide=el('details',undefined,'n-out mt-card mt-guide');
+    const guide=el('details',undefined,'n-out mt-broker-card mt-guide');
     const support=el('summary','Watch the MT5 setup guide');
     const video=document.createElement('video');video.className='mt-video';video.controls=true;video.preload='none';video.poster='/metatrader/how-it-works.jpg?v=mt5-pairing';video.playsInline=true;
     video.setAttribute('aria-label','Illustrated MT5 setup guide, about 45 seconds, with on-screen captions');
@@ -104,10 +143,10 @@ export function bindMetaTrader(root,request){
   const SEEN_MS=10*60_000;
   const connected=(l)=>l.lastSeenAt&&Date.now()-new Date(l.lastSeenAt).getTime()<SEEN_MS;
   const copyButton=(label,text)=>{const b=btn(label,'btn-secondary',async()=>{try{await navigator.clipboard.writeText(text);b.textContent='Copied';}catch{b.textContent='Select and copy it';}setTimeout(()=>{b.textContent=label;},2000);});return b;};
-  const step=(n,title,...body)=>{const li=el('li',undefined,'mt-step');li.append(el('span',String(n),'mt-n n-in'));const box=el('div');box.append(el('h4',title),...body);li.append(box);return li;};
+  const step=(n,title,...body)=>{const li=el('li',undefined,'mt-broker-step');li.append(el('span',String(n),'mt-n n-in'));const box=el('div');box.append(el('h4',title),...body);li.append(box);return li;};
 
   function liveCard(){
-    const card=el('section',undefined,'n-out mt-card');
+    const card=el('section',undefined,'n-out mt-broker-card');
     if(!state.live){
       card.append(el('h3','Live sync'),upgrade('Live sync is included with an active Pro or Mentor plan.'));
       wizard.update([],false);
@@ -115,9 +154,12 @@ export function bindMetaTrader(root,request){
     }
     wizard.update(state.links,state.pairingAvailable===true);
     const manual=el('details',undefined,'mt-faq mt-manual');
-    manual.append(el('summary','Manual setup (MT4 or older MT5 bridge)'));
+    manual.append(
+      el('summary','Legacy setup: MT4 or older MT5 bridge'),
+      el('p','For a new MT5 connection, use Connect MT5 above instead.','mt-note'),
+    );
     const origin=new URL(apiUrl).origin;
-    const steps=el('ol',undefined,'mt-steps');
+    const steps=el('ol',undefined,'mt-broker-steps');
 
     const dl=el('div',undefined,'mt-actions');
     for(const [label,file] of [['Download MT5 script','LedgerlineBridge.mq5'],['Download MT4 script','LedgerlineBridge.mq4']]){const a=el('a',label,'btn btn-secondary');a.href='/metatrader/'+file;a.download=file;dl.append(a);}
@@ -212,11 +254,7 @@ export function bindMetaTrader(root,request){
       state=next;
       wizard.update(next.links,next.pairingAvailable===true);
       renderTerminals();applyLiveProgress(next,manual&&!fromWizard);
-      const meter=host.querySelector('.mt-meter'), fill=host.querySelector('.mt-bar i');
-      if(meter&&fill&&next.limit!==null){
-        meter.textContent=`${next.used} of ${next.limit} free imports used this month`;
-        fill.style.width=Math.min(100,next.used/next.limit*100)+'%';
-      }
+      renderImportUsage();
     }catch(e){
       if(manual&&version===mutation&&host.isConnected){
         if(fromWizard)throw e;
@@ -242,7 +280,9 @@ export function bindMetaTrader(root,request){
     liveStatusMount=undefined;
     const live=liveCard();
     const sections=state.live?[wizard.element,live]:[live];
-    host.replaceChildren(...sections,importCard(),guideCard());
+    reportUI??=importCard();
+    renderImportUsage();
+    host.replaceChildren(...sections,reportUI.card,guideCard());
     poll();
   }
   void load();

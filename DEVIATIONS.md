@@ -304,3 +304,5 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ## Read-only MT5 pairing wizard
 - Connect MT5 uses one compact three-step Settings card with a timed code and separate terminal and first-import checks. The previous manual setup is retained under a collapsed control. Report import is separate.
 - The new bridge is distributed as inspectable MQ5 source until a real MetaEditor build is verified. The video is a captioned illustration, not a desktop recording. MT5 mobile is not supported; plan gates are unchanged.
+
+- MetaTrader accepts up to five reports per selection with one broker time zone, shows results per file, and keeps failed or plan-limited files available for retry. The monthly trade limit and duplicate detection are unchanged. Setup steps no longer inherit the Streak timeline's connector decoration.

@@ -2,7 +2,7 @@
 
 Replaces the old Brokers panel in Settings. Two ways in.
 
-**Import a report** (every plan). The user saves a history report (MT5: History > Report, HTML or CSV; MT4: Account History > Save as Detailed Report) and uploads it. `backend/src/metatrader-parse.js` reads it. Free accounts can bring in `FREE_MT_IMPORTS_PER_MONTH` (25, in `billing-config.js`) new trades per calendar month (UTC); Pro and Mentor have no cap. Re-importing the same trades does nothing (keyed on account and ticket).
+**Import reports** (every plan). The user saves a history report (MT5: History > Report, HTML or CSV; MT4: Account History > Save as Detailed Report) and uploads it. Select up to five reports (1.5 MB each) from the same broker time zone. The app reads them one at a time and shows each result. Failed files or files with trades over the monthly limit stay selected for retry. `backend/src/metatrader-parse.js` reads each report. Free accounts can bring in `FREE_MT_IMPORTS_PER_MONTH` (25, in `billing-config.js`) new trades per calendar month (UTC); Pro and Mentor have no cap. Re-importing the same trades does nothing (keyed on account and ticket).
 
 **Live sync** (Pro and Mentor). In Settings > MetaTrader choose **Connect MT5** to pair a signed-in MT5 desktop terminal. The bridge uses a short-lived one-time code and saves the connection token automatically. Existing MT4 and MT5 manual-token connections continue to work; there is no need to reconnect them. MT4 still uses the legacy manual setup.
 

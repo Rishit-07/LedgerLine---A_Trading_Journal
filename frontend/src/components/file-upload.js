@@ -258,6 +258,14 @@ export function createFileUpload(options = {}) {
     if (item.preview) URL.revokeObjectURL(item.preview);
   }
 
+  function dispatchSelectionChange() {
+    // Drop and removal already update the internal list. Notify external
+    // listeners without making this uploader append its own files again.
+    syncingInput = true;
+    try { input.dispatchEvent(new Event('change', { bubbles: true })); }
+    finally { syncingInput = false; }
+  }
+
   function clear() {
     items.forEach(revokeItem);
     items = [];
@@ -267,21 +275,25 @@ export function createFileUpload(options = {}) {
     input.setCustomValidity('');
     render();
     onFilesChange?.([]);
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    dispatchSelectionChange();
   }
 
-  function removeItem(id) {
-    const target = items.find((i) => i.id === id);
-    if (target) revokeItem(target);
-    items = items.filter((i) => i.id !== id);
+  function removeItems(matches) {
+    items = items.filter(item => {
+      if (!matches(item)) return true;
+      revokeItem(item);
+      return false;
+    });
     errors = [];
     if (!items.length) input.value = '';
     syncNativeInput();
     input.setCustomValidity('');
     render();
     onFilesChange?.(items.map((i) => i.file));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    dispatchSelectionChange();
   }
+
+  function removeItem(id) { removeItems(item => item.id === id); }
 
   function addFiles(fileList) {
     const incoming = Array.from(fileList || []);
@@ -337,7 +349,7 @@ export function createFileUpload(options = {}) {
     e.preventDefault();
     dropzone.classList.remove('is-dragging');
     addFiles(e.dataTransfer?.files);
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    dispatchSelectionChange();
   });
 
   input.addEventListener('invalid', (e) => {
@@ -364,6 +376,10 @@ export function createFileUpload(options = {}) {
     root,
     input,
     clear,
+    removeFiles(files) {
+      const completed = new Set(files);
+      if (completed.size) removeItems(item => completed.has(item.file));
+    },
     setProgress(done, total) {
       if (!items.length) return;
       const pct = total > 0 ? Math.round((done / total) * 100) : 100;

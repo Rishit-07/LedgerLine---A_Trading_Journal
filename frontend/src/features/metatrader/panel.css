@@ -1,10 +1,10 @@
-.mt-card{padding:20px;margin:16px 0;display:grid;gap:12px}.mt-card h3,.mt-card h4,.mt-card p{margin:0}.mt-meter{font-weight:600}
-.mt-bar{display:block;height:8px;border-radius:8px;background:var(--track);overflow:hidden}.mt-bar i{display:block;height:100%;background:var(--acc);transition:width .5s ease}
-.mt-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.mt-steps{margin:0;padding-left:20px;display:grid;gap:6px}
+.mt-broker-card{padding:20px;margin:16px 0;display:grid;gap:12px}.mt-broker-card h3,.mt-broker-card h4,.mt-broker-card p{margin:0}.mt-meter{font-weight:600}
+.mt-broker-bar{display:block;height:8px;border-radius:8px;background:var(--track);overflow:hidden}.mt-broker-bar i{display:block;height:100%;background:var(--acc);transition:width .5s ease}
+.mt-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.mt-broker-steps{margin:0;padding-left:20px;display:grid;gap:6px}
 .mt-links{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mt-links li{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
 .mt-token{display:grid;gap:8px;justify-items:start}.mt-token code{word-break:break-all;padding:10px;border-radius:10px;background:var(--track);max-width:100%}
 .mt-lock{display:grid;gap:10px;justify-items:start;padding:14px;border-radius:14px;background:var(--track)}.mt-skips{margin:6px 0 0;padding-left:18px;opacity:.8}
-.mt-steps{list-style:none;padding:0;gap:14px}.mt-step{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start}.mt-step h4{margin:0 0 4px;font-size:16px}.mt-step p{margin:0 0 8px;color:var(--sub)}
+.mt-broker-steps{list-style:none;padding:0;gap:14px}.mt-broker-step{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start}.mt-broker-step h4{margin:0 0 4px;font-size:16px}.mt-broker-step p{margin:0 0 8px;color:var(--sub)}
 .mt-n{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;font:600 14px var(--font-mono);color:var(--acc)}
 .mt-code{padding:8px 10px;border-radius:10px;background:var(--track);word-break:break-all;font:500 13px var(--font-mono)}
 .mt-left{display:flex;gap:10px;align-items:center}.mt-left small{color:var(--sub)}
@@ -15,8 +15,8 @@
 .mt-zone small { color: var(--sub); line-height: 1.5; }
 
 .mt-video { width: 100%; border-radius: 18px; background: #000; aspect-ratio: 16 / 9; }
-.mt-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: 1rem; }
-.mt-two h4 { margin: 0 0 .25rem; } .mt-two p { margin: 0; color: var(--sub); line-height: 1.5; }
+.mt-broker-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+.mt-broker-two h4 { margin: 0 0 .25rem; } .mt-broker-two p { margin: 0; color: var(--sub); line-height: 1.5; }
 .mt-facts { margin: 1rem 0 0; padding-left: 1.2rem; display: grid; gap: .4rem; line-height: 1.5; }
 .mt-faq { margin-top: 1rem; } .mt-faq summary { cursor: pointer; font-weight: 800; }
 .mt-faq ul { padding-left: 1.2rem; display: grid; gap: .5rem; line-height: 1.5; }
@@ -30,12 +30,12 @@
   --mt-shadow: 0 2px 7px color-mix(in srgb, var(--sd) 50%, transparent);
 }
 #account-setting-metatrader,
-[data-mt] .mt-card.n-out {
+[data-mt] .mt-broker-card.n-out {
   border: 1px solid var(--mt-edge);
   box-shadow: var(--mt-shadow);
 }
-[data-mt] .mt-card.n-out { border-radius: 16px; }
-[data-mt] .mt-card .btn {
+[data-mt] .mt-broker-card.n-out { border-radius: 16px; }
+[data-mt] .mt-broker-card .btn {
   --btn-shadow: var(--mt-shadow);
   --btn-shadow-accent: var(--mt-shadow);
   --btn-shadow-accent-press: var(--mt-shadow);
@@ -57,7 +57,7 @@
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
-[data-mt] .mt-bar {
+[data-mt] .mt-broker-bar {
   background: color-mix(in srgb, var(--ink) 14%, var(--mt-surface));
 }
 [data-mt] .mt-chip.is-ok {
@@ -70,7 +70,7 @@
   @keyframes mt-in { from { opacity: .84; transform: translateY(3px); } }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-mt] .mt-bar i { transition: none; }
+  [data-mt] .mt-broker-bar i { transition: none; }
 }
 
 /* Clip the Cloud shader to a stationary circle; only its interior flows. */
@@ -134,8 +134,8 @@
 /* The setup is one compact card, using the existing Settings tokens. */
 [data-mt] :is(.mt-wizard,.mt-guide) [hidden] { display:none !important; }
 [data-mt] .mt-card-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.6rem; }
-[data-mt] .mt-wizard .mt-steps { padding-top:.8rem; border-top:1px solid var(--mt-edge); }
-[data-mt] .mt-step > div { min-width:0; }
+[data-mt] .mt-wizard .mt-broker-steps { padding-top:.8rem; border-top:1px solid var(--mt-edge); }
+[data-mt] .mt-broker-step > div { min-width:0; }
 [data-mt] .mt-pair-code {
   padding:.35rem .65rem; border:1px solid var(--mt-edge); border-radius:8px;
   background:var(--mt-number-bg); color:var(--ink); font:700 1rem var(--font-mono);
@@ -149,4 +149,16 @@
 [data-mt] .mt-guide > summary { color:var(--ink); font-weight:700; cursor:pointer; }
 [data-mt] .mt-guide[open] > summary { margin-bottom:.5rem; }
 [data-mt] .mt-guide .mt-video { margin-bottom:.35rem; }
-[data-mt] .mt-manual[open] .mt-steps { padding-top:.75rem; }
+[data-mt] .mt-manual[open] .mt-broker-steps { padding-top:.75rem; }
+
+/* Setup rows must not inherit the Streak track's centered labels or connectors. */
+[data-mt] .mt-broker-step { grid-template-columns: 34px minmax(0, 1fr); text-align: start; }
+[data-mt] .mt-code { max-width: 100%; overflow-wrap: anywhere; word-break: normal; }
+[data-mt] .mt-import-results { display: grid; gap: 8px; margin: 0; padding-inline-start: 1.15rem; overflow-wrap: anywhere; }
+[data-mt] .mt-import-results .mt-skips { color: var(--sub); opacity: 1; }
+[data-mt] .mt-pair-checks { list-style: disc; }
+@media (max-width: 460px) {
+  [data-mt] .mt-wizard { padding: 16px; }
+  [data-mt] .mt-broker-step { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
+  [data-mt] .mt-broker-step .mt-n { width: 28px; height: 28px; font-size: .875rem; }
+}
