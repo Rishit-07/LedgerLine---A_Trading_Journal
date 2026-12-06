@@ -64,11 +64,13 @@ function columns(cells) {
   const col = { ticket: idxAll(head, 'ticket', 'position', 'order', 'deal')[0], symbol: idxAll(head, 'symbol', 'item')[0], type: head.indexOf('type'),
     volume: idxAll(head, 'volume', 'size', 'lots')[0], open, close, openPrice: head.indexOf('openprice') >= 0 ? head.indexOf('openprice') : prices[0],
     closePrice: head.indexOf('closeprice') >= 0 ? head.indexOf('closeprice') : prices[1], sl: idxAll(head, 'sl', 'stoploss')[0], tp: idxAll(head, 'tp', 'takeprofit')[0],
-    commission: head.indexOf('commission') };
+    commission: head.indexOf('commission'), profit: head.indexOf('profit'), swap: idxAll(head, 'swap', 'swaps')[0],
+    fee: idxAll(head, 'fee', 'fees')[0], tax: idxAll(head, 'tax', 'taxes')[0] };
   return [col.ticket, col.symbol, col.volume, col.open, col.close, col.openPrice, col.closePrice].some((v) => v === undefined || v < 0) ? null : col;
 }
 
 export function number(text) {
+  if (typeof text === 'number') return Number.isFinite(text) ? text : NaN;
   if (text === undefined || text === null) return NaN;
   let t = String(text).replace(/[\s ]/g, '');
   if (!t) return NaN;
@@ -84,9 +86,19 @@ export function serverTime(text) {
 }
 
 const crypto = /^(BTC|ETH|LTC|XRP|SOL|DOGE|ADA|BNB)/i;
+const currencies = new Set(Intl.supportedValuesOf('currency'));
+export function brokerDetails({ currency, profit, commission, swap, fee, tax }) {
+  const data = {};
+  for (const [key, value] of Object.entries({ profit, commission, swap, fee, tax })) {
+    if (Number.isFinite(value) && Math.abs(value) < 1e12) data[key] = value;
+  }
+  if (!Object.keys(data).length) return null;
+  if (typeof currency === 'string' && currencies.has(currency)) data.currency = currency;
+  return data;
+}
 
 /** Save valid closed positions. A missing or unusable stop leaves R unknown. */
-export function toTrade({ ticket, account, symbol, type, volume, openedAt, closedAt, entry, exit, stop, target, commission }) {
+export function toTrade({ ticket, account, symbol, type, volume, openedAt, closedAt, entry, exit, stop, target, commission, currency, profit, swap, fee, tax }) {
   const safeTicket = String(ticket ?? '').replace(/\D/g, '').slice(0, 32);
   const safeAccount = String(account ?? '').replace(/\D/g, '').slice(0, 16);
   const ref = `mt:${safeAccount || 'x'}:${safeTicket}`;
@@ -103,7 +115,7 @@ export function toTrade({ ticket, account, symbol, type, volume, openedAt, close
   const result = Number.isFinite(r) ? Math.max(-999, Math.min(999, Math.round(r * 10000) / 10000)) : null;
   return { trade: { ref, symbol: name, market: crypto.test(name) ? 'crypto' : 'forex', side, qty: Number.isFinite(volume) && volume > 0 ? volume : null,
     entry, exit, stop: recordedStop, target: target > 0 ? target : null, fees: Number.isFinite(commission) ? Math.abs(commission) : null,
-    openedAt, closedAt, result } };
+    openedAt, closedAt, result, brokerDetails: brokerDetails({ currency, commission, profit, swap, fee, tax }) } };
 }
 
 const closedSections = new Set(['positions', 'closedpositions', 'closedtrades', 'closedtransactions', 'closedhistory']);
@@ -125,7 +137,16 @@ export function parseReport(text, offsetMinutes = 0) {
   if (body.length > MAX_TEXT) return { error: 'That file is too large. Export a shorter date range.' };
   const rows = /<tr[\s>]/i.test(body) ? htmlRows(body) : csvRows(body);
   // The account number sits near the top; read only that part, with tags removed first, so no pattern can run away on a hostile file.
+  // Read early header cells, not the HTML source prefix (which may contain long CSS).
+  const header = rows.slice(0, 25).find(row => /^Account:?$/i.test(row[0] ?? ''));
+  const accountText = header?.slice(1).join(' ') || plain(body.slice(0, 20_000));
+  const accountInfo = header ? /^\s*(\d{4,16})(?:\s*\(([A-Z]{3})(?=[,)])|\b)/.exec(accountText)
+    : /\bAccount:?\s*(\d{4,16})(?:\s*\(([A-Z]{3})(?=[,)])|\b)/i.exec(accountText);
+  // Preserve the established reference key for re-imports, even where the old
+  // importer found no account ID. Avoid changing identity based on a display field.
   const account = (plain(body.slice(0, 20_000)).match(/Account:?\s*(\d{4,12})/i) ?? [])[1] ?? '';
+  const currencyCell = rows.slice(0, 25).find(row => /^(?:Currency|Deposit currency):?$/i.test(row[0] ?? ''))?.[1];
+  const currency = currencyCell || accountInfo?.[2];
   let col = null, ignore = false, recognized = false; const trades = [], skipped = []; let seen = 0;
   for (const cells of rows) {
     const section = reportSection(cells);
@@ -150,7 +171,8 @@ export function parseReport(text, offsetMinutes = 0) {
     const out = toTrade({ ticket: (cells[col.ticket] ?? '').replace(/\D/g, ''), account, symbol: cells[col.symbol], type, volume: number(cells[col.volume]),
       openedAt, closedAt, entry: number(cells[col.openPrice]), exit: number(cells[col.closePrice]),
       stop: col.sl === undefined ? NaN : number(cells[col.sl]), target: col.tp === undefined ? NaN : number(cells[col.tp]),
-      commission: col.commission < 0 ? NaN : number(cells[col.commission]) });
+      commission: number(cells[col.commission]), currency, profit: number(cells[col.profit]), swap: number(cells[col.swap]),
+      fee: number(cells[col.fee]), tax: number(cells[col.tax]) });
     if (out.trade) trades.push(out.trade);
     else if (out.skip.reason === 'Still open.') {
       const blank = (v) => !v || /^(?:[-–—]+|0)$/.test(v);

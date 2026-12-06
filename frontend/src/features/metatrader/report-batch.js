@@ -3,17 +3,18 @@ import { readMetaTraderReport } from './report-file.js';
 export const MAX_REPORT_FILES = 5;
 export const MAX_REPORT_BYTES = 1_500_000;
 
-export function reportBatchSummary({ imported, duplicates, skippedCount, limited, failed }) {
+export function reportBatchSummary({ imported, duplicates, skippedCount, limited, failed, enriched }) {
   const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
   const summary = [];
   if (imported) summary.push(count(imported, 'trade') + ' added to your journal.');
   if (duplicates) summary.push(count(duplicates, 'trade') + ' already in your journal.');
+  if (enriched) summary.push('Added broker details to ' + count(enriched, 'saved trade') + '.');
   if (skippedCount) summary.push(count(skippedCount, 'row') + ' could not be imported. See the reasons below.');
   if (limited) summary.push(count(limited, 'trade') + ' over your monthly limit.');
   if (failed) summary.push(count(failed, 'report') + ' didn’t finish. Retry the selected files.');
   return {
     message: summary.join(' ') || 'No closed trades were found.',
-    status: imported ? 'Import complete' : failed ? 'Import needs attention' :
+    status: imported ? 'Import complete' : enriched ? 'Broker details updated' : failed ? 'Import needs attention' :
       skippedCount || limited ? 'Review import results' : duplicates ? 'Journal already up to date' : 'No closed trades found',
   };
 }

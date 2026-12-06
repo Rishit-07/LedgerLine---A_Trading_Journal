@@ -73,17 +73,19 @@ export function bindMetaTrader(root,request){
           renderImportUsage();
           return result;
         },(current,total)=>reportMotion.setStatus('Reading report '+current+' of '+total,'busy'));
-        const totals={imported:0,duplicates:0,skippedCount:0,limited:0,failed:0};
+        const totals={imported:0,duplicates:0,skippedCount:0,limited:0,failed:0,enriched:0};
         const recent=[],list=el('ul',undefined,'mt-import-results');
         for(const {file,result,error} of results){
           const row=el('li');
           row.append(el('strong',file.name));
           if(error){ totals.failed++;row.append(el('p',error)); }
           else {
-            for(const key of ['imported','duplicates','skippedCount','limited']) totals[key]+=result[key]||0;
+            for(const key of ['imported','duplicates','skippedCount','limited','enriched']) totals[key]+=result[key]||0;
             row.append(el('p',result.imported+' imported, '+result.duplicates+' already in your journal, '+result.skippedCount+' skipped.'+
               (result.limited?' '+result.limited+' not imported due to your monthly limit.':'')+
               (result.withoutR?' '+result.withoutR+(result.withoutR===1?' trade was':' trades were')+' saved with R unavailable.':'')));
+            if(result.enriched)row.append(el('p','Added broker details to '+result.enriched+(result.enriched===1?' saved trade.':' saved trades.'),'mt-note'));
+            if(result.brokerDetailsAvailable===false)row.append(el('p','Broker amounts could not be saved yet. Re-import this report after the app update; trades already saved won’t be duplicated.','mt-note'));
             const reasons=result.skippedReasons ?? [...new Set((result.skipped ?? []).map(entry=>entry.reason))].map(reason=>({reason}));
             if(reasons.length){
               const skipped=el('ul',undefined,'mt-skips');
@@ -92,7 +94,7 @@ export function bindMetaTrader(root,request){
               const hint=reportRecoveryHint(reasons);
               if(hint)row.append(el('p',hint,'mt-note'));
             }
-            if(!result.limited)completed.push(file);
+            if(!result.limited&&result.brokerDetailsAvailable!==false)completed.push(file);
             if(result.recentTrades?.length)recent.push(...result.recentTrades);
           }
           list.append(row);
@@ -100,14 +102,14 @@ export function bindMetaTrader(root,request){
         const summary=reportBatchSummary(totals);
         note(out,summary.message);
         details.append(list);
-        if(totals.imported){
+        if(totals.imported || totals.enriched){
           const journal=el('a','Open trade journal','btn btn-secondary');
           journal.href='/journal';
           details.append(journal);
         }
         if(totals.limited)details.append(upgrade('Your free limit is reached. Pro removes it.'));
         uploader.removeFiles(completed);
-        if(host.isConnected)reportMotion.setStatus(summary.status,totals.imported?'done':'idle');
+        if(host.isConnected)reportMotion.setStatus(summary.status,totals.imported||totals.enriched?'done':'idle');
         // The result and controls are usable immediately, even if motion stalls.
         if(recent.length)void reportMotion.addRows(recent).catch(()=>{});
       }finally{

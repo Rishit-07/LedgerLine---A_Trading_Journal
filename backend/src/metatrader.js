@@ -3,7 +3,7 @@
    and no broker password or investor password is ever asked for or stored. */
 import { hasPlan, activePlan } from './entitlements.js';
 import { FREE_MT_IMPORTS_PER_MONTH } from './billing-config.js';
-import { parseReport, toTrade, MAX_ROWS } from './metatrader-parse.js';
+import { parseReport, toTrade, number, MAX_ROWS } from './metatrader-parse.js';
 import { readJson, send } from './http.js';
 import {
   createMetaTraderPairing, findPending, hasPairingSchema, hash,
@@ -32,18 +32,37 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         ) AS ready`);
         if (!schema?.ready) fail(503, 'Saving trades without an R result is temporarily unavailable. Try this import again shortly.');
       }
-      let imported = 0, duplicates = 0, limited = 0, withoutR = 0;
+      const hasBrokerData = trades.some(t => t.brokerDetails);
+      const brokerDetailsAvailable = !hasBrokerData || (await db.query(`SELECT EXISTS (
+        SELECT 1 FROM pg_attribute WHERE attrelid='trades'::regclass AND attname='broker_details' AND NOT attisdropped
+      ) AS ready`)).rows[0]?.ready === true;
+      let imported = 0, duplicates = 0, limited = 0, withoutR = 0, enriched = 0;
       const stored = [];
       const recentTrades = [];
       for (const t of trades) {
         const claim = await db.query('INSERT INTO mt_imported(user_id,ref,source,imported_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING ref', [uid, t.ref, source, now()]);
-        if (!claim.rows.length) { duplicates++; continue; }
+        if (!claim.rows.length) {
+          duplicates++;
+          if (t.brokerDetails && brokerDetailsAvailable) {
+            const { rowCount } = await db.query(`UPDATE trades t SET broker_details=$3::jsonb || coalesce(t.broker_details,'{}'::jsonb)
+              FROM mt_imported i WHERE i.user_id=$1 AND i.ref=$2 AND t.user_id=i.user_id AND t.id=i.trade_id
+              AND t.broker_ref=i.ref AND t.symbol=$4 AND t.side=$5 AND t.opened_at=$6 AND t.closed_at=$7
+              AND (t.broker_details->>'currency' IS NULL OR $3::jsonb->>'currency' IS NULL OR t.broker_details->>'currency'=$3::jsonb->>'currency')
+              AND t.broker_details IS DISTINCT FROM ($3::jsonb || coalesce(t.broker_details,'{}'::jsonb))`,
+            [uid, t.ref, t.brokerDetails, t.symbol, t.side, t.openedAt, t.closedAt]);
+            enriched += rowCount || 0;
+          }
+          continue;
+        }
         if (imported >= room) { limited++; await db.query('DELETE FROM mt_imported WHERE user_id=$1 AND ref=$2', [uid, t.ref]); continue; }
         const { rows: [trade] } = await db.query(
           `INSERT INTO trades(user_id,opened_at,closed_at,market,symbol,side,qty,entry,exit,stop,target,fees,r_multiple,broker_ref)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
           [uid, t.openedAt, t.closedAt, t.market, t.symbol, t.side, t.qty, t.entry, t.exit, t.stop, t.target, t.fees, t.result, t.ref]);
         await db.query('UPDATE mt_imported SET trade_id=$3 WHERE user_id=$1 AND ref=$2', [uid, t.ref, trade.id]);
+        if (t.brokerDetails && brokerDetailsAvailable) {
+          await db.query('UPDATE trades SET broker_details=$3 WHERE user_id=$1 AND id=$2', [uid, trade.id, t.brokerDetails]);
+        }
         imported++; if (t.result === null) withoutR++; stored.push(t.market);
         if (source === 'report') {
           recentTrades.push({ symbol: t.symbol, side: t.side, closedAt: t.closedAt, result: t.result });
@@ -59,7 +78,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         [firstTradeLink, now()],
       );
       await db.query('COMMIT');
-      return { imported, duplicates, limited, withoutR, ...(source === 'report' ? { recentTrades } : {}) };
+      return { imported, duplicates, limited, withoutR, enriched, brokerDetailsAvailable, ...(source === 'report' ? { recentTrades } : {}) };
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
   }
 
@@ -175,7 +194,8 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       };
       const parsed = data.trades.map((t) => toTrade({ ticket: String(t.ticket ?? '').replace(/\D/g, '').slice(0, 32), account, symbol: t.symbol, type: String(t.type ?? ''),
         volume: Number(t.volume), openedAt: at(t.open_time), closedAt: at(t.close_time), entry: Number(t.open_price), exit: Number(t.close_price),
-        stop: Number(t.sl), target: Number(t.tp), commission: Number(t.commission) }));
+        stop: Number(t.sl), target: Number(t.tp), currency: data.currency, commission: number(t.commission),
+        profit: number(t.profit), swap: number(t.swap), fee: number(t.fee), tax: number(t.tax) }));
       const result = parsed.length ? await store(row.user_id, parsed.filter((p) => p.trade).map((p) => p.trade), 'live', Infinity, row.paired ? row.id : null) : { imported: 0, duplicates: 0, limited: 0 };
       await pool.query('UPDATE mt_links SET last_seen_at=$2 WHERE id=$1', [row.id, now()]);
       return send(response, 200, { ...result, skipped: parsed.filter((p) => p.skip).length });

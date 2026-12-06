@@ -9,6 +9,7 @@ import { bindTradingCalendar } from './trading-calendar.js';
 import { bindDashboardTour } from './dashboard-tour.js';
 import { bindDashboardTicker } from './dashboard-ticker.js';
 import { dashboardMonthResult } from './dashboard-overview.js';
+import { monthlyBrokerProfitText } from './broker-profit.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu } from './workspace-shell.js';
@@ -101,6 +102,10 @@ function fillDashboard(page, data, name) {
   result.textContent = monthly.value;
   result.dataset.resultTone = monthly.tone;
   set('[data-month-note]', monthly.note);
+  const cash = monthlyBrokerProfitText(data.monthlyBrokerProfit);
+  const cashLine = one('[data-month-broker-profit]');
+  cashLine.textContent = cash.length ? 'Broker-reported profit before separate charges: ' + cash.join(' · ') : '';
+  cashLine.hidden = !cash.length;
   set('[data-adherence]', pct(data.rulesFollowed));
   const score = data.traderScore;
   set('[data-trader-score]', score?.value ?? '—');

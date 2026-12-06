@@ -115,12 +115,39 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
     assert.equal(result.body.imported,1);
     assert.equal(result.body.withoutR,1);
     assert.equal(result.body.skippedCount,0);
+    assert.equal(result.body.brokerDetailsAvailable,false);
     const {rows:[row]} = await pool.query('SELECT closed_at,stop,r_multiple FROM trades WHERE user_id=$1',[uid]);
     assert.ok(row.closed_at);
     assert.equal(row.stop,null);
     assert.equal(row.r_multiple,null);
     await assert.rejects(pool.query(rollbackUnscored),{code:'23514'});
     assert.equal((await pool.query('SELECT count(*)::int n FROM trades WHERE user_id=$1',[uid])).rows[0].n,1);
+  });
+
+  await t.test('broker data backfills existing matching trades without duplicating them or changing R', async () => {
+    const uid=await account();
+    const csv='Currency,USD\nTime,Position,Symbol,Type,Volume,Price,S/L,T/P,Time,Price,Commission,Swap,Fee,Tax,Profit\n2026.11.02 10:00,79,EURUSD,buy,1,1.10,0,0,2026.11.02 11:00,1.11,-2,0.75,0,-1,112.34';
+    assert.equal((await call(api,'handler',{action:'import',text:csv},{uid})).body.imported,1);
+    const migrate=await readMigration('migrations/084_metatrader_broker_details.sql');
+    const rollback=await readMigration('rollback/084_metatrader_broker_details.sql');
+    await pool.query(migrate);
+    await pool.query(rollback);
+    await pool.query(migrate);
+    await pool.query(migrate);
+    const retry=(await call(api,'handler',{action:'import',text:csv},{uid})).body;
+    assert.equal(retry.brokerDetailsAvailable,true);
+    assert.equal(retry.enriched,1);
+    assert.equal(retry.duplicates,1);
+    assert.equal(retry.imported,0);
+    const again=await call(api,'handler',{action:'import',text:csv.replace('112.34','333.33')},{uid});
+    assert.equal(again.body.enriched,0);
+    const {rows}=await pool.query('SELECT r_multiple,broker_details FROM trades WHERE user_id=$1',[uid]);
+    assert.deepEqual(rows,[{r_multiple:null,broker_details:{currency:'USD',profit:112.34,commission:-2,swap:0.75,fee:0,tax:-1}}]);
+    const other=await account();
+    const fresh=await call(api,'handler',{action:'import',text:csv.replace('Currency,USD','Currency,EUR')},{uid:other});
+    assert.equal(fresh.body.imported,1);
+    assert.equal((await pool.query('SELECT broker_details FROM trades WHERE user_id=$1',[other])).rows[0].broker_details.currency,'EUR');
+    await assert.rejects(pool.query(rollback), /Broker details would be lost/);
   });
 
   let pairedToken;
@@ -163,11 +190,13 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
 
     clock = advanced(clock, 5000);
     const trade = { ticket: '9', symbol: 'EURUSD', type: 'buy', volume: 1, open_time: 1796472000,
-      close_time: 1796472050, open_price: 1.02, close_price: 1.03, sl: 0, tp: 0, commission: 0 };
-    const report = await call(api, 'ingest', { account: 42, trades: [trade] }, { token: pairedToken });
+      close_time: 1796472050, open_price: 1.02, close_price: 1.03, sl: 0, tp: 0, commission: -1, swap: 0, profit: 12.85, fee: -0.15 };
+    const report = await call(api, 'ingest', { account: 42, currency: 'USD', trades: [trade] }, { token: pairedToken });
     assert.equal(report.status, 200);
     assert.equal(report.body.imported, 1);
     assert.equal(report.body.withoutR, 1);
+    assert.deepEqual((await pool.query('SELECT broker_details FROM trades WHERE user_id=$1',[uid])).rows[0].broker_details,
+      {currency:'USD',profit:12.85,commission:-1,swap:0,fee:-0.15});
     const first = (await view()).firstTradeImportedAt;
     assert.equal(first, clock.toISOString());
     clock = advanced(clock, 1000);

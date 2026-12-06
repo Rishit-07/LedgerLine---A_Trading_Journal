@@ -162,3 +162,10 @@ test('MT5 HTML with hidden spacer cells keeps closed positions and real blank st
   assert.equal(missingClose.trades.length, 2);
   assert.match(missingClose.skipped[0].reason, /no closing time/i);
 });
+
+test('MT5 HTML report reads account currency from the header independently of R', () => {
+  const report=parseReport(mt5.replace('<table>', '<table><tr><td>Account:</td><td>5012345&nbsp;(USD, Fixture)</td></tr>'));
+  assert.equal(report.trades[1].result,null);
+  assert.deepEqual(report.trades[1].brokerDetails,{currency:'USD',profit:10,commission:0,swap:0});
+  assert.equal(report.trades[0].brokerDetails.commission,-0.70);
+});

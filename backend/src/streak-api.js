@@ -74,6 +74,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
       const columns = `
         SELECT t.id::text, t.symbol, t.market, t.side, t.setup, t.opened_at AS "openedAt", t.closed_at AS "closedAt", t.reviewed_at IS NOT NULL AS reviewed,
           t.r_multiple::float AS result, t.stop::float,t.target::float,t.entry::float,t.exit::float,t.qty::float,
+          (to_jsonb(t)->'broker_details') AS "brokerDetails",
           (SELECT mood FROM journal_entries WHERE user_id=$1 AND trade_id=t.id AND mood IS NOT NULL
              ORDER BY (tags @> ARRAY['review']::text[]) DESC,id DESC LIMIT 1) AS mood,
           coalesce((SELECT note FROM journal_entries WHERE user_id=$1 AND trade_id=t.id AND tags @> ARRAY['review']::text[]),'') AS note,

@@ -9,6 +9,7 @@ import dashboardMarkup from './dashboard.html?raw';
 import { mountPage } from './shared.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceSearch, bindWorkspaceMenu, prepareTradingShell, paintTradingShell } from './workspace-shell.js';
 import { tradeResultLabel, signedR, stat, metric, rate, closedSummary, number } from './workspace-ui.js';
+import { brokerAmountRows } from './broker-profit.js';
 import { screenshotPicker, screenshotData, tradeScreenshots } from '../components/trade-screenshots.js';
 import { bindQuickTrade, showReceipt } from './quick-trade.js';
 import { badgeMarkup, bindBadgeUnlock, notifyStreak, element } from './streak-view.js';
@@ -268,7 +269,7 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
     tradeList.replaceChildren(...visible.map((trade)=>{
       const item=element('button','','n-in journal-log-row');
       item.type='button';item.setAttribute('aria-pressed',String(trade.id===selected));
-      item.append(element('strong',trade.symbol),element('span',signedR(trade.result)),
+      item.append(element('strong',trade.symbol),element('span',tradeResultLabel(trade)),
         element('small',time.format(new Date(trade.openedAt))+' · '+(trade.reviewed?'Reviewed':'Needs review')));
       item.addEventListener('click',()=>{
         selected=trade.id;
@@ -301,6 +302,12 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
         ['Rules kept',trade.checks.length?trade.checks.filter((check)=>check.kept).length+' / '+trade.checks.length:null]]
         .map(([label,value])=>stat(label,typeof value==='number'?number.format(value):value??'—')));
       detail.append(metrics);
+      const amounts=brokerAmountRows(trade.brokerDetails);
+      if(amounts.length){
+        const figures=element('div','','trade-detail-metrics journal-trade-metrics');
+        figures.append(...amounts.map(([label,value])=>stat(label,value)));
+        detail.append(element('h3','Broker-reported amounts'),element('p','Profit is shown before the charges listed separately.','dash-muted'),figures);
+      }
       detail.append(element('h3','Checklist'));
       if (trade.checks.length) for (const check of trade.checks) detail.append(element('p',(check.kept?'✓ ':'× ')+check.text,'n-in ws-list-card'));
       else if (dashboard?.rules?.length && trade.closedAt) {

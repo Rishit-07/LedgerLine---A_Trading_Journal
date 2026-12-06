@@ -135,7 +135,8 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
   }
   const pageLoaders = {
     history: async (uid) => {
-      const ledger = await query(trades, [uid]);
+      const ledger = await query(trades.replace('SELECT t.id::text,',
+        `SELECT (to_jsonb(t)->'broker_details') AS "brokerDetails", t.qty::float, t.id::text,`), [uid]);
       return { trades: ledger.slice(0, 500), hasOlder: ledger.length > 500 };
     },
     replay: async (uid) => ({ usage: await usage(uid,'replay'), trades: (await query(trades, [uid])).filter(({ closedAt }) => closedAt).slice(0, 500) }),

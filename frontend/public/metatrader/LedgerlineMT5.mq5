@@ -259,10 +259,22 @@ void OnTimer()
    Send();
 }
 
+// Only plain ISO-style codes belong in the JSON currency field.
+string BrokerCurrency(string currency)
+{
+   if(StringLen(currency) != 3) return "";
+   for(int i = 0; i < 3; i++)
+   {
+      ushort ch = StringGetCharacter(currency, i);
+      if(ch < 65 || ch > 90) return "";
+   }
+   return currency;
+}
+
 bool Ingest(const string items, const int count)
 {
    if(!SessionMatches()) return false;
-   string body = "{\"account\":\"" + (string)loginNumber + "\",\"offset_seconds\":"
+   string body = "{\"account\":\"" + (string)loginNumber + "\",\"currency\":\"" + BrokerCurrency(AccountInfoString(ACCOUNT_CURRENCY)) + "\",\"offset_seconds\":"
                  + (string)ServerOffsetSeconds() + ",\"trades\":" + items + "}";
    char result[];
    int status = Post(IngestPath, body, token, result);
@@ -329,7 +341,7 @@ void Send()
    for(int p = 0; p < found; p++)
    {
       if(!HistorySelectByPosition(positions[p])) continue;
-      double volIn = 0, volOut = 0, sumIn = 0, sumOut = 0, fees = 0, sl = 0, tp = 0;
+      double volIn = 0, volOut = 0, sumIn = 0, sumOut = 0, fees = 0, profit = 0, swap = 0, fee = 0, sl = 0, tp = 0;
       datetime openTime = 0, closeTime = 0; string symbol = ""; bool buyFirst = true, reversed = false, gotOpen = false;
       for(int i = 0; i < HistoryDealsTotal(); i++)
       {
@@ -340,6 +352,9 @@ void Send()
          double v = HistoryDealGetDouble(d, DEAL_VOLUME), price = HistoryDealGetDouble(d, DEAL_PRICE);
          datetime t = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
          fees += HistoryDealGetDouble(d, DEAL_COMMISSION);
+         profit += HistoryDealGetDouble(d, DEAL_PROFIT);
+         swap += HistoryDealGetDouble(d, DEAL_SWAP);
+         fee += HistoryDealGetDouble(d, DEAL_FEE);
          if(entry == DEAL_ENTRY_INOUT) { reversed = true; continue; }
          if(entry == DEAL_ENTRY_IN)
          {
@@ -360,7 +375,8 @@ void Send()
       items += "{\"ticket\":\"" + (string)positions[p] + "\",\"symbol\":\"" + JsonSymbol(symbol) + "\",\"type\":\"" + (buyFirst ? "buy" : "sell") + "\","
             + "\"volume\":" + Num(volIn, 2) + ",\"open_time\":" + (string)(long)openTime + ",\"open_price\":" + Num(sumIn / volIn)
             + ",\"sl\":" + Num(sl) + ",\"tp\":" + Num(tp) + ",\"close_time\":" + (string)(long)closeTime + ",\"close_price\":" + Num(sumOut / volOut)
-            + ",\"commission\":" + Num(fees, 2) + "}";
+            + ",\"commission\":" + Num(fees) + ",\"profit\":" + Num(profit)
+            + ",\"swap\":" + Num(swap) + ",\"fee\":" + Num(fee) + "}";
       count++; if(closeTime > newest) newest = closeTime;
    }
    if(Ingest("[" + items + "]", count)) lastSent = newest;

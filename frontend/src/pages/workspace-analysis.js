@@ -6,6 +6,7 @@ import { readTradeCsv } from './trade-csv.js';
 import { tradeChart } from './history-chart.js';
 import { tradeScreenshots } from '../components/trade-screenshots.js';
 import { openCloseTrade } from './close-trade.js';
+import { brokerAmountRows, formatBrokerAmount } from './broker-profit.js';
 
 const sessionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',dateStyle:'short'});
 
@@ -43,7 +44,7 @@ export const history = {
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
   <section class="n-out ws-card"><div class="ws-section-head"><h2>All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
-    <p class="dash-muted">Results are shown in R (multiples of the original risk), not cash. Open a trade to see its recorded prices.</p>
+    <p class="dash-muted">R measures the original risk. Broker-reported profit is shown separately when available. Open a trade to see its prices, volume and charges.</p>
     <p class="ws-empty" data-trade-empty role="status"></p>
     <div class="ws-table-wrap"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
@@ -92,7 +93,14 @@ export const history = {
       metrics.append(...[['Side',trade.side],['Result',tradeResultLabel(trade)],
         ['Entry',trade.entry],['Exit',trade.exit],['Stop',trade.stop],['Target',trade.target]]
         .map(([label,value])=>stat(label,typeof value==='number'?number.format(value):value??'—')));
+      if (Number.isFinite(trade.qty)) metrics.append(stat('Volume',String(trade.qty)));
       rail.append(metrics);
+      const amounts=brokerAmountRows(trade.brokerDetails);
+      if(amounts.length){
+        const figures=node('div','','trade-detail-metrics');
+        figures.append(...amounts.map(([label,value])=>stat(label,value)));
+        rail.append(node('h3','Broker-reported amounts'),node('p','Profit is shown before the charges listed separately.','dash-muted'),figures);
+      }
       if(trade.closedAt && trade.result == null)rail.append(node('p','This trade is closed. Without a usable original stop, it has no R result and is excluded from R-based statistics.','dash-muted'));
       rail.append(node('h3','Rules followed'));
       if(trade.checks){
@@ -138,8 +146,11 @@ export const history = {
           meter.className=trade.kept<trade.checks?'is-loss':'is-win';
           rules.append(meter,node('small',trade.kept+'/'+trade.checks));
         }else rules.textContent='—';
-        row.append(node('td',formatDate(trade.openedAt)),identity,node('td',trade.setup||'—'),
-          node('td',tradeResultLabel(trade),trade.result>0?'is-win':trade.result<0?'is-loss':''),rules);
+        const resultCell=node('td');
+        resultCell.append(node('span',tradeResultLabel(trade),trade.result>0?'is-win':trade.result<0?'is-loss':''));
+        const reported=formatBrokerAmount(trade.brokerDetails?.profit,trade.brokerDetails?.currency);
+        if(reported!==null)resultCell.append(node('br'),node('small',reported+' reported','dash-muted'));
+        row.append(node('td',formatDate(trade.openedAt)),identity,node('td',trade.setup||'—'),resultCell,rules);
         const action=node('td');
         const open=button('Review',() => {
           review(trade);

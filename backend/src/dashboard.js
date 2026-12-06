@@ -37,6 +37,14 @@ function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolka
   const closed = trades.filter((trade) => trade.result !== null);
   const monthClosed = trades.filter((trade) => trade.closedDay?.startsWith(day.slice(0, 7)));
   const month = monthClosed.filter((trade) => trade.result !== null);
+  const brokerTotals = new Map();
+  for (const { brokerDetails: broker } of monthClosed) {
+    if (!broker?.currency || !Number.isFinite(broker.profit)) continue;
+    const group = brokerTotals.get(broker.currency) ?? { currency: broker.currency, profit: 0, count: 0 };
+    group.profit += broker.profit;
+    group.count++;
+    brokerTotals.set(broker.currency, group);
+  }
   const recent = closed.filter((trade) => trade.closedDay >= earlier(day, 6));
   const monthlyBooked = month.length ? total(month) : null;
   const checkCount = recent.reduce((sum, trade) => sum + trade.checks, 0);
@@ -79,9 +87,11 @@ function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolka
   }));
   return {
     monthlyBooked, monthlyClosedCount: monthClosed.length, monthlyScoredCount: month.length,
+    monthlyBrokerProfit: [...brokerTotals.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
     winRate: percent(recent.filter((trade) => trade.result > 0).length, recent.length),
     average: recent.length ? total(recent) / recent.length : null,
-    rulesFollowed: percent(keptCount, checkCount), today, recentTrades,
+    rulesFollowed: percent(keptCount, checkCount), today: today.map(({ brokerDetails, ...t }) => t),
+    recentTrades: recentTrades.map(({ brokerDetails, ...t }) => t),
     open: trades.filter((trade) => !trade.closedAt), dailyLoss: dailyNet < 0 ? -dailyNet : 0,
     curve, peak, drawdown, periods, traderScore,
     days: days.map((date) => {
@@ -105,6 +115,7 @@ export function createDashboardHandler(pool, authenticate) {
         WITH today AS (SELECT (now() AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS day),
         visible_trades AS (
           SELECT t.id::text, t.symbol, t.market, t.side, t.stop::float, t.target::float, t.setup,
+            (to_jsonb(t)->'broker_details') AS "brokerDetails",
             t.r_multiple::float AS result, t.opened_at AS "openedAt", t.closed_at AS "closedAt",
             (t.opened_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS "openedDay",
             (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS "closedDay",

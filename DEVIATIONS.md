@@ -307,6 +307,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 - MetaTrader accepts up to five reports per selection with one broker time zone, shows results per file, and keeps failed or plan-limited files available for retry. The monthly trade limit and duplicate detection are unchanged. Setup steps no longer inherit the Streak timeline's connector decoration.
 - MetaTrader report uploads no longer ask for a broker time zone. Closed imports with a missing or unusable stop are visible as closed with R unavailable, without counting their unknown results in R-based metrics (migration 083).
+- Private Dashboard, Journal and Trade History show broker-reported monetary values separately from R. Dashboard sums reported profit only within a known currency, without guessing missing amounts or showing them on shared portfolios. Migration 084 retains broker values; it does not alter journal calculations or access controls.
 
 ## Google Meet links for sessions
 - Mentors can create a Meet link from the session form with their own Google sign-in (Google Identity Services, `calendar.events` scope). The access token lives in memory for that one call; Ledgerline stores no Google token and uses no client secret.

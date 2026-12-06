@@ -60,6 +60,18 @@ int ServerOffsetSeconds()
    return (int)(((off + (off >= 0 ? 450 : -450)) / 900) * 900);   // round to a quarter hour so clock jitter does not matter
 }
 
+// Only plain ISO-style codes belong in the JSON currency field.
+string BrokerCurrency(string currency)
+{
+   if(StringLen(currency) != 3) return "";
+   for(int i = 0; i < 3; i++)
+   {
+      ushort ch = StringGetCharacter(currency, i);
+      if(ch < 65 || ch > 90) return "";
+   }
+   return currency;
+}
+
 void Send()
 {
    if(!HistorySelect(lastSent - 86400, TimeCurrent() + 60)) return;
@@ -82,7 +94,7 @@ void Send()
    for(int p = 0; p < found; p++)
    {
       if(!HistorySelectByPosition(positions[p])) continue;
-      double volIn = 0, volOut = 0, sumIn = 0, sumOut = 0, fees = 0, sl = 0, tp = 0;
+      double volIn = 0, volOut = 0, sumIn = 0, sumOut = 0, fees = 0, profit = 0, swap = 0, fee = 0, sl = 0, tp = 0;
       datetime openTime = 0, closeTime = 0; string symbol = ""; bool buyFirst = true, reversed = false, gotOpen = false;
       for(int i = 0; i < HistoryDealsTotal(); i++)
       {
@@ -93,6 +105,9 @@ void Send()
          double v = HistoryDealGetDouble(d, DEAL_VOLUME), price = HistoryDealGetDouble(d, DEAL_PRICE);
          datetime t = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
          fees += HistoryDealGetDouble(d, DEAL_COMMISSION);
+         profit += HistoryDealGetDouble(d, DEAL_PROFIT);
+         swap += HistoryDealGetDouble(d, DEAL_SWAP);
+         fee += HistoryDealGetDouble(d, DEAL_FEE);
          if(entry == DEAL_ENTRY_INOUT) { reversed = true; continue; }
          if(entry == DEAL_ENTRY_IN)
          {
@@ -113,11 +128,12 @@ void Send()
       items += "{\"ticket\":\"" + (string)positions[p] + "\",\"symbol\":\"" + symbol + "\",\"type\":\"" + (buyFirst ? "buy" : "sell") + "\","
             + "\"volume\":" + Num(volIn, 2) + ",\"open_time\":" + (string)(long)openTime + ",\"open_price\":" + Num(sumIn / volIn)
             + ",\"sl\":" + Num(sl) + ",\"tp\":" + Num(tp) + ",\"close_time\":" + (string)(long)closeTime + ",\"close_price\":" + Num(sumOut / volOut)
-            + ",\"commission\":" + Num(fees, 2) + "}";
+            + ",\"commission\":" + Num(fees) + ",\"profit\":" + Num(profit)
+            + ",\"swap\":" + Num(swap) + ",\"fee\":" + Num(fee) + "}";
       count++; if(closeTime > newest) newest = closeTime;
    }
    // With no new closed trades this still posts an empty list, so Ledgerline can show the link as connected.
-   string body = "{\"account\":\"" + (string)AccountInfoInteger(ACCOUNT_LOGIN) + "\",\"offset_seconds\":" + (string)ServerOffsetSeconds() + ",\"trades\":[" + items + "]}";
+   string body = "{\"account\":\"" + (string)AccountInfoInteger(ACCOUNT_LOGIN) + "\",\"currency\":\"" + BrokerCurrency(AccountInfoString(ACCOUNT_CURRENCY)) + "\",\"offset_seconds\":" + (string)ServerOffsetSeconds() + ",\"trades\":[" + items + "]}";
    char post[], result[]; string headers = "Content-Type: application/json\r\nAuthorization: Bearer " + Token + "\r\n", rh;
    StringToCharArray(body, post, 0, StringLen(body));
    int code = WebRequest("POST", LedgerlineUrl, headers, 8000, post, result, rh);
