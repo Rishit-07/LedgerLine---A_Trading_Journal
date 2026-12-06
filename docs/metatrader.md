@@ -6,6 +6,8 @@ Replaces the old Brokers panel in Settings. Two ways in.
 
 **View report only** reads one selected report without reading or writing the journal. Dates follow the file’s clock. It shows closed positions and cash by currency; when the report explicitly states an account balance or net P&L, it shows those separately. The balance is the amount printed in the file, not a live feed. No trade records, analytics, or live sync settings are changed.
 
+On the Dashboard, **View net from a report** can show the statement’s own net P&L for the full selected file. It does not change other Dashboard widgets or save the report to the journal. **Back to journal totals** clears the temporary view. Without a report selected the Dashboard uses saved journal cash figures, labeled as before charges where applicable. If no broker amounts are available it falls back to recorded R, or shows no result.
+
 **Live sync** (Pro and Mentor). In Settings > MetaTrader choose **Connect MT5** to pair a signed-in MT5 desktop terminal. The bridge uses a short-lived one-time code and saves the connection token automatically. Existing MT4 and MT5 manual-token connections continue to work; there is no need to reconnect them. MT4 still uses the legacy manual setup.
 
 Every bridge sends only closed trades to `POST /api/metatrader/ingest` with `Authorization: Bearer <token>`. Connection tokens are stored as SHA-256 hashes on the server, revocable, and limited to 3 active terminals per LedgerLine account. No bridge asks for a broker or investor password. If a paid plan lapses (after the 3-day grace), the endpoint returns 403 `needs_plan`; previously imported trades stay.

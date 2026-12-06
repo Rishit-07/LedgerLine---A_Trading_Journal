@@ -128,12 +128,12 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       found: parsed.found,
       statement: parsed.statement,
       skippedCount: parsed.skipped.length,
-      trades: parsed.trades.map(t => ({
+      ...(data.summaryOnly === true ? {} : { trades: parsed.trades.map(t => ({
         openedAt: t.openedAt.toISOString().slice(0, 19),
         closedAt: t.closedAt.toISOString().slice(0, 19),
         symbol: t.symbol, side: t.side, qty: t.qty, entry: t.entry, exit: t.exit,
         currency: t.brokerDetails?.currency ?? null, profit: t.brokerDetails?.profit ?? null,
-      })),
+      })) }),
     };
   }
 

@@ -8,7 +8,7 @@ import { streakInviteCode } from '../streak-invite.js';
 import { bindTradingCalendar } from './trading-calendar.js';
 import { bindDashboardTour } from './dashboard-tour.js';
 import { bindDashboardTicker } from './dashboard-ticker.js';
-import { dashboardMonthCash } from './broker-profit.js';
+import { bindDashboardReportNet } from './dashboard-report-net.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu } from './workspace-shell.js';
@@ -96,15 +96,6 @@ function fillDashboard(page, data, name) {
   set('#dash-greeting', firstName ? greeting+',' : greeting+'.');
   if(firstName) one('#dash-greeting').append(document.createElement('br'),firstName+'.');
   set('[data-dash-date]', `${date.format(new Date(data.day))} · IST`);
-  const monthly = dashboardMonthCash(data.monthlyBrokerProfit,data.monthlyClosedCount);
-  set('[data-month-label]', monthly.label);
-  const result = one('[data-month-result]');
-  result.textContent = monthly.value;
-  result.dataset.resultTone = monthly.tone;
-  set('[data-month-note]', monthly.note);
-  const cashLine = one('[data-month-broker-profit]');
-  cashLine.textContent = monthly.others ? 'Other currencies: ' + monthly.others : '';
-  cashLine.hidden = !monthly.others;
   set('[data-adherence]', pct(data.rulesFollowed));
   const score = data.traderScore;
   set('[data-trader-score]', score?.value ?? '—');
@@ -176,6 +167,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
 
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   let data = initial;
+  const paintMonth = bindDashboardReportNet(page, request, signal);
   let streak;
   const paintTicker = bindDashboardTicker(page, signal);
   const paintPlan = bindDashboardPlan(page, request, () => data, (plan) => { data = { ...data, plan }; });
@@ -185,6 +177,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   let paintWidgets = () => {};
   function renderData() {
     fillDashboard(page, data, name);
+    paintMonth(data);
     paintTicker(data, streak?.current);
     paintPlan();
     recent(data.recentTrades ?? data.today, true);

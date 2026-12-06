@@ -189,6 +189,10 @@ test('report-only action returns the statement balance and exact rows without to
   assert.equal(response.body.trades[0].profit,100);
   assert.equal(response.body.trades[0].ref,undefined);
   assert.ok(!JSON.stringify(response.body).includes('5012345'));
+  const summary = await call(api,{action:'preview',summaryOnly:true,text:texts});
+  assert.equal(summary.status,200);
+  assert.deepEqual(summary.body.statement,response.body.statement);
+  assert.equal('trades' in summary.body,false);
   assert.equal((await call(api, { action:'preview', text:'Unrecognized' })).status,400);
   const conflicting=texts.replace('<td>Results</td>','<td>Balance:</td><td>10 000.00</td></tr><tr><td>Results</td>');
   assert.equal(parseReport(conflicting,0,{includeStatement:true}).statement.balance,undefined);
