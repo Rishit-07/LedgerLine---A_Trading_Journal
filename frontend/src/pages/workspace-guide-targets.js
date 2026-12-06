@@ -9,7 +9,7 @@ export const workspaceGuideTargets = Object.freeze({
   '/journal': ['.journal-mode-switch'],
   '/history': ['[data-history-search]', '[data-trade-table] h2'],
   '/forecast': ['[data-forecast-form] :is(input,textarea):not([type=hidden])'],
-  '/calendar': ['[data-calendar-market]', '[data-calendar-mode]'],
+  '/calendar': ['[data-dash-calendar] [data-day]', '[data-calendar-today]'],
   '/sizing': ['[data-sizing-tabs]'],
   '/clubs': ['[data-room-tabs]', '.club-directory-nav', '[data-gc-stream-title]'],
   '/coach': ['[data-coach-form] :is(input,textarea):not([type=hidden])'],

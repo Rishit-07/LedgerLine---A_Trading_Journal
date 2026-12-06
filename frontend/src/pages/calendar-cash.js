@@ -37,13 +37,3 @@ export function calendarCash(groups, closedCount) {
   return { text, note, partial: covered > 0 && (covered < closedCount || values.some(row => !row.complete)),
     state: values.length === 1 && covered === closedCount ? sign[0] : null };
 }
-
-export function populateCalendarAccounts(select, accounts) {
-  if (!accounts?.length) return;
-  for (const a of accounts) {
-    const suffix = a.login && a.login !== 'unknown' ? ' ••' + a.login.slice(-4) : '';
-    const label = a.label || a.brokerName || (suffix ? 'MetaTrader account' : 'Unidentified MetaTrader account');
-    select.add(new Option(label + suffix, a.id));
-  }
-  select.hidden = false;
-}

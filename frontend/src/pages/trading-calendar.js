@@ -49,8 +49,6 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
   let dayRequest = 0;
   let lastFetch = 0;
   let pending;
-  let mode = 'result';
-  const modeControls = [...page.querySelectorAll('[data-calendar-mode]')];
   const exportMonth = one('[data-calendar-export]');
   fileAction(exportMonth);
 
@@ -67,7 +65,6 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     previousMonth.disabled = selectedMonth === '0001-01';
     nextMonth.disabled = selectedMonth >= currentDay.slice(0, 7);
     if (exportMonth) exportMonth.disabled = !summary;
-    modeControls.forEach((control) => control.setAttribute('aria-pressed', String(control.dataset.calendarMode === mode)));
     const metricsContainer = one('[data-calendar-metrics]');
     const workspaceMetrics = metricsContainer.hasAttribute('data-workspace-calendar-metrics');
     const allCash = (summary?.days ?? []).flatMap(day => day.cash ?? []);
@@ -134,23 +131,25 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
           checks += entry.checks ?? 0;
           kept += entry.kept ?? 0;
         }
-        const adherence = entry?.checks ? 100*entry.kept/entry.checks : null;
-        const state = mode === 'process' ? adherence === null ? '' : adherence === 100 ? 'is-win' : 'is-loss' : resultClass(cash.state);
+        const state = resultClass(cash.state);
         const button = element('button', '', 'dash-calendar-day ' + state);
         if (onDaySelected) button.setAttribute('aria-pressed', String(key === selectedDay));
         button.type = 'button';
         button.dataset.day = key;
         button.disabled = !onDaySelected && key > currentDay;
-        const value = mode === 'process' ? percent(adherence) : cash.text;
+        const value = cash.text;
         const opened = entry?.opened ?? 0;
         const activity = !summary ? '' : (count ? ' · ' + value + ' · ' + count + ' closed' : '') +
-          (count && mode === 'result' ? ' · '+cash.note : '') +
+          (count ? ' · '+cash.note : '') +
           (opened ? ' · ' + opened + ' opened' : '') + (!count && !opened ? ' · No trades' : '');
         button.title = date.format(new Date(key)) + activity;
         button.setAttribute('aria-label', button.title);
         if (key === currentDay) button.setAttribute('aria-current', 'date');
         button.append(element('span', day, 'dash-date-number'));
-        if (count) button.append(element('strong', value), element('small', count + ' closed'));
+        if (count) {
+          button.append(element('strong', value), element('small', count + ' closed'));
+          if (cash.partial || cash.text==='—') button.append(element('small',cash.partial?'Partial cash data':'Cash not recorded'));
+        }
         if (opened) button.append(element('small', opened + ' opened', 'dash-entry-marker'));
         if (onDaySelected && entry?.checks > entry?.kept) {
           button.append(element('span', '', 'calendar-rule-marker'));
@@ -164,12 +163,12 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
       }
       const weekCash = calendarCash(weekCashGroups, weekCount);
       const weekly = element('td', '', 'dash-week-cell');
-      const processRate = checks ? 100 * kept / checks : null;
-      const weekClass = mode === 'process' ? processRate === null ? '' : processRate === 100 ? 'is-win' : 'is-loss'
-        : resultClass(weekCash.state);
-      const tile = element('div', '', 'dash-calendar-week ' + weekClass);
-      tile.append(element('strong', mode === 'process' ? percent(processRate) : weekCash.text));
-      if(mode==='result' && weekCount) { tile.title=weekCash.note; if(weekCash.partial) tile.append(element('small','Partial cash data')); }
+      const tile = element('div', '', 'dash-calendar-week ' + resultClass(weekCash.state));
+      tile.append(element('strong', weekCash.text));
+      if(weekCount) {
+        tile.title=weekCash.note;
+        if(weekCash.partial || weekCash.text==='—') tile.append(element('small',weekCash.partial?'Partial cash data':'Cash not recorded'));
+      }
       if (summary) tile.append(element('small', tradeCount(weekCount)));
       weekly.append(tile);
       row.append(weekly);
@@ -221,11 +220,6 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     stepMonth(1);
     if (nextMonth.disabled) previousMonth.focus();
   });
-  modeControls.forEach((control) => control.addEventListener('click', () => {
-    if (!selectedMonth) return;
-    mode = control.dataset.calendarMode;
-    renderMonth();
-  }));
   one('[data-calendar-today]')?.addEventListener('click', async () => {
     if (!currentDay) return;
     const month = currentDay.slice(0,7);
@@ -447,13 +441,13 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
   }, liveRefresh);
   signal?.addEventListener('abort', () => clearInterval(timer), { once: true });
 
-  return (data, { scopeChanged = false } = {}) => {
+  return (data) => {
     currentDay = data.day;
     if (onDaySelected && !selectedDay) {
       selectedDay = currentDay;
       onDaySelected(selectedDay);
     }
     const month = selectedMonth ?? currentDay.slice(0, 7);
-    void selectMonth(month, !scopeChanged && Boolean(selectedMonth));
+    void selectMonth(month, Boolean(selectedMonth));
   };
 }

@@ -1,9 +1,9 @@
-import { calendarCash, calendarTradeCash, populateCalendarAccounts } from './calendar-cash.js';
+import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { paginate } from './pagination.js';
 import './audit-workspace.css';
 import dashboardMarkup from './dashboard.html?raw';
 import { bindTradingCalendar } from './trading-calendar.js';
-import { node, select, tradeResultLabel, formatDate, markets } from './workspace-ui.js';
+import { node, select, tradeResultLabel, formatDate } from './workspace-ui.js';
 
 const zone = 'Asia/Kolkata';
 const ist = new Intl.DateTimeFormat('en-IN', { timeZone:zone, dateStyle:'medium', timeStyle:'short' });
@@ -51,23 +51,11 @@ function calendarMarkup() {
   header.classList.add('ws-visually-hidden');
   const options = document.createElement('div');
   options.className = 'ws-actions ws-calendar-toggles';
-  options.innerHTML = `<button class="btn btn-secondary" type="button" data-calendar-mode="result">Cash P&L</button>
-    <button class="btn btn-secondary" type="button" data-calendar-mode="process">Process</button>
-    <button class="btn btn-secondary" type="button" data-calendar-today>Today</button>`;
+  options.innerHTML = '<button class="btn btn-secondary" type="button" data-calendar-today>Today</button>';
   const controls = node('div','','ws-calendar-header');
   const monthNav = calendar.querySelector('.dash-month-nav');
   monthNav.before(controls);
   controls.append(monthNav,options);
-  const filter=document.createElement('select');
-  filter.dataset.calendarMarket='';filter.setAttribute('aria-label','Trade markets');
-  filter.className='n-in calendar-market-filter';
-  filter.add(new Option('My markets','preferred'));filter.add(new Option('All markets',''));
-  for(const [id,label] of Object.entries(markets))filter.add(new Option(label,id));
-  const account = document.createElement('select');
-  account.dataset.calendarAccount='';account.setAttribute('aria-label','Broker account');
-  account.className='n-in calendar-market-filter';
-  account.add(new Option('All accounts',''));account.hidden=true;
-  options.prepend(account,filter);
   const marketEvents = header.querySelector('[data-calendar-events]');
   const legend = node('p','','ws-calendar-legend');
   legend.innerHTML = '<span class="is-win">● Win day</span><span class="is-loss">● Loss day</span><span class="calendar-legend-mark">● Rule break</span><span class="calendar-legend-event">● Market event</span><span class="calendar-legend-usd">$ USD news</span><span class="calendar-legend-rest">● Rest day</span>';
@@ -105,16 +93,7 @@ export const calendar = {
     const economic=select(page,'[data-calendar-week-events]'),corporate=select(page,'[data-calendar-catalysts]');
     let activeDay, dayData, dayError, marketHours, feed, feedFailed, selectedImpact='all', selectedCountry='all', usdOnly=false;
     let dayVersion=0;
-    const filter=select(page,'[data-calendar-market]');
-    const account=select(page,'[data-calendar-account]');
-    function query(params) {
-      const query=new URLSearchParams(params);
-      const selected=filter.value==='preferred'?data.account.markets:filter.value?[filter.value]:[];
-      for(const market of selected)query.append('market',market);
-      if(account.value && params.view!=='market')query.set('account',account.value);
-      return query;
-    }
-    const loadDay=(date,market)=>request('/api/calendar/day?'+query({date,...(market?{view:'market'}:{})}),'GET');
+    const loadDay=(date,market)=>request('/api/calendar/day?'+new URLSearchParams({date,...(market?{view:'market'}:{})}),'GET');
 
     function paintDay() {
       if (!activeDay) return;
@@ -150,6 +129,8 @@ export const calendar = {
         action.append(node('small',journalTime.format(new Date(closedHere?trade.closedAt:trade.openedAt))),
           node('span',trade.symbol),node('strong',closedHere?amount.text:'Opened',amount.state>0?'is-win':amount.state<0?'is-loss':''));
         if(closedHere && amount.partial) action.append(node('small',amount.note));
+        else if(closedHere && amount.text==='—') action.append(node('small',Number.isFinite(trade.result)
+          ? tradeResultLabel(trade)+' · cash not recorded' : 'Cash not recorded'));
         trades.append(action);
       }
       paginate(trades,'Daily trades');
@@ -220,7 +201,7 @@ export const calendar = {
     }
     const paintCalendar=bindTradingCalendar(page,{
       loadCalendar,
-      loadCalendarMonth:(month)=>request('/api/calendar/month?'+query({month,includeNews:'1'}),'GET'),
+      loadCalendarMonth:(month)=>request('/api/calendar/month?'+new URLSearchParams({month,includeNews:'1'}),'GET'),
       loadCalendarDay:loadDay,
       onDaySelected:selectDay,
       onMonthRendered:paintEventMarkers,
@@ -237,10 +218,6 @@ export const calendar = {
       },
     });
     paintCalendar({day:data.today});
-    filter.onchange=account.onchange=()=>{paintCalendar({day:data.today},{scopeChanged:true});if(activeDay)selectDay(activeDay);};
-    void request('/api/metatrader','GET').then(({accounts})=>{
-      if(page.isConnected) populateCalendarAccounts(account,accounts);
-    }).catch(()=>{});
     economic.textContent=corporate.textContent='Loading connected feeds…';
     const monday = Date.parse(data.today)-((new Date(data.today).getUTCDay()+6)%7)*86400000;
     const first = new Date(monday).toISOString().slice(0,10);

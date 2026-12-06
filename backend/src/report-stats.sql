@@ -8,7 +8,7 @@ WITH profile AS (
  t.reviewed_at IS NOT NULL OR EXISTS(SELECT 1 FROM journal_entries j WHERE j.user_id=$1 AND j.trade_id=t.id AND (trim(j.note)<>'' OR j.mood IS NOT NULL OR cardinality(tags)>0)) journaled
  FROM trades t CROSS JOIN bounds b CROSS JOIN LATERAL (
  SELECT count(*) checks,count(*) FILTER(WHERE kept) kept,bool_and(kept) FILTER(WHERE r.rule_key='risk') risk FROM trade_checks c JOIN rules r ON r.id=c.rule_id AND r.user_id=$1 WHERE c.trade_id=t.id AND c.user_id=$1
- ) c WHERE t.user_id=$1 AND (t.opened_at AT TIME ZONE b.timezone)::date BETWEEN (start_day-('1 '||$2)::interval)::date AND today
+ ) c WHERE t.user_id=$1 AND (to_jsonb(t)->>'calendar_duplicate_of') IS NULL AND (t.opened_at AT TIME ZONE b.timezone)::date BETWEEN (start_day-('1 '||$2)::interval)::date AND today
 ), sessions AS (
  SELECT day,date_trunc($2,day::timestamp)::date period,count(*) trades,sum(checks) checks,sum(kept) kept,
  count(risk) risks,count(*) FILTER(WHERE risk) risk_kept,count(*) FILTER(WHERE journaled) journaled,

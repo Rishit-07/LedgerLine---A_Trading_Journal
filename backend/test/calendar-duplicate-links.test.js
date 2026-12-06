@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { createCalendarHandlers } from '../src/calendar.js';
 import { createOpeningApi } from '../src/opening.js';
+import { createDashboardHandler } from '../src/dashboard.js';
 
 const dbUrl = process.env.STREAK_TEST_DATABASE_URL || process.env.BILLING_TEST_DATABASE_URL;
 const migration = folder => readFile(new URL('../../database/'+folder+'/087_calendar_trade_duplicates.sql', import.meta.url),'utf8');
@@ -78,8 +79,58 @@ test('reviewed Calendar copy is counted once, preserves notes, and can be restor
   assert.equal(view.trades.length,2);
   assert.equal(view.notes[0].note,'Keep this note');
   assert.equal((await db.query('SELECT id FROM trades WHERE id=2')).rowCount,1);
+  await db.query(`
+    INSERT INTO trades(id,user_id,opened_at,closed_at,market,symbol,side,r_multiple,broker_details) VALUES
+      (5,'own','2026-12-01 09:00Z','2026-12-01 10:00Z','stocks','XYZ','long',0.5,NULL),
+      (6,'own','2026-11-29 09:00Z','2026-11-29 10:00Z','forex','EURUSD','long',NULL,'{"currency":"USD","profit":30,"commission":-2,"swap":0}');
+    INSERT INTO mt_imported VALUES('own',6,now());
+  `);
+  const mixedNovember=await november();
+  assert.equal(mixedNovember.tradeCount,3);
+  assert.equal(mixedNovember.days.find(d=>d.date==='2026-11-29').cash[0].net,28);
+  const manual=await call('month','month=2026-12');
+  assert.equal(manual.tradeCount,1);
+  assert.deepEqual(manual.days[0].cash,[]);
+  assert.equal((await call('day','date=2026-12-01')).trades[0].result,0.5);
+  await db.query('DELETE FROM trades WHERE id IN (5,6)');
   await db.query('DELETE FROM trades WHERE id=1');
   assert.equal((await day()).trades.length,2);
   await db.query(await migration('rollback'));
   assert.equal((await november()).tradeCount,2);
+});
+
+test('Dashboard excludes confirmed copies but counts imported and manual trades together', { skip: !dbUrl }, async (t) => {
+  const schema = 'dashboard_dupe_' + randomUUID().replaceAll('-', '');
+  const admin = new pg.Pool({ connectionString: dbUrl });
+  const db = new pg.Pool({ connectionString: dbUrl, options: '-c search_path='+schema+',public' });
+  await admin.query('CREATE SCHEMA ' + schema);
+  t.after(async () => { await db.end(); await admin.query('DROP SCHEMA ' + schema + ' CASCADE').finally(() => admin.end()); });
+  await db.query(`
+    CREATE TABLE user_profile(user_id text PRIMARY KEY, display_name text, markets text[],timezone text, risk_per_trade_pct numeric,
+      daily_loss_limit_r int,max_trades_per_day int,broker text,onboarded_at timestamptz);
+    CREATE TABLE trades(id bigint PRIMARY KEY,user_id text,opened_at timestamptz,closed_at timestamptz,market text,symbol text,side text,
+      stop numeric,target numeric,r_multiple numeric,setup text,reviewed_at timestamptz,broker_details jsonb,UNIQUE(user_id,id));
+    CREATE TABLE journal_entries(user_id text,trade_id bigint,note text,mood text,tags text[]);
+    CREATE TABLE trade_checks(user_id text,trade_id bigint,rule_id bigint,kept boolean);
+    CREATE TABLE rules(id bigint,user_id text,rule_key text,text text,hard boolean,position int,active boolean);
+    CREATE TABLE plans(user_id text,date date,locked_at timestamptz,levels jsonb,bias text);
+    CREATE TABLE streak_state(user_id text,current int);
+    CREATE TABLE forecasts(user_id text,probability numeric,outcome boolean,resolved_at timestamptz);
+    INSERT INTO user_profile VALUES ('own','Test',ARRAY['forex','stocks'],'UTC',1,2,4,NULL,now());
+    INSERT INTO trades(id,user_id,opened_at,closed_at,market,symbol,side,r_multiple,broker_details) VALUES
+      (1,'own',now(),now(),'forex','EURUSD','long',1,'{"profit":100,"currency":"USD"}'),
+      (2,'own',now(),now(),'forex','EURUSD','long',2,'{"profit":100,"currency":"USD"}'),
+      (3,'own',now(),now(),'stocks','XYZ','long',-0.5,NULL);
+  `);
+  await db.query(await migration('migrations'));
+  await db.query('UPDATE trades SET calendar_duplicate_of=1 WHERE id=2');
+  const handler=createDashboardHandler(db,async()=>({uid:'own'}));
+  let status,body;
+  await handler({}, {writeHead:s=>{status=s;},end:s=>{body=JSON.parse(s);}});
+  assert.equal(status,200);
+  assert.equal(body.monthlyClosedCount,2);
+  assert.equal(body.monthlyScoredCount,2);
+  assert.equal(body.monthlyBooked,0.5);
+  assert.deepEqual(body.monthlyBrokerProfit,[{currency:'USD',profit:100,count:1}]);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM trades')).rows[0].n,3);
 });

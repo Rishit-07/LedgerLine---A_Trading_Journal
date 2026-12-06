@@ -1,3 +1,4 @@
+import { countedTrade } from './trade-count-scope.js';
 import { processScore } from './process-score.js';
 import { readJson, send } from './http.js';
 import { normalizeTradeTime } from './streak-logic.js';
@@ -126,7 +127,7 @@ export function createDashboardHandler(pool, authenticate) {
             (SELECT count(*)::int FROM trade_checks c WHERE c.user_id = $1 AND c.trade_id = t.id) AS checks,
             (SELECT count(*)::int FROM trade_checks c WHERE c.user_id = $1 AND c.trade_id = t.id AND c.kept) AS kept
           FROM trades t CROSS JOIN today
-          WHERE t.user_id = $1 AND (t.closed_at IS NULL OR t.opened_at >= (today.day - 41)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1)
+          WHERE t.user_id = $1 AND ${countedTrade} AND (t.closed_at IS NULL OR t.opened_at >= (today.day - 41)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1)
             OR t.closed_at >= (today.day - 41)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))
           ORDER BY t.opened_at DESC
         )

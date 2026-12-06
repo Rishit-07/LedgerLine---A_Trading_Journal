@@ -1,3 +1,4 @@
+import { countedTrade } from './trade-count-scope.js';
 import {setupFields,setupColors,portfolioGroups,portfolioSetups} from '../../src/config/portfolio.js';
 import {createCandleLookup} from './replay-candles.js';
 import { configuredCoach, askCoach, checkCoachScope } from './coach.js';
@@ -31,6 +32,10 @@ const trades = `SELECT t.id::text, t.symbol, t.market, t.side, t.setup, t.opened
   ) checks ON true LEFT JOIN LATERAL (
     SELECT note FROM journal_entries WHERE user_id=$1 AND trade_id=t.id AND btrim(note)<>'' ORDER BY id DESC LIMIT 1
   ) j ON true WHERE t.user_id=$1 ORDER BY t.opened_at DESC, t.id DESC LIMIT 501`;
+
+// History keeps both saved records and their annotations; aggregate reports
+// consume only the reviewed canonical record.
+const reportTrades = trades.replace('WHERE t.user_id=$1 ORDER BY', 'WHERE t.user_id=$1 AND '+countedTrade+' ORDER BY');
 
 const portfolioFields = 'slug::text, headline, display_name AS "displayName", about, design, sections, visibility';
 const portfolioContentLimits = {
@@ -155,7 +160,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
     forecast: async (uid) => ({ instruments:await query(
       'SELECT t.symbol,max(t.opened_at) AS last_used FROM trades t JOIN user_profile p USING(user_id) WHERE t.user_id=$1 AND t.market=ANY(p.markets) GROUP BY t.symbol ORDER BY last_used DESC LIMIT 100',[uid]), forecasts: await query(`SELECT id::text, symbol, direction, category, probability, thesis,
       due_on::text AS "dueOn", resolved_at AS "resolvedAt", outcome FROM forecasts WHERE user_id=$1 ORDER BY id DESC LIMIT 500`, [uid]) }),
-    reports: async (uid) => ({ trades: (await query(trades, [uid])).slice(0, 500) }),
+    reports: async (uid) => ({ trades: (await query(reportTrades, [uid])).slice(0, 500) }),
     portfolio: async (uid) => {
       const portfolio = (await query('SELECT '+portfolioFields+' FROM portfolios WHERE user_id=$1', [uid]))[0] ?? null;
       return {
