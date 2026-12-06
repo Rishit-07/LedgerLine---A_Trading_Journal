@@ -44,8 +44,8 @@ export function bindMetaTrader(root,request){
 
   function importCard(){
     const card=el('section',undefined,'n-out mt-broker-card'),meter=el('p',undefined,'mt-meter');
-    card.append(el('h3','Import reports'));
-    card.append(el('p','In MetaTrader open History (MT5) or Account History (MT4), right-click, choose a report, and save it as HTML or CSV. Trades need a stop loss so R can be worked out. Select up to 5 reports from the same broker time zone.'));
+    card.append(el('h3','Import reports (no connection needed)'));
+    card.append(el('p','In MT5, open History, choose Positions and select a date range with closed trades. In MT4, use Account History. Save as HTML or CSV. Select up to 5 reports from the same broker time zone. Trades need a stop loss so R can be worked out.'));
     const zone=el('select');zone.className='n-in';zone.setAttribute('aria-label','Platform time zone');
     const offsets=[];for(let h=-12;h<=14;h++)offsets.push(h*60);for(const m of [210,270,330,345,570])offsets.push(m);offsets.sort((a,b)=>a-b);
     for(const m of offsets){const sign=m<0?'−':'+',abs=Math.abs(m),o=el('option',m===0?'UTC (times are already UTC)':`UTC${sign}${Math.floor(abs/60)}${abs%60?':'+String(abs%60).padStart(2,'0'):''}`);o.value=String(m);if(m===0)o.selected=true;zone.append(o);}
@@ -87,9 +87,10 @@ export function bindMetaTrader(root,request){
             for(const key of ['imported','duplicates','skippedCount','limited']) totals[key]+=result[key]||0;
             row.append(el('p',result.imported+' imported, '+result.duplicates+' already in your journal, '+result.skippedCount+' skipped.'+
               (result.limited?' '+result.limited+' not imported due to your monthly limit.':'')));
-            if(result.skipped?.length){
+            const reasons=result.skippedReasons ?? [...new Set((result.skipped ?? []).map(entry=>entry.reason))].map(reason=>({reason}));
+            if(reasons.length){
               const skipped=el('ul',undefined,'mt-skips');
-              for(const entry of result.skipped.slice(0,5))skipped.append(el('li',entry.reason));
+              for(const {reason,count} of reasons.slice(0,5))skipped.append(el('li',count>1?count+' trades: '+reason:reason));
               row.append(skipped);
             }
             if(!result.limited)completed.push(file);
@@ -97,7 +98,8 @@ export function bindMetaTrader(root,request){
           }
           list.append(row);
         }
-        note(out,totals.imported+' trades imported across '+files.length+(files.length===1?' file.':' files.')+
+        note(out,(totals.imported ? totals.imported+(totals.imported===1?' trade imported.':' trades imported.') :
+          'No trades were added to your journal.')+
           (totals.failed?' '+totals.failed+(totals.failed===1?' file failed':' files failed')+' and can be retried.':'')+
           (totals.limited?' '+totals.limited+' trades were over your monthly limit.':''));
         details.append(list);
@@ -155,7 +157,7 @@ export function bindMetaTrader(root,request){
     wizard.update(state.links,state.pairingAvailable===true);
     const manual=el('details',undefined,'mt-faq mt-manual');
     manual.append(
-      el('summary','Legacy setup: MT4 or older MT5 bridge'),
+      el('summary','Older setup: MT4 or legacy MT5 bridge'),
       el('p','For a new MT5 connection, use Connect MT5 above instead.','mt-note'),
     );
     const origin=new URL(apiUrl).origin;
@@ -194,8 +196,8 @@ export function bindMetaTrader(root,request){
       check.disabled=true;
       try{await refresh(true);}finally{check.disabled=false;poll();}
     });
-    const head=el('div',undefined,'mt-card-head');head.append(el('h3','Terminal connections'),check);
-    card.append(head,liveStatusMount,liveMotion.element,manual);renderTerminals();return card;
+    const head=el('div',undefined,'mt-card-head');head.append(el('h3','Linked terminals'),check);
+    card.append(head,el('p','View or disconnect terminals you’ve already linked.'),liveStatusMount,liveMotion.element,manual);renderTerminals();return card;
   }
 
   function renderTerminals(){

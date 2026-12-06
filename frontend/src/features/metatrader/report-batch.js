@@ -16,7 +16,9 @@ export async function importMetaTraderReports(files, offsetMinutes, submit, onSt
       outcomes.push({ file, result });
     } catch (error) {
       const detail = error?.message?.trim();
-      const message = detail && detail.length <= 180 && !/[<>\r\n]/.test(detail) ? detail : 'Could not import this report. Try again.';
+      const message = error?.name === 'TimeoutError'
+        ? 'The server took too long to respond. Retry this report; saved trades won’t be imported twice.'
+        : detail && detail.length <= 180 && !/[<>\r\n]/.test(detail) ? detail : 'Could not import this report. Try again.';
       outcomes.push({ file, error: message });
     }
   }

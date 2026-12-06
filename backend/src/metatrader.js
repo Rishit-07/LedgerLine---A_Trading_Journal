@@ -85,7 +85,10 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     if (parsed.error) fail(400, parsed.error);
     const paid = await plans.hasPlan(pool, uid, 'pro', now());
     const result = await store(uid, parsed.trades, 'report', paid ? Infinity : 0);
-    return { ...result, skipped: parsed.skipped.slice(0, 50), skippedCount: parsed.skipped.length, found: parsed.found,
+    const reasons = new Map();
+    for (const { reason } of parsed.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    const skippedReasons = [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
+    return { ...result, skippedReasons, skipped: parsed.skipped.slice(0, 50), skippedCount: parsed.skipped.length, found: parsed.found,
       ...(result.limited ? { reason: 'limit', feature: 'Unlimited MetaTrader import' } : {}), ...await status(uid) };
   }
 

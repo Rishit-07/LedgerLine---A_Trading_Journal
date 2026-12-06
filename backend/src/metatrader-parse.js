@@ -95,6 +95,17 @@ export function toTrade({ ticket, account, symbol, type, volume, openedAt, close
     openedAt, closedAt, result: Math.max(-999, Math.min(999, Math.round(r * 10000) / 10000)) } };
 }
 
+const closedSections = new Set(['positions', 'closedpositions', 'closedtrades', 'closedtransactions', 'closedhistory']);
+const otherSections = new Set(['orders','deals','openpositions','opentrades','opentransactions','workingorders','pendingorders','summary','results']);
+const noClosedPositions = 'No closed positions were found. Export a history report that includes closed positions, not just orders, deals or open positions.';
+
+function reportSection(cells) {
+  const values = cells.filter(Boolean);
+  if (values.length !== 1) return '';
+  const label = norm(values[0]);
+  return closedSections.has(label) || otherSections.has(label) ? label : '';
+}
+
 /** Report times are the broker's server time. `offsetMinutes` is the server's distance from UTC (UTC+3 is 180), taken off so times are stored as real UTC. */
 export function parseReport(text, offsetMinutes = 0) {
   const shift = (d) => (d && offsetMinutes ? new Date(d.getTime() - offsetMinutes * 60_000) : d);
@@ -104,20 +115,40 @@ export function parseReport(text, offsetMinutes = 0) {
   const rows = /<tr[\s>]/i.test(body) ? htmlRows(body) : csvRows(body);
   // The account number sits near the top; read only that part, with tags removed first, so no pattern can run away on a hostile file.
   const account = (plain(body.slice(0, 20_000)).match(/Account:?\s*(\d{4,12})/i) ?? [])[1] ?? '';
-  let col = null; const trades = [], skipped = []; let seen = 0;
+  let col = null, ignore = false, recognized = false; const trades = [], skipped = []; let seen = 0;
   for (const cells of rows) {
-    if (!col) { col = columns(cells); continue; }
+    const section = reportSection(cells);
+    if (section) {
+      // Layouts can include several tables with different meanings. Never apply
+      // the previous section's closed-position column indices to these rows.
+      ignore = otherSections.has(section);
+      recognized = true;
+      col = null;
+      continue;
+    }
+    if (ignore) continue;
+    const mapped = !col || /^(?:time|ticket|open time)$/i.test(cells[0] ?? '') ? columns(cells) : null;
+    if (mapped) { col = mapped; recognized = true; continue; }
+    if (!col) continue;
     if (cells.length < 8) continue;
     const type = (cells[col.type] ?? '').toLowerCase();
     if (!/^(buy|sell)$/.test(type)) continue;       // balance, credit, pending orders and totals are not trades
     if (++seen > MAX_ROWS) return { error: `That report has more than ${MAX_ROWS} trades. Export a shorter date range.` };
+    const openValue = cells[col.open], closeValue = cells[col.close];
+    const openedAt = shift(serverTime(openValue)), closedAt = shift(serverTime(closeValue));
     const out = toTrade({ ticket: (cells[col.ticket] ?? '').replace(/\D/g, ''), account, symbol: cells[col.symbol], type, volume: number(cells[col.volume]),
-      openedAt: shift(serverTime(cells[col.open])), closedAt: shift(serverTime(cells[col.close])), entry: number(cells[col.openPrice]), exit: number(cells[col.closePrice]),
+      openedAt, closedAt, entry: number(cells[col.openPrice]), exit: number(cells[col.closePrice]),
       stop: col.sl === undefined ? NaN : number(cells[col.sl]), target: col.tp === undefined ? NaN : number(cells[col.tp]),
       commission: col.commission < 0 ? NaN : number(cells[col.commission]) });
-    if (out.trade) trades.push(out.trade); else skipped.push(out.skip);
+    if (out.trade) trades.push(out.trade);
+    else if (out.skip.reason === 'Still open.') {
+      const blank = (v) => !v || /^(?:[-–—]+|0)$/.test(v);
+      const invalid = (!openedAt && !blank(openValue)) || (!closedAt && !blank(closeValue));
+      skipped.push({ ...out.skip, reason: invalid ? 'Opening or closing time is unreadable.' :
+        !openedAt ? 'Opening time is missing.' : 'No closing time in the report.' });
+    } else skipped.push(out.skip);
   }
-  if (!col) return { error: 'This does not look like a MetaTrader history report. Save it from History (MT5) or Account History (MT4) as a report or CSV.' };
-  if (!seen) return { error: 'No closed trades were found in that report.' };
+  if (!recognized) return { error: 'This does not look like a MetaTrader history report. Save it from History (MT5) or Account History (MT4) as a report or CSV.' };
+  if (!seen) return { error: noClosedPositions };
   return { trades, skipped, found: seen };
 }

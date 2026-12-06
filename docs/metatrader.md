@@ -55,3 +55,5 @@ For **legacy MT4/MT5 manual setup**, download `LedgerlineBridge.mq4` or `Ledgerl
 
 ## Video guide
 Open **Watch the MT5 setup guide** in Settings > MetaTrader for a 45-second illustrated walkthrough with on-screen captions. It demonstrates the current steps, not a recording of a live terminal.
+
+For MT5 report imports, use a History export with the Positions view and a date range that includes closed positions. Standalone orders, deals, pending orders and open positions are not complete journal trades. The results appear in Import reports, not Linked terminals.

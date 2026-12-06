@@ -117,3 +117,35 @@ test('Live preview reads a bounded, user-scoped window of actual imports', async
   assert.deepEqual(requested, ['test-user', new Date('2026-12-05T11:50:00Z'), 7]);
   assert.deepEqual(result.body.recentLiveTrades.map(t => t.id), ['1', '2']);
 });
+
+test('MT5 mixed history sections do not read orders, deals or open positions as closed trades', () => {
+  const title = name => '<tr><td colspan="13"><b>' + name + '</b></td></tr>';
+  const unrelated = '<tr><td>2026.11.06 09:00:00</td><td>9001</td><td>EURUSD</td><td>buy</td><td>0.10</td><td>1.10</td><td>1.095</td><td></td><td></td><td>1.11</td><td></td><td></td><td></td></tr>';
+  const mixed = mt5.replace('</table>', title('Orders') + unrelated + title('Deals') + unrelated
+    + title('Open Positions') + unrelated + title('Working Orders') + unrelated + '</table>');
+  const report = parseReport(mixed);
+  assert.equal(report.found, 3);
+  assert.equal(report.trades.length, 2);
+  assert.equal(report.skipped.length, 1);
+});
+
+test('MT4 closed transactions stop before the open trades block', () => {
+  const columns = 'Ticket;Open Time;Type;Size;Item;Price;S / L;T / P;Close Time;Price;Commission;Taxes;Swap;Profit';
+  const history = ['Closed Transactions', columns,
+    '9001;2026.11.02 09:00;buy;0.5;BTCUSD;100;90;0;2026.11.02 10:00;120;0;0;0;5',
+    'Open Trades', '9002;2026.11.02 09:00;buy;0.5;BTCUSD;100;90;0;;120;0;0;0;5'];
+  const result = parseReport(history.join('\n'));
+  assert.equal(result.found, 1);
+  assert.equal(result.trades.length, 1);
+  assert.equal(result.skipped.length, 0);
+});
+
+test('an order/deal-only report asks for closed-position history rather than calling orders open trades', () => {
+  const report = mt5.replace('<table>', '<table><tr><th>Orders</th></tr>');
+  assert.match(parseReport(report).error, /closed positions/i);
+});
+
+test('an unreadable date in a report is not reported as an open position', () => {
+  const report = parseReport(mt5.replace('2026.11.02 11:00:00', 'Not a date'));
+  assert.match(report.skipped[0].reason,/unreadable/i);
+});

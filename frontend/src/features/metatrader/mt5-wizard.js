@@ -22,7 +22,7 @@ function numberedStep(number, title, ...body) {
 export function createMt5Wizard({ requestCode, checkNow }) {
   let pairing, links = [], available = true, busy = false, expiryTimer, hintTimer, opened = false;
   let message = '';
-  const heading = node('h3', 'Connect MT5');
+  const heading = node('h3', 'Set up a new MT5 terminal');
   const section = node('section', '', 'n-out mt-broker-card mt-wizard');
   const steps = node('ol', '', 'mt-broker-steps');
   steps.id = 'mt5-pairing-steps';
