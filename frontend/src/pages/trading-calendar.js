@@ -1,4 +1,4 @@
-import { formatBrokerAmount } from './broker-profit.js';
+import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import {fileAction,startedDownload} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
 const india = 'Asia/Kolkata';
@@ -70,26 +70,29 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     modeControls.forEach((control) => control.setAttribute('aria-pressed', String(control.dataset.calendarMode === mode)));
     const metricsContainer = one('[data-calendar-metrics]');
     const workspaceMetrics = metricsContainer.hasAttribute('data-workspace-calendar-metrics');
-    const dayResults = (summary?.days ?? []).map(({result})=>result).filter((value)=>value!=null);
+    const allCash = (summary?.days ?? []).flatMap(day => day.cash ?? []);
+    const monthCash = calendarCash(allCash, summary?.tradeCount);
+    const covered = allCash.reduce((n, row) => n + row.count, 0);
     const countBreaks = (summary?.days ?? []).reduce((total,day)=>total+((day.checks??0)-(day.kept??0)),0);
     const metrics = workspaceMetrics ? [
-      ['Net R',result(summary?.netR),resultClass(summary?.netR)],['Trading days',summary?.tradingDays ?? '—'],
-      ['Win days',percent(dayResults.length?100*dayResults.filter((value)=>value>0).length/dayResults.length:null)],
-      ['Best day',result(dayResults.length?Math.max(...dayResults):null),resultClass(dayResults.length?Math.max(...dayResults):null)],
-      ['Worst day',result(dayResults.length?Math.min(...dayResults):null),resultClass(dayResults.length?Math.min(...dayResults):null)],
+      ['Month cash P&L',monthCash.text,resultClass(monthCash.state),monthCash.note],['Closed-trade days',summary?.tradingDays ?? '—'],
+      ['Closed trades',summary?.tradeCount ?? '—'],
+      ['Cash coverage',summary?.tradeCount ? covered+' of '+summary.tradeCount : '—'],
+      ['Most traded asset',summary?.mostTraded ?? '—'],
       ['Rule breaks',summary?countBreaks:'—',countBreaks?'is-loss':''],
       ['News window',summary?.newsWindow?.samples ? result(summary.newsWindow.average)+' avg' : '—',resultClass(summary?.newsWindow?.average)],
     ] : [
       ['Closed trades', summary?.tradeCount ?? '—'],
-      ['Trading days', summary?.tradingDays ?? '—'],
-      ['Avg. realized R', result(summary?.averageR)],
+      ['Closed-trade days', summary?.tradingDays ?? '—'],
+      ['Cash coverage', summary?.tradeCount ? covered+' of '+summary.tradeCount : '—'],
       ['Most traded asset', summary?.mostTraded ?? '—'],
-      ['Win rate', percent(summary?.winRate)],
-      ['Month P&L', result(summary?.netR), resultClass(summary?.netR)],
+      ['Win rate (R)', percent(summary?.winRate)],
+      ['Month cash P&L', monthCash.text, resultClass(monthCash.state), monthCash.note],
     ];
-    metricsContainer.replaceChildren(...metrics.map(([label, value, state]) => {
+    metricsContainer.replaceChildren(...metrics.map(([label, value, state, note]) => {
       const tile = element('div', '', workspaceMetrics?'n-out ws-stat ws-metric':'dash-month-metric');
       tile.append(element('span', label), element('strong', value, state));
+      if(note && summary) tile.append(element('small',note,'dash-muted'));
       if(label==='News window') tile.title='Average R of closed trades entered within 30 minutes of a high-impact release in the connected calendar.';
       return tile;
     }));
@@ -104,7 +107,8 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     const weekStats = [];
     for (let offset = 0; offset < blankBefore + last; offset += 7) {
       const row = element('tr');
-      let weekResult = 0;
+      const weekCashGroups = [];
+      let scored = 0;
       let weekCount = 0;
       let wins = 0;
       let checks = 0;
@@ -121,24 +125,26 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
         lastDay = key;
         const entry = daily.get(key);
         const count = entry?.count ?? 0;
-        const total = entry?.result;
+        const cash = calendarCash(entry?.cash, count);
         if (count) {
           weekCount += count;
-          weekResult += Math.round(total * 10_000);
+          weekCashGroups.push(...(entry?.cash ?? []));
+          scored += entry.scored ?? 0;
           wins += entry.wins ?? 0;
           checks += entry.checks ?? 0;
           kept += entry.kept ?? 0;
         }
         const adherence = entry?.checks ? 100*entry.kept/entry.checks : null;
-        const state = mode === 'process' ? adherence === null ? '' : adherence === 100 ? 'is-win' : 'is-loss' : resultClass(total);
+        const state = mode === 'process' ? adherence === null ? '' : adherence === 100 ? 'is-win' : 'is-loss' : resultClass(cash.state);
         const button = element('button', '', 'dash-calendar-day ' + state);
         if (onDaySelected) button.setAttribute('aria-pressed', String(key === selectedDay));
         button.type = 'button';
         button.dataset.day = key;
         button.disabled = !onDaySelected && key > currentDay;
-        const value = mode === 'process' ? percent(adherence) : result(total);
+        const value = mode === 'process' ? percent(adherence) : cash.text;
         const opened = entry?.opened ?? 0;
         const activity = !summary ? '' : (count ? ' · ' + value + ' · ' + count + ' closed' : '') +
+          (count && mode === 'result' ? ' · '+cash.note : '') +
           (opened ? ' · ' + opened + ' opened' : '') + (!count && !opened ? ' · No trades' : '');
         button.title = date.format(new Date(key)) + activity;
         button.setAttribute('aria-label', button.title);
@@ -156,19 +162,20 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
         }
         cell.append(button);
       }
-      const weekTotal = summary ? weekResult / 10_000 : null;
+      const weekCash = calendarCash(weekCashGroups, weekCount);
       const weekly = element('td', '', 'dash-week-cell');
       const processRate = checks ? 100 * kept / checks : null;
       const weekClass = mode === 'process' ? processRate === null ? '' : processRate === 100 ? 'is-win' : 'is-loss'
-        : resultClass(weekCount ? weekTotal : null);
+        : resultClass(weekCash.state);
       const tile = element('div', '', 'dash-calendar-week ' + weekClass);
-      tile.append(element('strong', mode === 'process' ? percent(processRate) : result(weekTotal)));
+      tile.append(element('strong', mode === 'process' ? percent(processRate) : weekCash.text));
+      if(mode==='result' && weekCount) { tile.title=weekCash.note; if(weekCash.partial) tile.append(element('small','Partial cash data')); }
       if (summary) tile.append(element('small', tradeCount(weekCount)));
       weekly.append(tile);
       row.append(weekly);
       weeks.push(row);
       if (weekCount) weekStats.push([
-        date.formatRange(new Date(firstDay), new Date(lastDay)), wins * 100 / weekCount, checks ? kept * 100 / checks : null,
+        date.formatRange(new Date(firstDay), new Date(lastDay)), scored ? wins * 100 / scored : null, checks ? kept * 100 / checks : null,
       ]);
     }
     grid.replaceChildren(...weeks);
@@ -178,7 +185,7 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
       ['Month total', summary?.winRate, summary?.adherence], ...weekStats,
     ].map(([label, winRate, adherence]) => {
       const item = element('li');
-      item.append(element('strong', label), element('span', percent(winRate) + ' win rate · ' + percent(adherence) + ' rules followed'));
+      item.append(element('strong', label), element('span', percent(winRate) + ' win rate (R) · ' + percent(adherence) + ' rules followed'));
       return item;
     }));
   }
@@ -227,8 +234,10 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
   });
   exportMonth?.addEventListener('click', () => {
     if (!summary) return;
-    const lines = [['Date','Opened','Closed','Result R','Rules checked','Rules kept'], ...summary.days.map((entry) =>
-      [entry.date,entry.opened,entry.count,entry.result,entry.checks,entry.kept])];
+    const lines = [['Date','Opened','Closed','Result R','Rules checked','Rules kept','Broker cash by currency','Trades with cash'], ...summary.days.map(entry =>
+      [entry.date,entry.opened,entry.count,entry.result,entry.checks,entry.kept,
+        (entry.cash??[]).map(c=>c.currency+' '+(c.complete?c.net.toFixed(2)+' after recorded charges':c.gross.toFixed(2)+' before charges')).join('; '),
+        (entry.cash??[]).reduce((n,c)=>n+c.count,0)])];
     const file = URL.createObjectURL(new Blob([lines.map((line) => line.join(',')).join('\r\n')],{type:'text/csv'}));
     const link = element('a');
     link.href = file; link.download = 'ledgerline-calendar-' + selectedMonth + '.csv'; link.click();startedDownload(exportMonth);
@@ -247,8 +256,8 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     renderTrades(trades, dayData.trades, 'No trades opened or closed on this date.');
     const rows = trades.querySelectorAll('li > div');
     dayData.trades.forEach((trade, index) => {
-      const profit = formatBrokerAmount(trade.brokerDetails?.profit, trade.brokerDetails?.currency);
-      if (profit) rows[index]?.append(element('small', 'Broker profit: ' + profit));
+      const cash = calendarTradeCash(trade.brokerDetails);
+      if (cash) rows[index]?.append(element('small', 'Broker cash: ' + calendarCash([cash],1).text));
       if (trade.setup) rows[index]?.append(element('small', 'Setup ' + trade.setup));
       const fills = [trade.qty == null ? '' : 'Qty ' + trade.qty, trade.entry == null ? '' : 'Entry ' + trade.entry,
         trade.exit == null ? '' : 'Exit ' + trade.exit].filter(Boolean);
@@ -259,8 +268,9 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
     journal.append(element('h3', 'Trading activity'));
     const closed = dayData.trades.filter(({ closedAt, closedOnDay }) => closedOnDay ?? (closedAt && tradingDate.format(new Date(closedAt)) === dayInput.value));
     if (closed.length) {
-      const net = closed.reduce((sum, trade) => sum + Math.round(trade.result * 10_000), 0) / 10_000;
-      journal.append(element('p', result(net) + ' realized · ' + tradeCount(closed.length) + ' closed', 'dash-muted'));
+      const cash = calendarCash(closed.map(trade=>calendarTradeCash(trade.brokerDetails)),closed.length);
+      journal.append(element('p', cash.text + ' · ' + tradeCount(closed.length) + ' closed', 'dash-muted'),
+        element('small',cash.note,'dash-muted'));
     }
     journal.append(trades);
     if(trades.querySelector('ul'))paginate(trades.querySelector('ul'),'Daily trades');
@@ -437,13 +447,13 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
   }, liveRefresh);
   signal?.addEventListener('abort', () => clearInterval(timer), { once: true });
 
-  return (data) => {
+  return (data, { scopeChanged = false } = {}) => {
     currentDay = data.day;
     if (onDaySelected && !selectedDay) {
       selectedDay = currentDay;
       onDaySelected(selectedDay);
     }
     const month = selectedMonth ?? currentDay.slice(0, 7);
-    void selectMonth(month, Boolean(selectedMonth));
+    void selectMonth(month, !scopeChanged && Boolean(selectedMonth));
   };
 }

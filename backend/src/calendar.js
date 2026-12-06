@@ -145,6 +145,13 @@ async function publishedHours(pool, day) {
     (!entry.opens || !entry.closes)) };
 }
 
+function selectedAccount(query) {
+  const id = query.get('account');
+  return !id ? null : /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : 'invalid-account';
+}
+// Compare within the authenticated journal in every Calendar query.
+const accountScope = n => `($${n}::text IS NULL OR to_jsonb(t)->>'broker_account_id'=$${n})`;
+
 function selectedMarkets(query) {
   const markets=query.getAll('market');
   return markets.length ? markets : null;
@@ -252,48 +259,59 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
           ),
           closed AS (
             SELECT (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date AS day, t.symbol, t.r_multiple AS result,
-              rules.checks, rules.kept
+              rules.checks, rules.kept, to_jsonb(t)->'broker_details' AS broker
             FROM trades t CROSS JOIN bounds b
             CROSS JOIN LATERAL (
               SELECT count(*)::int AS checks, (count(*) FILTER (WHERE c.kept))::int AS kept
               FROM trade_checks c WHERE c.user_id = t.user_id AND c.trade_id = t.id
             ) rules
-            WHERE t.user_id = $1 AND ${countedTrade} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND t.closed_at >= b.start_time AND t.closed_at < b.end_time
+            WHERE t.user_id = $1 AND ${countedTrade} AND ${accountScope(4)} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND t.closed_at >= b.start_time AND t.closed_at < b.end_time
           ),
-          exits AS (
-            SELECT day::text AS date, count(*)::int AS count, sum(result)::float AS result,
+          cash_groups AS (
+            SELECT day::text AS date, broker->>'currency' AS currency, count(*)::int AS count,
+              sum((broker->>'profit')::numeric)::float AS gross,
+              sum((broker->>'profit')::numeric
+                ${['commission','swap','fee','tax'].map(key => `+ CASE WHEN jsonb_typeof(broker->'${key}')='number' THEN (broker->>'${key}')::numeric ELSE 0 END`).join(' ')})::float AS net,
+              bool_and(coalesce(jsonb_typeof(broker->'commission')='number' AND jsonb_typeof(broker->'swap')='number',false)) AS complete
+            FROM closed WHERE jsonb_typeof(broker->'profit')='number' AND broker->>'currency' ~ '^[A-Z]{3}$'
+            GROUP BY day,broker->>'currency'
+          ), cash_days AS (
+            SELECT date,json_agg(json_build_object('currency',currency,'count',count,'gross',gross,'net',net,'complete',complete)
+              ORDER BY currency) AS cash FROM cash_groups GROUP BY date
+          ), exits AS (
+            SELECT day::text AS date, count(*)::int AS count, sum(result)::float AS result, count(result)::int AS scored,
               (count(*) FILTER (WHERE result > 0))::int AS wins, sum(checks) AS checks, sum(kept) AS kept
             FROM closed GROUP BY day
           ), entries AS (
             SELECT (opened_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date::text AS date, count(*)::int AS opened
-            FROM trades t CROSS JOIN bounds WHERE t.user_id=$1 AND ${countedTrade} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND opened_at>=start_time AND opened_at<end_time GROUP BY 1
+            FROM trades t CROSS JOIN bounds WHERE t.user_id=$1 AND ${countedTrade} AND ${accountScope(4)} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND opened_at>=start_time AND opened_at<end_time GROUP BY 1
           ), daily AS (
-            SELECT date, coalesce(count,0) AS count, coalesce(opened,0) AS opened, result,wins,checks,kept
-            FROM exits FULL JOIN entries USING(date)
+            SELECT date, coalesce(count,0) AS count, coalesce(opened,0) AS opened, result,wins,scored,checks,kept,coalesce(cash,'[]') AS cash
+            FROM exits FULL JOIN entries USING(date) LEFT JOIN cash_days USING(date)
           )
           SELECT coalesce((SELECT json_agg(daily ORDER BY date) FROM daily), '[]') AS days,
             ARRAY(SELECT DISTINCT date::text FROM journal_entries
               WHERE user_id=$1 AND is_rest_day AND date >= $2::date AND date < $2::date + interval '1 month') AS "restDays",
-            (SELECT count(*)::int FROM daily) AS "tradingDays",
+            (SELECT count(*)::int FROM exits) AS "tradingDays",
             (SELECT symbol FROM closed GROUP BY symbol ORDER BY count(*) DESC, symbol LIMIT 1) AS "mostTraded",
             count(*)::int AS "tradeCount", sum(result)::float AS "netR", avg(result)::float AS "averageR",
             (count(*) FILTER (WHERE result > 0) * 100.0 / nullif(count(result), 0))::float AS "winRate",
             (sum(kept) * 100.0 / nullif(sum(checks), 0))::float AS adherence
           FROM closed
-        `, [claims.uid, first, selectedMarkets(query)]);
+        `, [claims.uid, first, selectedMarkets(query), selectedAccount(query)]);
         if (query.get('includeNews') === '1' && summary.tradeCount && month === myToday.slice(0, 7)) {
           const { events: releases } = await economicReleases(today());
           const times = releases.filter((event)=>event.impact===3 && event.at).map(({at})=>at);
           if (times.length) {
             const { rows: [news] } = await pool.query(`
               SELECT avg(t.r_multiple)::float AS average, count(t.r_multiple)::int AS samples
-              FROM trades t WHERE t.user_id=$1 AND ${countedTrade} AND t.closed_at IS NOT NULL
+              FROM trades t WHERE t.user_id=$1 AND ${countedTrade} AND ${accountScope(5)} AND t.closed_at IS NOT NULL
                 AND (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date >= $2::date
                 AND (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date < $2::date + interval '1 month'
                 AND ($4::text[] IS NULL OR t.market=ANY($4))
                   AND EXISTS (SELECT 1 FROM unnest($3::timestamptz[]) AS event(at)
                   WHERE t.opened_at BETWEEN event.at - interval '30 minutes' AND event.at + interval '30 minutes')
-            `, [claims.uid, first, times, selectedMarkets(query)]);
+            `, [claims.uid, first, times, selectedMarkets(query), selectedAccount(query)]);
             summary.newsWindow = news;
           }
         }
@@ -358,7 +376,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
           const brokerHours = await hours(day);
           const marketHours = brokerHours.status === 'live' ? brokerHours : await publishedHours(pool, day) ?? brokerHours;
           data = { marketHours };
-        } else data = await loadJournal(pool, claims.uid, day, selectedMarkets(query), timezone);
+        } else data = await loadJournal(pool, claims.uid, day, selectedMarkets(query), timezone, selectedAccount(query));
         send(response, 200, data);
       } catch (error) {
         console.error('Could not load the trading day (' + (error.code ?? 'unknown error') + ').');
@@ -372,7 +390,7 @@ function session(item) {
   return { exchange: item.exchange, opensAt: time(item.start_time), closesAt: time(item.end_time) };
 }
 
-async function loadJournal(pool, uid, day, markets, timezone) {
+async function loadJournal(pool, uid, day, markets, timezone, account) {
   const [trades, notes] = await Promise.all([
     pool.query(`
       WITH session_day AS (
@@ -385,17 +403,17 @@ async function loadJournal(pool, uid, day, markets, timezone) {
         t.opened_at AS "openedAt", t.closed_at AS "closedAt",
         coalesce(t.closed_at >= d.start_time AND t.closed_at < d.end_time, false) AS "closedOnDay",
         to_jsonb(t)->'broker_details' AS "brokerDetails"
-      FROM trades t CROSS JOIN session_day d WHERE t.user_id = $1 AND ${countedTrade} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND (
+      FROM trades t CROSS JOIN session_day d WHERE t.user_id = $1 AND ${countedTrade} AND ${accountScope(5)} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND (
         (t.opened_at >= d.start_time AND t.opened_at < d.end_time) OR
         (t.closed_at >= d.start_time AND t.closed_at < d.end_time)
       )
       ORDER BY coalesce(t.closed_at, t.opened_at) DESC, t.id DESC
-    `, [uid, day, markets, timezone]),
+    `, [uid, day, markets, timezone, account]),
     pool.query(`
       SELECT j.note, j.mood, j.tags, j.is_rest_day AS "isRestDay", t.symbol FROM journal_entries j
       LEFT JOIN trades t ON t.user_id = j.user_id AND t.id = j.trade_id
-      WHERE j.user_id = $1 AND j.date = $2::date AND (j.trade_id IS NULL OR $3::text[] IS NULL OR t.market=ANY($3)) ORDER BY j.id
-    `, [uid, day, markets]),
+      WHERE j.user_id = $1 AND j.date = $2::date AND (j.trade_id IS NULL OR ${accountScope(4)}) AND (j.trade_id IS NULL OR $3::text[] IS NULL OR t.market=ANY($3)) ORDER BY j.id
+    `, [uid, day, markets, account]),
   ]);
   return { trades: trades.rows, notes: notes.rows, timezone };
 }

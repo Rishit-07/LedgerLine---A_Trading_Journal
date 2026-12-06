@@ -1,9 +1,9 @@
-import { formatBrokerAmount } from './broker-profit.js';
+import { calendarCash, calendarTradeCash, populateCalendarAccounts } from './calendar-cash.js';
 import { paginate } from './pagination.js';
 import './audit-workspace.css';
 import dashboardMarkup from './dashboard.html?raw';
 import { bindTradingCalendar } from './trading-calendar.js';
-import { node, select, tradeResultLabel, signedR, formatDate, markets } from './workspace-ui.js';
+import { node, select, tradeResultLabel, formatDate, markets } from './workspace-ui.js';
 
 const zone = 'Asia/Kolkata';
 const ist = new Intl.DateTimeFormat('en-IN', { timeZone:zone, dateStyle:'medium', timeStyle:'short' });
@@ -51,7 +51,7 @@ function calendarMarkup() {
   header.classList.add('ws-visually-hidden');
   const options = document.createElement('div');
   options.className = 'ws-actions ws-calendar-toggles';
-  options.innerHTML = `<button class="btn btn-secondary" type="button" data-calendar-mode="result">Result</button>
+  options.innerHTML = `<button class="btn btn-secondary" type="button" data-calendar-mode="result">Cash P&L</button>
     <button class="btn btn-secondary" type="button" data-calendar-mode="process">Process</button>
     <button class="btn btn-secondary" type="button" data-calendar-today>Today</button>`;
   const controls = node('div','','ws-calendar-header');
@@ -63,7 +63,11 @@ function calendarMarkup() {
   filter.className='n-in calendar-market-filter';
   filter.add(new Option('My markets','preferred'));filter.add(new Option('All markets',''));
   for(const [id,label] of Object.entries(markets))filter.add(new Option(label,id));
-  options.prepend(filter);
+  const account = document.createElement('select');
+  account.dataset.calendarAccount='';account.setAttribute('aria-label','Broker account');
+  account.className='n-in calendar-market-filter';
+  account.add(new Option('All accounts',''));account.hidden=true;
+  options.prepend(account,filter);
   const marketEvents = header.querySelector('[data-calendar-events]');
   const legend = node('p','','ws-calendar-legend');
   legend.innerHTML = '<span class="is-win">● Win day</span><span class="is-loss">● Loss day</span><span class="calendar-legend-mark">● Rule break</span><span class="calendar-legend-event">● Market event</span><span class="calendar-legend-usd">$ USD news</span><span class="calendar-legend-rest">● Rest day</span>';
@@ -102,10 +106,12 @@ export const calendar = {
     let activeDay, dayData, dayError, marketHours, feed, feedFailed, selectedImpact='all', selectedCountry='all', usdOnly=false;
     let dayVersion=0;
     const filter=select(page,'[data-calendar-market]');
+    const account=select(page,'[data-calendar-account]');
     function query(params) {
       const query=new URLSearchParams(params);
       const selected=filter.value==='preferred'?data.account.markets:filter.value?[filter.value]:[];
       for(const market of selected)query.append('market',market);
+      if(account.value && params.view!=='market')query.set('account',account.value);
       return query;
     }
     const loadDay=(date,market)=>request('/api/calendar/day?'+query({date,...(market?{view:'market'}:{})}),'GET');
@@ -129,10 +135,10 @@ export const calendar = {
       const journal=dayData??{trades:[],notes:[]};
       const closed=journal.trades.filter((trade)=>trade.closedOnDay ?? (trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay));
       const journalTime = dayData?.timezone ? new Intl.DateTimeFormat('en-IN',{timeZone:dayData.timezone,timeStyle:'short'}) : istTime;
-      const scored=closed.filter(trade=>Number.isFinite(trade.result));
-      const net=scored.length?scored.reduce((total,trade)=>total+trade.result,0):null;
+      const cash=calendarCash(closed.map(trade=>calendarTradeCash(trade.brokerDetails)),closed.length);
       const breaks=closed.reduce((total,trade)=>total+(trade.breaks??0),0);
-      if(dayData&&activeDay<=data.today) panel.append(node('strong',signedR(net),'calendar-day-net '+(net>0?'is-win':net<0?'is-loss':'')),
+      if(dayData&&activeDay<=data.today) panel.append(node('strong',cash.text,'calendar-day-net '+(cash.state>0?'is-win':cash.state<0?'is-loss':'')),
+        node('small',cash.note,'dash-muted'),
         node('p',closed.length+' closed · '+breaks+' rule '+(breaks===1?'break':'breaks')));
       const trades=node('div','','calendar-day-list');
       panel.append(trades);
@@ -140,11 +146,10 @@ export const calendar = {
         const closedHere=closed.includes(trade);
         const action=node('a','','n-in calendar-day-trade');
         action.href='/history?'+new URLSearchParams({tradeId:trade.id});
+        const amount=calendarCash([closedHere?calendarTradeCash(trade.brokerDetails):null],1);
         action.append(node('small',journalTime.format(new Date(closedHere?trade.closedAt:trade.openedAt))),
-          node('span',trade.symbol),node('strong',closedHere?tradeResultLabel(trade):'Opened',
-            closedHere?(trade.result>0?'is-win':trade.result<0?'is-loss':''):''));
-        const profit=closedHere && formatBrokerAmount(trade.brokerDetails?.profit,trade.brokerDetails?.currency);
-        if(profit) action.append(node('small','Broker profit: '+profit));
+          node('span',trade.symbol),node('strong',closedHere?amount.text:'Opened',amount.state>0?'is-win':amount.state<0?'is-loss':''));
+        if(closedHere && amount.partial) action.append(node('small',amount.note));
         trades.append(action);
       }
       paginate(trades,'Daily trades');
@@ -232,7 +237,10 @@ export const calendar = {
       },
     });
     paintCalendar({day:data.today});
-    filter.onchange=()=>{paintCalendar({day:data.today});if(activeDay)selectDay(activeDay);};
+    filter.onchange=account.onchange=()=>{paintCalendar({day:data.today},{scopeChanged:true});if(activeDay)selectDay(activeDay);};
+    void request('/api/metatrader','GET').then(({accounts})=>{
+      if(page.isConnected) populateCalendarAccounts(account,accounts);
+    }).catch(()=>{});
     economic.textContent=corporate.textContent='Loading connected feeds…';
     const monday = Date.parse(data.today)-((new Date(data.today).getUTCDay()+6)%7)*86400000;
     const first = new Date(monday).toISOString().slice(0,10);

@@ -18,7 +18,7 @@ test('reviewed Calendar copy is counted once, preserves notes, and can be restor
   await db.query(`
     CREATE TABLE user_profile(user_id text PRIMARY KEY, timezone text);
     CREATE TABLE trades(id bigint PRIMARY KEY,user_id text,opened_at timestamptz,closed_at timestamptz,market text,symbol text,side text,
-      qty numeric,entry numeric,"exit" numeric,stop numeric,target numeric,r_multiple numeric,setup text, UNIQUE(user_id,id));
+      qty numeric,entry numeric,"exit" numeric,stop numeric,target numeric,r_multiple numeric,setup text, broker_account_id uuid, broker_details jsonb, UNIQUE(user_id,id));
     CREATE TABLE trade_checks(user_id text, trade_id bigint, kept boolean);
     CREATE TABLE journal_entries(id int PRIMARY KEY,user_id text,trade_id bigint,date date,note text,mood text,tags text[],is_rest_day boolean);
     CREATE TABLE rules(user_id text);
@@ -30,6 +30,9 @@ test('reviewed Calendar copy is counted once, preserves notes, and can be restor
       (2,'own','2026-11-30 11:00Z','2026-11-30 12:00Z','forex','EURUSD','long',2),
       (3,'own','2026-11-30 11:00Z','2026-11-30 12:30Z','forex','EURUSD','long',NULL),
       (4,'other','2026-11-30 09:00Z','2026-11-30 10:00Z','forex','EURUSD','long',1);
+    UPDATE trades SET broker_account_id='11111111-1111-4111-8111-111111111111', broker_details='{"currency":"USD","profit":-1285,"commission":-6.97,"swap":0}' WHERE id IN (1,2);
+    UPDATE trades SET broker_account_id='22222222-2222-4222-8222-222222222222' WHERE id=3;
+    UPDATE trades SET broker_account_id='33333333-3333-4333-8333-333333333333' WHERE id=4;
     INSERT INTO journal_entries VALUES(1,'own',2,'2026-11-30','Keep this note',NULL,'{}',false);
     INSERT INTO mt_imported VALUES
       ('own',1,now()), ('own',2,now()),
@@ -62,6 +65,12 @@ test('reviewed Calendar copy is counted once, preserves notes, and can be restor
   assert.equal(summary.tradeCount,2);
   assert.equal(summary.days[0].opened,2);
   assert.equal(summary.netR,1);
+  assert.deepEqual(summary.days[0].cash,[{currency:'USD',count:1,gross:-1285,net:-1291.97,complete:true}]);
+  const acct='11111111-1111-4111-8111-111111111111';
+  assert.equal((await call('month','month=2026-11&account='+acct)).tradeCount,1);
+  assert.equal((await call('day','date=2026-11-30&account='+acct)).trades.length,1);
+  assert.equal((await call('month','month=2026-11&account=33333333-3333-4333-8333-333333333333')).tradeCount,0);
+  assert.equal((await call('month','month=2026-11&account=bad')).tradeCount,0);
   assert.equal((await november('other')).tradeCount,1);
   assert.deepEqual(await intro('own'),{rules:0,entries:2,imported:1});
   assert.deepEqual(await intro('other'),{rules:0,entries:1,imported:1});

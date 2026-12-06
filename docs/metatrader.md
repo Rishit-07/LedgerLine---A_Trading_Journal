@@ -69,3 +69,5 @@ Migration 083 allows a MetaTrader trade to be closed with an unavailable R. Appl
 ### Historical Calendar corrections
 
 An audited report copy can be linked to its original with `trades.calendar_duplicate_of`. Calendar omits the copy from its counts and trade rows, and the opening screen also excludes it from its Journal and MetaTrader counters; Trade History, the original report record and journal notes remain available. This is reversible by clearing the link, and deleting the original automatically makes the copy eligible for Calendar again. This is not account filtering or an automatic merge: timing alone, uncertain account/ticket matches and conflicting execution details are not enough to mark a copy.
+
+Calendar can show all journal trades or a single broker account. Its cash view uses recorded broker profit and subtracts or adds signed charges when supplied. It never converts R to money or sums across currencies. Missing cash values stay unavailable; coverage and totals before charges are labeled. Calendar dates continue to use the journal time zone, which can differ from the broker platform's clock.

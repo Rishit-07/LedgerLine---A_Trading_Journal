@@ -1,3 +1,4 @@
+import { calendarCash, calendarTradeCash, populateCalendarAccounts } from './calendar-cash.js';
 import { streakChip, paintStreakChip } from './streak-chip.js';
 import { tradeResultLabel } from './workspace-ui.js';
 import { openCloseTrade } from './close-trade.js';
@@ -30,7 +31,7 @@ const text = (tag, value, className) => {
 const r = (value) => value === null ? '—' : `${value > 0 ? '+' : ''}${number.format(value)}R`;
 const pct = (value) => value === null ? '—' : `${number.format(value)}%`;
 
-function tradeList(container, trades, empty, showDate = false) {
+function tradeList(container, trades, empty, showDate = false, cashView = false) {
   if (!trades.length) return container.replaceChildren(text('p', empty, 'n-in dash-empty'));
   const list = text('ul', '', 'dash-trades');
   for (const trade of trades) {
@@ -50,6 +51,9 @@ function tradeList(container, trades, empty, showDate = false) {
       close.type = 'button';
       close.addEventListener('click',()=>close.dispatchEvent(new CustomEvent('close-position',{bubbles:true,detail:trade})));
       row.append(close);
+    } else if (cashView) {
+      const cash = calendarCash([calendarTradeCash(trade.brokerDetails)], 1);
+      row.append(text('strong',cash.text,cash.state < 0 ? 'is-loss' : cash.state > 0 ? 'is-win' : ''));
     } else row.append(text('strong',tradeResultLabel(trade),trade.result < 0 ? 'is-loss' : trade.result > 0 ? 'is-win' : ''));
     list.append(row);
   }
@@ -172,7 +176,24 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   const paintPlan = bindDashboardPlan(page, request, () => data, (plan) => { data = { ...data, plan }; });
   const recent = tradePager(page.querySelector('[data-recent-list]'), page.querySelector('[data-recent-pager]'), 'No recent trades logged.', true);
   const open = tradePager(page.querySelector('[data-open-list]'), page.querySelector('[data-open-pager]'), 'No open positions logged.', false);
-  const calendar = bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loadCalendarDay, renderTrades: tradeList, signal });
+  const accountFilter = document.createElement('select');
+  accountFilter.className='btn btn-secondary';
+  accountFilter.setAttribute('aria-label','Broker account');
+  accountFilter.add(new Option('All accounts',''));
+  accountFilter.hidden=true;
+  page.querySelector('.dash-month-nav')?.after(accountFilter);
+  const calendar = bindTradingCalendar(page, {
+    loadCalendar,
+    loadCalendarMonth: month => accountFilter.value
+      ? request('/api/calendar/month?'+new URLSearchParams({month,account:accountFilter.value}),'GET') : loadCalendarMonth(month),
+    loadCalendarDay: (date, market) => !market && accountFilter.value
+      ? request('/api/calendar/day?'+new URLSearchParams({date,account:accountFilter.value}),'GET') : loadCalendarDay(date,market),
+    renderTrades: (container,trades,empty) => tradeList(container,trades,empty,false,true), signal,
+  });
+  accountFilter.onchange=()=>calendar(data,{scopeChanged:true});
+  if(request) void request('/api/metatrader','GET').then(({accounts})=>{
+    if(page.isConnected) populateCalendarAccounts(accountFilter,accounts);
+  }).catch(()=>{});
   let paintWidgets = () => {};
   function renderData() {
     fillDashboard(page, data, name);
