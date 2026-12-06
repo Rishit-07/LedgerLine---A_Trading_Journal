@@ -172,7 +172,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
     });
     progress.style.setProperty('--onboarding-progress', `${(step - 1) / 3 * 100}%`);
     back.hidden = step === 1;
-    next.textContent = step === 4 ? 'Open dashboard' : 'Continue';
+    next.textContent = ['Choose markets', 'Set trading rules', 'Review setup', 'Open dashboard'][step - 1];
     status.textContent = '';
     if (step === 2) {
       const preview=form.querySelector('[data-rule-preview]');
@@ -234,6 +234,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
     const panel = panels[step - 1];
     panel.inert = signOutButton.disabled = true;
     saving = next.disabled = back.disabled = true;
+    next.setAttribute('aria-busy', 'true');
     try {
       status.textContent = 'Saving your answers…';
       const profile = await save({ ...data, step });
@@ -250,6 +251,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
     } catch (error) {
       status.textContent = error.message || 'Could not save your answers. Try again.';
     } finally {
+      next.removeAttribute('aria-busy');
       saving = next.disabled = back.disabled = false;
       panel.inert = signOutButton.disabled = false;
     }

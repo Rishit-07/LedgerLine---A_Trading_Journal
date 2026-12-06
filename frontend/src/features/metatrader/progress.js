@@ -7,7 +7,7 @@ const make = (tag, className, text = '') => {
 };
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-export function createTradeProgress() {
+export function createTradeProgress({ announce = true } = {}) {
   const element = make('div', 'mt-progress');
   const orb = make('div', 'mt-progress-orb');
   const renderer = make('div', 'mt-progress-canvas');
@@ -16,7 +16,8 @@ export function createTradeProgress() {
   const window = make('div', 'mt-progress-viewport');
   const feed = make('ul', 'mt-progress-feed');
   element.hidden = true;
-  message.setAttribute('role', 'status');
+  if (announce) message.setAttribute('role', 'status');
+  else message.setAttribute('aria-hidden', 'true');
   orb.setAttribute('aria-hidden', 'true');
   feed.setAttribute('aria-label', 'Recently imported trades');
   orb.append(renderer, check); window.append(feed); element.append(orb, message, window);

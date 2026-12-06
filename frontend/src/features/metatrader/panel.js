@@ -16,7 +16,7 @@ export const metatraderMarkup='<p>Sync closed trades automatically or import a s
 export function bindMetaTrader(root,request){
   const host=root.querySelector('[data-mt]');
   let state=null,secret='', mutation=0, saving=0, reportBusy=false;
-  const reportMotion=createTradeProgress(), liveMotion=createTradeProgress();
+  const reportMotion=createTradeProgress({announce:false}), liveMotion=createTradeProgress();
   const accountsUI=createAccountsCard(request,next=>{ if(next&&next.accounts){state={...state,...next};accountsUI.render(state);}else void refresh(true); });
   const seenLive=new Set();
   let liveStatusMount, reportUI, liveStatusSignature='', liveUpdate=0, liveRolling=false, terminalNotice='';
@@ -55,11 +55,11 @@ export function bindMetaTrader(root,request){
     bar.setAttribute('aria-hidden','true');
     bar.append(fill);card.append(meter,bar);
     const file=el('input');file.type='file';file.setAttribute('aria-label','MetaTrader report files');
-    let selected=[], revision=0, go;
-    const syncImport=()=>{if(go)go.disabled=reportBusy||!review.canSubmit();};
-    const review=makeReportReview({el,changed:syncImport});
+    let selected=[], revision=0, go, view;
+    const syncActions=()=>{if(go)go.disabled=reportBusy||!review.canSubmit();if(view)view.disabled=reportBusy||selected.length!==1;};
+    const review=makeReportReview({el,changed:syncActions});
     const preview=createReportOnlyView();
-    const view=btn('View report only','btn-secondary',async()=>{
+    view=btn('View report only','btn-secondary',async()=>{
       if(reportBusy) return;
       if(!selected.length){preview.showMessage('Choose a report file first.');return;}
       if(selected.length!==1){preview.showMessage('Select just one report to view it on its own.');return;}
@@ -73,7 +73,7 @@ export function bindMetaTrader(root,request){
       }catch(e){
         preview.showMessage(e.message||'Could not read this report. Try exporting it again.');
       }finally{
-        reportBusy=false;view.disabled=false;syncImport();uploader.root.inert=false;
+        reportBusy=false;syncActions();uploader.root.inert=false;
       }
     });
     const uploader=createFileUpload({
@@ -87,7 +87,7 @@ export function bindMetaTrader(root,request){
           .then(results=>{if(current())review.show(results);});
       },
     });
-    const out=el('p',undefined,'mt-result');out.setAttribute('role','status');
+    const out=el('p',undefined,'mt-result');out.setAttribute('role','status');out.setAttribute('aria-atomic','true');
     const details=el('div');
     go=btn('Import reports','btn-primary',async()=>{
       if(reportBusy)return;
@@ -105,7 +105,11 @@ export function bindMetaTrader(root,request){
           state=result;
           renderImportUsage();
           return result;
-        },(current,total)=>reportMotion.setStatus('Reading report '+current+' of '+total,'busy'));
+        },(current,total)=>{
+          const message='Importing report '+current+' of '+total+'…';
+          note(out,message);
+          reportMotion.setStatus(message,'busy');
+        });
         const totals={imported:0,duplicates:0,skippedCount:0,limited:0,failed:0,enriched:0};
         const recent=[],list=el('ul',undefined,'mt-import-results');
         for(const {file,result,error} of results){
@@ -146,16 +150,21 @@ export function bindMetaTrader(root,request){
         if(host.isConnected)reportMotion.setStatus(summary.status,totals.imported||totals.enriched?'done':'idle');
         // The result and controls are usable immediately, even if motion stalls.
         if(recent.length)void reportMotion.addRows(recent).catch(()=>{});
+      }catch{
+        note(out,'Could not show the complete result. Check your journal before retrying.');
+        reportMotion.setStatus('Check the import result','idle');
       }finally{
-        saving--;reportBusy=false;review.root.inert=false;view.disabled=false;uploader.root.inert=false;syncImport();
+        saving--;reportBusy=false;review.root.inert=false;uploader.root.inert=false;syncActions();
         go.classList.remove('is-loading');
         poll();
       }
     });
     go.dataset.mtImport='';
     const actions=el('div',undefined,'mt-actions');actions.append(go,view);
-    syncImport();
-    card.append(uploader.root,review.root,actions,preview.element,reportMotion.element,out,details);
+    const hint=el('p','To view a report without saving trades, select one file.','mt-note');
+    hint.id='mt-view-report-help';view.setAttribute('aria-describedby',hint.id);
+    syncActions();
+    card.append(uploader.root,review.root,actions,hint,out,details,preview.element,reportMotion.element);
     return {card,meter,bar,fill};
   }
   function renderImportUsage(){
