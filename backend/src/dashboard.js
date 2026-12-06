@@ -131,6 +131,7 @@ export function createDashboardHandler(pool, authenticate) {
           ORDER BY t.opened_at DESC
         )
         SELECT today.day::text AS day, p.display_name AS "displayName", p.markets, p.timezone AS "streakTimezone",
+          (to_jsonb(p)->'mt_statement_net') AS "latestStatementNet",
           p.risk_per_trade_pct::float AS "riskPerTrade",
           coalesce(CASE WHEN plan.locked_at IS NOT NULL THEN (plan.levels->>'maxLoss')::float END,p.daily_loss_limit_r) AS "dailyLossLimit",
           coalesce(CASE WHEN plan.locked_at IS NOT NULL THEN (plan.levels->>'maxTrades')::int END,p.max_trades_per_day) AS "maxTrades", p.broker,

@@ -200,6 +200,36 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
     assert.deepEqual(close.trades[0].brokerDetails,{profit:110,currency:'USD'});
   });
 
+  await t.test('complete statement import saves only its own net for the signed-in user', async () => {
+    const uid=await account(), other=await account();
+    const send= text => call(api,'handler',{action:'import',text},{uid});
+    const header='Currency,USD\nTime,Position,Symbol,Type,Volume,Price,S/L,T/P,Time,Price,Commission,Swap,Profit\n';
+    const row='2026.11.02 10:00,79,EURUSD,buy,1,1.10,1.09,0,2026.11.02 11:00,1.11,-2,0,112.34';
+    const file=header+row+'\nResults\nTotal Net Profit:,110.34';
+    const original=await send(file);
+    assert.equal(original.body.imported,1);
+    assert.equal(original.body.statementSaved,false);
+    const migration=await readMigration('migrations/085_metatrader_statement_net.sql');
+    const rollback=await readMigration('rollback/085_metatrader_statement_net.sql');
+    await pool.query(migration);
+    await pool.query(rollback);
+    await pool.query(migration);
+    await pool.query(migration);
+    const replay=await send(file);
+    assert.equal(replay.body.imported,0);
+    assert.equal(replay.body.duplicates,1);
+    assert.equal(replay.body.statementSaved,true);
+    const latest=async id=>(await pool.query('SELECT mt_statement_net FROM user_profile WHERE user_id=$1',[id])).rows[0].mt_statement_net;
+    assert.deepEqual(await latest(uid),{currency:'USD',netProfit:110.34,importedAt:clock.toISOString()});
+    assert.equal(await latest(other),null);
+    await assert.rejects(pool.query(rollback), /statement data would be lost/);
+    const partial=header+row+'\n'+row.replace('11:00','unreadable')+'\nResults\nTotal Net Profit:,999.00';
+    assert.equal((await send(partial)).body.statementSaved,false);
+    assert.equal((await latest(uid)).netProfit,110.34);
+    assert.equal((await send(header+row)).body.statementSaved,false);
+    assert.equal(await latest(uid),null,'a complete file with no net must not keep a different statement active');
+  });
+
   let pairedToken;
   await t.test('auth issue, replacement, one-time redeem, heartbeat, first real saved trade and revoke', async () => {
     assert.equal((await issue(undefined)).status, 401);

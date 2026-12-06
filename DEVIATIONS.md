@@ -322,4 +322,4 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ## MetaTrader report-only view
 - MetaTrader’s report-only view shows the selected file without applying a source filter to the main Dashboard or Calendar. It displays an explicitly reported balance separately from cash P&L, without changing saved trades.
 
-- The Dashboard can temporarily show a selected statement’s explicit net P&L. This is the file’s full reporting period, not a monthly estimate. With no report selected, the headline uses journal cash before charges, R if no cash is available, or a blank amount when neither is known.
+- The Dashboard automatically shows the latest complete import’s explicit statement net P&L. This is the file’s full reporting period, not a monthly estimate. Journal totals remain separate. With no verified statement, the headline uses journal cash before charges, R if no cash is available, or a blank amount when neither is known.

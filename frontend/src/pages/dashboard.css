@@ -261,5 +261,3 @@
 
 .dash-month[data-result-tone="positive"] { color: var(--up); color: color-mix(in srgb, var(--up) 65%, var(--ink)); }
 .dash-month[data-result-tone="negative"] { color: var(--down); color: color-mix(in srgb, var(--down) 65%, var(--ink)); }
-
-[data-dashboard-report-controls][hidden], [data-dashboard-report-controls] [hidden] { display:none; }

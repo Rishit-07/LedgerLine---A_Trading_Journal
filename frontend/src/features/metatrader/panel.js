@@ -104,6 +104,7 @@ export function bindMetaTrader(root,request){
             row.append(el('p',result.imported+' imported, '+result.duplicates+' already in your journal, '+result.skippedCount+' skipped.'+
               (result.limited?' '+result.limited+' not imported due to your monthly limit.':'')+
               (result.withoutR?' '+result.withoutR+(result.withoutR===1?' trade was':' trades were')+' saved with R unavailable.':'')));
+            if(result.statementSaved)row.append(el('p','Statement net P&L will appear automatically on Dashboard.','mt-note'));
             if(result.enriched)row.append(el('p','Added broker details to '+result.enriched+(result.enriched===1?' saved trade.':' saved trades.'),'mt-note'));
             if(result.brokerDetailsAvailable===false)row.append(el('p','Broker amounts could not be saved yet. Re-import this report after the app update; trades already saved won’t be duplicated.','mt-note'));
             const reasons=result.skippedReasons ?? [...new Set((result.skipped ?? []).map(entry=>entry.reason))].map(reason=>({reason}));

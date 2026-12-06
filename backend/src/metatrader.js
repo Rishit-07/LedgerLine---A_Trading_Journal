@@ -20,7 +20,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
   const used = async (uid, db = pool) => Number((await db.query('SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1 AND imported_at>=$2', [uid, monthStart()])).rows[0].n);
 
   /** Save trades in one transaction. `cap` is how many new trades this call may add (Infinity on a paid plan). */
-  async function store(uid, trades, source, cap, firstTradeLink) {
+  async function store(uid, trades, source, cap, firstTradeLink, reportSnapshot) {
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
@@ -93,8 +93,22 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         'UPDATE mt_links SET first_trade_imported_at=$2 WHERE id=$1 AND first_trade_imported_at IS NULL',
         [firstTradeLink, now()],
       );
+      let statementSaved = false;
+      if (source === 'report' && reportSnapshot !== undefined && !limited && imported + duplicates === trades.length) {
+        // A statement total is not a journal result. Only save report metadata
+        // for a complete import, never from the live terminal or preview.
+        const {rows:[schema]}=await db.query(`SELECT EXISTS (
+          SELECT 1 FROM pg_attribute WHERE attrelid='user_profile'::regclass
+          AND attname='mt_statement_net' AND NOT attisdropped
+        ) AS ready`);
+        if (schema?.ready) {
+          const saved = reportSnapshot ? {...reportSnapshot, importedAt:now().toISOString()} : null;
+          const result = await db.query('UPDATE user_profile SET mt_statement_net=$2 WHERE user_id=$1', [uid,saved]);
+          statementSaved = Boolean(saved && result.rowCount);
+        }
+      }
       await db.query('COMMIT');
-      return { imported, duplicates, limited, withoutR, enriched, brokerDetailsAvailable, ...(source === 'report' ? { recentTrades } : {}) };
+      return { imported, duplicates, limited, withoutR, enriched, brokerDetailsAvailable, ...(source === 'report' ? { recentTrades, statementSaved } : {}) };
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
   }
 
@@ -140,10 +154,13 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
   async function importReport(uid, data) {
     const offset = data.offsetMinutes === undefined || data.offsetMinutes === '' ? 0 : Number(data.offsetMinutes);
     if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60 || offset % 15) fail(400, 'Choose your platform’s time zone from the list.');
-    const parsed = parseReport(data.text, offset);
+    const parsed = parseReport(data.text, offset, { includeStatement: true });
     if (parsed.error) fail(400, parsed.error);
     const paid = await plans.hasPlan(pool, uid, 'pro', now());
-    const result = await store(uid, parsed.trades, 'report', paid ? Infinity : 0);
+    const statement = parsed.statement;
+    const snapshot = parsed.skipped.length ? undefined : Number.isFinite(statement?.netProfit)
+      ? {currency:statement.currency, netProfit:statement.netProfit} : null;
+    const result = await store(uid, parsed.trades, 'report', paid ? Infinity : 0, null, snapshot);
     const reasons = new Map();
     for (const { reason } of parsed.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
     const skippedReasons = [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
