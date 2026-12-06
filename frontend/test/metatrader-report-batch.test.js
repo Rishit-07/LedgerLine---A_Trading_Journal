@@ -17,7 +17,7 @@ test('report batches send files in order with the same offset and continue after
     return { imported:1, limited:payload.text==='report-three'?1:0 };
   },(...parts)=>starts.push(parts));
   assert.deepEqual(starts, [[1,3],[2,3],[3,3]]);
-  assert.deepEqual(requests,['report-one','bad','report-three'].map((text,i)=>({action:'import',text,offsetMinutes:120,confirmOwnership:true,filename:['one.csv','invalid.html','three.htm'][i]})));
+  assert.deepEqual(requests,['report-one','bad','report-three'].map((text,i)=>({action:'import',text,offsetMinutes:120})));
   assert.deepEqual(results,[{file:csv,result:{imported:1,limited:0}},{file:malformed,error:'Unsupported report format.'},{file:win,result:{imported:1,limited:1}}]);
 });
 

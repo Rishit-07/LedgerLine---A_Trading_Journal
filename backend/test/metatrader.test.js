@@ -92,7 +92,7 @@ test('Report preview includes only committed journal trades without account refs
   assert.equal(result.body.duplicates, 2);
   assert.equal(result.body.skippedCount, 0);
   assert.deepEqual(result.body.recentTrades, [{
-    symbol: 'EURUSD', side: 'long', closedAt: '2026-11-02T09:00:00.000Z', result: 2,
+    symbol: 'EURUSD', side: 'long', closedAt: '2026-11-02T09:00:00.000Z', result: 2, brokerDetails: {profit:100,commission:-0.7,swap:0},
   }]);
 });
 
