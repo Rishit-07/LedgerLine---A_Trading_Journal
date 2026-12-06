@@ -26,6 +26,12 @@ function setups(list, trades) {
 }
 const log = '<a class="btn btn-primary" href="/dashboard#log-trade">Log a trade</a>';
 const tradeOptions = Object.entries(markets).map(([value,name]) => `<option value="${value}">${name}</option>`).join('');
+const tradeSourceLabel = value => ({
+  report: 'MetaTrader report',
+  live: 'MetaTrader live sync',
+  journal: 'Journal or CSV',
+})[value] ?? 'Not recorded';
+
 export const history = {
   title:'Trade history', description:'Every trade you have logged. Filter it, chart it, and open any one to review.', action:log,
   content:`<div class="ws-metric-grid ws-history-metrics" data-history-metrics></div><div class="ws-columns ws-wide-left">
@@ -44,7 +50,7 @@ export const history = {
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
   <section class="n-out ws-card"><div class="ws-section-head"><h2>All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
-    <p class="dash-muted">R measures the original risk. Broker-reported profit is shown separately when available. Open a trade to see its prices, volume and charges.</p>
+    <p class="dash-muted">R measures the original risk. Broker-reported profit is shown separately when available. Open a trade to see its source, prices, volume and charges.</p>
     <p class="ws-empty" data-trade-empty role="status"></p>
     <div class="ws-table-wrap"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
@@ -90,7 +96,7 @@ export const history = {
       chartColumn.append(heading,tradeScreenshots(trade,request),tradeChart(trade,request));
       const rail=node('aside','','history-review-rail');
       const metrics=node('div','','trade-detail-metrics');
-      metrics.append(...[['Side',trade.side],['Result',tradeResultLabel(trade)],
+      metrics.append(...[['Source',tradeSourceLabel(trade.tradeSource)],['Side',trade.side],['Result',tradeResultLabel(trade)],
         ['Entry',trade.entry],['Exit',trade.exit],['Stop',trade.stop],['Target',trade.target]]
         .map(([label,value])=>stat(label,typeof value==='number'?number.format(value):value??'—')));
       if (Number.isFinite(trade.qty)) metrics.append(stat('Volume',String(trade.qty)));
@@ -229,7 +235,8 @@ export const history = {
         const protectedValue=typeof value==='string' && /^[=+\-@\t\r]/.test(raw) ? "'"+raw : raw;
         return '"'+protectedValue.replaceAll('"','""')+'"';
       };
-      const csv=[['Date','Symbol','Market','Side','Setup','Result R'],...current.map((t)=>[t.openedAt,t.symbol,t.market,t.side,t.setup,t.result])]
+      const csv=[['Date','Symbol','Market','Side','Setup','Result R','Closed at','Source','Imported at'],
+        ...current.map((t)=>[t.openedAt,t.symbol,t.market,t.side,t.setup,t.result,t.closedAt,tradeSourceLabel(t.tradeSource),t.importedAt])]
         .map((row)=>row.map(escape).join(',')).join('\r\n');
       const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
       const link=node('a'); link.href=url; link.download='ledgerline-trade-history.csv'; link.click(); startedDownload(exportButton);

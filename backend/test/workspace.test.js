@@ -191,3 +191,39 @@ test('workspace uses real records, enforces ownership and only publishes selecte
     await db.end();
   }
 });
+
+test('Trade History shows only the owner’s recorded trade source and import time', {
+  skip: !process.env.STREAK_TEST_DATABASE_URL,
+}, async () => {
+  const db = new pg.Client({ connectionString: process.env.STREAK_TEST_DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query('BEGIN');
+    const owner = 'trade-source-' + randomUUID(), other = 'trade-source-' + randomUUID();
+    await db.query('INSERT INTO ledgerline_accounts(firebase_uid) SELECT unnest($1::text[])', [[owner, other]]);
+    await db.query(`INSERT INTO user_profile(user_id,display_name,markets,onboarded_at)
+      SELECT uid,'Test',ARRAY['forex'],now() FROM unnest($1::text[]) AS uid`, [[owner, other]]);
+    const { rows: [trade] } = await db.query(`INSERT INTO trades(user_id,market,symbol,side,opened_at,r_multiple,closed_at,broker_ref)
+      VALUES($1,'forex','EURUSD','long',now(),1,now(),'mt:9001:8802') RETURNING id`, [owner]);
+    const api = createWorkspaceApi(db, req => ({uid: req.uid}));
+    const read = async (page, uid = owner) => {
+      const response = await call(api.workspace, uid, '/?page=' + page);
+      assert.equal(response.status, 200);
+      return response.body.trades;
+    };
+    assert.equal((await read('history'))[0].tradeSource, null);
+    const insert = uid => db.query(`INSERT INTO mt_imported(user_id,ref,trade_id,source,imported_at)
+      VALUES($1,'mt:9001:8802',$2,$3,'2026-12-06T06:00:00Z')`, [uid, trade.id, uid === owner ? 'report' : 'live']);
+    await insert(other);
+    assert.equal((await read('history'))[0].tradeSource, null, 'never join another owner’s import');
+    await insert(owner);
+    const [record] = await read('history');
+    assert.equal(record.tradeSource, 'report');
+    assert.equal(record.importedAt, '2026-12-06T06:00:00.000Z');
+    assert.equal('broker_ref' in record, false);
+    assert.equal('tradeSource' in (await read('replay'))[0], false);
+    assert.equal((await read('history', other)).length, 0);
+  } finally {
+    await db.query('ROLLBACK').finally(() => db.end());
+  }
+});

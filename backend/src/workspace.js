@@ -135,8 +135,13 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
   }
   const pageLoaders = {
     history: async (uid) => {
+      // Provenance is only returned to the signed-in owner in private History.
       const ledger = await query(trades.replace('SELECT t.id::text,',
-        `SELECT (to_jsonb(t)->'broker_details') AS "brokerDetails", t.qty::float, t.id::text,`), [uid]);
+        `SELECT (to_jsonb(t)->'broker_details') AS "brokerDetails", t.qty::float,
+          coalesce(mt.source, CASE WHEN t.broker_ref IS NULL AND t.client_request_id IS NOT NULL THEN 'journal' END) AS "tradeSource",
+          mt.imported_at AS "importedAt", t.id::text,`).replace('FROM trades t LEFT JOIN LATERAL (',
+        `FROM trades t LEFT JOIN mt_imported mt ON mt.user_id=t.user_id AND mt.ref=t.broker_ref AND mt.trade_id=t.id
+          LEFT JOIN LATERAL (`), [uid]);
       return { trades: ledger.slice(0, 500), hasOlder: ledger.length > 500 };
     },
     replay: async (uid) => ({ usage: await usage(uid,'replay'), trades: (await query(trades, [uid])).filter(({ closedAt }) => closedAt).slice(0, 500) }),

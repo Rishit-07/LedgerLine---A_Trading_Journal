@@ -24,21 +24,25 @@ export async function readTradeCsv(file) {
   const records=csvRows((await file.text()).replace(/^\uFEFF/,''));
   const expected=['date','symbol','market','side','setup','result r'];
   const header=records.shift()?.map((value)=>value.trim().toLowerCase())??[];
-  if(expected.length!==header.length || expected.some((value,index)=>value!==header[index])){
+  const extra=['closed at','source','imported at'];
+  const extended=header.length===expected.length+extra.length
+    && extra.every((value,index)=>value===header[expected.length+index]);
+  if((!extended && expected.length!==header.length) || expected.some((value,index)=>value!==header[index])){
     throw new Error('Use the Ledgerline CSV header: Date, Symbol, Market, Side, Setup, Result R.');
   }
   if(!records.length||records.length>100)throw new Error('Import between 1 and 100 trades at a time.');
   const now=Date.now();
   return Promise.all(records.map(async(values,index)=>{
-    const [date,symbol,market,side,setup,result]=values.map((value)=>value.trim());
+    const core=values.slice(0,expected.length);
+    const [date,symbol,market,side,setup,result]=core.map((value)=>value.trim());
     const timestamp=Date.parse(date);
-    if(values.length!==6||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(date)||!Number.isFinite(timestamp)||
+    if(values.length!==header.length||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(date)||!Number.isFinite(timestamp)||
       timestamp>now||timestamp<now-48*3600000||!/^[A-Z0-9][A-Z0-9 .:/_-]{0,47}$/i.test(symbol)||
       !Object.hasOwn(markets,market)||!['long','short'].includes(side)||setup.length>100||
       (result!==''&&(!Number.isFinite(Number(result))||Math.abs(Number(result))>10000))){
       throw new Error('Check row '+(index+2)+'. Use a time within the last 48 hours and valid trade details.');
     }
-    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([values,index])));
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([core,index])));
     const hex=Array.from(new Uint8Array(bytes).slice(0,16),(value)=>value.toString(16).padStart(2,'0')).join('');
     const requestId=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-');
     return {requestId,occurredAt:new Date(timestamp).toISOString(),symbol,market,side,setup,
