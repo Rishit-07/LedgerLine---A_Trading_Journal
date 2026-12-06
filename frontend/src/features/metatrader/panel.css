@@ -169,3 +169,11 @@
 [data-mt] .mt-report-only select { max-width:100%; min-height:40px; color:var(--ink); background:var(--mt-surface); }
 [data-mt] .mt-report-only ol { display:grid; gap:8px; margin:0; padding-left:1.4em; }
 [data-mt] .mt-report-only li > span { display:block; color:var(--sub); }
+
+[data-mt] .mt-review[hidden], [data-mt] .mt-review-confirm[hidden] { display:none; }
+[data-mt] .mt-review, [data-mt] .mt-review-list, [data-mt] .mt-review-row { display:grid; gap:8px; }
+[data-mt] .mt-review-row { padding-block:8px; border-top:1px solid var(--track); }
+[data-mt] .mt-review-row strong { overflow-wrap:anywhere; }
+[data-mt] .mt-review-offset { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+[data-mt] .mt-review-confirm { display:flex; gap:8px; align-items:center; min-height:44px; }
+[data-mt] .mt-review-confirm input { accent-color:var(--acc); width:18px; height:18px; flex:none; }

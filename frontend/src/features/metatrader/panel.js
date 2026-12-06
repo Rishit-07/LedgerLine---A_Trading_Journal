@@ -4,7 +4,8 @@ import { createTradeProgress } from './progress.js';
 import { createMt5Wizard } from './mt5-wizard.js';
 import { createReportOnlyView } from './report-only.js';
 import { readMetaTraderReport } from './report-file.js';
-import { importMetaTraderReports, reportBatchSummary, reportRecoveryHint, MAX_REPORT_BYTES, MAX_REPORT_FILES } from './report-batch.js';
+import { makeReportReview } from './report-review.js';
+import { importMetaTraderReports, reviewMetaTraderReports, reportBatchSummary, reportRecoveryHint, MAX_REPORT_BYTES, MAX_REPORT_FILES } from './report-batch.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,cls,onclick)=>{const b=el('button',text,'btn '+cls);b.type='button';b.onclick=onclick;return b;};
@@ -52,7 +53,9 @@ export function bindMetaTrader(root,request){
     bar.setAttribute('aria-hidden','true');
     bar.append(fill);card.append(meter,bar);
     const file=el('input');file.type='file';file.setAttribute('aria-label','MetaTrader report files');
-    let selected=[];
+    let selected=[], revision=0, go;
+    const syncImport=()=>{if(go)go.disabled=reportBusy||!review.canSubmit();};
+    const review=makeReportReview({el,changed:syncImport});
     const preview=createReportOnlyView();
     const view=btn('View report only','btn-secondary',async()=>{
       if(reportBusy) return;
@@ -68,27 +71,35 @@ export function bindMetaTrader(root,request){
       }catch(e){
         preview.showMessage(e.message||'Could not read this report. Try exporting it again.');
       }finally{
-        reportBusy=false;view.disabled=false;go.disabled=false;uploader.root.inert=false;
+        reportBusy=false;view.disabled=false;syncImport();uploader.root.inert=false;
       }
     });
     const uploader=createFileUpload({
       input:file,label:'MetaTrader report files',accept:'.html,.htm,.csv,.txt',
       maxSize:MAX_REPORT_BYTES,maxFiles:MAX_REPORT_FILES,multiple:true,
-      onFilesChange(files){ selected=files; preview.clear(); },
+      onFilesChange(files){
+        selected=files;preview.clear();
+        const version=++revision, current=()=>version===revision&&host.isConnected;
+        review.reset(!!files.length,!!files.length);
+        if(files.length) void reviewMetaTraderReports(files,body=>request('/api/metatrader','POST',body),current)
+          .then(results=>{if(current())review.show(results);});
+      },
     });
     const out=el('p',undefined,'mt-result');out.setAttribute('role','status');
     const details=el('div');
-    const go=btn('Import reports','btn-primary',async()=>{
+    go=btn('Import reports','btn-primary',async()=>{
       if(reportBusy)return;
       if(!selected.length){note(out,'Choose one or more report files first.');return;}
-      const files=[...selected],completed=[];
+      if(!review.canSubmit()){note(out,'Review the account and time offset before importing.');return;}
+      const files=review.files(),completed=[];
+      review.root.inert=true;
       go.classList.add('is-loading');go.disabled=true;view.disabled=true;uploader.root.inert=true;
       note(out,'');details.replaceChildren();
       mutation++;saving++;reportBusy=true;
       reportMotion.reset();
       try{
-        const results=await importMetaTraderReports(files,0,async body=>{
-          const result=await request('/api/metatrader','POST',body);
+        const results=await importMetaTraderReports(files,null,async (body,file)=>{
+          const result=await request('/api/metatrader','POST',review.payload(body,file));
           state=result;
           renderImportUsage();
           return result;
@@ -134,14 +145,15 @@ export function bindMetaTrader(root,request){
         // The result and controls are usable immediately, even if motion stalls.
         if(recent.length)void reportMotion.addRows(recent).catch(()=>{});
       }finally{
-        saving--;reportBusy=false;go.disabled=false;view.disabled=false;uploader.root.inert=false;
+        saving--;reportBusy=false;review.root.inert=false;view.disabled=false;uploader.root.inert=false;syncImport();
         go.classList.remove('is-loading');
         poll();
       }
     });
     go.dataset.mtImport='';
     const actions=el('div',undefined,'mt-actions');actions.append(go,view);
-    card.append(uploader.root,actions,preview.element,reportMotion.element,out,details);
+    syncImport();
+    card.append(uploader.root,review.root,actions,preview.element,reportMotion.element,out,details);
     return {card,meter,bar,fill};
   }
   function renderImportUsage(){

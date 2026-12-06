@@ -34,7 +34,7 @@ export async function importMetaTraderReports(files, offsetMinutes, submit, onSt
       if (file.size > MAX_REPORT_BYTES) throw new Error('This report is over 1.5 MB. Export a shorter date range.');
       // The server already imports one report atomically. Keep those requests
       // sequential so counts and the existing per-account limits remain accurate.
-      const result = await submit({ action: 'import', text: await readMetaTraderReport(file), offsetMinutes });
+      const result = await submit({ action: 'import', text: await readMetaTraderReport(file), offsetMinutes }, file);
       outcomes.push({ file, result });
     } catch (error) {
       const detail = error?.message?.trim();
@@ -45,4 +45,23 @@ export async function importMetaTraderReports(files, offsetMinutes, submit, onSt
     }
   }
   return outcomes;
+}
+
+export async function reviewMetaTraderReports(files, request, current = () => true) {
+  const results = [];
+  for (const file of files) {
+    if (!current()) break;
+    try {
+      if (!file.size || file.size > MAX_REPORT_BYTES) throw new Error('Choose a report under 1.5 MB that is not empty.');
+      const text = await readMetaTraderReport(file);
+      const check = await request({ action: 'import_check', text });
+      if (!current()) break;
+      const time = await request({ action: 'preview', text, summaryOnly: true });
+      results.push({ file, check, time });
+    } catch (error) {
+      const detail = error?.message?.trim();
+      results.push({ file, error: detail && detail.length <= 180 && !/[<>\r\n]/.test(detail) ? detail : 'Could not check this report. Try selecting it again.' });
+    }
+  }
+  return results;
 }
