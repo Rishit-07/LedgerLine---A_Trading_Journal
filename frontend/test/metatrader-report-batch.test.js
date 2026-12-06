@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { importMetaTraderReports, MAX_REPORT_BYTES } from '../src/features/metatrader/report-batch.js';
+import { importMetaTraderReports, reportBatchSummary, reportRecoveryHint, MAX_REPORT_BYTES } from '../src/features/metatrader/report-batch.js';
 
 test('report batches send files in order with the same offset and continue after a failed file', async () => {
   const csv = new File(['report-one'], 'one.csv');
@@ -31,4 +31,16 @@ test('empty or oversized reports do not send a request and upstream markup is no
   assert.match(results[0].error,/empty/);
   assert.match(results[1].error,/over 1.5 MB/);
   assert.equal(results[2].error,'Could not import this report. Try again.');
+});
+
+test('partial import reports saved trades, skipped rows and retryable files separately', () => {
+  const summary=reportBatchSummary({ imported:18, duplicates:1, skippedCount:2, failed:1 });
+  assert.equal(summary.status,'Import complete');
+  assert.match(summary.message,/18 trades added/);
+  assert.match(summary.message,/1 trade already/);
+  assert.match(summary.message,/2 rows could not be imported/);
+  assert.match(summary.message,/Retry the selected files/);
+  assert.equal(reportBatchSummary({ duplicates:3 }).status,'Journal already up to date');
+  assert.equal(reportBatchSummary({ skippedCount:2 }).status,'Review import results');
+  assert.match(reportRecoveryHint([{reason:'No closing time in the report.'}]),/export a fresh history report/);
 });

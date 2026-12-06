@@ -2,7 +2,7 @@ import './panel.css';
 import { createFileUpload } from '../../components/file-upload.js';
 import { createTradeProgress } from './progress.js';
 import { createMt5Wizard } from './mt5-wizard.js';
-import { importMetaTraderReports, MAX_REPORT_BYTES, MAX_REPORT_FILES } from './report-batch.js';
+import { importMetaTraderReports, reportBatchSummary, reportRecoveryHint, MAX_REPORT_BYTES, MAX_REPORT_FILES } from './report-batch.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,cls,onclick)=>{const b=el('button',text,'btn '+cls);b.type='button';b.onclick=onclick;return b;};
@@ -89,24 +89,27 @@ export function bindMetaTrader(root,request){
               const skipped=el('ul',undefined,'mt-skips');
               for(const {reason,count} of reasons.slice(0,5))skipped.append(el('li',count>1?count+' trades: '+reason:reason));
               row.append(skipped);
+              const hint=reportRecoveryHint(reasons);
+              if(hint)row.append(el('p',hint,'mt-note'));
             }
             if(!result.limited)completed.push(file);
             if(result.recentTrades?.length)recent.push(...result.recentTrades);
           }
           list.append(row);
         }
-        note(out,(totals.imported ? totals.imported+(totals.imported===1?' trade imported.':' trades imported.') :
-          'No trades were added to your journal.')+
-          (totals.failed?' '+totals.failed+(totals.failed===1?' file failed':' files failed')+' and can be retried.':'')+
-          (totals.limited?' '+totals.limited+' trades were over your monthly limit.':''));
+        const summary=reportBatchSummary(totals);
+        note(out,summary.message);
         details.append(list);
+        if(totals.imported){
+          const journal=el('a','Open trade journal','btn btn-secondary');
+          journal.href='/journal';
+          details.append(journal);
+        }
         if(totals.limited)details.append(upgrade('Your free limit is reached. Pro removes it.'));
         uploader.removeFiles(completed);
-        if(recent.length){
-          reportMotion.setStatus('Showing newly imported trades','busy');
-          await reportMotion.addRows(recent);
-        }
-        if(host.isConnected)reportMotion.setStatus(totals.imported?'Import complete':'No new trades imported',totals.imported?'done':'idle');
+        if(host.isConnected)reportMotion.setStatus(summary.status,totals.imported?'done':'idle');
+        // The result and controls are usable immediately, even if motion stalls.
+        if(recent.length)void reportMotion.addRows(recent).catch(()=>{});
       }finally{
         saving--;reportBusy=false;go.disabled=false;uploader.root.inert=false;
         go.classList.remove('is-loading');
