@@ -6,6 +6,7 @@ import { mentorTools } from './tools.js';
 import { studentHome } from './student-home.js';
 import { openStudentView } from './student-view.js';
 import { mentorProfileCard, mentorProfileEditor } from './mentor-profile.js';
+import { openMentorInvite } from './invite-card.js';
 import './overview.css';
 
 const HEADS = (s) => {
@@ -270,7 +271,7 @@ export const mentorshipPage = {
         out.setAttribute('role', 'status');
         const url = location.origin + r.path;
         out.replaceChildren(el('p', 'mt-note', 'Copy it now. For safety the link is shown only once.'));
-        const row = el('div', 'n-in mt-row'); row.append(el('small', '', url)); row.append(btn('Copy link', 'btn-primary', () => copyText(url))); out.append(row);
+        const row = el('div', 'n-in mt-row'); row.append(el('small', '', url)); row.append(btn('Copy link', 'btn-primary', () => copyText(url)), btn('QR and share card', 'btn-secondary', () => openMentorInvite({ name: s.space?.name || 'a mentor space', link: url, copy: copyText }))); out.append(row);
       }
       try { await refreshLinks(); } catch (e) { hasLinks.append(el('p', 'mt-msg', e.message)); }
     }

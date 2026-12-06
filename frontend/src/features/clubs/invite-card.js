@@ -18,20 +18,20 @@ export const clubInviteMarkup = `
     <p role="status" class="club-share-status" data-club-share-status></p>
   </dialog>`;
 
-function round(ctx,x,y,w,h,r,fill) {
+export function round(ctx,x,y,w,h,r,fill) {
   ctx.fillStyle=fill;
   ctx.beginPath();
   ctx.roundRect(x,y,w,h,r);
   ctx.fill();
 }
 
-function write(ctx, content, x, y, size, color='#fff', weight=700, font='system-ui') {
+export function write(ctx, content, x, y, size, color='#fff', weight=700, font='system-ui') {
   ctx.fillStyle=color;
   ctx.font=weight+' '+size+'px '+font;
   ctx.fillText(content,x,y);
 }
 
-function clubTitle(ctx,name) {
+export function clubTitle(ctx,name) {
   // Wrap at word boundaries when possible and fit long, unbroken club names too.
   const chars=Array.from(name.trim() || 'LedgerLine club');
   let start=0;
@@ -50,7 +50,7 @@ function clubTitle(ctx,name) {
   return lines;
 }
 
-function drawTally(ctx) {
+export function drawTally(ctx) {
   ctx.save();
   ctx.translate(692,521);
   ctx.rotate(-0.14);
