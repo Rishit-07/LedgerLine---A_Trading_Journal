@@ -2,6 +2,8 @@ import './panel.css';
 import { createFileUpload } from '../../components/file-upload.js';
 import { createTradeProgress } from './progress.js';
 import { createMt5Wizard } from './mt5-wizard.js';
+import { createReportOnlyView } from './report-only.js';
+import { readMetaTraderReport } from './report-file.js';
 import { importMetaTraderReports, reportBatchSummary, reportRecoveryHint, MAX_REPORT_BYTES, MAX_REPORT_FILES } from './report-batch.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -51,10 +53,28 @@ export function bindMetaTrader(root,request){
     bar.append(fill);card.append(meter,bar);
     const file=el('input');file.type='file';file.setAttribute('aria-label','MetaTrader report files');
     let selected=[];
+    const preview=createReportOnlyView();
+    const view=btn('View report only','btn-secondary',async()=>{
+      if(reportBusy) return;
+      if(!selected.length){preview.showMessage('Choose a report file first.');return;}
+      if(selected.length!==1){preview.showMessage('Select just one report to view it on its own.');return;}
+      const [chosen]=selected;
+      reportBusy=true;view.disabled=true;go.disabled=true;uploader.root.inert=true;
+      preview.showMessage('Reading the selected report…');
+      try{
+        const text=await readMetaTraderReport(chosen);
+        const result=await request('/api/metatrader','POST',{action:'preview',text});
+        preview.showReport(chosen.name,result);
+      }catch(e){
+        preview.showMessage(e.message||'Could not read this report. Try exporting it again.');
+      }finally{
+        reportBusy=false;view.disabled=false;go.disabled=false;uploader.root.inert=false;
+      }
+    });
     const uploader=createFileUpload({
       input:file,label:'MetaTrader report files',accept:'.html,.htm,.csv,.txt',
       maxSize:MAX_REPORT_BYTES,maxFiles:MAX_REPORT_FILES,multiple:true,
-      onFilesChange(files){ selected=files; },
+      onFilesChange(files){ selected=files; preview.clear(); },
     });
     const out=el('p',undefined,'mt-result');out.setAttribute('role','status');
     const details=el('div');
@@ -62,7 +82,7 @@ export function bindMetaTrader(root,request){
       if(reportBusy)return;
       if(!selected.length){note(out,'Choose one or more report files first.');return;}
       const files=[...selected],completed=[];
-      go.classList.add('is-loading');go.disabled=true;uploader.root.inert=true;
+      go.classList.add('is-loading');go.disabled=true;view.disabled=true;uploader.root.inert=true;
       note(out,'');details.replaceChildren();
       mutation++;saving++;reportBusy=true;
       reportMotion.reset();
@@ -113,13 +133,14 @@ export function bindMetaTrader(root,request){
         // The result and controls are usable immediately, even if motion stalls.
         if(recent.length)void reportMotion.addRows(recent).catch(()=>{});
       }finally{
-        saving--;reportBusy=false;go.disabled=false;uploader.root.inert=false;
+        saving--;reportBusy=false;go.disabled=false;view.disabled=false;uploader.root.inert=false;
         go.classList.remove('is-loading');
         poll();
       }
     });
     go.dataset.mtImport='';
-    card.append(uploader.root,go,reportMotion.element,out,details);
+    const actions=el('div',undefined,'mt-actions');actions.append(go,view);
+    card.append(uploader.root,actions,preview.element,reportMotion.element,out,details);
     return {card,meter,bar,fill};
   }
   function renderImportUsage(){

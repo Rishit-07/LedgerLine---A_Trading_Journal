@@ -169,3 +169,27 @@ test('MT5 HTML report reads account currency from the header independently of R'
   assert.deepEqual(report.trades[1].brokerDetails,{currency:'USD',profit:10,commission:0,swap:0});
   assert.equal(report.trades[0].brokerDetails.commission,-0.70);
 });
+
+test('report-only action returns the statement balance and exact rows without touching any journal or plan', async () => {
+  const texts = mt5.replace('Account: 5012345', 'Account: 5012345 (USD)')
+    .replace('</table>', `<tr><td>Deals</td></tr>
+      <tr><td>Balance:</td><td>96 103.48</td><td>Free Margin:</td><td>50 000.50</td></tr>
+      <tr><td>Results</td></tr>
+      <tr><td>Total Net Profit:</td><td>-3 896.52</td></tr></table>`);
+  const never = () => { throw new Error('preview must not use the database or entitlements'); };
+  const api = createMetaTraderApi({ query: never, connect: never }, {
+    authenticate: async () => ({uid:'preview-user'}),
+    plans: { hasPlan: never, activePlan: never },
+  });
+  const response = await call(api, { action:'preview', text:texts });
+  assert.equal(response.status,200);
+  assert.deepEqual(response.body.statement,{currency:'USD',balance:96103.48,netProfit:-3896.52});
+  assert.equal(response.body.trades.length,3);
+  assert.equal(response.body.trades[0].closedAt,'2026-11-02T11:00:00');
+  assert.equal(response.body.trades[0].profit,100);
+  assert.equal(response.body.trades[0].ref,undefined);
+  assert.ok(!JSON.stringify(response.body).includes('5012345'));
+  assert.equal((await call(api, { action:'preview', text:'Unrecognized' })).status,400);
+  const conflicting=texts.replace('<td>Results</td>','<td>Balance:</td><td>10 000.00</td></tr><tr><td>Results</td>');
+  assert.equal(parseReport(conflicting,0,{includeStatement:true}).statement.balance,undefined);
+});

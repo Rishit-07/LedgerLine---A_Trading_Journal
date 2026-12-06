@@ -318,3 +318,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Dashboard monthly headline
 - The private dashboard shows broker-reported monthly cash P&L before separate charges in place of the headline R. USD is preferred when present; other currencies stay separate. Missing cash is not shown as zero. This is not an account balance. R-based analytics and public views are unchanged.
+
+## MetaTrader report-only view
+- MetaTrader’s report-only view shows the selected file without applying a source filter to the main Dashboard or Calendar. It displays an explicitly reported balance separately from cash P&L, without changing saved trades.

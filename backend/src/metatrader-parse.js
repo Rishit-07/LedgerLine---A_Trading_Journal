@@ -129,8 +129,33 @@ function reportSection(cells) {
   return closedSections.has(label) || otherSections.has(label) ? label : '';
 }
 
+function statementAmounts(rows, currency) {
+  if (!currencies.has(currency)) return null;
+  const values = { balance:new Set(), netProfit:new Set() };
+  let section = '';
+  for (const row of rows) {
+    section = reportSection(row) || section;
+    // Standalone key/value totals in the report footer, never the running
+    // balance column in a deal row. Never reconstruct an account balance.
+    const cells = row.filter(Boolean);
+    const candidates = [
+      ['balance','Balance:', ['deals','summary','results']],
+      ['netProfit','Total Net Profit:', ['summary','results']],
+    ];
+    for (const [field,label,sections] of candidates) {
+      if (cells[0]?.toLowerCase() !== label.toLowerCase() || !sections.includes(section)) continue;
+      if (!/^[+−-]?\s*\d[\d.,\s]*$/.test(cells[1] ?? '')) continue;
+      const value = number(cells[1].replace('−','-'));
+      if (Number.isFinite(value) && Math.abs(value) < 1e12) values[field].add(value);
+    }
+  }
+  const result = { currency };
+  for (const [key, matches] of Object.entries(values)) if (matches.size===1) [result[key]]=matches;
+  return Object.keys(result).length > 1 ? result : null;
+}
+
 /** Report times are the broker's server time. `offsetMinutes` is the server's distance from UTC (UTC+3 is 180), taken off so times are stored as real UTC. */
-export function parseReport(text, offsetMinutes = 0) {
+export function parseReport(text, offsetMinutes = 0, { includeStatement = false } = {}) {
   const shift = (d) => (d && offsetMinutes ? new Date(d.getTime() - offsetMinutes * 60_000) : d);
   const body = String(text ?? '');
   if (!body.trim()) return { error: 'The file is empty.' };
@@ -189,5 +214,5 @@ export function parseReport(text, offsetMinutes = 0) {
   }
   if (!recognized) return { error: 'This does not look like a MetaTrader history report. Save it from History (MT5) or Account History (MT4) as a report or CSV.' };
   if (!seen) return { error: noClosedPositions };
-  return { trades, skipped, found: seen };
+  return { trades, skipped, found: seen, ...(includeStatement ? { statement:statementAmounts(rows, currency) } : {}) };
 }

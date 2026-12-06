@@ -119,6 +119,24 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       ...(includeRecent ? { recentLiveTrades } : {}) };
   }
 
+  function previewReport(_uid, data) {
+    // This action never reads from or writes to the journal. Use the file’s
+    // printed clock for reporting dates; do not guess the broker time zone.
+    const parsed = parseReport(data.text, 0, { includeStatement: true });
+    if (parsed.error) fail(400, parsed.error);
+    return {
+      found: parsed.found,
+      statement: parsed.statement,
+      skippedCount: parsed.skipped.length,
+      trades: parsed.trades.map(t => ({
+        openedAt: t.openedAt.toISOString().slice(0, 19),
+        closedAt: t.closedAt.toISOString().slice(0, 19),
+        symbol: t.symbol, side: t.side, qty: t.qty, entry: t.entry, exit: t.exit,
+        currency: t.brokerDetails?.currency ?? null, profit: t.brokerDetails?.profit ?? null,
+      })),
+    };
+  }
+
   async function importReport(uid, data) {
     const offset = data.offsetMinutes === undefined || data.offsetMinutes === '' ? 0 : Number(data.offsetMinutes);
     if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60 || offset % 15) fail(400, 'Choose your platform’s time zone from the list.');
@@ -178,7 +196,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       if (request.method === 'GET') return send(response, 200, await status(claims.uid, true));
       const { error, data } = await readJson(request, 2_000_000);
       if (error || !data || typeof data !== 'object') return send(response, error ?? 400, { error: 'Check the details and try again.' });
-      const actions = { import: importReport, link, revoke, pair_code: pairing.issue };
+      const actions = { import: importReport, preview: previewReport, link, revoke, pair_code: pairing.issue };
       if (!Object.hasOwn(actions, data.action)) return send(response, 400, { error: 'Unknown action.' });
       return send(response, 200, await actions[data.action](claims.uid, data, request));
     } catch (e) {

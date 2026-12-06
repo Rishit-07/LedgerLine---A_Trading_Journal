@@ -162,3 +162,10 @@
   [data-mt] .mt-broker-step { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
   [data-mt] .mt-broker-step .mt-n { width: 28px; height: 28px; font-size: .875rem; }
 }
+
+[data-mt] .mt-report-only { min-width:0; display:grid; gap:10px; padding:14px; border:1px solid var(--mt-edge); border-radius:12px; }
+[data-mt] .mt-report-only[hidden], [data-mt] .mt-report-only .mt-actions[hidden] { display:none; }
+[data-mt] .mt-report-only h4, [data-mt] .mt-report-only li { overflow-wrap:anywhere; }
+[data-mt] .mt-report-only select { max-width:100%; min-height:40px; color:var(--ink); background:var(--mt-surface); }
+[data-mt] .mt-report-only ol { display:grid; gap:8px; margin:0; padding-left:1.4em; }
+[data-mt] .mt-report-only li > span { display:block; color:var(--sub); }
