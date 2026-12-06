@@ -116,6 +116,15 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
           }
           continue;
         }
+        // Same account, symbol, side, size and both prices, closing within 14 hours: this is a copy of a trade
+        // already saved under another key (an older import, or a report read on a different clock). Count it once.
+        if (t.qty != null) {
+          const twin = await db.query(`SELECT 1 FROM trades x WHERE x.user_id=$1 AND x.broker_ref LIKE $2 AND x.broker_ref<>$3 AND x.symbol=$4 AND x.side=$5
+            AND x.qty=round($6::numeric,8) AND x.entry=round($7::numeric,8) AND x.exit=round($8::numeric,8)
+            AND abs(extract(epoch FROM x.closed_at-$9::timestamptz))<50400 LIMIT 1`,
+            [uid, t.ref.slice(0, t.ref.lastIndexOf(':') + 1) + '%', t.ref, t.symbol, t.side, t.qty, t.entry, t.exit, t.closedAt]);
+          if (twin.rows.length) { await db.query('DELETE FROM mt_imported WHERE user_id=$1 AND ref=$2', [uid, t.ref]); duplicates++; continue; }
+        }
         if (imported >= room) { limited++; await db.query('DELETE FROM mt_imported WHERE user_id=$1 AND ref=$2', [uid, t.ref]); continue; }
         const { rows: [trade] } = await db.query(
           `INSERT INTO trades(user_id,opened_at,closed_at,market,symbol,side,qty,entry,exit,stop,target,fees,r_multiple,broker_ref)

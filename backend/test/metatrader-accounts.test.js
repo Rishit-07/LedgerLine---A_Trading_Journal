@@ -70,6 +70,13 @@ test('accounts, batches, ownership check and undo on real Postgres', { skip: !da
     assert.equal(check.known, true); assert.equal(check.alreadyImported, 2); assert.equal(check.newTrades, 0);
   });
 
+  await t.test('the same trade arriving under a different key is counted once', async () => {
+    const copy = report('541479343', [['8001', '02']]);
+    const r = (await h({ action: 'import', text: copy, confirmOwnership: true, filename: 'copy.html' })).body;
+    assert.equal(r.imported, 0); assert.equal(r.duplicates, 1);
+    assert.equal(await count('SELECT count(*) n FROM trades WHERE user_id=$1'), 2);
+  });
+
   await t.test('a second account stays separate, and undoing one import leaves everything else alone', async () => {
     const other = report('12345678', [['7001', '04']]);
     await h({ action: 'import', text: other, confirmOwnership: true, filename: 'mine.html' });

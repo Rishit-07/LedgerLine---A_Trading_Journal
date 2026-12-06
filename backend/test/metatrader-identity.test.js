@@ -54,6 +54,7 @@ test('import persistence adds only one journal trade in either arrival order', a
           claims.add(key);
           return { rows: [{ ref: args[1] }] };
         }
+        if (sql.includes('FROM trades x WHERE')) return { rows: [] };
         if (sql.includes('INSERT INTO trades')) journal.push(args);
         return { rows: [{ id: String(journal.length) }], rowCount: 0 };
       },
