@@ -102,6 +102,9 @@ export async function clearTradeHistory(pool, uid) {
     const removed = await count('DELETE FROM trades WHERE user_id=$1');
     if (await has('import_batches')) await client.query('DELETE FROM import_batches WHERE user_id=$1', [uid]);
     if (await has('broker_accounts')) await client.query('DELETE FROM broker_accounts WHERE user_id=$1', [uid]);
+    // The saved report total belongs to the old history too; a new import writes its own.
+    if ((await client.query(`SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('user_profile') AND attname='mt_statement_net' AND NOT attisdropped`)).rowCount)
+      await client.query('UPDATE user_profile SET mt_statement_net=NULL WHERE user_id=$1', [uid]);
     if (await has('mt_links')) await client.query('UPDATE mt_links SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL', [uid]);
     await client.query('COMMIT');
     return removed;
