@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { createCalendarHandlers } from '../src/calendar.js';
+import { createOpeningApi } from '../src/opening.js';
 
 const dbUrl = process.env.STREAK_TEST_DATABASE_URL || process.env.BILLING_TEST_DATABASE_URL;
 const migration = folder => readFile(new URL('../../database/'+folder+'/087_calendar_trade_duplicates.sql', import.meta.url),'utf8');
@@ -20,6 +21,9 @@ test('reviewed Calendar copy is counted once, preserves notes, and can be restor
       qty numeric,entry numeric,"exit" numeric,stop numeric,target numeric,r_multiple numeric,setup text, UNIQUE(user_id,id));
     CREATE TABLE trade_checks(user_id text, trade_id bigint, kept boolean);
     CREATE TABLE journal_entries(id int PRIMARY KEY,user_id text,trade_id bigint,date date,note text,mood text,tags text[],is_rest_day boolean);
+    CREATE TABLE rules(user_id text);
+    CREATE TABLE mt_imported(user_id text, trade_id bigint, imported_at timestamptz);
+    CREATE TABLE notifications(user_id text, kind text, read_at timestamptz);
     INSERT INTO user_profile VALUES ('own','Asia/Kolkata'),('other','Asia/Kolkata');
     INSERT INTO trades(id,user_id,opened_at,closed_at,market,symbol,side,r_multiple) VALUES
       (1,'own','2026-11-30 09:00Z','2026-11-30 10:00Z','forex','EURUSD','long',1),
@@ -27,8 +31,19 @@ test('reviewed Calendar copy is counted once, preserves notes, and can be restor
       (3,'own','2026-11-30 11:00Z','2026-11-30 12:30Z','forex','EURUSD','long',NULL),
       (4,'other','2026-11-30 09:00Z','2026-11-30 10:00Z','forex','EURUSD','long',1);
     INSERT INTO journal_entries VALUES(1,'own',2,'2026-11-30','Keep this note',NULL,'{}',false);
+    INSERT INTO mt_imported VALUES
+      ('own',1,now()), ('own',2,now()),
+      ('own',3,now()-interval '8 days'), ('own',3,now()),
+      ('own',999,now()), ('own',NULL,now()), ('other',4,now());
   `);
   const api=createCalendarHandlers(db, async ({uid})=>({uid}), {now:()=>new Date('2026-12-06T12:00Z')});
+  const {opening}=createOpeningApi(db,{authenticate:async ({uid})=>({uid})});
+  const intro = async uid => {
+    let status, body;
+    await opening({uid},{writeHead:s=>{status=s;},end:s=>{body=JSON.parse(s);}});
+    assert.equal(status,200);
+    return Object.fromEntries(body.rows.map(row=>[row.key,row.value]));
+  };
   const call=async (key,query,uid='own')=>{
     let status, body;
     await api[key]({uid,url:'/api/calendar/'+key+'?'+query},{writeHead:s=>{status=s;},end:s=>{body=JSON.parse(s);}});
@@ -38,6 +53,7 @@ test('reviewed Calendar copy is counted once, preserves notes, and can be restor
   const november=uid=>call('month','month=2026-11',uid);
   const day=()=>call('day','date=2026-11-30');
   assert.equal((await november()).tradeCount,3); // old schema works before rollout
+  assert.deepEqual(await intro('own'),{rules:0,entries:3,imported:2});
   await db.query(await migration('migrations'));
   await assert.rejects(db.query('UPDATE trades SET calendar_duplicate_of=4 WHERE id=2'),{code:'23503'});
   await assert.rejects(db.query('UPDATE trades SET calendar_duplicate_of=id WHERE id=2'),{code:'23514'});
@@ -47,6 +63,8 @@ test('reviewed Calendar copy is counted once, preserves notes, and can be restor
   assert.equal(summary.days[0].opened,2);
   assert.equal(summary.netR,1);
   assert.equal((await november('other')).tradeCount,1);
+  assert.deepEqual(await intro('own'),{rules:0,entries:2,imported:1});
+  assert.deepEqual(await intro('other'),{rules:0,entries:1,imported:1});
   const view=await day();
   assert.equal(view.trades.length,2);
   assert.equal(view.notes[0].note,'Keep this note');

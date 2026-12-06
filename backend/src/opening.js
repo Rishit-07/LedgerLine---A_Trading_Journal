@@ -1,5 +1,6 @@
 /* Numbers for the opening screen. Real counts from the signed-in account; a row is left out when that feature is not set up, so the screen never shows a made-up number. */
 import { send } from './http.js';
+import { countedTrade } from './trade-count-scope.js';
 
 export function createOpeningApi(pool, { authenticate }) {
   const count = async (sql, params) => Number((await pool.query(sql, params)).rows[0].n);
@@ -8,15 +9,23 @@ export function createOpeningApi(pool, { authenticate }) {
     if (!claims) return;
     try {
       const uid = claims.uid;
-      const [rules, entries, importedEver, importedNew, mentorEver, mentorUnread] = await Promise.all([
+      const [rules, tradeCounts, mentorEver, mentorUnread] = await Promise.all([
         count('SELECT count(*)::int AS n FROM rules WHERE user_id=$1', [uid]),
-        count('SELECT count(*)::int AS n FROM trades WHERE user_id=$1', [uid]),
-        count('SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1', [uid]),
-        count("SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1 AND imported_at>now()-interval '7 days'", [uid]),
+        pool.query(`
+          SELECT count(*)::int AS entries, count(i.first_import)::int AS "importedEver",
+            (count(*) FILTER (WHERE i.first_import > now()-interval '7 days'))::int AS "importedNew"
+          FROM trades t
+          LEFT JOIN (
+            SELECT trade_id, min(imported_at) AS first_import
+            FROM mt_imported WHERE user_id=$1 AND trade_id IS NOT NULL GROUP BY trade_id
+          ) i ON i.trade_id=t.id
+          WHERE t.user_id=$1 AND ${countedTrade}
+        `, [uid]).then(({rows})=>rows[0]),
         count("SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND kind='spaces'", [uid]),
         count("SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND kind='spaces' AND read_at IS NULL", [uid]),
       ]);
-      const rows = [{ key: 'rules', label: 'Your rules', value: rules, unit: 'rules' }, { key: 'entries', label: 'Journal', value: entries, unit: 'entries' }];
+      const { entries, importedEver, importedNew } = tradeCounts;
+      const rows = [{ key: 'rules', label: 'Your rules', value: rules, unit: 'rules' }, { key: 'entries', label: 'Journal', value: entries, unit: entries === 1 ? 'trade' : 'trades' }];
       if (importedEver) rows.push({ key: 'imported', label: 'MetaTrader trades', value: importedNew, unit: 'new this week' });
       if (mentorEver) rows.push({ key: 'mentor', label: 'Mentor notes', value: mentorUnread, unit: 'unread' });
       return send(response, 200, { rows });
