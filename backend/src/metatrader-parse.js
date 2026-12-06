@@ -61,7 +61,11 @@ function columns(cells) {
   const times = idxAll(head, 'time', 'opentime', 'closetime'), prices = idxAll(head, 'price', 'openprice', 'closeprice');
   const open = head.indexOf('opentime') >= 0 ? head.indexOf('opentime') : times[0];
   const close = head.indexOf('closetime') >= 0 ? head.indexOf('closetime') : times[1];
-  const col = { ticket: idxAll(head, 'ticket', 'position', 'order', 'deal')[0], symbol: idxAll(head, 'symbol', 'item')[0], type: head.indexOf('type'),
+  const legacyTicket = idxAll(head, 'ticket', 'position', 'order', 'deal')[0];
+  // Match MT5 live sync's position identity, not an order/deal ID that
+  // happens to be listed first in an export. Keep the MT4 ticket fallback.
+  const ticket = idxAll(head, 'position', 'positionid', 'positionticket')[0] ?? legacyTicket;
+  const col = { ticket, legacyTicket, account: idxAll(head, 'account', 'accountnumber', 'accountlogin', 'login')[0], symbol: idxAll(head, 'symbol', 'item')[0], type: head.indexOf('type'),
     volume: idxAll(head, 'volume', 'size', 'lots')[0], open, close, openPrice: head.indexOf('openprice') >= 0 ? head.indexOf('openprice') : prices[0],
     closePrice: head.indexOf('closeprice') >= 0 ? head.indexOf('closeprice') : prices[1], sl: idxAll(head, 'sl', 'stoploss')[0], tp: idxAll(head, 'tp', 'takeprofit')[0],
     commission: head.indexOf('commission'), profit: head.indexOf('profit'), swap: idxAll(head, 'swap', 'swaps')[0],
@@ -193,15 +197,23 @@ export function parseReport(text, offsetMinutes = 0, { includeStatement = false 
     if (++seen > MAX_ROWS) return { error: `That report has more than ${MAX_ROWS} trades. Export a shorter date range.` };
     const openValue = cells[col.open], closeValue = cells[col.close];
     const openedAt = shift(serverTime(openValue)), closedAt = shift(serverTime(closeValue));
-    const out = toTrade({ ticket: (cells[col.ticket] ?? '').replace(/\D/g, ''), account, symbol: cells[col.symbol], type, volume: number(cells[col.volume]),
+    // Some CSV exports identify the account on each row, not in a preamble.
+    const rowAccount = /^(\d{1,16})$/.exec(cells[col.account] ?? '')?.[1];
+    const tradeAccount = rowAccount || account;
+    const ticket = (cells[col.ticket] ?? '').replace(/\D/g, '');
+    const out = toTrade({ ticket, account: tradeAccount, symbol: cells[col.symbol], type, volume: number(cells[col.volume]),
       openedAt, closedAt, entry: number(cells[col.openPrice]), exit: number(cells[col.closePrice]),
       stop: col.sl === undefined ? NaN : number(cells[col.sl]), target: col.tp === undefined ? NaN : number(cells[col.tp]),
       commission: number(cells[col.commission]), currency, profit: number(cells[col.profit]), swap: number(cells[col.swap]),
       fee: number(cells[col.fee]), tax: number(cells[col.tax]) });
     if (out.trade) {
-      if (account && account !== legacyAccount) {
-        const ticket = out.trade.ref.split(':')[2];
-        out.trade.legacyReportRef = `mt:${legacyAccount || 'x'}:${ticket}`;
+      const previousTicket = (cells[col.legacyTicket] ?? '').replace(/\D/g, '').slice(0, 32);
+      // Only relabel a historical report row via the existing exact-match guard
+      // when the file identifies one account. Never adopt an anonymous row
+      // on the strength of a per-row account column alone.
+      if (account && tradeAccount === account && previousTicket && (legacyAccount === account || previousTicket === ticket)) {
+        const previous = `mt:${legacyAccount || 'x'}:${previousTicket}`;
+        if (previous !== out.trade.ref) out.trade.legacyReportRef = previous;
       }
       trades.push(out.trade);
     }
