@@ -131,11 +131,11 @@ export function bindMetaTrader(root,request){
   function guideCard(){
     const guide=el('details',undefined,'n-out mt-broker-card mt-guide');
     const support=el('summary','Watch the MT5 setup guide');
-    const video=document.createElement('video');video.className='mt-video';video.controls=true;video.preload='none';video.poster='/metatrader/how-it-works.jpg?v=mt5-pairing';video.playsInline=true;
+    const video=document.createElement('video');video.className='mt-video';video.controls=true;video.preload='none';video.poster='/metatrader/how-it-works.jpg?v=mt5-illustrated-v2';video.playsInline=true;
     video.setAttribute('aria-label','Illustrated MT5 setup guide, about 45 seconds, with on-screen captions');
-    const source=document.createElement('source');source.src='/metatrader/how-it-works.mp4?v=mt5-pairing';source.type='video/mp4';
+    const source=document.createElement('source');source.src='/metatrader/how-it-works.mp4?v=mt5-illustrated-v2';source.type='video/mp4';
     video.append(source,el('p','Your browser cannot play this video. The setup steps are in Connect MT5 above.'));
-    guide.append(support,video,el('p','About 45 seconds. Illustrated steps with on-screen captions, not a recording of MT5.','mt-note'));
+    guide.append(support,video,el('p','About 45 seconds. Animated illustration of the steps with on-screen captions, not a recording of MT5.','mt-note'));
     return guide;
   }
 
