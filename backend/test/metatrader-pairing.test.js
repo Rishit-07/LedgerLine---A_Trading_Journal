@@ -113,7 +113,7 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
   await t.test('report imports a closed no-stop trade with unknown R and no time zone required', async () => {
     const uid = await account();
     const csv = 'Time,Position,Symbol,Type,Volume,Price,S/L,T/P,Time,Price,Profit\n2026.11.02 10:00,58,EURUSD,buy,1,1.10,0,0,2026.11.02 11:00,1.11,100';
-    const result = await call(api,'handler',{action:'import',text:csv},{uid});
+    const result = await call(api,'handler',{action:'import',confirmOwnership:true,text:csv},{uid});
     assert.equal(result.status,200);
     assert.equal(result.body.imported,1);
     assert.equal(result.body.withoutR,1);
@@ -130,24 +130,24 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
   await t.test('broker data backfills existing matching trades without duplicating them or changing R', async () => {
     const uid=await account();
     const csv='Currency,USD\nTime,Position,Symbol,Type,Volume,Price,S/L,T/P,Time,Price,Commission,Swap,Fee,Tax,Profit\n2026.11.02 10:00,79,EURUSD,buy,1,1.10,0,0,2026.11.02 11:00,1.11,-2,0.75,0,-1,112.34';
-    assert.equal((await call(api,'handler',{action:'import',text:csv},{uid})).body.imported,1);
+    assert.equal((await call(api,'handler',{action:'import',confirmOwnership:true,text:csv},{uid})).body.imported,1);
     const migrate=await readMigration('migrations/084_metatrader_broker_details.sql');
     const rollback=await readMigration('rollback/084_metatrader_broker_details.sql');
     await pool.query(migrate);
     await pool.query(rollback);
     await pool.query(migrate);
     await pool.query(migrate);
-    const retry=(await call(api,'handler',{action:'import',text:csv},{uid})).body;
+    const retry=(await call(api,'handler',{action:'import',confirmOwnership:true,text:csv},{uid})).body;
     assert.equal(retry.brokerDetailsAvailable,true);
     assert.equal(retry.enriched,1);
     assert.equal(retry.duplicates,1);
     assert.equal(retry.imported,0);
-    const again=await call(api,'handler',{action:'import',text:csv.replace('112.34','333.33')},{uid});
+    const again=await call(api,'handler',{action:'import',confirmOwnership:true,text:csv.replace('112.34','333.33')},{uid});
     assert.equal(again.body.enriched,0);
     const {rows}=await pool.query('SELECT r_multiple,broker_details FROM trades WHERE user_id=$1',[uid]);
     assert.deepEqual(rows,[{r_multiple:null,broker_details:{currency:'USD',profit:112.34,commission:-2,swap:0.75,fee:0,tax:-1}}]);
     const other=await account();
-    const fresh=await call(api,'handler',{action:'import',text:csv.replace('Currency,USD','Currency,EUR')},{uid:other});
+    const fresh=await call(api,'handler',{action:'import',confirmOwnership:true,text:csv.replace('Currency,USD','Currency,EUR')},{uid:other});
     assert.equal(fresh.body.imported,1);
     assert.equal((await pool.query('SELECT broker_details FROM trades WHERE user_id=$1',[other])).rows[0].broker_details.currency,'EUR');
     await assert.rejects(pool.query(rollback), /Broker details would be lost/);
@@ -158,7 +158,7 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
     const line='2026.11.29 07:00,978,EURUSD,buy,1,1.10,1.09,0,2026.11.29 08:10,1.11,-2,0,110';
     const csv='Time,Position,Symbol,Type,Volume,Price,S/L,T/P,Time,Price,Commission,Swap,Profit\n'+line;
     const named='Account:,5012345 (USD)\n'+csv;
-    const report = text => call(api,'handler',{action:'import',text},{uid});
+    const report = text => call(api,'handler',{action:'import',confirmOwnership:true,text},{uid});
     assert.equal((await report(csv)).body.imported,1);
     const before=(await pool.query('SELECT id,broker_ref FROM trades WHERE user_id=$1',[uid])).rows[0];
     assert.equal(before.broker_ref,'mt:x:978');
@@ -202,7 +202,7 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
 
   await t.test('complete statement import saves only its own net for the signed-in user', async () => {
     const uid=await account(), other=await account();
-    const send= text => call(api,'handler',{action:'import',text},{uid});
+    const send= text => call(api,'handler',{action:'import',confirmOwnership:true,text},{uid});
     const header='Currency,USD\nTime,Position,Symbol,Type,Volume,Price,S/L,T/P,Time,Price,Commission,Swap,Profit\n';
     const row='2026.11.02 10:00,79,EURUSD,buy,1,1.10,1.09,0,2026.11.02 11:00,1.11,-2,0,112.34';
     const file=header+row+'\nResults\nTotal Net Profit:,110.34';

@@ -226,5 +226,8 @@ export function parseReport(text, offsetMinutes = 0, { includeStatement = false 
   }
   if (!recognized) return { error: 'This does not look like a MetaTrader history report. Save it from History (MT5) or Account History (MT4) as a report or CSV.' };
   if (!seen) return { error: noClosedPositions };
-  return { trades, skipped, found: seen, ...(includeStatement ? { statement:statementAmounts(rows, currency) } : {}) };
+  // Who the file says it belongs to. Shown to the user before saving; never trusted as proof of identity.
+  const head = (re) => String(rows.slice(0, 25).find(row => re.test(row[0] ?? ''))?.slice(1).find(Boolean) ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const who = { account: account || '', currency: /^[A-Z]{3}$/.test(currency ?? '') ? currency : '', accountName: head(/^(?:Name|Client):?$/i), company: head(/^Company:?$/i) };
+  return { trades, skipped, found: seen, who, ...(includeStatement ? { statement:statementAmounts(rows, currency) } : {}) };
 }

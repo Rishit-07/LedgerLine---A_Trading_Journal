@@ -5,6 +5,7 @@ import { hasPlan, activePlan } from './entitlements.js';
 import { FREE_MT_IMPORTS_PER_MONTH } from './billing-config.js';
 import { parseReport, toTrade, number, MAX_ROWS } from './metatrader-parse.js';
 import { readJson, send } from './http.js';
+import { createAccountsApi, ensureAccount, loginOf } from './metatrader-accounts.js';
 import {
   createMetaTraderPairing, findPending, hasPairingSchema, hash,
   linkTransaction, newBridgeToken, requireLinkRoom, terminalName,
@@ -15,12 +16,18 @@ const RECENT_TRADES = 7;
 
 export function createMetaTraderApi(pool, { authenticate, now = () => new Date(), plans = { hasPlan, activePlan }, address }) {
   const pairing = createMetaTraderPairing(pool, { now, plans, address });
+  const accountsApi = createAccountsApi(pool);
+  // Migration 086 may not be applied yet when this code goes live; imports must keep working without it.
+  let accountSchema = false;
+  const hasAccountSchema = async (db = pool) => accountSchema ||= (await db.query(
+    `SELECT to_regclass('broker_accounts') IS NOT NULL AND to_regclass('import_batches') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='trades'::regclass AND attname='import_batch_id' AND NOT attisdropped) AS ready`)).rows[0]?.ready === true;
   const one = async (sql, p) => (await pool.query(sql, p)).rows[0];
   const monthStart = () => { const d = now(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); };
   const used = async (uid, db = pool) => Number((await db.query('SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1 AND imported_at>=$2', [uid, monthStart()])).rows[0].n);
 
   /** Save trades in one transaction. `cap` is how many new trades this call may add (Infinity on a paid plan). */
-  async function store(uid, trades, source, cap, firstTradeLink, reportSnapshot) {
+  async function store(uid, trades, source, cap, firstTradeLink, reportSnapshot, meta = {}) {
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
@@ -37,6 +44,29 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         SELECT 1 FROM pg_attribute WHERE attrelid='trades'::regclass AND attname='broker_details' AND NOT attisdropped
       ) AS ready`)).rows[0]?.ready === true;
       let imported = 0, duplicates = 0, limited = 0, withoutR = 0, enriched = 0;
+      const withAccounts = await hasAccountSchema(db);
+      const accountOf = new Map(), batchOf = new Map(), tally = new Map();
+      const count = (login) => tally.get(login) ?? tally.set(login, { total: 0, added: 0 }).get(login);
+      for (const t of trades) count(loginOf(t.ref)).total++;
+      /** The account and batch this trade is filed under, created on the first new trade for that account. */
+      const filing = async (t) => {
+        const login = loginOf(t.ref), known = meta.who?.account === login;
+        if (!accountOf.has(login)) accountOf.set(login, await ensureAccount(db, uid, login, {
+          currency: t.brokerDetails?.currency ?? (known ? meta.who.currency : null), offsetMinutes: meta.offsetMinutes ?? null,
+          accountName: known ? meta.who.accountName : null, company: known ? meta.who.company : null }));
+        const account = accountOf.get(login);
+        if (!batchOf.has(login)) {
+          const today = now().toISOString().slice(0, 10);
+          const rolling = source === 'live' ? (await db.query(
+            `SELECT id FROM import_batches WHERE user_id=$1 AND broker_account_id=$2 AND source='live' AND undone_at IS NULL
+               AND (link_id IS NOT DISTINCT FROM $3) AND created_at >= $4::date AND created_at < ($4::date + 1)`,
+            [uid, account.id, meta.linkId ?? null, today])).rows[0] : null;
+          batchOf.set(login, rolling ? { id: rolling.id, existing: true } : { id: (await db.query(
+            `INSERT INTO import_batches(user_id,broker_account_id,link_id,source,filename,created_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+            [uid, account.id, meta.linkId ?? null, source, meta.filename ? String(meta.filename).slice(0, 120) : null, now()])).rows[0].id });
+        }
+        return { accountId: account.id, batchId: batchOf.get(login).id, login };
+      };
       const stored = [];
       const recentTrades = [];
       for (const t of trades) {
@@ -79,11 +109,21 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         if (t.brokerDetails && brokerDetailsAvailable) {
           await db.query('UPDATE trades SET broker_details=$3 WHERE user_id=$1 AND id=$2', [uid, trade.id, t.brokerDetails]);
         }
+        if (withAccounts) {
+          const f = await filing(t);
+          await db.query('UPDATE trades SET broker_account_id=$3, import_batch_id=$4 WHERE user_id=$1 AND id=$2', [uid, trade.id, f.accountId, f.batchId]);
+          count(f.login).added++;
+        }
         imported++; if (t.result === null) withoutR++; stored.push(t.market);
         if (source === 'report') {
           recentTrades.push({ symbol: t.symbol, side: t.side, closedAt: t.closedAt, result: t.result });
           if (recentTrades.length > RECENT_TRADES) recentTrades.shift();
         }
+      }
+      for (const [login, b] of batchOf) {
+        const c = count(login);
+        await db.query(`UPDATE import_batches SET rows_total = rows_total + $2, rows_new = rows_new + $3, rows_skipped = rows_skipped + $4 WHERE id=$1`,
+          [b.id, c.total, c.added, c.total - c.added]);
       }
       // Imported trades must not vanish behind the "My markets" filter: add any market they used to the profile.
       if (imported) await db.query(`UPDATE user_profile SET markets = ARRAY(SELECT DISTINCT m FROM unnest(markets || $2::text[]) AS m ORDER BY m)
@@ -108,7 +148,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         }
       }
       await db.query('COMMIT');
-      return { imported, duplicates, limited, withoutR, enriched, brokerDetailsAvailable, ...(source === 'report' ? { recentTrades, statementSaved } : {}) };
+      return { imported, duplicates, limited, withoutR, enriched, brokerDetailsAvailable, accountsAdded: [...accountOf.keys()], ...(source === 'report' ? { recentTrades, statementSaved } : {}) };
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
   }
 
@@ -129,19 +169,33 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
        ORDER BY i.imported_at DESC, i.trade_id DESC LIMIT $3`,
       [uid, new Date(now().getTime() - 10 * 60_000), RECENT_TRADES],
     )).rows.reverse() : [];
+    const withAccounts = await hasAccountSchema();
+    if (withAccounts && links.length) {
+      const counts = new Map((await pool.query(`SELECT b.link_id::text AS id, count(t.id)::int AS n FROM import_batches b
+        JOIN trades t ON t.import_batch_id=b.id WHERE b.user_id=$1 AND b.link_id IS NOT NULL AND b.undone_at IS NULL GROUP BY b.link_id`, [uid])).rows.map(r => [r.id, r.n]));
+      for (const l of links) l.trades = counts.get(String(l.id)) ?? 0;
+    }
     return { plan, live, pairingAvailable: await hasPairingSchema(pool), limit: live ? null : FREE_MT_IMPORTS_PER_MONTH, used: await used(uid), links,
+      accountsAvailable: withAccounts, ...(withAccounts ? await accountsApi.list(uid) : {}),
       ...(includeRecent ? { recentLiveTrades } : {}) };
   }
 
+  /** Pure read of a file: whose it says it is, its dates, its rows. Never touches the database or the plan (the free report view uses it). */
   function previewReport(_uid, data) {
-    // This action never reads from or writes to the journal. Use the file’s
-    // printed clock for reporting dates; do not guess the broker time zone.
+    // Rows use the file's printed clock; first and last times use the offset sent, so a wrong offset is easy to spot.
     const parsed = parseReport(data.text, 0, { includeStatement: true });
     if (parsed.error) fail(400, parsed.error);
+    const raw = data.offsetMinutes === undefined || data.offsetMinutes === '' ? 0 : Number(data.offsetMinutes);
+    const offset = Number.isInteger(raw) && Math.abs(raw) <= 840 ? raw : 0;
+    const real = (ms) => new Date(ms - offset * 60_000).toISOString();
+    const opens = parsed.trades.map(t => t.openedAt.getTime()), closes = parsed.trades.map(t => t.closedAt.getTime());
     return {
       found: parsed.found,
       statement: parsed.statement,
       skippedCount: parsed.skipped.length,
+      symbols: [...new Set(parsed.trades.map(t => t.symbol))].slice(0, 12),
+      firstTradeAt: opens.length ? real(Math.min(...opens)) : null,
+      lastTradeAt: closes.length ? real(Math.max(...closes)) : null,
       ...(data.summaryOnly === true ? {} : { trades: parsed.trades.map(t => ({
         openedAt: t.openedAt.toISOString().slice(0, 19),
         closedAt: t.closedAt.toISOString().slice(0, 19),
@@ -151,7 +205,27 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     };
   }
 
+  /** Before saving: is this a known account, and how much of the file is already in the journal? */
+  async function importCheck(uid, data) {
+    const parsed = parseReport(data.text, 0);
+    if (parsed.error) fail(400, parsed.error);
+    const who = parsed.who ?? {}, login = who.account || 'unknown';
+    const withAccounts = await hasAccountSchema();
+    const known = withAccounts ? (await one(`SELECT id::text AS id, account_label AS label, kind, server_utc_offset_minutes AS "offsetMinutes"
+      FROM broker_accounts WHERE user_id=$1 AND login=$2 AND archived_at IS NULL`, [uid, login])) : null;
+    const connected = withAccounts ? (await pool.query(`SELECT login, account_label AS label FROM broker_accounts
+      WHERE user_id=$1 AND archived_at IS NULL AND login<>'unknown' ORDER BY created_at`, [uid])).rows : [];
+    const refs = parsed.trades.map(t => t.ref);
+    const alreadyImported = refs.length ? Number((await one('SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1 AND ref = ANY($2)', [uid, refs])).n) : 0;
+    return { account: { login, name: who.accountName || null, company: who.company || null, currency: who.currency || null },
+      known: Boolean(known), label: known?.label ?? null, kind: known?.kind ?? 'unknown', connected, alreadyImported,
+      newTrades: Math.max(0, parsed.trades.length - alreadyImported), suggestedOffsetMinutes: known?.offsetMinutes ?? null };
+  }
+
   async function importReport(uid, data) {
+    // A report can be edited by anyone and may belong to somebody else's account, so saving needs an explicit yes.
+    if (data.confirmOwnership !== true) fail(400, 'Confirm that this is your account and these are your trades.');
+    const explicit = !(data.offsetMinutes === undefined || data.offsetMinutes === '');
     const offset = data.offsetMinutes === undefined || data.offsetMinutes === '' ? 0 : Number(data.offsetMinutes);
     if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60 || offset % 15) fail(400, 'Choose your platform’s time zone from the list.');
     const parsed = parseReport(data.text, offset, { includeStatement: true });
@@ -160,7 +234,8 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     const statement = parsed.statement;
     const snapshot = parsed.skipped.length ? undefined : Number.isFinite(statement?.netProfit)
       ? {currency:statement.currency, netProfit:statement.netProfit} : null;
-    const result = await store(uid, parsed.trades, 'report', paid ? Infinity : 0, null, snapshot);
+    const result = await store(uid, parsed.trades, 'report', paid ? Infinity : 0, null, snapshot,
+      { who: parsed.who, filename: data.filename, offsetMinutes: explicit ? offset : null });
     const reasons = new Map();
     for (const { reason } of parsed.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
     const skippedReasons = [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
@@ -187,6 +262,13 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
   async function revoke(uid, data) {
     const r = await pool.query('UPDATE mt_links SET revoked_at=now() WHERE id::text=$1 AND user_id=$2 AND revoked_at IS NULL', [String(data.id), uid]);
     if (!r.rowCount) fail(404, 'That connection is already gone.');
+    // Old trades stay unless the user also asked to remove the ones this connection brought in.
+    if (data.deleteTrades === true && await hasAccountSchema()) await accountsApi.inTx(Object.assign(async (db) => {
+      const ids = (await db.query(`SELECT t.id FROM trades t JOIN import_batches b ON b.id=t.import_batch_id
+        WHERE t.user_id=$1 AND b.link_id::text=$2`, [uid, String(data.id)])).rows.map(x => x.id);
+      await accountsApi.removeTrades(db, uid, ids);
+      await db.query('UPDATE import_batches SET undone_at=now() WHERE user_id=$1 AND link_id::text=$2', [uid, String(data.id)]);
+    }, { uid }));
     return status(uid);
   }
 
@@ -213,7 +295,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       if (request.method === 'GET') return send(response, 200, await status(claims.uid, true));
       const { error, data } = await readJson(request, 2_000_000);
       if (error || !data || typeof data !== 'object') return send(response, error ?? 400, { error: 'Check the details and try again.' });
-      const actions = { import: importReport, preview: previewReport, link, revoke, pair_code: pairing.issue };
+      const actions = { import: importReport, preview: previewReport, import_check: importCheck, link, revoke, pair_code: pairing.issue, ...accountsApi.actions };
       if (!Object.hasOwn(actions, data.action)) return send(response, 400, { error: 'Unknown action.' });
       return send(response, 200, await actions[data.action](claims.uid, data, request));
     } catch (e) {
@@ -226,7 +308,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
   const ingest = async (request, response) => {
     try {
       const token = /^Bearer (llmt_[A-Za-z0-9_-]{20,80})$/.exec(request.headers.authorization ?? '')?.[1];
-      const row = token && await one(`SELECT l.id,l.user_id,(to_jsonb(l)->>'paired_at' IS NOT NULL) AS paired
+      const row = token && await one(`SELECT l.id,l.user_id,(to_jsonb(l)->>'paired_at' IS NOT NULL) AS paired,to_jsonb(l)->>'account_login' AS account_login
         FROM mt_links l WHERE l.token_hash=$1 AND l.revoked_at IS NULL`, [hash(token)]);
       if (!row) return send(response, 401, { error: 'This token is not valid. Create a new one in Settings.' });
       if (!await plans.hasPlan(pool, row.user_id, 'pro', now())) return send(response, 403, { error: 'Live sync needs an active Pro plan.', reason: 'needs_plan' });
@@ -234,6 +316,10 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       if (error || !Array.isArray(data?.trades)) return send(response, error ?? 400, { error: 'Send {"trades":[...]}.' });
       if (data.trades.length > 200) return send(response, 413, { error: 'Send at most 200 trades per request.' });
       const account = String(data.account ?? '').replace(/\D/g, '').slice(0, 16);
+      // One connection feeds one account. The first account it reports is remembered; a different one is refused.
+      if (account && row.account_login && row.account_login !== account) return send(response, 409, {
+        error: 'This connection belongs to a different MT5 account. Pair a new connection for this account.', reason: 'account_mismatch' });
+      if (account && !row.account_login && await hasAccountSchema()) await pool.query('UPDATE mt_links SET account_login=$2 WHERE id=$1 AND account_login IS NULL', [row.id, account]);
       // The bridge sends server-time seconds plus how far the server is from UTC; the offset is taken off here so times are stored as UTC.
       const raw = Number(data.offset_seconds ?? 0);
       const offset = Number.isInteger(raw) && Math.abs(raw) <= 14 * 3600 ? raw : 0;
@@ -247,7 +333,8 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         volume: Number(t.volume), openedAt: at(t.open_time), closedAt: at(t.close_time), entry: Number(t.open_price), exit: Number(t.close_price),
         stop: Number(t.sl), target: Number(t.tp), currency: data.currency, commission: number(t.commission),
         profit: number(t.profit), swap: number(t.swap), fee: number(t.fee), tax: number(t.tax) }));
-      const result = parsed.length ? await store(row.user_id, parsed.filter((p) => p.trade).map((p) => p.trade), 'live', Infinity, row.paired ? row.id : null) : { imported: 0, duplicates: 0, limited: 0 };
+      const result = parsed.length ? await store(row.user_id, parsed.filter((p) => p.trade).map((p) => p.trade), 'live', Infinity, row.paired ? row.id : null, undefined,
+        { linkId: row.id, offsetMinutes: data.offset_seconds === undefined ? null : Math.round(offset / 60), who: { account, currency: data.currency } }) : { imported: 0, duplicates: 0, limited: 0 };
       await pool.query('UPDATE mt_links SET last_seen_at=$2 WHERE id=$1', [row.id, now()]);
       return send(response, 200, { ...result, skipped: parsed.filter((p) => p.skip).length });
     } catch { console.error('MetaTrader ingest failed.'); return send(response, 503, { error: 'Try again shortly.' }); }

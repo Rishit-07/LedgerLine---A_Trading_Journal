@@ -86,7 +86,7 @@ test('Report preview includes only committed journal trades without account refs
     authenticate: async () => ({ uid: 'test-user' }),
     plans: { hasPlan: async () => true, activePlan: async () => ({ plan: 'pro' }) },
   });
-  const result = await call(api, { action: 'import', text: mt5 });
+  const result = await call(api, { action: 'import', confirmOwnership: true, text: mt5 });
   assert.equal(result.status, 200);
   assert.equal(result.body.imported, 1);
   assert.equal(result.body.duplicates, 2);
