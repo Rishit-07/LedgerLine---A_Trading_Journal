@@ -152,3 +152,13 @@ test('an unreadable date in a report is not reported as an open position', () =>
   const report = parseReport(mt5.replace('2026.11.02 11:00:00', 'Not a date'));
   assert.match(report.skipped[0].reason,/unreadable/i);
 });
+
+test('MT5 HTML with hidden spacer cells keeps closed positions and real blank stops aligned', () => {
+  const html = mt5
+    .replaceAll(/<td>(buy|sell)<\/td>/g, '$&<td class="hidden" colspan="8"></td>')
+    .replace('<td>0.00</td><td>0.00</td><td>2026.11.03 12:00:00</td>', '<td>&nbsp;</td><td></td><td>2026.11.03 12:00:00</td>');
+  assert.deepEqual(parseReport(html), parseReport(mt5));
+  const missingClose = parseReport(html.replace('2026.11.03 12:00:00', ''));
+  assert.equal(missingClose.trades.length, 2);
+  assert.match(missingClose.skipped[0].reason, /no closing time/i);
+});

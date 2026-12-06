@@ -12,7 +12,19 @@ function htmlRows(text) {
   const rows = [];
   for (const chunk of text.split(/<tr[\s>]/i).slice(1)) {
     if (chunk.length > 20_000) continue;   // a real row is a few hundred characters; anything huge is not a report
-    const cells = [...chunk.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((m) => plain(m[1]));
+    const cells = [];
+    for (const [, attrs, body] of chunk.matchAll(/<t[dh]\b([^>]*)>([\s\S]*?)<\/t[dh]>/gi)) {
+      const value = plain(body);
+      // Some MT5 HTML exports insert a hidden empty spacer before Volume in
+      // data rows only. It isn't a column; keep ordinary empty cells in place.
+      if (!value) {
+        const classAttr = attrs.match(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+        const span = attrs.match(/\scolspan\s*=\s*(?:"(\d+)"|'(\d+)'|(\d+)(?=\s|$))/i);
+        if (classAttr && /(?:^|\s)hidden(?:\s|$)/i.test(classAttr[1] ?? classAttr[2] ?? classAttr[3])
+          && span && Number(span[1] ?? span[2] ?? span[3]) > 1) continue;
+      }
+      cells.push(value);
+    }
     if (cells.length) {
       rows.push(cells);
       if (rows.length > MAX_ROWS + 50) break;
