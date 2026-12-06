@@ -5,8 +5,9 @@ export function validReportOffset(value) {
 
 export function reportImportPayload(body, file, offset, confirmed) {
   if (confirmed !== true) throw new Error('Confirm these trades are yours before importing.');
-  if (!validReportOffset(offset)) throw new Error('Choose the time offset used in this report.');
-  return { ...body, offsetMinutes: Number(offset), confirmOwnership: true, filename: file.name };
+  // Time zone is read by the server; send an offset only when one was set explicitly.
+  const timed = validReportOffset(offset) ? { offsetMinutes: Number(offset) } : {};
+  return { ...body, ...timed, confirmOwnership: true, filename: file.name };
 }
 
 function offsetLabel(offset) {
@@ -40,7 +41,7 @@ export function makeReportReview({ el, changed }) {
   function show(reviews) {
     results = reviews;
     const ready = results.filter(x => !x.error);
-    status.textContent = ready.length ? 'Review the account and report times before saving.' : 'No reports are ready to import. Remove failed files or select them again to retry.';
+    status.textContent = ready.length ? 'Check the account before saving.' : 'No reports are ready to import. Remove failed files or select them again to retry.';
     label.hidden = !ready.length;
     for (const item of reviews) {
       const row = el('div', undefined, 'mt-review-row');
@@ -52,34 +53,19 @@ export function makeReportReview({ el, changed }) {
         ? 'Account ' + login + (check.account.company ? ' · ' + check.account.company : '')
         : 'No account number found. Check that this is your own report.', 'mt-note'));
       if (check.alreadyImported) row.append(el('p', check.alreadyImported + ' already in your journal.', 'mt-note'));
-      const picker = el('select');
-      picker.append(new Option('Choose an offset', ''));
-      for (let n = -840; n <= 840; n += 15) picker.append(new Option(offsetLabel(n), String(n)));
-      const suggested = check.suggestedOffsetMinutes;
-      picker.value = time.hasEmbeddedOffset ? '0' : validReportOffset(suggested) ? String(suggested) : '';
-      const control = el('label', undefined, 'mt-review-offset');
-      control.append(document.createTextNode('Report server offset'), picker);
-      const date = el('p', undefined, 'mt-note'); date.setAttribute('aria-live', 'polite');
-      function apply() {
-        offsets.set(item.file, picker.value);
-        const first = reportDateInDeviceTime(time.firstTradeAt, picker.value);
-        const last = reportDateInDeviceTime(time.lastTradeAt, picker.value);
-        date.textContent = first && last ? 'On this device: first opened ' + first + ' · last closed ' + last : 'Use the offset from your broker, not your device time zone.';
-        changed();
-      }
-      picker.addEventListener('change', apply);
-      if (!time.hasEmbeddedOffset) row.append(control);
-      else row.append(el('small','Using the time offsets recorded in the CSV.','mt-note'));
-      row.append(date);
+      const when = at => Number.isFinite(Date.parse(at)) ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at)) : null;
+      const first = when(check.firstTradeAt), last = when(check.lastTradeAt);
+      if (check.newTrades != null) row.append(el('p', check.newTrades + ' new trade' + (check.newTrades === 1 ? '' : 's') + (check.symbols?.length ? ' · ' + check.symbols.slice(0, 4).join(', ') : ''), 'mt-note'));
+      if (first && last) row.append(el('p', 'In your time zone: first opened ' + first + ' · last closed ' + last, 'mt-note'));
+      row.append(el('small', time?.hasEmbeddedOffset ? 'Times come from the offsets recorded in the file.' : 'Times are read from the broker clock automatically.', 'mt-note'));
       list.append(row);
-      apply();
     }
     changed();
   }
   const files = () => results.filter(item => !item.error).map(item => item.file);
   const canSubmit = () => {
     const ready = files();
-    return tick.checked && !!ready.length && ready.every(file => validReportOffset(offsets.get(file)));
+    return tick.checked && !!ready.length;
   };
-  return { root, reset, show, files, canSubmit, payload: (body, file) => reportImportPayload(body, file, offsets.get(file), tick.checked) };
+  return { root, reset, show, files, canSubmit, payload: (body, file) => reportImportPayload(body, file, null, tick.checked) };
 }

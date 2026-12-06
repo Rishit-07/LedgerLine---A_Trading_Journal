@@ -6,6 +6,7 @@ import { createReportOnlyView } from './report-only.js';
 import { readMetaTraderReport } from './report-file.js';
 import { makeReportReview } from './report-review.js';
 import { importMetaTraderReports, reviewMetaTraderReports, reportBatchSummary, reportRecoveryHint, MAX_REPORT_BYTES, MAX_REPORT_FILES } from './report-batch.js';
+import { createAccountsCard } from './accounts.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,cls,onclick)=>{const b=el('button',text,'btn '+cls);b.type='button';b.onclick=onclick;return b;};
@@ -16,6 +17,7 @@ export function bindMetaTrader(root,request){
   const host=root.querySelector('[data-mt]');
   let state=null,secret='', mutation=0, saving=0, reportBusy=false;
   const reportMotion=createTradeProgress(), liveMotion=createTradeProgress();
+  const accountsUI=createAccountsCard(request,next=>{ if(next&&next.accounts){state={...state,...next};accountsUI.render(state);}else void refresh(true); });
   const seenLive=new Set();
   let liveStatusMount, reportUI, liveStatusSignature='', liveUpdate=0, liveRolling=false, terminalNotice='';
   const apiUrl=location.origin+'/api/metatrader/ingest';
@@ -90,7 +92,7 @@ export function bindMetaTrader(root,request){
     go=btn('Import reports','btn-primary',async()=>{
       if(reportBusy)return;
       if(!selected.length){note(out,'Choose one or more report files first.');return;}
-      if(!review.canSubmit()){note(out,'Review the account and time offset before importing.');return;}
+      if(!review.canSubmit()){note(out,'Confirm these are your trades before importing.');return;}
       const files=review.files(),completed=[];
       review.root.inert=true;
       go.classList.add('is-loading');go.disabled=true;view.disabled=true;uploader.root.inert=true;
@@ -251,8 +253,9 @@ export function bindMetaTrader(root,request){
       if(l.pairedAt)text.append(el('br'),el('small',l.firstTradeImportedAt?'First trade imported':'First trade not imported yet'));
       const left=el('span',undefined,'mt-left');left.append(chip,text);
       const disconnect=btn('Disconnect','btn-danger',async()=>{
+        const alsoDelete=l.trades>0&&confirm('Disconnect “'+l.label+'”.\n\nPress OK to also delete the '+l.trades+' trades this connection brought in (their journal notes go too). Press Cancel to disconnect and keep them.');
         mutation++;saving++;disconnect.disabled=true;
-        try{state=await request('/api/metatrader','POST',{action:'revoke',id:l.id});terminalNotice='Terminal disconnected. Saved trades are still in your journal.';secret='';wizard.disconnected(l.id);liveUpdate++;liveRolling=false;liveMotion.reset();paint();}
+        try{state=await request('/api/metatrader','POST',{action:'revoke',id:l.id,...(alsoDelete?{deleteTrades:true}:{})});terminalNotice='Terminal disconnected. Saved trades are still in your journal.';secret='';wizard.disconnected(l.id);liveUpdate++;liveRolling=false;liveMotion.reset();paint();}
         catch(e){note(status,e.message);disconnect.disabled=false;}
         finally{saving--;poll();}
       });
@@ -320,7 +323,8 @@ export function bindMetaTrader(root,request){
     const sections=state.live?[wizard.element,live]:[live];
     reportUI??=importCard();
     renderImportUsage();
-    host.replaceChildren(...sections,reportUI.card,guideCard());
+    accountsUI.render(state);
+    host.replaceChildren(...sections,reportUI.card,...(state.accountsAvailable&&(state.accounts?.length||state.batches?.length)?[accountsUI.card]:[]),guideCard());
     poll();
   }
   void load();

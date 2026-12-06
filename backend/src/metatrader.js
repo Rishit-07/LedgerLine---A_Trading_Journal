@@ -225,7 +225,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
 
   /** Before saving: is this a known account, and how much of the file is already in the journal? */
   async function importCheck(uid, data) {
-    const parsed = parseReport(data.text, 0);
+    const parsed = parseReport(data.text, 'auto');
     if (parsed.error) fail(400, parsed.error);
     const who = parsed.who ?? {}, login = who.account || 'unknown';
     const withAccounts = await hasAccountSchema();
@@ -237,15 +237,20 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     const alreadyImported = refs.length ? Number((await one('SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1 AND ref = ANY($2)', [uid, refs])).n) : 0;
     return { account: { login, name: who.accountName || null, company: who.company || null, currency: who.currency || null },
       known: Boolean(known), label: known?.label ?? null, kind: known?.kind ?? 'unknown', connected, alreadyImported,
-      newTrades: Math.max(0, parsed.trades.length - alreadyImported), suggestedOffsetMinutes: known?.offsetMinutes ?? null };
+      newTrades: Math.max(0, parsed.trades.length - alreadyImported), skippedCount: parsed.skipped.length,
+      symbols: [...new Set(parsed.trades.map(t => t.symbol))].slice(0, 12),
+      firstTradeAt: parsed.trades.length ? new Date(Math.min(...parsed.trades.map(t => t.openedAt.getTime()))).toISOString() : null,
+      lastTradeAt: parsed.trades.length ? new Date(Math.max(...parsed.trades.map(t => t.closedAt.getTime()))).toISOString() : null,
+      timeModel: parsed.timeModel };
   }
 
   async function importReport(uid, data) {
     // A report can be edited by anyone and may belong to somebody else's account, so saving needs an explicit yes.
     if (data.confirmOwnership !== true) fail(400, 'Confirm that this is your account and these are your trades.');
     const explicit = !(data.offsetMinutes === undefined || data.offsetMinutes === '');
-    const offset = data.offsetMinutes === undefined || data.offsetMinutes === '' ? 0 : Number(data.offsetMinutes);
-    if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60 || offset % 15) fail(400, 'Choose your platform’s time zone from the list.');
+    // The broker's clock is detected from the file; a fixed offset is only accepted when a caller sends one explicitly.
+    const offset = explicit ? Number(data.offsetMinutes) : 'auto';
+    if (explicit && (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60 || offset % 15)) fail(400, 'That time zone offset is not valid.');
     const parsed = parseReport(data.text, offset, { includeStatement: true });
     if (parsed.error) fail(400, parsed.error);
     const paid = await plans.hasPlan(pool, uid, 'pro', now());

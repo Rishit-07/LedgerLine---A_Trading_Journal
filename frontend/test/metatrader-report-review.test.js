@@ -35,7 +35,7 @@ test('saving requires explicit ownership and a valid offset; each file keeps its
   const opts = new Map([[first, '120'], [second, '-300']]);
   assert.throws(() => reportImportPayload({}, first, 0, false), /Confirm/);
   for (const n of ['', ' ', false, null, undefined, 841, 61]) assert.equal(validReportOffset(n), false);
-  assert.throws(() => reportImportPayload({}, first, '', true), /offset/);
+  assert.deepEqual(reportImportPayload({a:1}, first, '', true), { a: 1, confirmOwnership: true, filename: 'first.csv' });
   const sent = [];
   const results = await importMetaTraderReports([first, second], null, async (body, file) => {
     sent.push(reportImportPayload(body, file, opts.get(file), true));
@@ -54,7 +54,7 @@ test('offset preview subtracts the report offset once and can cross midnight', (
   assert.equal(reportDateInDeviceTime('2026-11-30T00:15:00Z', '', fmt), null);
 });
 
-test('review uses a known offset but waits for confirmation and resets when files change', t => {
+test('review reads time automatically, waits for confirmation and resets when files change', t => {
   class Element {
     children = []; handlers = {}; value = ''; checked = false;
     constructor(tag) { this.tag = tag; }
@@ -75,13 +75,9 @@ test('review uses a known offset but waits for confirmation and resets when file
   assert.equal(review.canSubmit(), false);
   tick.checked = true;
   assert.equal(review.canSubmit(), true);
-  assert.equal(review.payload({}, file).offsetMinutes, 120);
+  assert.equal(review.payload({}, file).offsetMinutes, undefined);
+  assert.equal(review.payload({}, file).confirmOwnership, true);
   review.reset(true, true);
   review.show([{ file, check: {}, time: {} }]);
-  tick.checked = true;
   assert.equal(review.canSubmit(), false);
-  const picker = review.root.children[1].children[0].children[2].children[1];
-  picker.value = '-300';
-  picker.handlers.change();
-  assert.equal(review.payload({}, file).offsetMinutes, -300);
 });

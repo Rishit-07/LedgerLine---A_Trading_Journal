@@ -34,7 +34,10 @@ export async function importMetaTraderReports(files, offsetMinutes, submit, onSt
       if (file.size > MAX_REPORT_BYTES) throw new Error('This report is over 1.5 MB. Export a shorter date range.');
       // The server already imports one report atomically. Keep those requests
       // sequential so counts and the existing per-account limits remain accurate.
-      const result = await submit({ action: 'import', text: await readMetaTraderReport(file), offsetMinutes }, file);
+      // No offsetMinutes means the server reads the report's clock itself.
+      const body = { action: 'import', text: await readMetaTraderReport(file) };
+      if (Number.isFinite(offsetMinutes)) body.offsetMinutes = offsetMinutes;
+      const result = await submit(body, file);
       outcomes.push({ file, result });
     } catch (error) {
       const detail = error?.message?.trim();

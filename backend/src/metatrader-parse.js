@@ -146,8 +146,32 @@ function statementAmounts(rows, currency) {
 }
 
 /** Report times are the broker's server time. `offsetMinutes` is the server's distance from UTC (UTC+3 is 180), taken off so times are stored as real UTC. */
-export function parseReport(text, offsetMinutes = 0, { includeStatement = false } = {}) {
-  const shift = (d) => (d && offsetMinutes ? new Date(d.getTime() - offsetMinutes * 60_000) : d);
+/** The usual MT server clock: New York time plus 7 hours, so UTC+2 in winter and UTC+3 in summer. `printed` is the clock read as if it were UTC. */
+export function brokerOffset(printed) {
+  const guess = new Date(printed.getTime() - 150 * 60_000);       // close enough to the real instant to pick the right US daylight-saving side
+  const part = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'shortOffset' }).formatToParts(guess).find(p => p.type === 'timeZoneName')?.value ?? 'GMT-5';
+  const hours = Number(/GMT([+-]\d+)/.exec(part)?.[1] ?? -5);
+  return 420 + hours * 60;
+}
+/** 1 when a trade time falls in the weekend closure of the forex week (Friday 22:30 UTC to Sunday 21:00 UTC), else 0. */
+const closedHours = (d) => { const day = d.getUTCDay(), m = d.getUTCHours() * 60 + d.getUTCMinutes(); return day === 6 || (day === 5 && m >= 22 * 60 + 30) || (day === 0 && m < 21 * 60) ? 1 : 0; };
+
+/** `offsetMinutes` is a fixed server offset, or 'auto' to read the file's clock as the usual broker clock unless the weekend gap shows it is plain UTC. */
+export function parseReport(text, offsetMinutes = 0, options = {}) {
+  if (offsetMinutes !== 'auto') return parseWith(text, offsetMinutes, options);
+  const broker = parseWith(text, brokerOffset, options);
+  if (broker.error) return broker;
+  const utc = parseWith(text, 0, options);
+  const bad = (r) => r.trades.reduce((n, t) => n + closedHours(t.openedAt) + closedHours(t.closedAt), 0);
+  const useUtc = bad(broker) > 0 && bad(utc) < bad(broker);
+  return { ...(useUtc ? utc : broker), timeModel: useUtc ? 'utc' : 'broker' };
+}
+
+function parseWith(text, offsetMinutes, { includeStatement = false } = {}) {
+  const shift = (d) => {
+    const off = typeof offsetMinutes === 'function' ? (d ? offsetMinutes(d) : 0) : offsetMinutes;
+    return d && off ? new Date(d.getTime() - off * 60_000) : d;
+  };
   const body = String(text ?? '');
   if (!body.trim()) return { error: 'The file is empty.' };
   if (body.length > MAX_TEXT) return { error: 'That file is too large. Export a shorter date range.' };
