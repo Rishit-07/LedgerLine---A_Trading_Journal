@@ -45,11 +45,7 @@ export function bindMetaTrader(root,request){
   function importCard(){
     const card=el('section',undefined,'n-out mt-broker-card'),meter=el('p',undefined,'mt-meter');
     card.append(el('h3','Import reports (no connection needed)'));
-    card.append(el('p','In MT5, open History, choose Positions and select a date range with closed trades. In MT4, use Account History. Save as HTML or CSV. Select up to 5 reports from the same broker time zone. Trades need a stop loss so R can be worked out.'));
-    const zone=el('select');zone.className='n-in';zone.setAttribute('aria-label','Platform time zone');
-    const offsets=[];for(let h=-12;h<=14;h++)offsets.push(h*60);for(const m of [210,270,330,345,570])offsets.push(m);offsets.sort((a,b)=>a-b);
-    for(const m of offsets){const sign=m<0?'−':'+',abs=Math.abs(m),o=el('option',m===0?'UTC (times are already UTC)':`UTC${sign}${Math.floor(abs/60)}${abs%60?':'+String(abs%60).padStart(2,'0'):''}`);o.value=String(m);if(m===0)o.selected=true;zone.append(o);}
-    const zoneLabel=el('label',undefined,'mt-zone');zoneLabel.append(el('span','Your broker’s time zone'),zone,el('small','Reports show your broker’s server time, which is often UTC+2 (UTC+3 in summer). Pick it so your trades land on the right hours and days. If you do not know, the clock in MetaTrader’s Market Watch shows it, or ask your broker.'));
+    card.append(el('p','Save a closed-trade history report from MT5 or MT4 as HTML or CSV. Select up to 5 reports. Closed trades without a usable stop are saved with R unavailable.'));
     const bar=el('span',undefined,'mt-broker-bar'),fill=el('i');
     bar.setAttribute('aria-hidden','true');
     bar.append(fill);card.append(meter,bar);
@@ -65,13 +61,13 @@ export function bindMetaTrader(root,request){
     const go=btn('Import reports','btn-primary',async()=>{
       if(reportBusy)return;
       if(!selected.length){note(out,'Choose one or more report files first.');return;}
-      const files=[...selected],offset=Number(zone.value),completed=[];
-      go.classList.add('is-loading');go.disabled=true;zone.disabled=true;uploader.root.inert=true;
+      const files=[...selected],completed=[];
+      go.classList.add('is-loading');go.disabled=true;uploader.root.inert=true;
       note(out,'');details.replaceChildren();
       mutation++;saving++;reportBusy=true;
       reportMotion.reset();
       try{
-        const results=await importMetaTraderReports(files,offset,async body=>{
+        const results=await importMetaTraderReports(files,0,async body=>{
           const result=await request('/api/metatrader','POST',body);
           state=result;
           renderImportUsage();
@@ -86,7 +82,8 @@ export function bindMetaTrader(root,request){
           else {
             for(const key of ['imported','duplicates','skippedCount','limited']) totals[key]+=result[key]||0;
             row.append(el('p',result.imported+' imported, '+result.duplicates+' already in your journal, '+result.skippedCount+' skipped.'+
-              (result.limited?' '+result.limited+' not imported due to your monthly limit.':'')));
+              (result.limited?' '+result.limited+' not imported due to your monthly limit.':'')+
+              (result.withoutR?' '+result.withoutR+(result.withoutR===1?' trade was':' trades were')+' saved with R unavailable.':'')));
             const reasons=result.skippedReasons ?? [...new Set((result.skipped ?? []).map(entry=>entry.reason))].map(reason=>({reason}));
             if(reasons.length){
               const skipped=el('ul',undefined,'mt-skips');
@@ -111,13 +108,13 @@ export function bindMetaTrader(root,request){
         }
         if(host.isConnected)reportMotion.setStatus(totals.imported?'Import complete':'No new trades imported',totals.imported?'done':'idle');
       }finally{
-        saving--;reportBusy=false;go.disabled=false;zone.disabled=false;uploader.root.inert=false;
+        saving--;reportBusy=false;go.disabled=false;uploader.root.inert=false;
         go.classList.remove('is-loading');
         poll();
       }
     });
     go.dataset.mtImport='';
-    card.append(zoneLabel,uploader.root,go,reportMotion.element,out,details);
+    card.append(uploader.root,go,reportMotion.element,out,details);
     return {card,meter,bar,fill};
   }
   function renderImportUsage(){

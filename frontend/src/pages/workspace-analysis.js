@@ -1,7 +1,7 @@
 import {aiPanel} from './ai-panel.js';
 import {fileCard,fileAction,startedDownload} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
-import { node, select, button, stat, metric, message, number, formatDate, signedR, rate, markets, fillTradeOptions, submit, closedSummary, drawLine } from './workspace-ui.js';
+import { node, select, button, stat, metric, message, number, formatDate, signedR, tradeResultLabel, rate, markets, fillTradeOptions, submit, closedSummary, drawLine } from './workspace-ui.js';
 import { readTradeCsv } from './trade-csv.js';
 import { tradeChart } from './history-chart.js';
 import { tradeScreenshots } from '../components/trade-screenshots.js';
@@ -84,11 +84,11 @@ export const history = {
       const caption=node('div');
       const title=node('h2',trade.symbol); title.tabIndex=-1;
       caption.append(title,node('p',[markets[trade.market],trade.side,trade.setup,formatDate(trade.openedAt)].filter(Boolean).join(' · ')));
-      heading.append(caption,node('strong',trade.result===null?'Open':signedR(trade.result),'n-in history-total '+(trade.result>0?'is-win':trade.result<0?'is-loss':'')));
+      heading.append(caption,node('strong',tradeResultLabel(trade),'n-in history-total '+(trade.result>0?'is-win':trade.result<0?'is-loss':'')));
       chartColumn.append(heading,tradeScreenshots(trade,request),tradeChart(trade,request));
       const rail=node('aside','','history-review-rail');
       const metrics=node('div','','trade-detail-metrics');
-      metrics.append(...[['Side',trade.side],['Result',trade.result===null?'Open':signedR(trade.result)],
+      metrics.append(...[['Side',trade.side],['Result',tradeResultLabel(trade)],
         ['Entry',trade.entry],['Exit',trade.exit],['Stop',trade.stop],['Target',trade.target]]
         .map(([label,value])=>stat(label,typeof value==='number'?number.format(value):value??'—')));
       rail.append(metrics,node('h3','Rules followed'));
@@ -117,7 +117,7 @@ export const history = {
       const term = search.value.toLowerCase().trim();
       current = data.trades.filter((trade) => (!market.value || (market.value==='preferred' ? selectedMarkets.includes(trade.market) : trade.market===market.value)) &&
         (!term || (trade.symbol+' '+(trade.setup??'')).toLowerCase().includes(term)) &&
-        ({ all:true,wins:trade.result>0,losses:trade.result<0,open:trade.result===null })[resultFilter]);
+        ({ all:true,wins:trade.result>0,losses:trade.result<0,open:!trade.closedAt })[resultFilter]);
       filters.forEach((item)=>item.setAttribute('aria-pressed',String(item.dataset.historyResult===resultFilter)));
       table.hidden = !current.length;
       empty.textContent = !data.trades.length ? 'No trades logged yet. Log a trade or import a CSV to get started.'
@@ -136,7 +136,7 @@ export const history = {
           rules.append(meter,node('small',trade.kept+'/'+trade.checks));
         }else rules.textContent='—';
         row.append(node('td',formatDate(trade.openedAt)),identity,node('td',trade.setup||'—'),
-          node('td',trade.result===null?'Open':signedR(trade.result),trade.result>0?'is-win':trade.result<0?'is-loss':''),rules);
+          node('td',tradeResultLabel(trade),trade.result>0?'is-win':trade.result<0?'is-loss':''),rules);
         const action=node('td');
         const open=button('Review',() => {
           review(trade);
@@ -162,7 +162,7 @@ export const history = {
       select(page,'[data-history-metrics]').replaceChildren(
         metric('Trades',String(current.length),current.filter(({closedAt})=>!closedAt).length+' open'),
         metric('Win rate',rate(winRate),winners.length+' wins · '+losers.length+' losses'),
-        metric('Average R',signedR(average),'Expectancy per closed trade',color(average)),
+        metric('Average R',signedR(average),'Per trade with a recorded R',color(average)),
         metric('Net R',signedR(sum),winners.length?'Best trade '+signedR(Math.max(...winners.map(({result})=>result))):'',color(sum)),
         metric('Profit factor',grossLoss?number.format(grossWins/grossLoss):'—','Gross wins over gross losses'));
       const totalLabel=select(page,'[data-history-total]');
@@ -265,16 +265,18 @@ export const mistake = {
         group.push({entry,trade}); groups.set(entry.kind,group);
       }
       const list=select(page,'[data-mistake-groups]');
-      const ranked=[...groups].map(([kind,rows])=>({kind,rows,sum:rows.reduce((total,row)=>total+row.trade.result,0)}))
-        .sort((a,b)=>a.sum-b.sum);
+      const ranked=[...groups].map(([kind,rows])=>{
+        const scores=rows.map(({trade})=>trade.result).filter(Number.isFinite);
+        return {kind,rows,sum:scores.length?scores.reduce((a,b)=>a+b,0):null};
+      }).sort((a,b)=>(a.sum??Infinity)-(b.sum??Infinity));
       if(!groups.has(selectedHabit)) selectedHabit=ranked[0]?.kind;
       const scale=Math.max(1,...ranked.map(({sum})=>Math.abs(sum)));
       list.replaceChildren(...ranked.map(({kind,rows,sum})=>{
         const choice=button('',()=>{selectedHabit=kind;paint();list.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});});
         choice.className='n-in habit-choice';
         choice.setAttribute('aria-pressed',String(kind===selectedHabit));
-        const bar=node('progress');bar.max=scale;bar.value=Math.abs(sum);bar.setAttribute('aria-label',signedR(sum));
-        choice.append(node('strong',kind),node('span',signedR(sum),sum<0?'is-loss':'is-win'),bar,node('small',rows.length+' trades'));
+        const bar=node('progress');bar.max=scale;bar.value=Math.abs(sum ?? 0);bar.hidden=sum===null;bar.setAttribute('aria-label',signedR(sum));
+        choice.append(node('strong',kind),node('span',signedR(sum),sum<0?'is-loss':sum>0?'is-win':''),bar,node('small',rows.length+' trades'));
         return choice;
       }));
       paginate(list,'Tagged habits',5);

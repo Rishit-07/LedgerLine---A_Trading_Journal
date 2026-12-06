@@ -2,7 +2,7 @@ import { paginate } from './pagination.js';
 import './audit-workspace.css';
 import dashboardMarkup from './dashboard.html?raw';
 import { bindTradingCalendar } from './trading-calendar.js';
-import { node, select, signedR, formatDate, markets } from './workspace-ui.js';
+import { node, select, tradeResultLabel, signedR, formatDate, markets } from './workspace-ui.js';
 
 const zone = 'Asia/Kolkata';
 const ist = new Intl.DateTimeFormat('en-IN', { timeZone:zone, dateStyle:'medium', timeStyle:'short' });
@@ -127,7 +127,8 @@ export const calendar = {
       }
       const journal=dayData??{trades:[],notes:[]};
       const closed=journal.trades.filter((trade)=>trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay);
-      const net=closed.length?closed.reduce((total,trade)=>total+trade.result,0):null;
+      const scored=closed.filter(trade=>Number.isFinite(trade.result));
+      const net=scored.length?scored.reduce((total,trade)=>total+trade.result,0):null;
       const breaks=closed.reduce((total,trade)=>total+(trade.breaks??0),0);
       if(dayData&&activeDay<=data.today) panel.append(node('strong',signedR(net),'calendar-day-net '+(net>0?'is-win':net<0?'is-loss':'')),
         node('p',closed.length+' closed · '+breaks+' rule '+(breaks===1?'break':'breaks')));
@@ -138,7 +139,7 @@ export const calendar = {
         const action=node('a','','n-in calendar-day-trade');
         action.href='/history?'+new URLSearchParams({tradeId:trade.id});
         action.append(node('small',istTime.format(new Date(closedHere?trade.closedAt:trade.openedAt))),
-          node('span',trade.symbol),node('strong',closedHere?signedR(trade.result):'Opened',
+          node('span',trade.symbol),node('strong',closedHere?tradeResultLabel(trade):'Opened',
             closedHere?(trade.result>0?'is-win':trade.result<0?'is-loss':''):''));
         trades.append(action);
       }
@@ -220,7 +221,7 @@ export const calendar = {
         const list=node('ul','','dash-agenda-list');
         for(const trade of trades){
           const row=node('li','','n-in'), body=node('div');
-          body.append(node('strong',trade.symbol),node('small',trade.result===null?'Open':signedR(trade.result)));
+          body.append(node('strong',trade.symbol),node('small',tradeResultLabel(trade)));
           row.append(body);list.append(row);
         }
         container.append(list);

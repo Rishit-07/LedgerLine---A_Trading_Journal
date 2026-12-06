@@ -1,3 +1,4 @@
+import { tradeResultLabel } from './workspace-ui.js';
 import './quick-trade.css';
 import { screenshotPicker, screenshotData } from '../components/trade-screenshots.js';
 
@@ -242,7 +243,7 @@ export function showReceipt(receipt, trade, rules, saved) {
   const rows = [
     ['Instrument', trade.symbol.toUpperCase()], ['Side', trade.side === 'long' ? 'Long' : 'Short'],
     ['Stop', trade.stop], ['Target', trade.target], ['Feeling', trade.mood],
-    ['Result', trade.result === null ? 'Open' : trade.result + 'R'],
+    ['Result', tradeResultLabel(trade)],
   ];
   if (saved?.openedAt) rows.unshift(['Logged', new Intl.DateTimeFormat('en-IN', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata',

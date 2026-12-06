@@ -21,12 +21,12 @@ export const replayInput = (t, rules) => ({
 export function mistakeInput(rows) {
   const groups = new Map();
   for (const r of rows) {
-    const g = groups.get(r.kind) ?? { habit: r.kind, count: 0, rSum: 0, notes: [] };
-    g.count++; g.rSum += r.result ?? 0; if (r.note && g.notes.length < 3) g.notes.push(String(r.note).slice(0, 120));
+    const g = groups.get(r.kind) ?? { habit: r.kind, count: 0, rSum: 0, rCount: 0, notes: [] };
+    g.count++; if (Number.isFinite(r.result)) { g.rSum += r.result; g.rCount++; } if (r.note && g.notes.length < 3) g.notes.push(String(r.note).slice(0, 120));
     groups.set(r.kind, g);
   }
   return [...groups.values()].sort((a, b) => a.rSum - b.rSum).slice(0, 12)
-    .map((g) => ({ habit: g.habit, count: g.count, averageR: Math.round(g.rSum / g.count * 100) / 100, notes: g.notes }));
+    .map((g) => ({ habit: g.habit, count: g.count, averageR: g.rCount ? Math.round(g.rSum / g.rCount * 100) / 100 : null, notes: g.notes }));
 }
 
 export const runAi = async (config, fetcher, prompt, payload, usage) =>

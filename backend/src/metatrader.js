@@ -26,7 +26,13 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       await db.query('BEGIN');
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,51))', [uid]);
       const room = cap === Infinity ? Infinity : Math.max(0, FREE_MT_IMPORTS_PER_MONTH - await used(uid, db));
-      let imported = 0, duplicates = 0, limited = 0;
+      if (trades.some(t => t.result === null)) {
+        const { rows: [schema] } = await db.query(`SELECT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conrelid='trades'::regclass AND conname='trades_result_or_mt_import'
+        ) AS ready`);
+        if (!schema?.ready) fail(503, 'Saving trades without an R result is temporarily unavailable. Try this import again shortly.');
+      }
+      let imported = 0, duplicates = 0, limited = 0, withoutR = 0;
       const stored = [];
       const recentTrades = [];
       for (const t of trades) {
@@ -38,7 +44,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
           [uid, t.openedAt, t.closedAt, t.market, t.symbol, t.side, t.qty, t.entry, t.exit, t.stop, t.target, t.fees, t.result, t.ref]);
         await db.query('UPDATE mt_imported SET trade_id=$3 WHERE user_id=$1 AND ref=$2', [uid, t.ref, trade.id]);
-        imported++; stored.push(t.market);
+        imported++; if (t.result === null) withoutR++; stored.push(t.market);
         if (source === 'report') {
           recentTrades.push({ symbol: t.symbol, side: t.side, closedAt: t.closedAt, result: t.result });
           if (recentTrades.length > RECENT_TRADES) recentTrades.shift();
@@ -53,7 +59,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
         [firstTradeLink, now()],
       );
       await db.query('COMMIT');
-      return { imported, duplicates, limited, ...(source === 'report' ? { recentTrades } : {}) };
+      return { imported, duplicates, limited, withoutR, ...(source === 'report' ? { recentTrades } : {}) };
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
   }
 

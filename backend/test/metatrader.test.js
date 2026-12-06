@@ -12,12 +12,13 @@ const mt5 = `<html><body>Account: 5012345<table>
 <tr><td>2026.11.05 00:00:00</td><td>1</td><td>balance</td><td>balance</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>1000</td></tr>
 </table></body></html>`;
 
-test('MT5 HTML report: R from stop, skips no-stop and balance rows', () => {
+test('MT5 HTML report: computes R when known and retains the closed trade with no stop', () => {
   const r = parseReport(mt5);
-  assert.equal(r.found, 3); assert.equal(r.trades.length, 2); assert.equal(r.skipped.length, 1);
+  assert.equal(r.found, 3); assert.equal(r.trades.length, 3); assert.equal(r.skipped.length, 0);
   assert.equal(r.trades[0].ref, 'mt:5012345:7001'); assert.equal(r.trades[0].result, 2); assert.equal(r.trades[0].side, 'long');
-  assert.equal(r.trades[1].result, -1); assert.equal(r.trades[1].side, 'short');
-  assert.match(r.skipped[0].reason, /No stop loss/);
+  assert.equal(r.trades[1].side, 'short');
+  assert.equal(r.trades[1].stop, null); assert.equal(r.trades[1].result, null);
+  assert.equal(r.trades[2].result, -1);
 });
 
 test('MT4 CSV layout with semicolons', () => {
@@ -31,9 +32,10 @@ test('rejects unrelated files, empties and oversize', () => {
   assert.ok(parseReport('x'.repeat(1_600_000)).error);
 });
 
-test('stop moved past entry is skipped, never guessed', () => {
+test('a stop moved past entry is recorded without guessing R', () => {
   const t = toTrade({ ticket: '1', symbol: 'EURUSD', type: 'buy', openedAt: new Date(0), closedAt: new Date(1), entry: 1, exit: 1.2, stop: 1.1 });
-  assert.ok(t.skip);
+  assert.equal(t.trade.result, null);
+  assert.equal(t.trade.stop, 1.1);
 });
 
 test('number and time helpers', () => {
@@ -69,6 +71,7 @@ async function call(api, body, method = 'POST') {
 test('Report preview includes only committed journal trades without account refs', async () => {
   const tx = {
     async query(sql, params = []) {
+      if (sql.includes('trades_result_or_mt_import')) return { rows: [{ ready: true }] };
       if (sql.includes('INSERT INTO mt_imported')) return { rows: params[1].endsWith(':7001') ? [{ ref: params[1] }] : [] };
       if (sql.includes('INSERT INTO trades')) return { rows: [{ id: '100' }] };
       return { rows: [] };
@@ -86,8 +89,8 @@ test('Report preview includes only committed journal trades without account refs
   const result = await call(api, { action: 'import', text: mt5 });
   assert.equal(result.status, 200);
   assert.equal(result.body.imported, 1);
-  assert.equal(result.body.duplicates, 1);
-  assert.equal(result.body.skippedCount, 1);
+  assert.equal(result.body.duplicates, 2);
+  assert.equal(result.body.skippedCount, 0);
   assert.deepEqual(result.body.recentTrades, [{
     symbol: 'EURUSD', side: 'long', closedAt: '2026-11-02T11:00:00.000Z', result: 2,
   }]);
@@ -125,8 +128,8 @@ test('MT5 mixed history sections do not read orders, deals or open positions as 
     + title('Open Positions') + unrelated + title('Working Orders') + unrelated + '</table>');
   const report = parseReport(mixed);
   assert.equal(report.found, 3);
-  assert.equal(report.trades.length, 2);
-  assert.equal(report.skipped.length, 1);
+  assert.equal(report.trades.length, 3);
+  assert.equal(report.skipped.length, 0);
 });
 
 test('MT4 closed transactions stop before the open trades block', () => {

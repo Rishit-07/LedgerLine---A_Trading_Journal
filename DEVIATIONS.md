@@ -306,3 +306,4 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - The new bridge is distributed as inspectable MQ5 source until a real MetaEditor build is verified. The video is a captioned illustration, not a desktop recording. MT5 mobile is not supported; plan gates are unchanged.
 
 - MetaTrader accepts up to five reports per selection with one broker time zone, shows results per file, and keeps failed or plan-limited files available for retry. The monthly trade limit and duplicate detection are unchanged. Setup steps no longer inherit the Streak timeline's connector decoration.
+- MetaTrader report uploads no longer ask for a broker time zone. Closed imports with a missing or unusable stop are visible as closed with R unavailable, without counting their unknown results in R-based metrics (migration 083).

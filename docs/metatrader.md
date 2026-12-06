@@ -2,15 +2,15 @@
 
 Replaces the old Brokers panel in Settings. Two ways in.
 
-**Import reports** (every plan). The user saves a history report (MT5: History > Report, HTML or CSV; MT4: Account History > Save as Detailed Report) and uploads it. Select up to five reports (1.5 MB each) from the same broker time zone. The app reads them one at a time and shows each result. Failed files or files with trades over the monthly limit stay selected for retry. `backend/src/metatrader-parse.js` reads each report. Free accounts can bring in `FREE_MT_IMPORTS_PER_MONTH` (25, in `billing-config.js`) new trades per calendar month (UTC); Pro and Mentor have no cap. Re-importing the same trades does nothing (keyed on account and ticket).
+**Import reports** (every plan). The user saves a history report (MT5: History > Report, HTML or CSV; MT4: Account History > Save as Detailed Report) and uploads it. Select up to five reports (1.5 MB each), with no time-zone step. The app reads them one at a time and shows each result. Failed files or files with trades over the monthly limit stay selected for retry. `backend/src/metatrader-parse.js` reads each report. Free accounts can bring in `FREE_MT_IMPORTS_PER_MONTH` (25, in `billing-config.js`) new trades per calendar month (UTC); Pro and Mentor have no cap. Re-importing the same trades does nothing (keyed on account and ticket).
 
 **Live sync** (Pro and Mentor). In Settings > MetaTrader choose **Connect MT5** to pair a signed-in MT5 desktop terminal. The bridge uses a short-lived one-time code and saves the connection token automatically. Existing MT4 and MT5 manual-token connections continue to work; there is no need to reconnect them. MT4 still uses the legacy manual setup.
 
 Every bridge sends only closed trades to `POST /api/metatrader/ingest` with `Authorization: Bearer <token>`. Connection tokens are stored as SHA-256 hashes on the server, revocable, and limited to 3 active terminals per LedgerLine account. No bridge asks for a broker or investor password. If a paid plan lapses (after the 3-day grace), the endpoint returns 403 `needs_plan`; previously imported trades stay.
 
 Rules worth knowing
-- A trade needs a stop loss so R can be computed. Trades without one, or with the stop moved past entry, are skipped and listed, never guessed.
-- Report times are the platform's server time. The import form asks for the broker's time zone (UTC offset) and takes it off, so times are stored as real UTC; with no zone chosen they are stored as shown. The live scripts send the server's UTC offset with each batch and the server takes it off. The offset is the one in force when the script runs, so a trade from before a daylight-saving change can be an hour out.
+- Closed trades are saved even when their stop is missing or unusable. Their R stays unavailable and is excluded from R-based statistics. A trade must still be fully closed and have valid history data to be imported.
+- File imports do not ask for a time zone. If the file supplies no offset through the API, report timestamps are stored as shown, interpreted as UTC. The live bridge still uses its broker-server UTC offset. Journal display time zones can shift the hour or day. Time zone does not determine import eligibility.
 - Live sync (MT5) groups every deal that shares a `DEAL_POSITION_ID` into one trade: volume-weighted entry and exit, total volume, summed commission, stop and target from the opening order. A position is sent once, when fully closed. A position that reversed in one deal (`DEAL_ENTRY_INOUT`) is skipped and logged in the Experts tab. A closed deal triggers a send within about 3 seconds (`OnTradeTransaction`); a timer every `EverySeconds` is the safety net. MT4 has no positions, so each partial close is its own ticket and its own trade.
 - The duplicate key is account plus position (ticket). It does not include the broker server, so two brokers that reuse an account number would collide; this was kept so trades imported earlier do not import twice.
 - The bridges never place, modify or close orders and never touch passwords. The new bridge is distributed as source until a real MetaEditor build has been verified on a demo terminal.
@@ -57,3 +57,5 @@ For **legacy MT4/MT5 manual setup**, download `LedgerlineBridge.mq4` or `Ledgerl
 Open **Watch the MT5 setup guide** in Settings > MetaTrader for a 45-second illustrated walkthrough with on-screen captions. It demonstrates the current steps, not a recording of a live terminal.
 
 For MT5 report imports, use a History export with the Positions view and a date range that includes closed positions. Standalone orders, deals, pending orders and open positions are not complete journal trades. The results appear in Import reports, not Linked terminals.
+
+Migration 083 allows a MetaTrader trade to be closed with an unavailable R. Apply it before enabling this importer version. The rollback will refuse to tighten the constraint if doing so would invalidate imported trades.

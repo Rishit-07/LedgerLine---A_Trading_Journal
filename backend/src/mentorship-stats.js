@@ -32,9 +32,9 @@ export async function studentStats(pool, studentId, share) {
     out.level = 2;
     if (!enough) out.results = 'not_enough_data';
     else {
-      const { rows: [r] } = await pool.query(`SELECT count(*) FILTER (WHERE r_multiple>0)::int wins, count(*)::int n,
+      const { rows: [r] } = await pool.query(`SELECT count(*) FILTER (WHERE r_multiple>0)::int wins, count(r_multiple)::int n,
         coalesce(avg(r_multiple),0)::float avg_r, coalesce(sum(r_multiple),0)::float cum_r FROM trades WHERE user_id=$1 AND closed_at IS NOT NULL`, [studentId]);
-      out.results = { win_rate_pct: pct(r.wins, r.n), avg_r: Math.round(r.avg_r * 100) / 100, cumulative_r: Math.round(r.cum_r * 100) / 100 };
+      out.results = !r.n ? 'not_enough_data' : { win_rate_pct: pct(r.wins, r.n), avg_r: Math.round(r.avg_r * 100) / 100, cumulative_r: Math.round(r.cum_r * 100) / 100 };
     }
   } else out.results = 'not_shared';
   if (share.level3) {

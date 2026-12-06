@@ -1,4 +1,5 @@
 import { streakChip, paintStreakChip } from './streak-chip.js';
+import { tradeResultLabel } from './workspace-ui.js';
 import { openCloseTrade } from './close-trade.js';
 import { paginate } from './pagination.js';
 import { bindQuickTrade } from './quick-trade.js';
@@ -36,7 +37,7 @@ function tradeList(container, trades, empty, showDate = false) {
     const row = text('li', '', 'n-in');
     const details = text('div', '');
     details.append(text('strong', trade.symbol), text('small', `${marketNames[trade.market]} · ${trade.side === 'long' ? 'Long' : 'Short'}`));
-    if (trade.result === null && (trade.stop !== null || trade.target !== null)) {
+    if (!trade.closedAt && (trade.stop !== null || trade.target !== null)) {
       details.append(text('small', `Stop ${trade.stop ?? '—'} · Target ${trade.target ?? '—'}`));
     }
     if (showDate) details.append(text('small', date.format(new Date(trade.closedDay ?? trade.openedDay))));
@@ -44,12 +45,12 @@ function tradeList(container, trades, empty, showDate = false) {
     view.href = '/history?' + new URLSearchParams({tradeId:trade.id});
     details.querySelector('strong').replaceChildren(view);
     row.append(details);
-    if (trade.result === null) {
+    if (!trade.closedAt) {
       const close = text('button','Close trade','btn btn-secondary');
       close.type = 'button';
       close.addEventListener('click',()=>close.dispatchEvent(new CustomEvent('close-position',{bubbles:true,detail:trade})));
       row.append(close);
-    } else row.append(text('strong',r(trade.result),trade.result < 0 ? 'is-loss' : trade.result > 0 ? 'is-win' : ''));
+    } else row.append(text('strong',tradeResultLabel(trade),trade.result < 0 ? 'is-loss' : trade.result > 0 ? 'is-win' : ''));
     list.append(row);
   }
   container.replaceChildren(list);

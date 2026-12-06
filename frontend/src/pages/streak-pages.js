@@ -8,7 +8,7 @@ import { openCloseTrade } from './close-trade.js';
 import dashboardMarkup from './dashboard.html?raw';
 import { mountPage } from './shared.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceSearch, bindWorkspaceMenu, prepareTradingShell, paintTradingShell } from './workspace-shell.js';
-import { signedR, stat, metric, rate, closedSummary, number } from './workspace-ui.js';
+import { tradeResultLabel, signedR, stat, metric, rate, closedSummary, number } from './workspace-ui.js';
 import { screenshotPicker, screenshotData, tradeScreenshots } from '../components/trade-screenshots.js';
 import { bindQuickTrade, showReceipt } from './quick-trade.js';
 import { badgeMarkup, bindBadgeUnlock, notifyStreak, element } from './streak-view.js';
@@ -243,7 +243,7 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
     page.querySelector('[data-journal-inbox]').replaceChildren(...trades.filter((trade)=>!trade.reviewed).map((trade)=>{
       const row=element('article','','n-in journal-inbox-row');
       const info=element('div');
-      info.append(element('strong',trade.symbol),element('small',[time.format(new Date(trade.openedAt)),trade.result===null?'Open':signedR(trade.result)].join(' · ')));
+      info.append(element('strong',trade.symbol),element('small',[time.format(new Date(trade.openedAt)),tradeResultLabel(trade)].join(' · ')));
       const choices=element('div','','journal-inbox-choices');
       const setup=element('select', '', 'n-out');
       const mood=element('select', '', 'n-out');
@@ -289,7 +289,7 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
     page.querySelector('[data-journal-detail-title]').textContent=trade?.symbol ?? 'Trade review';
     page.querySelector('[data-journal-trade-caption]').textContent=trade?[markets[trade.market],trade.side,trade.setup].filter(Boolean).join(' · '):'';
     const result=page.querySelector('[data-journal-result]');
-    result.textContent=trade?(trade.result===null?'Open':signedR(trade.result)):'';
+    result.textContent=trade?(tradeResultLabel(trade)):'';
     result.className=trade?.result>0?'is-win':trade?.result<0?'is-loss':'';
     detail.replaceChildren();actions.replaceChildren();noteForm.hidden=!trade;
     if (trade) {

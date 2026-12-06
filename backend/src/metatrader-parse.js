@@ -73,7 +73,7 @@ export function serverTime(text) {
 
 const crypto = /^(BTC|ETH|LTC|XRP|SOL|DOGE|ADA|BNB)/i;
 
-/** One closed MetaTrader position -> a Ledgerline trade, or a reason it cannot be one. R needs the stop loss, so a trade without one is skipped, never guessed. */
+/** Save valid closed positions. A missing or unusable stop leaves R unknown. */
 export function toTrade({ ticket, account, symbol, type, volume, openedAt, closedAt, entry, exit, stop, target, commission }) {
   const safeTicket = String(ticket ?? '').replace(/\D/g, '').slice(0, 32);
   const safeAccount = String(account ?? '').replace(/\D/g, '').slice(0, 16);
@@ -85,14 +85,13 @@ export function toTrade({ ticket, account, symbol, type, volume, openedAt, close
   if (!openedAt || !closedAt) return { skip: { ref, reason: 'Still open.' } };
   if (closedAt < openedAt) return { skip: { ref, reason: 'Close time is before open time.' } };
   if (![entry, exit].every((n) => Number.isFinite(n) && n > 0)) return { skip: { ref, reason: 'Missing prices.' } };
-  if (!(stop > 0)) return { skip: { ref, reason: 'No stop loss on this trade, so R cannot be worked out.' } };
-  const risk = side === 'long' ? entry - stop : stop - entry;
-  if (!(risk > 0)) return { skip: { ref, reason: 'Stop loss was moved past the entry, so the original risk is unknown.' } };
-  const r = ((side === 'long' ? exit - entry : entry - exit) / risk);
-  if (!Number.isFinite(r)) return { skip: { ref, reason: 'R could not be worked out.' } };
+  const recordedStop = Number.isFinite(stop) && stop > 0 ? stop : null;
+  const risk = recordedStop === null ? null : side === 'long' ? entry - recordedStop : recordedStop - entry;
+  const r = risk > 0 ? (side === 'long' ? exit - entry : entry - exit) / risk : null;
+  const result = Number.isFinite(r) ? Math.max(-999, Math.min(999, Math.round(r * 10000) / 10000)) : null;
   return { trade: { ref, symbol: name, market: crypto.test(name) ? 'crypto' : 'forex', side, qty: Number.isFinite(volume) && volume > 0 ? volume : null,
-    entry, exit, stop, target: target > 0 ? target : null, fees: Number.isFinite(commission) ? Math.abs(commission) : null,
-    openedAt, closedAt, result: Math.max(-999, Math.min(999, Math.round(r * 10000) / 10000)) } };
+    entry, exit, stop: recordedStop, target: target > 0 ? target : null, fees: Number.isFinite(commission) ? Math.abs(commission) : null,
+    openedAt, closedAt, result } };
 }
 
 const closedSections = new Set(['positions', 'closedpositions', 'closedtrades', 'closedtransactions', 'closedhistory']);

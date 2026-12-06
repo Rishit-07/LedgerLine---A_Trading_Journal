@@ -269,7 +269,7 @@ bool Ingest(const string items, const int count)
    if(status == 200)
    {
       if(count > 0) Say("The journal accepted a closed-position batch. Check LedgerLine for imported trades.");
-      else Say("Terminal checked in. Close a trade with a stop loss to test an import.");
+      else Say("Terminal checked in. Close a demo trade to test an import.");
       return true;
    }
    if(status == 401)

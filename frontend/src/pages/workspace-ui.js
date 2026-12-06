@@ -14,6 +14,9 @@ export function formatResetCountdown(iso) {
   return `Resets in ${mins}m`;
 }
 export const signedR = (value) => value == null ? '—' : (value > 0 ? '+' : '') + number.format(value) + 'R';
+export const tradeResultLabel = (trade) => trade.result == null
+  ? (trade.closedAt ? 'R unavailable' : 'Open')
+  : signedR(trade.result);
 export const rate = (value) => value == null ? '—' : number.format(value) + '%';
 export const markets = { stocks:'Stocks', options:'Options', futures:'Futures', forex:'Forex', crypto:'Crypto' };
 export const select = (page, selector) => page.querySelector(selector);

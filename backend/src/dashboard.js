@@ -80,7 +80,7 @@ function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolka
     monthlyBooked, winRate: percent(recent.filter((trade) => trade.result > 0).length, recent.length),
     average: recent.length ? total(recent) / recent.length : null,
     rulesFollowed: percent(keptCount, checkCount), today, recentTrades,
-    open: trades.filter((trade) => trade.result === null), dailyLoss: dailyNet < 0 ? -dailyNet : 0,
+    open: trades.filter((trade) => !trade.closedAt), dailyLoss: dailyNet < 0 ? -dailyNet : 0,
     curve, peak, drawdown, periods, traderScore,
     days: days.map((date) => {
       const trades = daily.get(date) ?? [];

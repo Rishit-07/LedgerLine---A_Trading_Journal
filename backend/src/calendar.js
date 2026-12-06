@@ -276,7 +276,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
             (SELECT count(*)::int FROM daily) AS "tradingDays",
             (SELECT symbol FROM closed GROUP BY symbol ORDER BY count(*) DESC, symbol LIMIT 1) AS "mostTraded",
             count(*)::int AS "tradeCount", sum(result)::float AS "netR", avg(result)::float AS "averageR",
-            (count(*) FILTER (WHERE result > 0) * 100.0 / nullif(count(*), 0))::float AS "winRate",
+            (count(*) FILTER (WHERE result > 0) * 100.0 / nullif(count(result), 0))::float AS "winRate",
             (sum(kept) * 100.0 / nullif(sum(checks), 0))::float AS adherence
           FROM closed
         `, [claims.uid, first, selectedMarkets(query)]);
@@ -285,7 +285,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
           const times = releases.filter((event)=>event.impact===3 && event.at).map(({at})=>at);
           if (times.length) {
             const { rows: [news] } = await pool.query(`
-              SELECT avg(t.r_multiple)::float AS average, count(*)::int AS samples
+              SELECT avg(t.r_multiple)::float AS average, count(t.r_multiple)::int AS samples
               FROM trades t WHERE t.user_id=$1 AND t.closed_at IS NOT NULL
                 AND (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date >= $2::date
                 AND (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date < $2::date + interval '1 month'

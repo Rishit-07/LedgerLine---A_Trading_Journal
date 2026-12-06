@@ -74,7 +74,8 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
     CREATE TABLE trades(
       id bigserial PRIMARY KEY,user_id text,opened_at timestamptz,closed_at timestamptz,
       market text,symbol text,side text,qty numeric,entry numeric,"exit" numeric,stop numeric,target numeric,
-      fees numeric,r_multiple numeric,broker_ref text
+      fees numeric,r_multiple numeric,broker_ref text,
+      CHECK ((closed_at IS NULL) = (r_multiple IS NULL))
     );
   `);
   await pool.query(await readMigration('migrations/051_metatrader.sql'));
@@ -92,6 +93,35 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
     assert.equal((await redeem('ZQQP62HX')).body.reason, 'pairing_unavailable');
   });
   await pool.query(await readMigration('migrations/082_mt5_pairing.sql'));
+
+  const migrateUnscored = await readMigration('migrations/083_metatrader_unscored_trades.sql');
+  const rollbackUnscored = await readMigration('rollback/083_metatrader_unscored_trades.sql');
+  await t.test('unknown R migration applies and safely rolls back before any unscored trade exists', async () => {
+    await pool.query(migrateUnscored);
+    await pool.query(migrateUnscored);
+    await pool.query(rollbackUnscored);
+    await pool.query(migrateUnscored);
+    const closed = 'INSERT INTO trades(closed_at, r_multiple, broker_ref) VALUES (now(),$1,$2)';
+    await assert.rejects(pool.query(closed, [null,null]), {code:'23514'});
+    await assert.rejects(pool.query(closed, [null,'non-meta-broker']), {code:'23514'});
+    await assert.rejects(pool.query('INSERT INTO trades(r_multiple) VALUES (1)'), {code:'23514'});
+  });
+
+  await t.test('report imports a closed no-stop trade with unknown R and no time zone required', async () => {
+    const uid = await account();
+    const csv = 'Time,Position,Symbol,Type,Volume,Price,S/L,T/P,Time,Price,Profit\n2026.11.02 10:00,58,EURUSD,buy,1,1.10,0,0,2026.11.02 11:00,1.11,100';
+    const result = await call(api,'handler',{action:'import',text:csv},{uid});
+    assert.equal(result.status,200);
+    assert.equal(result.body.imported,1);
+    assert.equal(result.body.withoutR,1);
+    assert.equal(result.body.skippedCount,0);
+    const {rows:[row]} = await pool.query('SELECT closed_at,stop,r_multiple FROM trades WHERE user_id=$1',[uid]);
+    assert.ok(row.closed_at);
+    assert.equal(row.stop,null);
+    assert.equal(row.r_multiple,null);
+    await assert.rejects(pool.query(rollbackUnscored),{code:'23514'});
+    assert.equal((await pool.query('SELECT count(*)::int n FROM trades WHERE user_id=$1',[uid])).rows[0].n,1);
+  });
 
   let pairedToken;
   await t.test('auth issue, replacement, one-time redeem, heartbeat, first real saved trade and revoke', async () => {
@@ -133,10 +163,11 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
 
     clock = advanced(clock, 5000);
     const trade = { ticket: '9', symbol: 'EURUSD', type: 'buy', volume: 1, open_time: 1796472000,
-      close_time: 1796472050, open_price: 1.02, close_price: 1.03, sl: 1.01, tp: 0, commission: 0 };
+      close_time: 1796472050, open_price: 1.02, close_price: 1.03, sl: 0, tp: 0, commission: 0 };
     const report = await call(api, 'ingest', { account: 42, trades: [trade] }, { token: pairedToken });
     assert.equal(report.status, 200);
     assert.equal(report.body.imported, 1);
+    assert.equal(report.body.withoutR, 1);
     const first = (await view()).firstTradeImportedAt;
     assert.equal(first, clock.toISOString());
     clock = advanced(clock, 1000);

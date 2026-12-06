@@ -86,7 +86,7 @@ export function createMt5Wizard({ requestCode, checkNow }) {
     'Reopen Tools → Options → Expert Advisors. Check that Allow WebRequest for listed URL is ticked and the LedgerLine address is listed.',
     'In the bridge’s Inputs tab, check PairingCode. If it expired or was already used, generate a new one.',
     'Look at the Experts tab for a connection message. You do not need to grant the bridge permission to place trades.',
-    'The first trade appears only after an eligible position closes fully. Trades without an original stop loss are skipped.',
+    'Only fully closed positions are imported. When the original stop is missing or unusable, the trade is saved with R unavailable.',
   ]) checksList.append(node('li', hint));
   troubleshoot.append(node('summary', 'Not connecting?'), checksList);
   const pair = numberedStep(3, 'Pair this terminal', codeRow, instruction, error, checks, check, troubleshoot);
