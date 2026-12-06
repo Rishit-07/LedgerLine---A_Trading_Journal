@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import pg from 'pg';
+import { createCalendarHandlers } from '../src/calendar.js';
+
+const dbUrl = process.env.STREAK_TEST_DATABASE_URL || process.env.BILLING_TEST_DATABASE_URL;
+const migration = folder => readFile(new URL('../../database/'+folder+'/087_calendar_trade_duplicates.sql', import.meta.url),'utf8');
+
+test('reviewed Calendar copy is counted once, preserves notes, and can be restored', { skip: !dbUrl }, async (t) => {
+  const schema = 'calendar_dupe_' + randomUUID().replaceAll('-', '');
+  const admin = new pg.Pool({ connectionString: dbUrl });
+  const db = new pg.Pool({ connectionString: dbUrl, options: '-c search_path='+schema+',public' });
+  await admin.query('CREATE SCHEMA ' + schema);
+  t.after(async () => { await db.end(); await admin.query('DROP SCHEMA ' + schema + ' CASCADE').finally(() => admin.end()); });
+  await db.query(`
+    CREATE TABLE user_profile(user_id text PRIMARY KEY, timezone text);
+    CREATE TABLE trades(id bigint PRIMARY KEY,user_id text,opened_at timestamptz,closed_at timestamptz,market text,symbol text,side text,
+      qty numeric,entry numeric,"exit" numeric,stop numeric,target numeric,r_multiple numeric,setup text, UNIQUE(user_id,id));
+    CREATE TABLE trade_checks(user_id text, trade_id bigint, kept boolean);
+    CREATE TABLE journal_entries(id int PRIMARY KEY,user_id text,trade_id bigint,date date,note text,mood text,tags text[],is_rest_day boolean);
+    INSERT INTO user_profile VALUES ('own','Asia/Kolkata'),('other','Asia/Kolkata');
+    INSERT INTO trades(id,user_id,opened_at,closed_at,market,symbol,side,r_multiple) VALUES
+      (1,'own','2026-11-30 09:00Z','2026-11-30 10:00Z','forex','EURUSD','long',1),
+      (2,'own','2026-11-30 11:00Z','2026-11-30 12:00Z','forex','EURUSD','long',2),
+      (3,'own','2026-11-30 11:00Z','2026-11-30 12:30Z','forex','EURUSD','long',NULL),
+      (4,'other','2026-11-30 09:00Z','2026-11-30 10:00Z','forex','EURUSD','long',1);
+    INSERT INTO journal_entries VALUES(1,'own',2,'2026-11-30','Keep this note',NULL,'{}',false);
+  `);
+  const api=createCalendarHandlers(db, async ({uid})=>({uid}), {now:()=>new Date('2026-12-06T12:00Z')});
+  const call=async (key,query,uid='own')=>{
+    let status, body;
+    await api[key]({uid,url:'/api/calendar/'+key+'?'+query},{writeHead:s=>{status=s;},end:s=>{body=JSON.parse(s);}});
+    assert.equal(status,200);
+    return body;
+  };
+  const november=uid=>call('month','month=2026-11',uid);
+  const day=()=>call('day','date=2026-11-30');
+  assert.equal((await november()).tradeCount,3); // old schema works before rollout
+  await db.query(await migration('migrations'));
+  await assert.rejects(db.query('UPDATE trades SET calendar_duplicate_of=4 WHERE id=2'),{code:'23503'});
+  await assert.rejects(db.query('UPDATE trades SET calendar_duplicate_of=id WHERE id=2'),{code:'23514'});
+  await db.query('UPDATE trades SET calendar_duplicate_of=1 WHERE id=2');
+  const summary=await november();
+  assert.equal(summary.tradeCount,2);
+  assert.equal(summary.days[0].opened,2);
+  assert.equal(summary.netR,1);
+  assert.equal((await november('other')).tradeCount,1);
+  const view=await day();
+  assert.equal(view.trades.length,2);
+  assert.equal(view.notes[0].note,'Keep this note');
+  assert.equal((await db.query('SELECT id FROM trades WHERE id=2')).rowCount,1);
+  await db.query('DELETE FROM trades WHERE id=1');
+  assert.equal((await day()).trades.length,2);
+  await db.query(await migration('rollback'));
+  assert.equal((await november()).tradeCount,2);
+});

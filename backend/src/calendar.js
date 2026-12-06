@@ -2,6 +2,9 @@ import { send } from './http.js';
 import { mergeEconomicSchedules, nyFedCalendarUrl, parseNyFedCalendar } from './us-economic-schedule.js';
 
 const minute = 60_000;
+// Read optional annotations safely while the schema rolls out. Trade History
+// and notes are intentionally not filtered by a Calendar-only annotation.
+const includedInCalendar = "(to_jsonb(t)->>'calendar_duplicate_of') IS NULL";
 const dateKey = /^\d{4}-\d{2}-\d{2}$/;
 const ist = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', dateStyle: 'short' });
 const shift = (day, count) => new Date(Date.parse(day) + count * 86_400_000).toISOString().slice(0, 10);
@@ -257,7 +260,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
               SELECT count(*)::int AS checks, (count(*) FILTER (WHERE c.kept))::int AS kept
               FROM trade_checks c WHERE c.user_id = t.user_id AND c.trade_id = t.id
             ) rules
-            WHERE t.user_id = $1 AND ($3::text[] IS NULL OR t.market=ANY($3)) AND t.closed_at >= b.start_time AND t.closed_at < b.end_time
+            WHERE t.user_id = $1 AND ${includedInCalendar} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND t.closed_at >= b.start_time AND t.closed_at < b.end_time
           ),
           exits AS (
             SELECT day::text AS date, count(*)::int AS count, sum(result)::float AS result,
@@ -265,7 +268,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
             FROM closed GROUP BY day
           ), entries AS (
             SELECT (opened_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date::text AS date, count(*)::int AS opened
-            FROM trades CROSS JOIN bounds WHERE user_id=$1 AND ($3::text[] IS NULL OR market=ANY($3)) AND opened_at>=start_time AND opened_at<end_time GROUP BY 1
+            FROM trades t CROSS JOIN bounds WHERE t.user_id=$1 AND ${includedInCalendar} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND opened_at>=start_time AND opened_at<end_time GROUP BY 1
           ), daily AS (
             SELECT date, coalesce(count,0) AS count, coalesce(opened,0) AS opened, result,wins,checks,kept
             FROM exits FULL JOIN entries USING(date)
@@ -286,7 +289,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
           if (times.length) {
             const { rows: [news] } = await pool.query(`
               SELECT avg(t.r_multiple)::float AS average, count(t.r_multiple)::int AS samples
-              FROM trades t WHERE t.user_id=$1 AND t.closed_at IS NOT NULL
+              FROM trades t WHERE t.user_id=$1 AND ${includedInCalendar} AND t.closed_at IS NOT NULL
                 AND (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date >= $2::date
                 AND (t.closed_at AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1))::date < $2::date + interval '1 month'
                 AND ($4::text[] IS NULL OR t.market=ANY($4))
@@ -384,7 +387,7 @@ async function loadJournal(pool, uid, day, markets, timezone) {
         t.opened_at AS "openedAt", t.closed_at AS "closedAt",
         coalesce(t.closed_at >= d.start_time AND t.closed_at < d.end_time, false) AS "closedOnDay",
         to_jsonb(t)->'broker_details' AS "brokerDetails"
-      FROM trades t CROSS JOIN session_day d WHERE t.user_id = $1 AND ($3::text[] IS NULL OR t.market=ANY($3)) AND (
+      FROM trades t CROSS JOIN session_day d WHERE t.user_id = $1 AND ${includedInCalendar} AND ($3::text[] IS NULL OR t.market=ANY($3)) AND (
         (t.opened_at >= d.start_time AND t.opened_at < d.end_time) OR
         (t.closed_at >= d.start_time AND t.closed_at < d.end_time)
       )

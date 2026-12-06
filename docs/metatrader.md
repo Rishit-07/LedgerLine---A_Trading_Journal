@@ -65,3 +65,7 @@ Open **Watch the MT5 setup guide** in Settings > MetaTrader for a 45-second illu
 For MT5 report imports, use a History export with the Positions view and a date range that includes closed positions. Standalone orders, deals, pending orders and open positions are not complete journal trades. The results appear in Import reports, not Linked terminals.
 
 Migration 083 allows a MetaTrader trade to be closed with an unavailable R. Apply it before enabling this importer version. The rollback will refuse to tighten the constraint if doing so would invalidate imported trades.
+
+### Historical Calendar corrections
+
+An audited report copy can be linked to its original with `trades.calendar_duplicate_of`. Calendar omits the copy from its counts and trade rows; Trade History, the original report record and journal notes remain available. This is reversible by clearing the link, and deleting the original automatically makes the copy eligible for Calendar again. This is not account filtering or an automatic merge: timing alone, uncertain account/ticket matches and conflicting execution details are not enough to mark a copy.
