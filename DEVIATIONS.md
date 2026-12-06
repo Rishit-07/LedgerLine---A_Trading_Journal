@@ -232,7 +232,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - Level 3 consent now means the full journal (trades, notes, mood, tags). Migration 080 revokes earlier Level 3 grants so students re-confirm.
 - Mentors can open a student's own screen ("View as student"); every view is written to the audit log.
 - Session links accept Google Meet, Google Chat Space, Microsoft Teams, Zoom and Google Forms links, pasted by the mentor. Students get Google Calendar and .ics buttons.
-- NOT built yet: Google sign-in that creates Meet links and Calendar events automatically. It needs a Google Cloud OAuth client supplied through environment settings. Until then no "Connect Google" button is shown.
+- Google Meet links now exist behind `VITE_GOOGLE_CLIENT_ID` (see "Google Meet links for sessions" below). Calendar events for students are not created yet.
 
 ## Mentor workflow preview
 - The student home keeps its existing layout and uses LedgerLine’s theme tokens instead of the standalone lime and pink palette.
