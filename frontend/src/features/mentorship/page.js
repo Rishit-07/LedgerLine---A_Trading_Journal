@@ -305,7 +305,7 @@ export const mentorshipPage = {
         }
         row.append(info);
         const bt = el('div', 'btn-row');
-        if (sx && typeof sx === 'object') bt.append(btn('View progress', 'btn-secondary', () => openProgress(st.id)), btn('View as student', 'btn-secondary', () => openStudentView(root, { request, membershipId: st.id, onBack: () => members(root, openProgress) })));
+        if (sx && typeof sx === 'object') bt.append(btn('View progress', 'btn-secondary', () => openProgress(st.id)), btn('View as student', 'btn-secondary', () => openStudentView(root, { request, membershipId: st.id, mentorName: s.mentor_name, spaceName: s.space?.name, onBack: () => members(root, openProgress) })));
         if (st.status === 'waitlist') bt.append(btn('Let in', 'btn-primary', async () => { await request(path, 'POST', { action: 'let_in', membership_id: st.id }); toast('Let in.'); await members(root, openProgress); }));
         if (st.remove_after) bt.append(el('small', '', 'Removal on ' + when(st.remove_after)));
         else bt.append(btn('Remove', 'btn-secondary', async () => { const reason = prompt('Why are you removing this student? They get 7 days notice.'); if (!reason?.trim()) { toast('Choose a reason first.'); return; } await request(path, 'POST', { action: 'remove', membership_id: st.id, reason }); toast('The student has been told.'); await members(root, openProgress); }));

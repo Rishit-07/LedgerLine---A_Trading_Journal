@@ -43,7 +43,7 @@ function journal(j, level2) {
 }
 
 /** A mentor looks at one student the way the student sees their own space, plus the numbers and (Level 3) the journal. */
-export async function openStudentView(root, { request, membershipId, onBack }) {
+export async function openStudentView(root, { request, membershipId, onBack, mentorName, spaceName }) {
   root.replaceChildren(btn('← Back to members', 'btn-secondary', onBack));
   const status = el('p', 'mt-note', 'Loading…'); status.setAttribute('role', 'status'); root.append(status);
   let d; try { d = await request(`${tp}?view=student&id=${encodeURIComponent(membershipId)}`, 'GET'); } catch (e) { status.textContent = e.message; return; }
@@ -54,7 +54,7 @@ export async function openStudentView(root, { request, membershipId, onBack }) {
   for (const [k, label] of names) { const b = el('button', 'btn btn-secondary', label); b.type = 'button'; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { cur = k; for (const [n] of names) panels[n].hidden = n !== k; select(k); }); bs[k] = b; tabs.append(b); panels[k] = el('div'); panels[k].hidden = k !== cur; }
   const select = connectTabs(tabs, bs, panels, 'student-view', cur);
   root.append(tabs, ...Object.values(panels));
-  studentHome(panels.screen, { request, data: d.home, readOnlyView: true, title: `${d.student.name}'s learning`, membership: { mentor_name: 'You', space_name: 'Your space' } });
+  studentHome(panels.screen, { request, data: d.home, readOnlyView: true, title: `${d.student.name}'s learning`, membership: { mentor_name: mentorName || 'Your mentor', space_name: spaceName || 'Your space' } });
   const nums = el('div', 'mt-view-stack'); nums.append(studentProgress({ name: d.student.name, stats: d.stats }));
   if (Array.isArray(d.stats.journal_dates_30)) { const blk = el('section', 'mt-block'); blk.append(el('h4', '', 'Journaling, last 30 days'), journalGrid(d.stats.journal_dates_30)); nums.append(blk); }
   panels.numbers.append(nums);

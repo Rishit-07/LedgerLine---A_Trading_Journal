@@ -49,7 +49,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
         WHERE m.student_id=$1 AND m.status IN ('active','paused','waitlist')`, [uid]),
     ]);
     const hasMentorPlan = plan.plan === 'mentor';
-    const out = { role: me.role, plan: plan.plan, verification: ver.status, role_change: { state: 'free' } };
+    const out = { role: me.role, plan: plan.plan, verification: ver.status, mentor_name: ver.display_name ?? null, role_change: { state: 'free' } };
     if (me.role === 'mentor') {
       out.checklist = { verified: ver.status === 'approved', plan: hasMentorPlan, space: Boolean(space) };
       out.profile = await readProfile(pool, uid);
