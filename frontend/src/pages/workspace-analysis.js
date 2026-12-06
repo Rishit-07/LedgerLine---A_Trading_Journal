@@ -43,6 +43,7 @@ export const history = {
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
   <section class="n-out ws-card"><div class="ws-section-head"><h2>All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
+    <p class="dash-muted">Results are shown in R (multiples of the original risk), not cash. Open a trade to see its recorded prices.</p>
     <p class="ws-empty" data-trade-empty role="status"></p>
     <div class="ws-table-wrap"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
@@ -91,7 +92,9 @@ export const history = {
       metrics.append(...[['Side',trade.side],['Result',tradeResultLabel(trade)],
         ['Entry',trade.entry],['Exit',trade.exit],['Stop',trade.stop],['Target',trade.target]]
         .map(([label,value])=>stat(label,typeof value==='number'?number.format(value):value??'—')));
-      rail.append(metrics,node('h3','Rules followed'));
+      rail.append(metrics);
+      if(trade.closedAt && trade.result == null)rail.append(node('p','This trade is closed. Without a usable original stop, it has no R result and is excluded from R-based statistics.','dash-muted'));
+      rail.append(node('h3','Rules followed'));
       if(trade.checks){
         const progress=node('progress');progress.max=trade.checks;progress.value=trade.kept;
         progress.setAttribute('aria-label','Rules followed');

@@ -96,7 +96,7 @@ function fillDashboard(page, data, name) {
   set('#dash-greeting', firstName ? greeting+',' : greeting+'.');
   if(firstName) one('#dash-greeting').append(document.createElement('br'),firstName+'.');
   set('[data-dash-date]', `${date.format(new Date(data.day))} · IST`);
-  const monthly = dashboardMonthResult(data.monthlyBooked);
+  const monthly = dashboardMonthResult(data.monthlyBooked,data.monthlyClosedCount,data.monthlyScoredCount);
   const result = one('[data-month-result]');
   result.textContent = monthly.value;
   result.dataset.resultTone = monthly.tone;
@@ -120,8 +120,8 @@ function fillDashboard(page, data, name) {
   set('[data-risk-note]', hitLimit ? 'Daily loss limit reached.' : 'Daily loss budget available.');
 
   one('[data-dash-kpis]').replaceChildren(...[
-    ['Win rate', pct(data.winRate), 'Last 7 days'],
-    ['Average per trade', r(data.average), 'Last 7 days', data.average],
+    ['Win rate', pct(data.winRate), 'Last 7 days · trades with R'],
+    ['Average R', r(data.average), 'Last 7 days · trades with R', data.average],
     ['Max drawdown', r(data.curve.length ? data.drawdown : null), 'Last 42 days', data.drawdown],
     ['Open positions', String(data.open.length), 'Currently logged'],
   ].map(([label, value, period, signedValue]) => {

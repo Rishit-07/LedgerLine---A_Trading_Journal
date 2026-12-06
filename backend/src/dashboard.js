@@ -35,7 +35,8 @@ function groupPerformance(trades, label) {
 function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolkata' }) {
   const zone = zoned(timezone);
   const closed = trades.filter((trade) => trade.result !== null);
-  const month = closed.filter((trade) => trade.closedDay.startsWith(day.slice(0, 7)));
+  const monthClosed = trades.filter((trade) => trade.closedDay?.startsWith(day.slice(0, 7)));
+  const month = monthClosed.filter((trade) => trade.result !== null);
   const recent = closed.filter((trade) => trade.closedDay >= earlier(day, 6));
   const monthlyBooked = month.length ? total(month) : null;
   const checkCount = recent.reduce((sum, trade) => sum + trade.checks, 0);
@@ -77,7 +78,8 @@ function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolka
     adherence: percent(trades.reduce((sum, trade) => sum + trade.kept, 0), trades.reduce((sum, trade) => sum + trade.checks, 0)),
   }));
   return {
-    monthlyBooked, winRate: percent(recent.filter((trade) => trade.result > 0).length, recent.length),
+    monthlyBooked, monthlyClosedCount: monthClosed.length, monthlyScoredCount: month.length,
+    winRate: percent(recent.filter((trade) => trade.result > 0).length, recent.length),
     average: recent.length ? total(recent) / recent.length : null,
     rulesFollowed: percent(keptCount, checkCount), today, recentTrades,
     open: trades.filter((trade) => !trade.closedAt), dailyLoss: dailyNet < 0 ? -dailyNet : 0,

@@ -14,7 +14,7 @@ export function bindMetaTrader(root,request){
   let state=null,secret='', mutation=0, saving=0, reportBusy=false;
   const reportMotion=createTradeProgress(), liveMotion=createTradeProgress();
   const seenLive=new Set();
-  let liveStatusMount, reportUI, liveStatusSignature='', liveUpdate=0, liveRolling=false;
+  let liveStatusMount, reportUI, liveStatusSignature='', liveUpdate=0, liveRolling=false, terminalNotice='';
   const apiUrl=location.origin+'/api/metatrader/ingest';
   const wizard=createMt5Wizard({
     async requestCode() {
@@ -197,7 +197,7 @@ export function bindMetaTrader(root,request){
       try{await refresh(true);}finally{check.disabled=false;poll();}
     });
     const head=el('div',undefined,'mt-card-head');head.append(el('h3','Linked terminals'),check);
-    card.append(head,el('p','View or disconnect terminals you’ve already linked.'),liveStatusMount,liveMotion.element,manual);renderTerminals();return card;
+    card.append(head,el('p','Disconnecting stops future sync from that terminal. Trades already saved in your journal stay there, including report imports.'),liveStatusMount,liveMotion.element,manual);renderTerminals();return card;
   }
 
   function renderTerminals(){
@@ -206,7 +206,7 @@ export function bindMetaTrader(root,request){
     if(sig===liveStatusSignature)return;
     liveStatusSignature=sig;
     const list=el('ul',undefined,'mt-links');
-    const status=el('p',undefined,'mt-result');status.setAttribute('role','status');
+    const status=el('p',terminalNotice,'mt-result');status.setAttribute('role','status');
     for(const l of state.links){
       const li=el('li'),ok=connected(l);
       const when=ok?'Terminal connected':l.lastSeenAt?'Last seen '+new Date(l.lastSeenAt).toLocaleString()+'. Is MetaTrader open with the script on a chart?':'Waiting for the script to connect.';
@@ -216,7 +216,7 @@ export function bindMetaTrader(root,request){
       const left=el('span',undefined,'mt-left');left.append(chip,text);
       const disconnect=btn('Disconnect','btn-danger',async()=>{
         mutation++;saving++;disconnect.disabled=true;
-        try{state=await request('/api/metatrader','POST',{action:'revoke',id:l.id});secret='';wizard.disconnected(l.id);liveUpdate++;liveRolling=false;liveMotion.reset();paint();}
+        try{state=await request('/api/metatrader','POST',{action:'revoke',id:l.id});terminalNotice='Terminal disconnected. Saved trades are still in your journal.';secret='';wizard.disconnected(l.id);liveUpdate++;liveRolling=false;liveMotion.reset();paint();}
         catch(e){note(status,e.message);disconnect.disabled=false;}
         finally{saving--;poll();}
       });
