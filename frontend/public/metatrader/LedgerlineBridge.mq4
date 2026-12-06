@@ -10,7 +10,7 @@
 #property strict
 extern string LedgerlineUrl = "https://YOUR-LEDGERLINE-API/api/metatrader/ingest"; // shown in Settings > MetaTrader
 extern string Token         = "";   // paste the token from Settings > MetaTrader
-extern int    DaysBack      = 30;
+extern int    DaysBack      = 3650;
 extern int    EverySeconds  = 120;
 
 datetime lastSent = 0;

@@ -11,7 +11,7 @@ const string Origin = "https://ledgerline.ledgerline-team.workers.dev";
 const string PairPath = "/api/metatrader/pair";
 const string IngestPath = "/api/metatrader/ingest";
 const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const int DaysBack = 30;
+const int DaysBack = 3650; // first sync reads the whole account history
 const int EverySeconds = 120;
 const int RetrySeconds = 30;
 

@@ -20,7 +20,7 @@
 #property strict
 input string LedgerlineUrl = "https://ledgerline.ledgerline-team.workers.dev/api/metatrader/ingest"; // shown in Settings > MetaTrader
 input string Token         = "";   // paste the token from Settings > MetaTrader
-input int    DaysBack      = 30;   // how far back to look on start
+input int    DaysBack      = 3650; // first sync reads the whole account history
 input int    EverySeconds  = 120;  // safety-net check for newly closed trades
 
 datetime lastSent = 0;
