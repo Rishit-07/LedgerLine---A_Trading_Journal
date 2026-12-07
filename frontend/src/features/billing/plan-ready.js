@@ -6,7 +6,7 @@ export function planReadyScreen(plan,features,done,until=null){
  const dialog=node('dialog','','plan-ready');
  dialog.setAttribute('aria-label','Your plan is ready');
  const glow=node('div','','pr-light'),wipe=node('div','','pr-wipe'),stage=node('div','','pr-stage');
- const flare=node('i','','pr-flare');
+ const flare=node('i','','pr-flare'),bloom=node('div','','pr-bloom'),rays=node('div','','pr-rays');
  const waves=Array.from({length:3},()=>node('i','','pr-wave'));
  const card=node('div','','pr-card ll-card-surface');
  const name=plan==='mentor'?'Mentor':'Pro';
@@ -30,7 +30,7 @@ export function planReadyScreen(plan,features,done,until=null){
  }
  stage.append(...waves,flare,card,confetti);
  const proceed=node('button','Continue','btn btn-primary subscription-cta');proceed.type='button';proceed.onclick=()=>dialog.close();
- actions.append(proceed);dialog.append(glow,wipe,stage,title,caption,chips,actions);
+ actions.append(proceed);dialog.append(glow,bloom,rays,wipe,stage,title,caption,chips,actions);
  document.body.append(dialog);dialog.showModal();
  let timeline,start,deadline,audio;
  function chime(){
@@ -53,8 +53,12 @@ export function planReadyScreen(plan,features,done,until=null){
    .fromTo(stage,{filter:'blur(10px)'},{filter:'blur(0px)',duration:.7,ease:'power2.out'},.58)
    .fromTo(card,{y:-150,scale:.2,rotationY:-734,rotationZ:16,opacity:0},{y:0,scale:1.13,rotationY:-14,rotationX:14,rotationZ:-4,opacity:1,duration:1.15,ease:'power3.out'},.58)
    .to(card,{scale:1,duration:.4,ease:'elastic.out(1,.6)'},1.73)
-   .fromTo(stage,{y:0},{y:7,duration:.07,ease:'power2.out',yoyo:true,repeat:1},1.7)
-   .fromTo(dialog,{backgroundColor:'#0b0b0c'},{backgroundColor:'#16130d',duration:.12,yoyo:true,repeat:1,ease:'none'},1.7)
+   .fromTo(stage,{y:0},{y:12,duration:.08,ease:'power2.out',yoyo:true,repeat:1},1.7)
+   .fromTo(bloom,{opacity:0,scale:.4},{opacity:1,scale:1,duration:.9,ease:'expo.out'},1.68)
+   .to(bloom,{opacity:.45,duration:1.6,ease:'power2.inOut'},2.6)
+   .fromTo(rays,{opacity:0,rotationZ:-8,scale:.7},{opacity:1,rotationZ:14,scale:1.15,duration:2.6,ease:'power2.out'},1.72)
+   .to(rays,{opacity:.55,duration:1.2,ease:'power1.inOut'},3)
+   .fromTo(stage,{scale:1.1},{scale:1,duration:1.9,ease:'power2.out'},1.75)
    .fromTo(flare,{scaleX:0,opacity:.95},{scaleX:1,opacity:0,duration:.75,ease:'expo.out'},1.72)
    .fromTo(waves,{scale:.3,opacity:.7},{scale:2.1,opacity:0,duration:.9,stagger:.09,ease:'power2.out'},1.65)
    .fromTo(card.lastChild,{xPercent:-160},{xPercent:180,duration:.8,ease:'power2.inOut'},1.78)
