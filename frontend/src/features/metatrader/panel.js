@@ -147,9 +147,13 @@ export function bindMetaTrader(root,request){
         }
         if(totals.limited)details.append(upgrade('Your free limit is reached. Pro removes it.'));
         uploader.removeFiles(completed);
-        if(host.isConnected)reportMotion.setStatus(summary.status,totals.imported||totals.enriched?'done':'idle');
-        // The result and controls are usable immediately, even if motion stalls.
-        if(recent.length)void reportMotion.addRows(recent).catch(()=>{});
+        const finalPhase=totals.imported||totals.enriched?'done':'idle';
+        // The result and controls are usable immediately, even if motion stalls. The orb keeps moving while the
+        // trades arrive one by one, then settles on the result.
+        if(recent.length&&host.isConnected){
+          reportMotion.setStatus('Adding your trades…','busy');
+          void reportMotion.addRows(recent).catch(()=>{}).finally(()=>{if(host.isConnected)reportMotion.setStatus(summary.status,finalPhase);});
+        }else if(host.isConnected)reportMotion.setStatus(summary.status,finalPhase);
       }catch{
         note(out,'Could not show the complete result. Check your journal before retrying.');
         reportMotion.setStatus('Check the import result','idle');
