@@ -2,7 +2,7 @@ import { countedTrade } from './trade-count-scope.js';
 import { readJson, send } from './http.js';
 import { localDay } from './streak-logic.js';
 import { pairStats } from './streak-social.js';
-import { monthlyQuest } from './monthly-quest.js';
+import { MONTHLY_QUEST_BADGE, MONTHLY_QUEST_REQUIRED, monthlyQuest } from './monthly-quest.js';
 import { preferredExchanges, StreakError } from './streak-store.js';
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -27,7 +27,8 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
     }
   };
   const { recomputeStreak } = store;
-  const mutate = async (uid, action) => (await recomputeStreak(uid, action)).streak;
+  const mutate = async (uid, action, options) => (await recomputeStreak(uid, action, options)).streak;
+  const trackDailyQuest = {trackDailyQuest:true};
   const requiredId = (value) => {
     if (typeof value !== 'string' || !numericId.test(value)) throw new StreakError(400, 'Choose a valid entry.');
     return value;
@@ -63,7 +64,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         UPDATE trades SET reviewed_at=coalesce(reviewed_at,$3) WHERE user_id=$1 AND id=$2
       `, [uid, requiredId(tradeId), now]);
       if (!rowCount) throw new StreakError(404, 'Trade unavailable.');
-    }), true),
+    },trackDailyQuest), true),
     remove: endpoint(({ uid }, body, query) => mutate(uid, async (db) => {
       const { rowCount } = await db.query('DELETE FROM trades WHERE user_id=$1 AND id=$2', [uid, requiredId(query.get('tradeId'))]);
       if (!rowCount) throw new StreakError(404, 'Trade unavailable.');
@@ -109,7 +110,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         if (!rows.length) throw new StreakError(404,'Trade unavailable.');
         if (text) await db.query('UPDATE trades SET reviewed_at=coalesce(reviewed_at,$3) WHERE user_id=$1 AND id=$2',[uid,id,now]);
         return rows[0];
-      });
+      },trackDailyQuest);
       return { ...result, streak };
     },true),
     journalRules: endpoint(({uid},{tradeId,rules}) => {
@@ -126,7 +127,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
             SELECT $1,$2,r.id,$4 FROM rules r WHERE r.user_id=$1 AND r.id=$3
             ON CONFLICT (user_id,trade_id,rule_id) DO UPDATE SET kept=excluded.kept`,[uid,id,ruleId,kept]);
         }
-      });
+      },trackDailyQuest);
     },true),
     inboxReview: endpoint(({uid},{tradeId,setup,mood}) => {
       if ((setup !== undefined && (typeof setup !== 'string' || setup.length > 100)) ||
@@ -142,7 +143,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
           SELECT user_id,id,(opened_at AT TIME ZONE $3)::date,'',$4,ARRAY['review'] FROM trades WHERE user_id=$1 AND id=$2
           ON CONFLICT (user_id,trade_id) WHERE tags @> ARRAY['review']::text[] DO UPDATE SET mood=excluded.mood`,
         [uid,id,profile.timezone,mood]);
-      });
+      },trackDailyQuest);
     },true),
     friends: endpoint(async ({ uid }) => {
       const { rows } = await pool.query(`
@@ -285,7 +286,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
             WHEN 'streak-7' THEN s.best WHEN 'streak-14' THEN s.best WHEN 'streak-30' THEN s.best
             WHEN 'streak-60' THEN s.best WHEN 'streak-100' THEN s.best
             WHEN 'nine-clean-days' THEN $2::int WHEN 'process-cup' THEN $2::int
-            WHEN 'monthly-quest' THEN CASE WHEN e.earned_at IS NULL THEN $3::int ELSE c.target END
+            WHEN 'monthly-quest' THEN $3::int
             ELSE NULL
           END AS progress
         FROM badge_catalog c JOIN streak_state s ON s.user_id=$1
@@ -295,8 +296,14 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
           OR EXISTS(SELECT 1 FROM space_members WHERE user_id=$1)
           OR EXISTS(SELECT 1 FROM streak_friends WHERE $1 IN(user_id,friend_user_id) AND status='active')
         ORDER BY c.position
-      `,[uid,streak.perfectBest,month.completed]);
-      return {items};
+      `,[uid,streak.perfectBest,month.completedDays]);
+      const steps = ['Review one closed trade and record at least one rule check on a trade reviewed that day.',
+        'Finish both daily quests on ' + MONTHLY_QUEST_REQUIRED + ' different days in one month. You can review an older trade.'];
+      return {items:items.map(item=>item.key===MONTHLY_QUEST_BADGE ? {
+        ...item, description: 'Finish both daily quests on ' + MONTHLY_QUEST_REQUIRED + ' days in one month to earn that month’s badge.',
+        steps, target: MONTHLY_QUEST_REQUIRED, unit: 'days',
+        progress: Math.min(item.progress, MONTHLY_QUEST_REQUIRED),
+      } : item)};
     }),
     badgeVisibility: endpoint(async ({uid},{key,shared}) => {
       if(typeof key!=='string'||typeof shared!=='boolean')throw new StreakError(400,'Choose a badge and visibility.');

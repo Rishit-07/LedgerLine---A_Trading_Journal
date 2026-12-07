@@ -1,7 +1,8 @@
+import {bindShareQrPreview} from '../components/share-card-qr.js';
 import {medal} from './badge-shelf.js';
 import {avatarUrl} from './profile-picture.js';
 import { portfolioPath, portfolioSections, readPortfolioVisibility } from './portfolio-preferences.js';
-import {buildPortfolioCard, openPortfolioShare, portfolioCardFormats, portfolioCardMetrics, portfolioStatKeys, showPortfolioShareQr} from './portfolio-share-card.js';
+import {buildPortfolioCard, openPortfolioShare, portfolioCardFormats, portfolioCardMetrics, portfolioStatKeys, portfolioQrBounds} from './portfolio-share-card.js';
 import { node, select, stat, rate, submit, formValues, markets } from './workspace-ui.js';
 import './portfolio-preview.css';
 import './portfolio-editor.css';
@@ -102,7 +103,6 @@ export const portfolio = {
           <p class="pf-muted" data-card-status role="status"></p>
           <div class="ws-actions">
             <button type="button" class="btn btn-secondary" data-card-include hidden>Choose stats to share</button>
-            <button type="button" class="btn btn-secondary" data-card-zoom hidden>Enlarge QR</button>
             <button type="button" class="btn btn-primary" data-card-download disabled>Save image</button>
           </div>
         </section>
@@ -148,6 +148,9 @@ export const portfolio = {
     const sectionStatus = find('[data-sections-status]');
     const canvas = find('.pf-qr-panel canvas');
     const qrStatus = find('[data-qr-status]');
+    const setCardQr = bindShareQrPreview(find('[data-card-canvas]'), find('[data-card-status]'));
+    const setPersonalQr = bindShareQrPreview(canvas, qrStatus);
+
     let saved = data.portfolio;
     let visibility = saved?.visibility ?? 'private';
     let color = 'Ink';
@@ -228,7 +231,6 @@ export const portfolio = {
       activeCard = task;
       const card = find('[data-card-canvas]');
       const download = find('[data-card-download]');
-      const zoom = find('[data-card-zoom]');
       const status = find('[data-card-status]');
       const format = cardFormat;
       const chosen = readPortfolioVisibility(formValues(sectionForm)).sections;
@@ -240,10 +242,10 @@ export const portfolio = {
         : chosen;
       const previewOnly = ownerOnly || unsaved;
       const exportURL = previewOnly ? '' : url;
-      zoom.hidden = !exportURL;
-      zoom.onclick = exportURL ? ()=>void showPortfolioShareQr(exportURL).catch(()=>{status.textContent='Could not show the QR code. You can still copy the portfolio link.';}) : null;
       const include = find('[data-card-include]');
       include.hidden = !previewOnly;
+      setCardQr('');
+      card.hidden = true;
       download.disabled = true;
       status.textContent = '';
       for(const button of page.querySelectorAll('[data-card-format]')) {
@@ -255,7 +257,9 @@ export const portfolio = {
         card.width=rendered.width;
         card.height=rendered.height;
         card.getContext('2d').drawImage(rendered,0,0);
+        card.closest('.share-qr-preview').style.setProperty('--qr-preview-width', Math.min(rendered.width, 500 * rendered.width / rendered.height) + 'px');
         card.hidden=false;
+        setCardQr(exportURL, portfolioQrBounds(format));
         status.textContent=ownerOnly
           ? 'Private preview. Turn on the stats you want on the card and save the sections to share them.'
           : unsaved ? 'Preview of unsaved choices. Save the sections to export this version.'
@@ -270,6 +274,7 @@ export const portfolio = {
       activeQR = task;
       const exports = ['[data-qr-png]','[data-qr-svg]','[data-qr-print]'].map(find);
       exports.forEach(control=>control.disabled=true);
+      setPersonalQr('');
       canvas.hidden = true;
       qrStatus.textContent = '';
       if (!url) return;
@@ -285,6 +290,7 @@ export const portfolio = {
         canvas.width = canvas.height = 1024;
         canvas.getContext('2d').drawImage(image,0,0,1024,1024);
         canvas.hidden = false;
+        setPersonalQr(url);
         exports.forEach(control=>control.disabled=false);
         find('[data-qr-png]').onclick = ()=>downloadURL(canvas.toDataURL('image/png'),'ledgerline-portfolio.png');
         find('[data-qr-svg]').onclick = async()=>{

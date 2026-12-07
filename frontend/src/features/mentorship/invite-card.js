@@ -1,5 +1,5 @@
-import { round, write, clubTitle, drawTally, drawInviteCardQr } from '../clubs/invite-card.js';
-import { openShareCardQr } from '../../components/share-card-qr.js';
+import { round, write, clubTitle, drawTally, drawInviteCardQr, inviteQrBounds } from '../clubs/invite-card.js';
+import { bindShareQrPreview } from '../../components/share-card-qr.js';
 import '../clubs/invite-card.css';
 
 /** Same card as the club invite. It carries only the space name, the QR code and "LedgerLine". */
@@ -30,17 +30,14 @@ export function openMentorInvite({ name, link, copy }) {
     <canvas width="960" height="960" role="img"></canvas>
     <p class="club-share-help">This link works once, for the person you send it to. Share it only with them.</p>
     <label class="club-share-link">Invite link<input class="n-in" type="text" readonly></label>
-    <div class="club-share-actions"><button class="btn btn-primary" type="button" data-share hidden>Share</button><button class="btn btn-secondary" type="button" data-copy>Copy link</button><button class="btn btn-secondary" type="button" data-zoom>Enlarge QR</button><button class="btn btn-secondary" type="button" data-save disabled>Save image</button></div>
+    <div class="club-share-actions"><button class="btn btn-primary" type="button" data-share hidden>Share</button><button class="btn btn-secondary" type="button" data-copy>Copy link</button><button class="btn btn-secondary" type="button" data-save disabled>Save image</button></div>
     <p role="status" class="club-share-status"></p>`;
   document.body.append(dialog);
   const $ = (s) => dialog.querySelector(s), canvas = $('canvas'), status = $('.club-share-status'), save = $('[data-save]'), share = $('[data-share]');
   $('input').value = link; let file = null;
   share.hidden = typeof navigator.share !== 'function';
   $('[data-copy]').onclick = async () => { await copy(link); status.textContent = 'Invite link copied.'; };
-  $('[data-zoom]').onclick = () => {
-    try { openShareCardQr(link); }
-    catch { status.textContent = 'Could not show the QR code. You can still copy the invite link.'; }
-  };
+  const setQr = bindShareQrPreview(canvas, status);
   save.onclick = () => { if (!file) return; const u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); status.textContent = 'Invite card downloaded.'; };
   share.onclick = async () => {
     const title = 'Join ' + name + ' on Ledgerline', base = { title, text: title, url: link };
@@ -51,7 +48,8 @@ export function openMentorInvite({ name, link, copy }) {
   dialog.showModal();
   try {
     drawMentorInvite(canvas, { name, link });
+    setQr(link, inviteQrBounds);
     canvas.setAttribute('aria-label', 'Invite card for ' + name + ' with a QR code. The same link is available below.');
     canvas.toBlob((b) => { if (b && dialog?.open) { file = new File([b], 'ledgerline-mentor-invite.png', { type: 'image/png' }); save.disabled = false; } }, 'image/png');
-  } catch { canvas.hidden = true; status.textContent = 'Could not draw the card. You can still copy the link.'; }
+  } catch { canvas.hidden = true; setQr(''); status.textContent = 'Could not draw the card. You can still copy the link.'; }
 }

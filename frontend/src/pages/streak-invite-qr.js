@@ -89,6 +89,10 @@ export async function drawScannableInviteQr(canvas, link) {
     scale: 12,
     color: { dark: defaultInk, light: '#fff' },
   });
+  // qrcode sets inline pixel dimensions for its backing canvas. Leave those
+  // pixels in the bitmap but let the invite layout control the display size.
+  canvas.style.removeProperty('width');
+  canvas.style.removeProperty('height');
 }
 
 export async function inviteQrSvg(link,{ink=defaultInk}={}) {

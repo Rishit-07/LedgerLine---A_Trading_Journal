@@ -1,3 +1,4 @@
+import {bindShareQrPreview, paintShareCardQr} from '../components/share-card-qr.js';
 import {avatarUrl} from './profile-picture.js';
 import {button,node,rate} from './workspace-ui.js';
 import {portfolioPath} from './portfolio-preferences.js';
@@ -45,9 +46,9 @@ export function openPortfolioShare(profile, stats, name) {
     try{await navigator.share({title:'Ledgerline portfolio',url:href});}
     catch(error){if(error.name!=='AbortError')status.textContent='Could not share the link. You can still copy it.';}
   });
-  const zoom=button('Enlarge QR',()=>void showPortfolioShareQr(href).catch(()=>{status.textContent='Could not show the QR code. You can still copy the link.';}));
   save.disabled=true;
-  panel.append(canvas,open,copy,share,zoom,save,status);
+  panel.append(canvas,open,copy,share,save,status);
+  const setQr=bindShareQrPreview(canvas,status);
   void renderCard().catch(()=>{status.textContent='Could not draw the share card. The portfolio link is still available.';});
 
   async function renderCard(){
@@ -57,6 +58,7 @@ export function openPortfolioShare(profile, stats, name) {
     canvas.height=rendered.height;
     canvas.getContext('2d').drawImage(rendered,0,0);
     canvas.hidden=false;
+    setQr(href,portfolioQrBounds('landscape'));
     save.disabled=false;
   }
 }
@@ -68,11 +70,6 @@ export const portfolioCardFormats = {
 };
 
 export const portfolioStatKeys=['adherence','streak','reviews'];
-
-export async function showPortfolioShareQr(href) {
-  const { openShareCardQr } = await import('../components/share-card-qr.js');
-  openShareCardQr(href);
-}
 
 export function portfolioCardMetrics(selected,stats){
   const metrics=[];
@@ -87,6 +84,8 @@ const cardLayouts = {
   post: {x:110,y:143,w:860,h:610,banner:140,portrait:116,name:49,chart:82,qr:[755,784,268]},
   landscape: {x:58,y:124,w:650,h:532,banner:124,portrait:106,name:42,chart:88,qr:[742,211,280]},
 };
+
+export function portfolioQrBounds(format) { return cardLayouts[format].qr; }
 
 function cardBox(ctx,x,y,w,h,r,fill) {
   ctx.fillStyle=fill;
@@ -143,10 +142,9 @@ export async function buildPortfolioCard(profile,stats,name,format,href) {
   const ctx=canvas.getContext('2d');
   const selected=profile.sections??{};
   const display=profile.displayName || name || 'Ledgerline trader';
-  const [logo,portrait,qr]=await Promise.all([
+  const [logo,portrait]=await Promise.all([
     cardImage('/ledgerline-icon.svg'),
     selected.photo&&stats.avatar?cardImage(avatarUrl(stats.avatar)):null,
-    href?import('../components/share-card-qr.js'):null,
     document.fonts?.load('700 42px "Schibsted Grotesk Variable"'),
   ]);
   const [light,deep,accent]=({
@@ -231,7 +229,7 @@ export async function buildPortfolioCard(profile,stats,name,format,href) {
     cardText(ctx,label,start+tileWidth/2,tileY+(wide?54:72),{size:wide?17:22,align:'center',fill:'#6f6556',max:tileWidth-10});
   });
 
-  if(qr){
+  if(href){
     const [qrX,qrY,qrSize]=layout.qr;
     const linkX=wide?qrX:57, linkWidth=wide?qrSize:qrX-linkX-36;
     const linkY=wide?qrY+qrSize+38:qrY+(qrSize-76)/2+26;
@@ -245,7 +243,7 @@ export async function buildPortfolioCard(profile,stats,name,format,href) {
       {fill:deep,size:wide?17:20,align:'center',max:linkWidth-32});
     const padding=10;
     cardBox(ctx,qrX-padding,qrY-padding,qrSize+padding*2,qrSize+padding*2,22,'#222135');
-    qr.paintShareCardQr(ctx,href,qrX,qrY,qrSize);
+    paintShareCardQr(ctx,href,qrX,qrY,qrSize);
   }
   return canvas;
 }

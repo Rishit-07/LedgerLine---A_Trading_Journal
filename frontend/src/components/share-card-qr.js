@@ -19,8 +19,7 @@ export function paintShareCardQr(ctx, link, x, y, size) {
   }
 }
 
-export function openShareCardQr(link) {
-  const trigger = document.activeElement;
+export function openShareCardQr(link, trigger = document.activeElement) {
   const dialog = document.createElement('dialog');
   dialog.className = 'share-qr-dialog n-out';
   dialog.setAttribute('aria-label','Scan QR code');
@@ -45,4 +44,42 @@ export function openShareCardQr(link) {
   }, {once:true});
   document.body.append(dialog);
   dialog.showModal();
+}
+
+// Put the interactive hit area on the QR drawn into the preview. It is a
+// native button for keyboard/touch, but neither the control nor hint is exported.
+export function bindShareQrPreview(canvas, status) {
+  const preview = document.createElement('div');
+  preview.className = 'share-qr-preview';
+  const image = document.createElement('div');
+  image.className = 'share-qr-image';
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'share-qr-hit';
+  trigger.setAttribute('aria-label', 'Click to enlarge QR code');
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.dataset.noIcon = '';
+  const hint = document.createElement('p');
+  hint.className = 'share-qr-hint';
+  hint.textContent = 'Click to enlarge QR';
+  canvas.before(preview);
+  image.append(canvas, trigger);
+  preview.append(image, hint);
+
+  trigger.hidden = hint.hidden = true;
+  return function setQr(link, [x, y, size] = [0, 0, canvas.width]) {
+    trigger.hidden = hint.hidden = !link;
+    trigger.onclick = null;
+    if (!link) return;
+    trigger.style.inset = [
+      y / canvas.height,
+      1 - (x + size) / canvas.width,
+      1 - (y + size) / canvas.height,
+      x / canvas.width,
+    ].map(n => n * 100 + '%').join(' ');
+    trigger.onclick = () => {
+      try { openShareCardQr(link, trigger); }
+      catch { status.textContent = 'Could not enlarge the QR. You can still copy the link.'; }
+    };
+  };
 }

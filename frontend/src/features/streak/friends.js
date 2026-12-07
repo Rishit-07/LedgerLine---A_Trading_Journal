@@ -33,7 +33,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
   grid.append(inviteColumn, battleColumn);
   root.replaceChildren(msg, shared, grid);
   const say = (t) => { msg.textContent = t; clearTimeout(say.t); if (t) say.t = setTimeout(() => { msg.textContent = ''; }, 4000); };
-  let data = { friends: [], me: null, month: { total: 0, target: 40 } }, battles = [], panel = null, questFriend = null, momentOpen = false;
+  let data = { friends: [], me: null, month: null }, battles = [], panel = null, questFriend = null, momentOpen = false;
   const link = state.inviteCode ? new URL(streakInvitePath('/streak/invite', state.inviteCode), location.origin).href : '';
 
   const run = (fn, done) => async (event) => {
@@ -188,7 +188,11 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     const qrActions = node('div', '', 'fr-btns'); const saveBtn = button('Save image', () => savePng(canvas, state.displayName || 'my')); saveBtn.hidden = true;
     qrActions.append(saveBtn, button('Scan a friend’s code', scanDialog)); qrt.append(qrActions); qrw.append(canvas, qrt); inviteCard.append(qrw);
     if (link) import('../../pages/streak-invite-qr.js').then(async ({ drawScannableInviteQr }) => {
+      const { bindShareQrPreview } = await import('../../components/share-card-qr.js');
       await drawScannableInviteQr(canvas, link);
+      if (!canvas.isConnected) return;
+      const setQr = bindShareQrPreview(canvas, qrHint);
+      setQr(link);
       canvas.hidden = saveBtn.hidden = false;
       qrTitle.textContent = 'Or let them scan';
       qrHint.textContent = 'Open the phone camera, or scan from Ledgerline. Same rules as the link.';
@@ -309,46 +313,62 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
       questCard.append(head, wrap);
     }
     const m = data.month;
+    if (!m?.daily || !m.label || !m.today) {
+      monthCard.replaceChildren(node('h2', 'Daily quests'), node('p', 'Daily quests are unavailable right now. Try again in a moment.', 'fr-muted'));
+      return;
+    }
     const monthName = (month, year) => new Intl.DateTimeFormat('en-GB', { month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(month + '-01'));
     const label = monthName(m.label);
-    const badgeIcon = 'M5 6h14v14H5z M5 10h14 M8 3v5 M16 3v5 M9 15l2 2 4-4';
-    const badge = node('span', '', 'n-in fr-month-badge'); badge.append(icon(badgeIcon, 34));
+    const badgeIcon = 'M12 2l2.6 2.1 3.3.1 1.1 3.1 2.7 2-.9 3.2.9 3.2-2.7 2-1.1 3.1-3.3.1L12 23l-2.6-2.1-3.3-.1L5 17.7l-2.7-2 .9-3.2-.9-3.2 2.7-2 1.1-3.1 3.3-.1L12 2z M8.5 12.5l2.3 2.3 4.7-4.7';
+    const badge = node('span', '', 'n-in fr-month-badge'); badge.append(icon(badgeIcon, 36));
     badge.classList.toggle('is-earned', m.badgeEarned === true);
     const mq = node('div', '', 'fr-mq'), header = node('div');
-    header.append(node('p', 'Monthly goals', 'fr-fine'), node('h2', label + ' quest'));
+    header.append(node('h2', label + ' quest'));
     if (m.badgeAvailable) header.append(node('p', label + ' badge · ' + (m.badgeEarned ? 'Earned' : 'Not earned yet'), 'fr-muted'));
+    else header.append(node('p', 'Your quests still count. The badge is temporarily unavailable.', 'fr-muted'));
     mq.append(header, badge); monthCard.replaceChildren(mq);
     const meter = (label, current, target) => {
       const bar = node('progress', '', 'fr-goal-meter'); bar.max = target; bar.value = Math.min(current, target);
       bar.setAttribute('aria-label', label); return bar;
     };
-    const goals = m.goals ?? [{ key: 'friends', current: m.total, target: m.target, complete: m.total >= m.target }];
-    const goalNames = {
-      days: ['Review on separate days', 'Review at least one trade on each of ' + (goals.find(g => g.key === 'days')?.target ?? 0) + ' different days.', 'M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5'],
-      reviews: ['Review closed trades', 'Open a closed trade and mark it reviewed.', 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4'],
-      ruleChecks: ['Record your rule checks', 'Log which rules you kept or broke on trades you review.', 'M5 7l2 2 4-4 M13 7h6 M5 15l2 2 4-4 M13 15h6'],
-      friends: ['Friends quest', 'Each active friend and you earn a point per reviewed day. Rest days and freezes don’t count.', 'M8 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M16 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3 20v-2a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v2 M15 14h2a4 4 0 0 1 4 4v2'],
-    };
-    if (m.goals) {
-      const lead = node('div', '', 'n-in fr-month-lead');
-      const completed = m.badgeEarned ? m.required : Math.min(m.completed, m.required);
-      lead.append(node('b', m.badgeEarned ? 'Monthly goal complete' : 'Complete any ' + m.required + ' quests'),
-        meter('Monthly quests completed', completed, m.required),
-        node('p', completed + ' / ' + m.required + ' complete · Friends optional', 'fr-muted'));
-      monthCard.append(lead);
+    const completed = Math.min(m.completedDays, m.required);
+    const lead = node('div', '', 'n-in fr-month-lead');
+    const slots = node('div', '', 'fr-month-slots');
+    slots.style.setProperty('--quest-slots', String(m.required));
+    slots.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < m.required; i += 1) {
+      const slot = node('span', '', i < completed ? 'is-filled' : '');
+      if (i < completed) slot.append(icon('M5 12l4 4L19 6', 14));
+      slots.append(slot);
     }
+    lead.append(node('b', m.badgeEarned ? label + ' badge unlocked' : 'Complete both quests on ' + m.required + ' days'),
+      slots, node('p', completed + ' / ' + m.required + ' days completed', 'fr-muted'));
+    monthCard.append(lead);
+    const dayHead = node('div', '', 'fr-head fr-daily-head');
+    const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(m.today));
+    dayHead.append(node('h3', 'Today’s quests'), node('span', date, 'fr-status'));
+    monthCard.append(dayHead);
+    const goalNames = {
+      review: ['Review a closed trade', 'An older unreviewed trade counts, too.', 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4'],
+      ruleChecks: ['Record a rule check', 'On a trade you reviewed today, mark a rule you kept or broke.', 'M5 7l2 2 4-4 M13 7h6 M5 15l2 2 4-4 M13 15h6'],
+    };
     const list = node('ul', '', 'fr-goal-list');
-    for (const goal of goals) {
+    for (const goal of m.daily) {
+      if (!Object.hasOwn(goalNames, goal.key)) continue;
       const [title, hint, path] = goalNames[goal.key];
       const row = node('li', '', 'fr-goal-row'), glyph = node('span', '', 'n-in fr-goal-icon'), body = node('div', '', 'fr-goal-body');
-      glyph.append(icon(path)); row.classList.toggle('is-complete', goal.complete);
+      glyph.append(icon(goal.complete ? 'M5 12l4 4L19 6' : path)); row.classList.toggle('is-complete', goal.complete);
       const headline = node('div', '', 'fr-head');
-      headline.append(node('b', title), node('span', Math.min(goal.current, goal.target) + ' / ' + goal.target, 'fr-status'));
+      headline.append(node('b', title), node('span', goal.complete ? 'Done' : goal.current + ' / ' + goal.target, 'fr-status'));
       body.append(headline, node('p', hint, 'fr-muted'), meter(title, goal.current, goal.target));
-      if (goal.key === 'friends' && Number.isInteger(m.mine)) body.append(node('p', 'You: ' + m.mine + ' · Friends: ' + m.friends, 'fr-fine'));
       row.append(glyph, body); list.append(row);
     }
     monthCard.append(list);
+    if (m.daily.some((goal) => !goal.complete)) {
+      const journal = node('a', 'Open trade journal', 'btn btn-secondary fr-daily-journal'); journal.href = '/journal'; monthCard.append(journal);
+    } else {
+      monthCard.append(node('p', 'Today’s quests are complete. A new checklist starts tomorrow in your journal time zone.', 'fr-muted'));
+    }
     if (m.earnedMonths?.length) {
       const details = node('details', '', 'fr-earned-months');
       details.append(node('summary', 'Earned monthly badges'), node('p', m.earnedMonths.map(month => monthName(month, true)).join(' · '), 'fr-muted'));

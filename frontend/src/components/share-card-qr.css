@@ -10,3 +10,17 @@
 .share-qr-dialog header { display: flex; gap: var(--space-3, 12px); align-items: center; justify-content: space-between; margin-bottom: var(--space-4, 16px); }
 .share-qr-dialog h2 { margin: 0; font-size: 1.25rem; }
 .share-qr-dialog canvas { display: block; width: min(100%, calc(92dvh - 90px)); height: auto; margin-inline: auto; border-radius: 12px; image-rendering: pixelated; }
+.share-qr-preview { min-width: 0; max-width: 100%; margin-inline: auto; }
+.share-qr-image { position: relative; }
+.share-qr-preview .share-qr-image > canvas:not([hidden]) { display: block; width: 100%; height: auto; max-height: none; margin: 0; }
+.share-qr-hit {
+  position: absolute; appearance: none; padding: 0; border: 0;
+  background: transparent; border-radius: 4px; cursor: zoom-in;
+}
+.share-qr-hit:hover, .share-qr-hit:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.share-qr-hint { margin: 8px 0 0; text-align: center; font-size: .85rem; color: var(--sub); }
+.share-qr-preview [hidden] { display: none; }
+.club-share-dialog .share-qr-preview { width: min(100%, 360px); }
+.portfolio-share-sheet .share-qr-preview { margin-block: 12px; }
+.pf-card-preview .share-qr-preview { width: min(100%, var(--qr-preview-width, 500px)); }
+.fr-qr .share-qr-preview { width: min(100%, 192px); }

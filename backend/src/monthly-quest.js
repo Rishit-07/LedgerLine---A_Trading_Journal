@@ -1,56 +1,43 @@
 import { countedTrade } from './trade-count-scope.js';
 
 export const MONTHLY_QUEST_BADGE = 'monthly-quest';
-export const MONTHLY_QUEST_REQUIRED = 3;
-export const MONTHLY_GOALS = { days: 8, reviews: 12, ruleChecks: 8, friends: 40 };
+export const MONTHLY_QUEST_REQUIRED = 8;
 
-export function monthlyGoals(stats) {
-  const progress = {
-    days: stats.mine,
-    reviews: stats.reviews,
-    ruleChecks: stats.ruleChecks,
-    friends: stats.mine + stats.friends,
-  };
-  return Object.entries(MONTHLY_GOALS).map(([key, target]) => ({
-    key, target, current: progress[key], complete: progress[key] >= target,
-  }));
+export function dailyQuestChecks(reviewed, ruleChecks) {
+  return [
+    { key: 'review', current: Number(reviewed > 0), target: 1, complete: reviewed > 0 },
+    { key: 'ruleChecks', current: Number(ruleChecks > 0), target: 1, complete: ruleChecks > 0 },
+  ];
 }
 
-/** Current month's real review and rule-check activity, plus the existing Friends quest. */
+/** Daily checklist activity is attributed to the closed trade's local review date. */
 export async function monthlyQuest(db, uid, today, timezone) {
   const label = today.slice(0, 7);
   const { rows: [m] } = await db.query(`
     WITH bounds AS (
       SELECT date_trunc('month',$2::date)::date AS first, $2::date AS today
-    ), participants AS (
-      SELECT $1::text AS id
-      UNION
-      SELECT CASE WHEN user_id=$1 THEN friend_user_id ELSE user_id END
-      FROM streak_friends WHERE $1 IN (user_id,friend_user_id) AND status='active'
-    ), reviewed AS (
-      SELECT t.id FROM trades t CROSS JOIN bounds b
+    ), daily AS (
+      SELECT (t.reviewed_at AT TIME ZONE $3)::date AS day, count(*)::int AS reviewed,
+        count(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM trade_checks c WHERE c.user_id=$1 AND c.trade_id=t.id
+        ))::int AS checked
+      FROM trades t CROSS JOIN bounds b
       WHERE t.user_id=$1 AND t.closed_at IS NOT NULL AND ${countedTrade}
         AND t.reviewed_at >= (b.first::timestamp AT TIME ZONE $3)
         AND t.reviewed_at < ((b.today + 1)::timestamp AT TIME ZONE $3)
+      GROUP BY 1
     )
     SELECT
-      count(*) FILTER (WHERE d.user_id=$1)::int AS mine,
-      count(*) FILTER (WHERE d.user_id<>$1)::int AS friends,
-      (SELECT count(*)::int - 1 FROM participants) AS "friendCount",
-      (SELECT count(*)::int FROM reviewed) AS reviews,
-      (SELECT count(*)::int FROM reviewed r
-        WHERE EXISTS (SELECT 1 FROM trade_checks c WHERE c.user_id=$1 AND c.trade_id=r.id)) AS "ruleChecks",
+      (SELECT count(*)::int FROM daily WHERE checked>0) AS "completedDays",
+      coalesce((SELECT reviewed FROM daily WHERE day=$2::date),0) AS reviewed,
+      coalesce((SELECT checked FROM daily WHERE day=$2::date),0) AS checked,
       (to_regclass('streak_monthly_badges') IS NOT NULL AND
         EXISTS (SELECT 1 FROM badge_catalog WHERE key=$4)) AS "badgeAvailable"
-    FROM participants p JOIN streak_days d ON d.user_id=p.id CROSS JOIN bounds b
-    WHERE d.day BETWEEN b.first AND b.today AND d.kind IN ('trade','review')
   `, [uid, today, timezone, MONTHLY_QUEST_BADGE]);
-  const goals = monthlyGoals(m);
-  const completed = goals.filter((goal) => goal.complete).length;
   let earnedMonths = [];
   if (m.badgeAvailable) {
-    if (completed >= MONTHLY_QUEST_REQUIRED) {
-      // The month and permanent shelf entry unlock atomically; repeat requests are no-ops.
+    if (m.completedDays >= MONTHLY_QUEST_REQUIRED) {
+      // Record the month and permanent shelf entry together; preserve existing awards.
       await db.query(`
         WITH achievement AS (
           INSERT INTO streak_monthly_badges (user_id, month_start)
@@ -67,8 +54,8 @@ export async function monthlyQuest(db, uid, today, timezone) {
     earnedMonths = rows.map((row) => row.month);
   }
   return {
-    total: m.mine + m.friends, target: MONTHLY_GOALS.friends, label, mine: m.mine, friends: m.friends,
-    friendCount: m.friendCount, badgeAvailable: m.badgeAvailable, badgeEarned: earnedMonths.includes(label),
-    earnedMonths, goals, completed, required: MONTHLY_QUEST_REQUIRED,
+    label, today, badgeAvailable: m.badgeAvailable, badgeEarned: earnedMonths.includes(label),
+    earnedMonths, daily: dailyQuestChecks(m.reviewed, m.checked),
+    completedDays: m.completedDays, required: MONTHLY_QUEST_REQUIRED,
   };
 }

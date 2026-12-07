@@ -1,4 +1,4 @@
-import { openShareCardQr, paintShareCardQr } from '../../components/share-card-qr.js';
+import { bindShareQrPreview, paintShareCardQr } from '../../components/share-card-qr.js';
 import { clubInviteHash } from './invite-route.js';
 import './invite-card.css';
 
@@ -13,7 +13,6 @@ export const clubInviteMarkup = `
     <div class="club-share-actions">
       <button class="btn btn-primary" type="button" data-club-share-native hidden>Share</button>
       <button class="btn btn-secondary" type="button" data-club-share-copy>Copy link</button>
-      <button class="btn btn-secondary" type="button" data-club-share-zoom>Enlarge QR</button>
       <button class="btn btn-secondary" type="button" data-club-share-save>Save image</button>
     </div>
     <p role="status" class="club-share-status" data-club-share-status></p>
@@ -96,9 +95,11 @@ export function drawClubInvite(canvas, {name,code,link}) {
   write(ctx,'LedgerLine',64,920,37,'#e9e5ff',800);
 }
 
+export const inviteQrBounds = [64, 375, 440];
+
 export function drawInviteCardQr(ctx,link,caption) {
   round(ctx,60,371,448,448,20,'#fff');
-  paintShareCardQr(ctx,link,64,375,440);
+  paintShareCardQr(ctx,link,...inviteQrBounds);
   write(ctx,'Scan to open the invite',544,694,29,'#fff');
   write(ctx,caption,544,732,24,'#e9e5ff',550);
 }
@@ -109,11 +110,7 @@ export function bindClubInvite(page) {
   const canvas=find('[data-club-share-canvas]'),linkInput=find('[data-club-share-link]');
   const status=find('[data-club-share-status]'),share=find('[data-club-share-native]');
   const save=find('[data-club-share-save]');
-  find('[data-club-share-zoom]').onclick=()=>{
-    if(!state)return;
-    try{openShareCardQr(state.link);}
-    catch{status.textContent='Could not show the QR code. You can still copy the invite link.';}
-  };
+  const setQr=bindShareQrPreview(canvas,status);
   let state;
   const download=file=>{
     const url=URL.createObjectURL(file);
@@ -146,6 +143,7 @@ export function bindClubInvite(page) {
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
     state=null;
+    setQr('');
     linkInput.value='';
     canvas.width=canvas.width;
     canvas.removeAttribute('aria-label');
@@ -159,10 +157,12 @@ export function bindClubInvite(page) {
     share.hidden=typeof navigator.share!=='function';
     status.textContent='';
     canvas.hidden=false;
+    setQr('');
     save.disabled=true;
     dialog.showModal();
     try {
       drawClubInvite(canvas,{name,code,link});
+      setQr(link,inviteQrBounds);
       canvas.setAttribute('aria-label','Club invite card for '+name+' with a QR code. The same invite link is available below.');
       canvas.toBlob(blob=>{
         if(state!==current||!dialog.open)return;
@@ -172,6 +172,7 @@ export function bindClubInvite(page) {
       },'image/png');
     }catch{
       canvas.hidden=true;
+      setQr('');
       status.textContent='Could not render the QR card. You can still copy the invite link.';
     }
   };

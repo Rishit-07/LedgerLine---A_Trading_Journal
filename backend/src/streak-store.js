@@ -1,4 +1,5 @@
 import { battleStrip } from './streak-social.js';
+import { monthlyQuest } from './monthly-quest.js';
 import { calculateStreak, localDay, scoreBattle, shiftDay, MILESTONE_DAYS, earnedMilestones } from './streak-logic.js';
 
 const milestoneDays = MILESTONE_DAYS;
@@ -37,7 +38,7 @@ function isMarketClosed({ timezone, exchanges, holidays }) {
 }
 
 export function createStreakStore(pool, clock = () => new Date()) {
-  async function recomputeStreak(userId, mutate) {
+  async function recomputeStreak(userId, mutate, { trackDailyQuest = false } = {}) {
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
@@ -95,6 +96,8 @@ export function createStreakStore(pool, clock = () => new Date()) {
         INSERT INTO badges_earned (user_id, badge_key)
         SELECT $1, badge FROM unnest($2::text[]) AS available(badge) ON CONFLICT DO NOTHING
       `, [userId, unlocks]);
+      // Award on save, so the user does not need to visit Friends before the month ends.
+      if (trackDailyQuest) await monthlyQuest(db, userId, today, profile.timezone);
       const { rows: badges } = await db.query(`
         SELECT badge_key AS key, earned_at AS "earnedAt", seen_at IS NOT NULL AS seen
         FROM badges_earned WHERE user_id = $1 ORDER BY earned_at, badge_key
