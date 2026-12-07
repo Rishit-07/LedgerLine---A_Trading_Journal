@@ -39,7 +39,9 @@ export function makeReportReview({ el, changed }) {
     changed();
   }
   function show(reviews) {
-    results = reviews;
+    // A file for an account that is connected live is refused with the reason, not saved.
+    results = reviews.map(item => item.check?.blocked ? { ...item, error: item.check.blocked } : item);
+    reviews = results;
     const ready = results.filter(x => !x.error);
     status.textContent = ready.length ? 'Check the account before saving.' : 'No reports are ready to import. Remove failed files or select them again to retry.';
     label.hidden = !ready.length;

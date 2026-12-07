@@ -30,3 +30,17 @@ export function calendarMonthlyPerformance(summary) {
     ['Most traded asset',summary?.mostTraded ?? '—'],
   ];
 }
+
+/** Plain-words meaning of the cash labels, shown when the month has trades with missing money amounts. */
+export const cashLabelHelp = [
+  ['Partial cash data', 'Some of that day\u2019s trades have a money amount and some do not, or commission and swap are missing. The total counts only what is saved, so it can be off by the missing amounts.'],
+  ['Cash not recorded', 'None of that day\u2019s trades have a money amount, usually because they were logged by hand with a result in R only. Ledgerline does not guess money from R.'],
+  ['Before charges', 'The broker gave the profit but not commission or swap, so the amount is shown before those costs.'],
+  ['How to fix it', 'Open the trade in Trade history and add its net P&L, or import the broker report for that account, which carries the amounts. Nothing is lost while a label shows: the trade is still counted.'],
+];
+
+export function monthNeedsCashHelp(summary) {
+  if (!summary?.tradeCount) return false;
+  const total = calendarCash((summary.days ?? []).flatMap(day => day.cash ?? []), summary.tradeCount);
+  return total.partial || total.text === '\u2014';
+}

@@ -232,6 +232,18 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     };
   }
 
+  /** One account, one way in: live sync or report files, never both at once. */
+  async function accountWays(uid, login) {
+    if (!login || login === 'unknown' || !await hasAccountSchema()) return { liveConnected: false, reportOnly: false };
+    const like = 'mt:' + login + ':%';
+    const liveConnected = Boolean(await one(`SELECT 1 FROM mt_links WHERE user_id=$1 AND revoked_at IS NULL AND account_login=$2 LIMIT 1`, [uid, login]));
+    const counts = (await one(`SELECT count(*) FILTER (WHERE source='report')::int AS report, count(*) FILTER (WHERE source='live')::int AS live
+      FROM mt_imported WHERE user_id=$1 AND ref LIKE $2`, [uid, like]));
+    return { liveConnected, reportOnly: Number(counts.report) > 0 && Number(counts.live) === 0 };
+  }
+  const LIVE_BLOCKS_REPORT = 'This account is connected for live sync, so its trades arrive on their own. To import a report for it instead, disconnect it in Settings first.';
+  const REPORT_BLOCKS_LIVE = 'This account was imported from report files. To connect it for live sync, first clear that history in Settings (Data and privacy), then connect again. Mixing both is how trades get doubled.';
+
   /** Before saving: is this a known account, and how much of the file is already in the journal? */
   async function importCheck(uid, data) {
     const parsed = parseReport(data.text, 'auto');
@@ -244,7 +256,9 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       WHERE user_id=$1 AND archived_at IS NULL AND login<>'unknown' ORDER BY created_at`, [uid])).rows : [];
     const refs = parsed.trades.map(t => t.ref);
     const alreadyImported = refs.length ? Number((await one('SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1 AND ref = ANY($2)', [uid, refs])).n) : 0;
-    return { account: { login, name: who.accountName || null, company: who.company || null, currency: who.currency || null },
+    const ways = await accountWays(uid, login);
+    return { blocked: ways.liveConnected ? LIVE_BLOCKS_REPORT : null,
+      account: { login, name: who.accountName || null, company: who.company || null, currency: who.currency || null },
       known: Boolean(known), label: known?.label ?? null, kind: known?.kind ?? 'unknown', connected, alreadyImported,
       newTrades: Math.max(0, parsed.trades.length - alreadyImported), skippedCount: parsed.skipped.length,
       symbols: [...new Set(parsed.trades.map(t => t.symbol))].slice(0, 12),
@@ -262,6 +276,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     if (explicit && (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60 || offset % 15)) fail(400, 'That time zone offset is not valid.');
     const parsed = parseReport(data.text, offset, { includeStatement: true });
     if (parsed.error) fail(400, parsed.error);
+    if ((await accountWays(uid, parsed.who?.account)).liveConnected) fail(409, LIVE_BLOCKS_REPORT);
     const paid = await plans.hasPlan(pool, uid, 'pro', now());
     const statement = parsed.statement;
     const snapshot = parsed.dealCsv || parsed.skipped.length ? undefined : Number.isFinite(statement?.netProfit)
@@ -351,6 +366,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       // One connection feeds one account. The first account it reports is remembered; a different one is refused.
       if (account && row.account_login && row.account_login !== account) return send(response, 409, {
         error: 'This connection belongs to a different MT5 account. Pair a new connection for this account.', reason: 'account_mismatch' });
+      if (account && !row.account_login && (await accountWays(row.user_id, account)).reportOnly) return send(response, 409, { error: REPORT_BLOCKS_LIVE, reason: 'report_imported' });
       if (account && !row.account_login && await hasAccountSchema()) await pool.query('UPDATE mt_links SET account_login=$2 WHERE id=$1 AND account_login IS NULL', [row.id, account]);
       // The bridge sends server-time seconds plus how far the server is from UTC; the offset is taken off here so times are stored as UTC.
       const raw = Number(data.offset_seconds ?? 0);

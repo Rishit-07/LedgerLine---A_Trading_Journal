@@ -1,4 +1,4 @@
-import { calendarCash, calendarMonthlyPerformance, calendarTradeCash } from './calendar-cash.js';
+import { calendarCash, calendarMonthlyPerformance, calendarTradeCash, cashLabelHelp, monthNeedsCashHelp } from './calendar-cash.js';
 import {fileAction,startedDownload} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
 const india = 'Asia/Kolkata';
@@ -82,6 +82,14 @@ export function bindTradingCalendar(page, { loadCalendar, loadCalendarMonth, loa
       if(label==='News window') tile.title='Average R of closed trades entered within 30 minutes of a high-impact release in the connected calendar.';
       return tile;
     }));
+
+    metricsContainer.parentElement?.querySelector(':scope > .cash-help')?.remove();
+    if (monthNeedsCashHelp(summary)) {
+      const help = element('details', '', 'cash-help');
+      help.append(element('summary', 'What do the cash labels on some days mean?'));
+      for (const [term, meaning] of cashLabelHelp) { const row = element('p', ''); row.append(element('strong', term + '. '), document.createTextNode(meaning)); help.append(row); }
+      metricsContainer.after(help);
+    }
 
     const blankBefore = (start.getUTCDay() + 6) % 7;
     const next = new Date(start);

@@ -131,6 +131,26 @@ test('accounts, batches, ownership check and undo on real Postgres', { skip: !da
     assert.equal(await count(`SELECT count(*) n FROM trades WHERE user_id=$1 AND broker_ref LIKE 'mt:55556666:%'`), 0);
     assert.equal(await count(`SELECT count(*) n FROM trades WHERE user_id=$1 AND broker_ref LIKE 'mt:99887766:%'`), 3);
   });
+  await t.test('an account is either imported from files or connected live, never both', async () => {
+    const trade = (ticket) => ({ ticket, symbol: 'EURUSD', type: 'buy', volume: 0.1, open_time: Date.UTC(2026, 10, 20, 9) / 1000, close_time: Date.UTC(2026, 10, 20, 11) / 1000,
+      open_price: 1.1, close_price: 1.11, sl: 1.095, tp: 1.12, commission: 0, profit: 100, swap: 0 });
+    // 541479343 was imported from a report earlier in this file: connecting it live is refused.
+    const link = (await h({ action: 'link', label: 'Mixed', platform: 'mt5' })).body;
+    const mixed = await call(api, 'ingest', { account: '541479343', trades: [trade('7001')] }, { token: link.token });
+    assert.equal(mixed.status, 409); assert.equal(mixed.body.reason, 'report_imported');
+    assert.equal(await count(`SELECT count(*) n FROM trades WHERE user_id=$1 AND broker_ref LIKE 'mt:541479343:7001'`), 0);
+    // A different account connected live: a report for it is refused while the connection is on.
+    assert.equal((await call(api, 'ingest', { account: '24681357', trades: [trade('7002')] }, { token: link.token })).body.imported, 1);
+    const live = report('24681357', [['7003', '03']]);
+    const refused = await h({ action: 'import', text: live, confirmOwnership: true, filename: 'live.html' });
+    assert.equal(refused.status, 409);
+    assert.match((await h({ action: 'import_check', text: live })).body.blocked, /live sync/);
+    // Disconnecting frees the account for a report again.
+    const id = (await h(undefined, { method: 'GET' })).body.links.find(l => true).id;
+    await h({ action: 'revoke', id });
+    assert.equal((await h({ action: 'import', text: live, confirmOwnership: true, filename: 'live.html' })).status, 200);
+  });
+
 });
 
 test('migration 086 files existing imported trades under their own account and can be rolled back', { skip: !databaseUrl, timeout: 30_000 }, async t => {
@@ -152,4 +172,5 @@ test('migration 086 files existing imported trades under their own account and c
   assert.equal((await pool.query('SELECT count(*)::int n FROM broker_accounts')).rows[0].n, 3);
   await pool.query(await migration('rollback/086_broker_accounts_batches.sql'));
   assert.equal((await pool.query('SELECT count(*)::int n FROM trades')).rows[0].n, 3);        // trades survive the rollback
+
 });
