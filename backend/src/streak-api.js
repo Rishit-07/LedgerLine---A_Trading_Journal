@@ -157,7 +157,13 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         }
       },trackDailyQuest);
     },true),
-    friends: endpoint(async ({ uid }) => {
+    friends: endpoint(async ({ uid }, body, query) => {
+      const view = query.get('view');
+      if (view === 'quest') {
+        const { rows: [profile] } = await pool.query('SELECT timezone FROM user_profile WHERE user_id=$1', [uid]);
+        const timezone = profile?.timezone ?? 'UTC';
+        return { month: await monthlyQuest(pool, uid, localDay(new Date(), timezone), timezone) };
+      }
       const { rows } = await pool.query(`
         SELECT f.id::text, f.status, f.user_id=$1 AS outgoing, p.user_id AS other, p.display_name AS name, encode(p.profile_picture,'base64') AS avatar,
           CASE WHEN f.status='active' THEN coalesce(s.current,0) END AS current
@@ -177,7 +183,10 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         const stats = pairStats(by(uid), by(other), today);
         return { ...row, ...stats, nudged: nudged.has(other) };
       });
-      return { friends, me: { name: me?.name ?? 'You', avatar: me?.avatar ?? null }, month: await monthlyQuest(pool, uid, today, me?.timezone ?? 'UTC') };
+      const summary = { friends, me: { name: me?.name ?? 'You', avatar: me?.avatar ?? null }, today };
+      if (view === 'social') return summary;
+      // Preserve the combined response for older clients.
+      return { ...summary, month: await monthlyQuest(pool, uid, today, me?.timezone ?? 'UTC') };
     }),
     nudge: endpoint(async ({ uid }, { id }) => {
       const { rows: [pair] } = await pool.query(`

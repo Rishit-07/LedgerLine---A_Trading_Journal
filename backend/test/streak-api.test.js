@@ -33,6 +33,39 @@ test('streak API protects the session before accessing the store', async () => {
   assert.equal((await call(api.status, null)).status, 401);
 });
 
+test('the personal quest view is authenticated and isolated from the friends view', async () => {
+  const statements = [];
+  const pool = { async query(sql, values) {
+    statements.push(sql);
+    assert.ok(values?.includes('reader') || values?.some(value=>value?.includes?.('reader')) || /resetAt/.test(sql) || sql.startsWith('SELECT to_regclass'), sql);
+    if (sql.includes('FROM user_profile')) return {rows:[{timezone:'UTC',name:'Reader'}]};
+    if (sql.includes('to_regclass') && sql.includes('streak_daily_quest_credits')) return {rows:[{exists:true}]};
+    if (sql.includes('resetAt')) return {rows:[{resetAt:new Date('2027-01-01T00:00:00Z'),badgeAvailable:true}]};
+    if (sql.includes('FROM streak_days') || sql.includes('FROM streak_friends') || sql.includes('FROM streak_nudges')
+      || sql.includes('FROM streak_monthly_badges') || sql.includes('FROM trades') || sql.includes('FROM streak_daily_quest_credits')) return {rows:[]};
+    assert.fail(sql);
+  }};
+  const api = createStreakApi(pool, async (req,res) => {
+    if (req.uid) return {uid:req.uid};
+    res.writeHead(401); res.end('{}');
+    return null;
+  }, {});
+  assert.equal((await call(api.friends,null,{url:'/?view=quest'})).status,401);
+  assert.equal(statements.length,0);
+  const personal = await call(api.friends,'reader',{url:'/?view=quest'});
+  assert.equal(personal.status,200);
+  assert.deepEqual(Object.keys(personal.body),['month']);
+  assert.equal(personal.body.month.pointsTarget,30);
+  assert.equal(personal.body.month.daily.length,3);
+  assert.ok(!statements.some(sql=>sql.includes('FROM streak_friends')));
+  statements.length=0;
+  const social = await call(api.friends,'reader',{url:'/?view=social'});
+  assert.equal(social.status,200);
+  assert.deepEqual(social.body.friends,[]);
+  assert.equal(social.body.month,undefined);
+  assert.ok(!statements.some(sql=>sql.includes('streak_daily_quest_credits')));
+});
+
 test('streak API applies the rules to real Postgres queries under a rolled-back transaction', {
   skip: !process.env.STREAK_TEST_DATABASE_URL,
 }, async () => {

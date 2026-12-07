@@ -8,6 +8,7 @@ import {gsap} from 'gsap';
 import {milestoneTrack,rewardLabels,ceremonyReward} from './track.js';
 import {celebrateMilestone} from './celebrate.js';
 import {bindFriends} from './friends.js';
+import {bindMonthlyQuest} from './monthly-quest.js';
 import './page.css';
 
 const NS='http://www.w3.org/2000/svg';
@@ -47,6 +48,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
    for(const [k,b] of Object.entries(tabButtons)){b.setAttribute('aria-selected',String(k===key));b.classList.toggle('sk-active',k===key);}
    const url=new URL(location.href);url.searchParams.delete('invite');if(key==='friends')url.searchParams.set('tab','friends');else url.searchParams.delete('tab');history.replaceState(history.state,'',url.pathname+url.search);
    if(key==='friends')void loadSocial();
+   else void loadPersonalQuest();
   }
 
   /* ---------- hero ---------- */
@@ -158,7 +160,9 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
 
   const layout=node('div','','sk-layout'),left=node('div','','sk-col'),right=node('div','','sk-col');
   left.append(calCard,rest);right.append(countCard);layout.append(left,right);
-  personal.append(hero,rule,mileCard,layout);
+  personal.append(hero,rule);
+  const {load:loadPersonalQuest}=bindMonthlyQuest({root:personal,request,signal,isActive:()=>tab==='personal'});
+  personal.append(mileCard,layout);
 
   /* ---------- friends ---------- */
   const social=bindFriends({root:friends,state,request,params,pin:tabButtons.friends.querySelector('.sk-pin'),dayNumber,signal,uid});
@@ -170,6 +174,6 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   void request('/api/streak/badges','GET').then(r=>{badges=r.items;paintMilestones();}).catch(()=>{});
   void request('/api/rewards','GET').then(r=>{rewards=r;paintMilestones();}).catch(()=>{});
   if(tab!=='friends')void loadSocial();
-  const timer=setInterval(()=>{if(!page.isConnected){clearInterval(timer);return;}if(!document.hidden&&tab==='friends')void loadSocial();},20000);
+  const timer=setInterval(()=>{if(!page.isConnected){clearInterval(timer);return;}if(!document.hidden)void (tab==='friends'?loadSocial():loadPersonalQuest());},20000);
   signal?.addEventListener('abort',()=>clearInterval(timer),{once:true});
  }};

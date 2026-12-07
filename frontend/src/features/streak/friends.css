@@ -86,28 +86,6 @@ button.fr-chest-art { cursor: pointer; }
 .fr-lg i { width: 12px; height: 12px; border-radius: 50%; background: var(--acc); } .fr-lg i.them { background: #BBB4F6; } .fr-lg span { color: var(--sub); font-weight: 700; }
 .fr-legend { display: grid; gap: .55rem; }
 .fr-select { min-height: 40px; max-width: 12rem; }
-.fr-mq { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.fr-month-badge { flex: none; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 20px; color: var(--acc); }
-.fr-month-badge.is-earned { color: var(--hotInk, #c2410c); }
-.fr-month-lead { display: grid; gap: var(--space-2, 8px); padding: var(--space-4, 16px); border-radius: var(--radius-nested, 16px); }
-.fr-month-slots { display: grid; grid-template-columns: repeat(var(--quest-slots), minmax(0, 1fr)); gap: var(--space-1, 4px); }
-.fr-month-slots span { display: grid; place-items: center; min-height: 24px; border: 1px solid var(--line, var(--sd)); border-radius: 8px; background: linear-gradient(to right, var(--acc-fill) var(--quest-fill, 0%), var(--bg) var(--quest-fill, 0%)); }
-.fr-month-slots .is-filled { background: var(--acc-fill); border-color: var(--acc-fill); color: var(--on-acc-fill); }
-.fr-daily-head h3 { margin: 0; font-size: 1rem; }
-.fr-daily-journal { justify-self: start; }
-.fr-goal-row.is-complete .fr-goal-icon { color: var(--up); }
-.fr-goal-list { display: grid; gap: var(--space-3, 12px); padding: 0; margin: 0; list-style: none; }
-.fr-goal-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3, 12px); align-items: start; }
-.fr-goal-row + .fr-goal-row { border-top: 1px solid var(--line, var(--sd)); padding-top: var(--space-3, 12px); }
-.fr-goal-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: var(--acc); }
-.fr-goal-body { display: grid; gap: var(--space-1, 4px); }
-.fr-goal-body .fr-head { column-gap: .6rem; row-gap: 0; }
-.fr-goal-meter { display: block; width: 100%; height: 9px; appearance: none; border: none; border-radius: 999px; overflow: hidden; background: var(--inset-bg); accent-color: var(--acc-fill); }
-.fr-goal-meter::-webkit-progress-bar { background: var(--inset-bg); }
-.fr-goal-meter::-webkit-progress-value { background: var(--acc-fill); border-radius: 999px; }
-.fr-goal-meter::-moz-progress-bar { background: var(--acc-fill); border-radius: 999px; }
-.fr-earned-months summary { cursor: pointer; }
-.fr-earned-months > :not(summary) { margin-top: var(--space-2, 8px); }
 .fr-weekstrip { display: flex; gap: .4rem; justify-content: center; }
 .fr-weekstrip i { width: 26px; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--mut) 30%, transparent); }
 .fr-weekstrip i.on { background: var(--hot2, #ff6b2c); }

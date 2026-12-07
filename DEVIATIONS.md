@@ -167,7 +167,7 @@ Things built differently from the design boards, or not built. Each needs your d
 - Dragging uses the browser's drag and drop, which does not work by touch; on a phone use the arrow buttons.
 
 ## Streak: Friends tab (streak widgets pack)
-- The Friends tab follows the boards: Shared streaks, Invite friends (link, WhatsApp / Messages / Email / More, QR with Save image and Scan), Battles, Quest and the monthly quest. "You" is your own profile photo (initials if you have none), never the mascot.
+- The Friends tab follows the boards: Shared streaks, Invite friends (link, WhatsApp / Messages / Email / More, QR with Save image and Scan), Battles and the shared weekly quest. The monthly quest lives under Personal. "You" is your own profile photo (initials if you have none), never the mascot.
 - Done as a page with panels, not as the pack's separate full-screen templates: picking a partner, the challenge setup and the invite tabs are the Add new match and Battle panels on the page. Only the finished-day and finished-battle moments are full screen, and each shows once.
 - The invite link stays your one personal link (`/streak/invite?...`). The boards show one-use `/j/<token>` links with Active links and Revoke; that needs a token table and is not built, so the page does not claim "one person per link" or an expiry. Anyone with your link can send an invite, which you accept or decline.
 - The weekly quest chest is an illustration, not a redeemable prize. That quest still uses 8 combined clean days with one friend. The separate monthly badge uses three rotating journal quests that switch at local midnight, even when unfinished. Each awards one point once per day; reach 30 points in the month to unlock its badge. No new trade is required, and previous badges are kept. The quest layout uses separate progress rows and a single monthly meter with LedgerLine artwork.
@@ -328,5 +328,5 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ## Shared visual system
 - The design pass uses a 4px spacing scale, matching inset corners, and three levels of surface depth. Neutral surfaces now do most of the work; blue is reserved for emphasis. Public landing sections and animations, page structure, workflows and trade calculations are unchanged.
 
-## Monthly Friends quests
+## Monthly personal quests
 - Monthly quest cards use LedgerLine's own colors and controls: earn 30 points across daily journal quests to unlock the calendar month's badge. Three quests rotate across reviews, rule checks, notes and moods. Each assigned quest awards one point once per local day; the lineup is fixed until journal midnight. Migration 090 keeps dated action credits without backdating later edits. Prior monthly badges remain earned when a month resets. The Badges shelf shows current progress and the earned months in the Monthly Quest detail.
