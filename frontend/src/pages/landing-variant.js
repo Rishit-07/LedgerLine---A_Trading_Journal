@@ -11,5 +11,5 @@ export function resolveLandingVariant(search, defaultVariant = DEFAULT_LANDING) 
 
 // The opening section after the intro. `true` shows the bento hero; set it to `false` to bring back the
 // notebook hero exactly as it was. `?book=1` previews the notebook hero without changing this.
-export const BENTO_HERO = true;
+export const BENTO_HERO = false;
 export const useBentoHero = (search) => new URLSearchParams(search).get('book') === '1' ? false : BENTO_HERO;
