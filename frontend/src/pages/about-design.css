@@ -161,7 +161,6 @@
   background: var(--acc);
   transform-origin: top;
   transform: scaleY(0);
-  box-shadow: 0 0 10px var(--glow);
 }
 .ab-tli {
   opacity: 0;

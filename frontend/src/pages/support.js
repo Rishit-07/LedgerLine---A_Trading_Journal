@@ -7,6 +7,8 @@ import './support.css';
 
 const inbox = 'ledgerline.team@gmail.com';
 const faqs = [
+  ['journal', 'How do I import closed MetaTrader trades?', 'In LedgerLine, open Settings, then MetaTrader, then Import reports. Upload your own trading history report or CSV and review the account and times before confirming. You do not need a live connection to import a file.', 'MT5 MT4 CSV HTML import report trading history broker upload file'],
+  ['journal', 'What is the difference between Connect MT5 and Import reports?', 'Connect MT5 keeps closed trades in sync from a signed-in MT5 desktop terminal on Pro and Mentor. The bridge is read-only and does not ask for a broker password. Import reports is a one-time file upload and is available on every plan.', 'MetaTrader MT5 live sync terminal bridge pairing integration CSV'],
   ['journal', 'How is the Trader Score calculated?', 'The score weighs rule-following (30%), keeping your risk limit (30%), consistency (20%), journal completeness (10%) and forecast calibration (10%). Results are measured in R and percent.', 'score scoring formula process risk journal rules'],
   ['ai', 'Does Ledgerline give trade ideas or signals?', 'Ledgerline records and scores your own trading. It does not recommend trades or provide investment advice.', 'tips trade ideas alerts buy sell recommendation AI coach'],
   ['getting-started', 'How do I create and verify an account?', 'On the sign-in page, choose Create account. With email and password, open the verification link in your inbox, then return to Ledgerline and choose “I’ve verified my email.” You can also continue with Google.', 'register signup sign up create account Google login'],

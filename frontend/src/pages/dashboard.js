@@ -12,7 +12,7 @@ import { bindDashboardTicker } from './dashboard-ticker.js';
 import { paintDashboardHeadline } from './dashboard-report-net.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
-import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu } from './workspace-shell.js';
+import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu, bindWorkspaceSearch } from './workspace-shell.js';
 import pageMarkup from './dashboard.html?raw';
 import { mountPage } from './shared.js';
 import '@fontsource/instrument-serif/latin-400.css';
@@ -263,29 +263,6 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   dismissTour=bindDashboardTour(page,request);
   signal?.addEventListener('abort', () => dismissTour(), { once: true });
 
-  const jump = page.querySelector('[data-search-dialog]');
-  const search = jump.querySelector('input');
-  const results = jump.querySelector('[data-search-results]');
-  const links = [...page.querySelectorAll('.dash-navigation a, .dash-account-popover a, [data-workspace-streak]')];
-  const linkLabel = link => link.dataset.searchLabel ?? link.textContent.trim();
-  function filterLinks() {
-    const term = search.value.trim().toLowerCase();
-    const matches = links.filter((link) => linkLabel(link).toLowerCase().includes(term));
-    results.replaceChildren(...matches.map((link) => {
-      const result = text('a', linkLabel(link), 'n-out');
-      result.href = link.href;
-      return result;
-    }));
-    if (!matches.length) results.append(text('p', 'No matching pages.'));
-  }
-  function openJump() { search.value = ''; filterLinks(); jump.showModal(); search.focus(); }
-  page.querySelector('[data-dash-jump]').addEventListener('click', openJump);
-  jump.querySelector('[data-close-jump]').addEventListener('click', () => jump.close());
-  search.addEventListener('input', filterLinks);
-  search.addEventListener('keydown', (event) => { if (event.key === 'Enter') results.querySelector('a')?.click(); });
-  page.addEventListener('keydown', (event) => {
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' || page.querySelector('dialog[open]')) return;
-    event.preventDefault(); openJump();
-  });
+  bindWorkspaceSearch(page, signal);
   return page;
 }

@@ -153,7 +153,7 @@ export function beginStreakPage(landing, { path, request, uid, name, email, plan
       </main>
       ${tradeDialogs}${badgeMarkup}${shell.content.querySelector('[data-search-dialog]').outerHTML}
     </div>`, { animate: !morph });
-  bindWorkspaceSearch(page);
+  bindWorkspaceSearch(page, signal);
   bindSocialPin(page,request,signal);
   bindWorkspaceMenu(page,signal);
   const pageStatus = page.querySelector('[data-streak-page-status]');

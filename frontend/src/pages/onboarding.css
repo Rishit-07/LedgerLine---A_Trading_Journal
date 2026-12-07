@@ -25,7 +25,8 @@
 }
 .onboarding-progress li { position: relative; display: grid; justify-items: center; align-content: start; gap: 8px; color: var(--sub); text-align: center; font-size: 13px; font-weight: 700; }
 .onboarding-progress span { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 50%; }
-.onboarding-progress [aria-current] { color: var(--acc); }
+.onboarding-progress [aria-current="step"] { color: var(--acc); }
+.onboarding-progress [aria-current="step"] span { outline: 2px solid var(--acc); outline-offset: 2px; }
 .onboarding-progress .is-complete span { color: var(--on-acc-fill); background: var(--acc-fill); box-shadow: none; }
 .onboarding-form { width: min(100%, 1000px); margin-inline: auto; }
 .onboarding-panels { display: grid; justify-items: center; gap: 28px; animation: onboarding-rise 360ms cubic-bezier(.2,.8,.3,1) both; }
@@ -65,9 +66,9 @@
 @media (max-width: 440px) {
   .onboarding-page { padding-top: 20px; }
   .onboarding-header { flex-wrap: wrap; }
-  .onboarding-progress { margin: 26px auto; }
-  .onboarding-progress li { font-size: 11px; }
-  .onboarding-card { padding: 22px 18px; border-radius: 26px; }
+  .onboarding-progress { margin: 28px auto; }
+  .onboarding-progress li { font-size: 13px; }
+  .onboarding-card { padding: 24px 20px; border-radius: 28px; }
   .onboarding-markets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .onboarding-markets button { padding: 13px; }
 }

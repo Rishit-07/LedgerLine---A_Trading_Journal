@@ -2,6 +2,7 @@ import { notifyStreak } from './streak-view.js';
 import { streakChip, paintStreakChip, paintStreakPending } from './streak-chip.js';
 import dashboardMarkup from './dashboard.html?raw';
 import { mountPage } from './shared.js';
+import { bindWorkspaceSearch } from './workspace-search.js';
 import { bindAccountMenu } from './account-menu.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
@@ -211,34 +212,8 @@ export function mountWorkspace(landing, { mode, title, description, content, act
   </div>`, { animate: !morph });
   bindWorkspaceAccount(page, { name, email, plan, photoUrl, signOut, status: page.querySelector('[data-workspace-status]'), signal });
   bindWorkspaceMenu(page, signal);
-  bindWorkspaceSearch(page);
+  bindWorkspaceSearch(page, signal);
   return page;
 }
 
-export function bindWorkspaceSearch(page) {
-  const dialog=page.querySelector('[data-search-dialog]');
-  const input=dialog.querySelector('input');
-  const results=dialog.querySelector('[data-search-results]');
-  const links=[...page.querySelectorAll('.dash-navigation a,.dash-account-popover a,[data-workspace-streak]')];
-  const label=link=>link.dataset.searchLabel??link.textContent.trim();
-  function render(){
-    const term=input.value.toLowerCase().trim();
-    results.replaceChildren(...links.filter((link)=>label(link).toLowerCase().includes(term)).map((source)=>{
-      const result=document.createElement('a');
-      result.className='n-out';
-      result.href=source.href;
-      result.textContent=label(source);
-      return result;
-    }));
-    if(!results.children.length)results.textContent='No matching pages.';
-  }
-  function open(){input.value='';render();dialog.showModal();input.focus();}
-  page.querySelector('[data-dash-jump]').addEventListener('click',open);
-  dialog.querySelector('[data-close-jump]').addEventListener('click',()=>dialog.close());
-  input.addEventListener('input',render);
-  input.addEventListener('keydown',(event)=>{if(event.key==='Enter')results.querySelector('a')?.click();});
-  page.addEventListener('keydown',(event)=>{
-    if(!(event.metaKey||event.ctrlKey)||event.key.toLowerCase()!=='k'||page.querySelector('dialog[open]'))return;
-    event.preventDefault();open();
-  });
-}
+export { bindWorkspaceSearch };

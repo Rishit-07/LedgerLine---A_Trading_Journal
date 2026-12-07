@@ -20,7 +20,7 @@ import {mentorshipPage,mentorJoinPage} from '../features/mentorship/page.js';
 import {notificationsPage} from '../features/notifications/page.js';
 import { calendar } from './workspace-calendar.js';
 import { button } from './workspace-ui.js';
-import { showSkeleton } from '../skeleton.js';
+import { showSkeleton, workspaceSkeletonKind } from '../skeleton.js';
 
 const pages = { subscriptions:billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
 
@@ -38,9 +38,16 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
   bindSocialPin(page,request,signal);
   const status=page.querySelector('[data-workspace-status]');
   const content=[...page.querySelector('.workspace-content').children].slice(3);
+  const pendingActions=[...page.querySelectorAll('.workspace-heading button:not([inert])')];
   content.forEach((element)=>{element.hidden=true;});
-  status.textContent='Loading your workspace…';
-  const hideSkeleton=showSkeleton(status,['people','clubs','spaces','tickets','notifications','mentorship','mentor/join'].includes(mode)?'list':'cards');
+  pendingActions.forEach((element)=>{element.inert=true;});
+  page.dataset.workspacePending='';
+  status.textContent='Loading ' + screen.title.toLowerCase() + '…';
+  const hideSkeleton=showSkeleton(status,workspaceSkeletonKind(mode));
+  const endLoading=()=>{
+    hideSkeleton();
+    delete page.dataset.workspacePending;
+  };
   const ready = (async () => {
     try {
       const roomId=screen.endpoint && location.pathname.split('/')[2];
@@ -52,11 +59,14 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
         paintTradingShell(page, {}, data.account?.streak);
         void request('/api/dashboard','GET').then((dashboard)=>paintTradingShell(page,dashboard)).catch(()=>{});
       }
-      content.forEach((element)=>{if(element.tagName!=='DIALOG')element.hidden=false;else element.removeAttribute('hidden');});
+      // Several binders measure the mounted content. Remove its placeholder
+      // before revealing it so both layouts cannot be painted at once.
+      endLoading();
+      status.textContent='';
+      content.forEach((element)=>{element.hidden=false;});
       await screen.bind(page,{data,request,save,reload,uid,signal,morph,openWithinWorkspace});
       if (signal?.aborted) return;
-      hideSkeleton();
-      status.textContent='';
+      pendingActions.forEach((element)=>{element.inert=false;});
       bindWorkspaceGuide(page,path,request,signal);
       if(data.usage){const chip=document.createElement('p'),link=document.createElement('a');chip.className='usage-chip';
         const resetText = formatResetCountdown(data.usage.resetsAt);
@@ -66,10 +76,15 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
         status.after(chip);}
     } catch (error) {
       if (signal?.aborted) return;
-      hideSkeleton();
+      endLoading();
       content.forEach((element)=>{element.hidden=true;});
-      status.textContent=error.message;
-      status.append(' ',button('Try again',()=>location.reload()));
+      pendingActions.forEach((element)=>{element.hidden=true;});
+      status.classList.add('ws-load-error');
+      const summary = document.createElement('span');
+      summary.textContent=error.message || 'This page could not load. Try again.';
+      status.replaceChildren(summary,button('Try again',()=>location.reload()));
+    } finally {
+      endLoading();
     }
   })();
   return { page, ready };

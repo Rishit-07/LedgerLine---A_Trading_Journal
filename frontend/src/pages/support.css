@@ -83,7 +83,6 @@
   margin-bottom: 28px;
   padding: clamp(28px, 5vw, 52px) 24px;
   text-align: center;
-  background-image: radial-gradient(ellipse at top, var(--glow), transparent 70%);
 }
 .support-search, .support-field { display: flex; align-items: center; }
 .support-search {
