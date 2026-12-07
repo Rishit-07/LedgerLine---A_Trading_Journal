@@ -1,0 +1,12 @@
+.share-qr-dialog {
+  box-sizing: border-box;
+  width: min(448px, calc(100% - 24px));
+  max-height: 92dvh;
+  margin: auto;
+  padding: var(--space-4, 16px);
+  color: var(--ink);
+}
+.share-qr-dialog::backdrop { background: rgb(20 20 32 / .66); }
+.share-qr-dialog header { display: flex; gap: var(--space-3, 12px); align-items: center; justify-content: space-between; margin-bottom: var(--space-4, 16px); }
+.share-qr-dialog h2 { margin: 0; font-size: 1.25rem; }
+.share-qr-dialog canvas { display: block; width: min(100%, calc(92dvh - 90px)); height: auto; margin-inline: auto; border-radius: 12px; image-rendering: pixelated; }

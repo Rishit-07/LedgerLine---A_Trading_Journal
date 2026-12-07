@@ -45,8 +45,9 @@ export function openPortfolioShare(profile, stats, name) {
     try{await navigator.share({title:'Ledgerline portfolio',url:href});}
     catch(error){if(error.name!=='AbortError')status.textContent='Could not share the link. You can still copy it.';}
   });
+  const zoom=button('Enlarge QR',()=>void showPortfolioShareQr(href).catch(()=>{status.textContent='Could not show the QR code. You can still copy the link.';}));
   save.disabled=true;
-  panel.append(canvas,open,copy,share,save,status);
+  panel.append(canvas,open,copy,share,zoom,save,status);
   void renderCard().catch(()=>{status.textContent='Could not draw the share card. The portfolio link is still available.';});
 
   async function renderCard(){
@@ -68,6 +69,11 @@ export const portfolioCardFormats = {
 
 export const portfolioStatKeys=['adherence','streak','reviews'];
 
+export async function showPortfolioShareQr(href) {
+  const { openShareCardQr } = await import('../components/share-card-qr.js');
+  openShareCardQr(href);
+}
+
 export function portfolioCardMetrics(selected,stats){
   const metrics=[];
   if(selected?.adherence&&Number.isFinite(stats.adherence))metrics.push([rate(stats.adherence),'Rules kept']);
@@ -77,9 +83,9 @@ export function portfolioCardMetrics(selected,stats){
 }
 
 const cardLayouts = {
-  story: {x:128,y:333,w:824,h:1140,banner:218,portrait:174,name:55,chart:160,footer:1728,qr:150},
-  post: {x:110,y:161,w:860,h:745,banner:148,portrait:124,name:49,chart:103,footer:935,qr:110},
-  landscape: {x:58,y:124,w:964,h:424,banner:124,portrait:106,name:42,chart:94,footer:577,qr:112},
+  story: {x:128,y:333,w:824,h:1140,banner:218,portrait:174,name:55,chart:160,qr:[703,1532,320]},
+  post: {x:110,y:143,w:860,h:610,banner:140,portrait:116,name:49,chart:82,qr:[755,784,268]},
+  landscape: {x:58,y:124,w:650,h:532,banner:124,portrait:106,name:42,chart:88,qr:[742,211,280]},
 };
 
 function cardBox(ctx,x,y,w,h,r,fill) {
@@ -140,11 +146,7 @@ export async function buildPortfolioCard(profile,stats,name,format,href) {
   const [logo,portrait,qr]=await Promise.all([
     cardImage('/ledgerline-icon.svg'),
     selected.photo&&stats.avatar?cardImage(avatarUrl(stats.avatar)):null,
-    href?import('./streak-invite-qr.js').then(async ({drawInviteQr})=>{
-      const qrCanvas=node('canvas');
-      await drawInviteQr(qrCanvas,href);
-      return qrCanvas;
-    }):null,
+    href?import('../components/share-card-qr.js'):null,
     document.fonts?.load('700 42px "Schibsted Grotesk Variable"'),
   ]);
   const [light,deep,accent]=({
@@ -152,8 +154,8 @@ export async function buildPortfolioCard(profile,stats,name,format,href) {
     dashboard:['#919cf1','#333c9a','#4f5bd5'],
   })[profile.design]??['#878bee','#373ba4','#4f5bd5'];
   const {x,y,w,h,banner}=layout;
-  const cx=wide?304:x+w/2;
-  const chartX=wide?770:cx;
+  const cx=wide?227:x+w/2;
+  const chartX=wide?530:cx;
   const gradient=ctx.createLinearGradient(0,0,canvas.width*.7,canvas.height);
   gradient.addColorStop(0,light);
   gradient.addColorStop(1,deep);
@@ -210,15 +212,15 @@ export async function buildPortfolioCard(profile,stats,name,format,href) {
       {fill:accent,size:layout.portrait*.56,weight:750,align:'center'});
   }
   const nameY=portraitY+photoRadius+layout.name+14;
-  cardText(ctx,display,cx,nameY,{size:layout.name,weight:750,align:'center',max:wide?420:w-70});
-  if(profile.headline)cardText(ctx,profile.headline,cx,nameY+44,{fill:'#625b55',size:27,align:'center',max:wide?400:w-70});
-  const motifY=wide?y+banner+107:nameY+(format==='story'?270:151);
+  cardText(ctx,display,cx,nameY,{size:layout.name,weight:750,align:'center',max:wide?310:w-70});
+  if(profile.headline)cardText(ctx,profile.headline,cx,nameY+44,{fill:'#625b55',size:27,align:'center',max:wide?290:w-70});
+  const motifY=wide?y+banner+107:nameY+(format==='story'?270:126);
   drawMotif(ctx,chartX,motifY,layout.chart,accent,selected.adherence?stats.adherence:null);
 
   const metrics=portfolioCardMetrics(selected,stats);
   if(!metrics.length)cardText(ctx,'No stats selected',chartX,motifY+layout.chart+35,{fill:'#625b55',size:26,align:'center',max:330});
-  const tileBand=wide?455:w-100;
-  const tileLeft=wide?x+w-tileBand-34:x+50;
+  const tileBand=w-(wide?72:100);
+  const tileLeft=x+(wide?36:50);
   const tileWidth=Math.min(224,(tileBand-(metrics.length-1)*10)/Math.max(1,metrics.length));
   const tileStart=tileLeft+(tileBand-(tileWidth+10)*metrics.length+10)/2;
   const tileY=y+h-(wide?97:126);
@@ -230,14 +232,20 @@ export async function buildPortfolioCard(profile,stats,name,format,href) {
   });
 
   if(qr){
-    const qrX=canvas.width-layout.qr-57;
-    const linkWidth=qrX-77;
-    cardBox(ctx,57,layout.footer+(layout.qr-76)/2,linkWidth,76,26,'#fff');
-    cardText(ctx,(new URL(href).host+new URL(href).pathname),57+linkWidth/2,layout.footer+(layout.qr-76)/2+47,
-      {fill:deep,size:27,weight:750,align:'center',max:linkWidth-38});
-    const padding=9;
-    cardBox(ctx,qrX-padding,layout.footer-padding,layout.qr+padding*2,layout.qr+padding*2,20,'#222135');
-    ctx.drawImage(qr,qrX,layout.footer,layout.qr,layout.qr);
+    const [qrX,qrY,qrSize]=layout.qr;
+    const linkX=wide?qrX:57, linkWidth=wide?qrSize:qrX-linkX-36;
+    const linkY=wide?qrY+qrSize+38:qrY+(qrSize-76)/2+26;
+    const {host,pathname}=new URL(href);
+    cardText(ctx,'Scan to open portfolio',linkX+linkWidth/2,wide?qrY-22:linkY-28,
+      {fill:'#fff',size:wide?26:34,weight:750,align:'center',max:linkWidth});
+    cardBox(ctx,linkX,linkY,linkWidth,76,26,'#fff');
+    cardText(ctx,host,linkX+linkWidth/2,linkY+32,
+      {fill:deep,size:wide?20:25,weight:750,align:'center',max:linkWidth-32});
+    cardText(ctx,pathname,linkX+linkWidth/2,linkY+56,
+      {fill:deep,size:wide?17:20,align:'center',max:linkWidth-32});
+    const padding=10;
+    cardBox(ctx,qrX-padding,qrY-padding,qrSize+padding*2,qrSize+padding*2,22,'#222135');
+    qr.paintShareCardQr(ctx,href,qrX,qrY,qrSize);
   }
   return canvas;
 }

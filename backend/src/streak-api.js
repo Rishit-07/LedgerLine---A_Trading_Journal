@@ -290,7 +290,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
           END AS progress
         FROM badge_catalog c JOIN streak_state s ON s.user_id=$1
         LEFT JOIN badges_earned e ON e.user_id=$1 AND e.badge_key=c.key
-        WHERE c.category <> 'Community' OR e.earned_at IS NOT NULL
+        WHERE c.category <> 'Community' OR c.key='monthly-quest' OR e.earned_at IS NOT NULL
           OR EXISTS(SELECT 1 FROM club_members WHERE user_id=$1)
           OR EXISTS(SELECT 1 FROM space_members WHERE user_id=$1)
           OR EXISTS(SELECT 1 FROM streak_friends WHERE $1 IN(user_id,friend_user_id) AND status='active')

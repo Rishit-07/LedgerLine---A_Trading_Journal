@@ -1,7 +1,7 @@
 import {medal} from './badge-shelf.js';
 import {avatarUrl} from './profile-picture.js';
 import { portfolioPath, portfolioSections, readPortfolioVisibility } from './portfolio-preferences.js';
-import {buildPortfolioCard, openPortfolioShare, portfolioCardFormats, portfolioCardMetrics, portfolioStatKeys} from './portfolio-share-card.js';
+import {buildPortfolioCard, openPortfolioShare, portfolioCardFormats, portfolioCardMetrics, portfolioStatKeys, showPortfolioShareQr} from './portfolio-share-card.js';
 import { node, select, stat, rate, submit, formValues, markets } from './workspace-ui.js';
 import './portfolio-preview.css';
 import './portfolio-editor.css';
@@ -102,6 +102,7 @@ export const portfolio = {
           <p class="pf-muted" data-card-status role="status"></p>
           <div class="ws-actions">
             <button type="button" class="btn btn-secondary" data-card-include hidden>Choose stats to share</button>
+            <button type="button" class="btn btn-secondary" data-card-zoom hidden>Enlarge QR</button>
             <button type="button" class="btn btn-primary" data-card-download disabled>Save image</button>
           </div>
         </section>
@@ -227,6 +228,7 @@ export const portfolio = {
       activeCard = task;
       const card = find('[data-card-canvas]');
       const download = find('[data-card-download]');
+      const zoom = find('[data-card-zoom]');
       const status = find('[data-card-status]');
       const format = cardFormat;
       const chosen = readPortfolioVisibility(formValues(sectionForm)).sections;
@@ -238,6 +240,8 @@ export const portfolio = {
         : chosen;
       const previewOnly = ownerOnly || unsaved;
       const exportURL = previewOnly ? '' : url;
+      zoom.hidden = !exportURL;
+      zoom.onclick = exportURL ? ()=>void showPortfolioShareQr(exportURL).catch(()=>{status.textContent='Could not show the QR code. You can still copy the portfolio link.';}) : null;
       const include = find('[data-card-include]');
       include.hidden = !previewOnly;
       download.disabled = true;

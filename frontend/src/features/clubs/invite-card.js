@@ -1,4 +1,4 @@
-import QRCode from 'qrcode';
+import { openShareCardQr, paintShareCardQr } from '../../components/share-card-qr.js';
 import { clubInviteHash } from './invite-route.js';
 import './invite-card.css';
 
@@ -13,6 +13,7 @@ export const clubInviteMarkup = `
     <div class="club-share-actions">
       <button class="btn btn-primary" type="button" data-club-share-native hidden>Share</button>
       <button class="btn btn-secondary" type="button" data-club-share-copy>Copy link</button>
+      <button class="btn btn-secondary" type="button" data-club-share-zoom>Enlarge QR</button>
       <button class="btn btn-secondary" type="button" data-club-share-save>Save image</button>
     </div>
     <p role="status" class="club-share-status" data-club-share-status></p>
@@ -90,21 +91,16 @@ export function drawClubInvite(canvas, {name,code,link}) {
   lines.forEach((line,i)=>write(ctx,line,60,272+i*(size+3),size,'#fff',800));
 
   drawTally(ctx);
-  const {modules}=QRCode.create(link,{errorCorrectionLevel:'M'});
-  const unit=Math.floor(354/(modules.size+8));
-  const side=(modules.size+8)*unit;
-  const x=64+Math.floor((354-side)/2),y=396+Math.floor((354-side)/2);
-  round(ctx,64,396,354,354,32,'#fff');
-  // Keep four blank modules around the unmodified matrix. No logos or gradients in the code.
-  ctx.fillStyle='#fff';
-  ctx.fillRect(x,y,side,side);
-  ctx.fillStyle='#191626';
-  for(let row=0;row<modules.size;row++)for(let col=0;col<modules.size;col++)
-    if(modules.get(row,col))ctx.fillRect(x+(col+4)*unit,y+(row+4)*unit,unit,unit);
-  write(ctx,'Scan to open the invite',455,694,29,'#fff');
-  write(ctx,'or enter this code in Clubs',455,732,24,'#e9e5ff',550);
-  write(ctx,code,64,805,31,'#fff',650,'monospace');
-  write(ctx,'LedgerLine',64,905,37,'#e9e5ff',800);
+  drawInviteCardQr(ctx,link,'or enter this code in Clubs');
+  write(ctx,code,64,867,31,'#fff',650,'monospace');
+  write(ctx,'LedgerLine',64,920,37,'#e9e5ff',800);
+}
+
+export function drawInviteCardQr(ctx,link,caption) {
+  round(ctx,60,371,448,448,20,'#fff');
+  paintShareCardQr(ctx,link,64,375,440);
+  write(ctx,'Scan to open the invite',544,694,29,'#fff');
+  write(ctx,caption,544,732,24,'#e9e5ff',550);
 }
 
 export function bindClubInvite(page) {
@@ -113,6 +109,11 @@ export function bindClubInvite(page) {
   const canvas=find('[data-club-share-canvas]'),linkInput=find('[data-club-share-link]');
   const status=find('[data-club-share-status]'),share=find('[data-club-share-native]');
   const save=find('[data-club-share-save]');
+  find('[data-club-share-zoom]').onclick=()=>{
+    if(!state)return;
+    try{openShareCardQr(state.link);}
+    catch{status.textContent='Could not show the QR code. You can still copy the invite link.';}
+  };
   let state;
   const download=file=>{
     const url=URL.createObjectURL(file);
