@@ -8,6 +8,8 @@ const {can,plans}=createRequire(import.meta.url)('../../src/config/plans.ts');
 
 const statsSQL=readFileSync(new URL('./report-stats.sql',import.meta.url),'utf8');
 const error=(status,message)=>Object.assign(new Error(message),{status});
+// Not an error: the journal simply lacks what this review needs. Nothing is charged and the page says how to get it.
+const notYet=message=>Object.assign(new Error(message),{notYet:true});
 const accessSQL=`SELECT coalesce((SELECT enabled FROM report_preferences WHERE user_id=$1),false) enabled,
  (SELECT count(*)::int FROM ai_review_usage WHERE user_id=$1 AND NOT free AND created_at>=date_trunc('month',now() AT TIME ZONE p.timezone) AT TIME ZONE p.timezone) used,
  EXISTS(SELECT 1 FROM ai_review_usage WHERE user_id=$1 AND free AND created_at>=date_trunc('week',now() AT TIME ZONE p.timezone) AT TIME ZONE p.timezone) weekly_used FROM user_profile p WHERE user_id=$1`;
@@ -24,7 +26,7 @@ function reportFacts(stats,kind,topic,selectedMistake){
  const facts=[];
  function add(metric,value,ids){if(Number.isFinite(value))facts.push({metric,value,ids});}
  if(kind==='plan'){
-   if(!stats.tomorrow)throw error(422,'There is no saved plan for tomorrow.');
+   if(!stats.tomorrow)throw notYet('There is no saved plan for tomorrow yet. Save one in Plan and this review can read it.');
    for(const [key,value] of Object.entries(stats.tomorrow))add(key,value,[]);
  }else if(kind==='patterns'||kind==='experiment'){
    for(const [i,m] of stats.mistakes.entries()){
@@ -34,7 +36,7 @@ function reportFacts(stats,kind,topic,selectedMistake){
      const standard=['Moved stop','Chased entry','Oversized','Early exit'].find(k=>k.toLowerCase()===m.kind.toLowerCase());
      facts.at(-1).description=standard??'Repeated journal habit';
    }
-   if(!facts.length)throw error(422,'More repeated observations are needed to identify a pattern.');
+   if(!facts.length)throw notYet('No habit has repeated enough yet. Tag mistakes when you journal your trades, including imported ones, and patterns appear once the same one shows up a few times.');
  }else{
    const n=stats.numbers;
    add('closed_trades',n.trades,stats.ids);add('closed_trade_days',n.tradeDays??n.days,stats.ids);
@@ -46,6 +48,8 @@ function reportFacts(stats,kind,topic,selectedMistake){
      add('trades_with_rule_breaks',stats.broken.length,stats.broken);
    }
    add('journal_days',n.days,stats.journaled_ids??[]);
+   if(n.journaledTrades>0)add('journaled_trades',n.journaledTrades,stats.journaled_ids??[]);
+   if(n.overLimitDays!=null&&stats.limit_set)add('days_over_trade_limit',n.overLimitDays,[]);
    if(stats.previous!=null && stats.numbers.score!=null)add('score_change',stats.numbers.score-stats.previous,stats.ids);
  }
  if(kind==='ask'){
@@ -88,6 +92,8 @@ const evidenceLabels={
   rule_checks_kept:'Recorded checks marked kept',
   trades_with_rule_breaks:'Trades with a recorded rule break',
   journal_days:'Journal days',
+  journaled_trades:'Trades you reviewed or journaled',
+  days_over_trade_limit:'Trading days above your daily trade limit',
   score_change:'Process score change from the previous period',
   daily_limit:'Daily loss limit is present in the plan',
   risk_defined:'A risk rule is present in the plan',
@@ -144,7 +150,7 @@ export function reportApi(pool,authenticate,{provider=configuredCoach(process.en
         const topic=kind==='ask'?({'How consistently did I follow my rules?':'rules','How many trades broke a rule?':'mistakes','How often did I journal?':'journal','What was my process score?':'score'})[body.question]:undefined;
         if(kind==='ask'&&!topic)throw error(422,'Choose a journal question grounded in your records.');
         const facts=reportFacts(stats,kind,topic,body.mistake);
-        if(!facts.length)throw error(422,'There is no evidence for this question yet.');
+        if(!facts.length)throw notYet(kind==='ask'?'This question needs records your journal does not have yet. Imported trades count as closed trades; rule checks, journal notes and mistake tags come from reviewing them.':'There is not enough recorded yet for this review.');
         const hash=createHash('sha256').update(JSON.stringify([kind,topic,period,stats.start_day,facts])).digest('hex');
         if(!body.regenerate)result=await first('SELECT * FROM ai_reports WHERE user_id=$1 AND input_hash=$2 ORDER BY created_at DESC LIMIT 1',[uid,hash]);
         if(!result){
@@ -169,7 +175,8 @@ export function reportApi(pool,authenticate,{provider=configuredCoach(process.en
       }
     }
     await client.query('COMMIT');send(res,200,result);
-   }catch(e){if(client)await client.query('ROLLBACK').catch(()=>{});send(res,e.status??503,{error:e.status?e.message:'Reports are temporarily unavailable.'});}
+   }catch(e){if(e.notYet){if(client){await client.query('ROLLBACK').catch(()=>{});client.release();client=null;}return send(res,200,{unavailable:true,message:e.message});}
+     if(client)await client.query('ROLLBACK').catch(()=>{});send(res,e.status??503,{error:e.status?e.message:'Reports are temporarily unavailable.'});}
    finally{client?.release();}
  };
 }

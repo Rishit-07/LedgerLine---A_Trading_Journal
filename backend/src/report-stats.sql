@@ -20,7 +20,7 @@ WITH profile AS (
  (count(*)<=max(max_trades_per_day))::int consistent FROM facts GROUP BY day
 ), totals AS (
  SELECT period,day,sum(trades)::int trades, count(*)::int trade_days,sum(checks) checks,sum(kept) kept,
- sum(checked_trades)::int checked_trades,sum(journaled)::int journaled_trades,
+ sum(checked_trades)::int checked_trades,sum(journaled)::int journaled_trades,coalesce(sum(1-consistent),0)::int over_limit_days,
  round(100*sum(kept)/nullif(sum(checks),0)) adherence,round(100*sum(risk_kept)/nullif(sum(risks),0)) risk,
  round(100*avg(consistent)) consistency,round(100*sum(journaled)/sum(trades)) completeness FROM sessions GROUP BY GROUPING SETS ((period,day),(period))
 ), scores AS (
@@ -35,8 +35,8 @@ WITH profile AS (
 )
 SELECT start_day::text, today::text,
  coalesce((SELECT jsonb_build_object('trades',trades,'tradeDays',trade_days,'score',score,'adherence',adherence,'checks',checks,'kept',kept,
- 'checkedTrades',checked_trades,'journaledTrades',journaled_trades) FROM scores WHERE period=start_day AND day IS NULL),
- '{"trades":0,"tradeDays":0,"score":null,"adherence":null,"checks":0,"kept":0,"checkedTrades":0,"journaledTrades":0}'::jsonb) ||
+ 'checkedTrades',checked_trades,'journaledTrades',journaled_trades,'overLimitDays',over_limit_days) FROM scores WHERE period=start_day AND day IS NULL),
+ '{"trades":0,"tradeDays":0,"score":null,"adherence":null,"checks":0,"kept":0,"checkedTrades":0,"journaledTrades":0,"overLimitDays":0}'::jsonb) ||
  jsonb_build_object('days',(SELECT count(*) FROM streak_days WHERE user_id=$1 AND day BETWEEN start_day AND today AND kind<>'freeze')) numbers,
  (SELECT score FROM scores WHERE period<start_day AND day IS NULL) previous,
  coalesce((SELECT jsonb_agg(jsonb_build_object('day',day,'score',score) ORDER BY day) FROM scores WHERE period=start_day AND day IS NOT NULL AND score IS NOT NULL),'[]') trend,
@@ -46,4 +46,5 @@ SELECT start_day::text, today::text,
  coalesce((SELECT array_agg(id::text ORDER BY id) FROM facts WHERE day>=start_day AND journaled),'{}') journaled_ids,
  coalesce((SELECT array_agg(id::text ORDER BY id) FROM facts WHERE day>=start_day AND checks>kept),'{}') broken,
  (SELECT jsonb_build_object('daily_limit',(levels?'maxLoss')::int,'risk_defined',EXISTS(SELECT 1 FROM jsonb_array_elements(rules_snapshot) z WHERE z->>'text' ILIKE '%risk%')::int,'conditional',(coalesce(levels->>'notes','') ~* 'if.+then')::int) FROM plans WHERE user_id=$1 AND date=today+1) tomorrow,
- coalesce((SELECT current FROM streak_state WHERE user_id=$1),0) streak FROM bounds;
+ coalesce((SELECT current FROM streak_state WHERE user_id=$1),0) streak,
+ (SELECT max_trades_per_day IS NOT NULL FROM profile) limit_set FROM bounds;

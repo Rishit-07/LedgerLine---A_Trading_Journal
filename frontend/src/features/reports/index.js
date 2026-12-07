@@ -84,7 +84,7 @@ export const reports={
       else{
         if(Number.isFinite(data.remaining))review.append(node('p',data.remaining+' AI '+(data.remaining===1?'review':'reviews')+' left this month.','ws-note'));
         review.append(node('p','Includes closed trades from manual entries, CSV imports and MT5 live sync in the selected period.','ws-note'));
-        if(!n.checks)review.append(node('p','No rule checks were recorded. Closed trades still count, but rule adherence is unavailable.','ws-note'));
+        if(!n.checks)review.append(node('p','Imported and synced trades count as closed trades. Rule adherence and process score appear once you review them: open a trade in Trade history, tick your rule checks or add a note. Nothing here is guessed from the broker data.','ws-note'));
         const q=node('select');for(const question of ['How consistently did I follow my rules?','How many trades broke a rule?','How often did I journal?','What was my process score?'])q.append(new Option(question,question));q.setAttribute('aria-label','Question for your journal');
         if(tab==='ask')review.append(q);
         const habit=node('select');habit.setAttribute('aria-label','Recurring mistake to work on');
@@ -94,7 +94,7 @@ export const reports={
       }
       if(!busy && visibleResult?.period===period && visibleResult.tab===tab) {
         const {result}=visibleResult;
-        review.append(result.insufficient_data ? node('p',minimumNote) : renderReport(result));
+        review.append(result.unavailable ? node('p',result.message,'ws-note') : result.insufficient_data ? node('p',minimumNote) : renderReport(result));
       }
       el('past').replaceChildren(...data.past.map(r=>{
         const d=node('details');d.append(node('summary',(tabs[r.kind]??'Weekly summary')+' · '+r.period+' · '+new Date(r.created_at).toLocaleDateString()),renderReport(r));
