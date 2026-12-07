@@ -128,13 +128,35 @@ export async function askCoach(config, question, trades, history, fetcher=fetch,
 
 // Keep the review text budget separate from chat/classifier limits. Reasoning
 // tokens also count toward the provider's completion limit.
-export async function completeReview(config, instructions, input, fetcher, limit=2400, usage) {
-  const signal = AbortSignal.timeout(30_000);
-  try {
-    return await complete(config, instructions, input, fetcher, limit, usage, { review: true, signal });
-  } catch (e) {
+export const REVIEW_BUDGET_MS = 12_000;
+const reviewServiceError = (code, message) => Object.assign(new Error(message), {status:503, code});
+export const isReviewUnavailable = e =>
+  ['ai_deadline','ai_provider','ai_rate_limit','ai_incomplete','ai_not_configured','ai_report_invalid'].includes(e?.code);
+
+export async function completeReview(config, instructions, input, fetcher, limit=2400, usage, {signal=AbortSignal.timeout(REVIEW_BUDGET_MS)}={}) {
+  const run = async budget => {
+    try {
+      signal.throwIfAborted();
+      const reply=await complete(config,instructions,input,fetcher,budget,usage,{review:true,signal});
+      signal.throwIfAborted();
+      return reply;
+    } catch (e) {
+      if (signal.aborted || ['TimeoutError','AbortError'].includes(e?.name)) {
+        throw reviewServiceError('ai_deadline','The AI provider took too long. No review credit was used.');
+      }
+      if (e?.status === 429) {
+        throw Object.assign(new Error('The AI provider is busy. No review credit was used.'),{status:429,code:'ai_rate_limit'});
+      }
+      if (!e?.status || (e.status === 503 && !e.code)) {
+        throw reviewServiceError('ai_provider','The AI provider is unavailable. No review credit was used.');
+      }
+      throw e;
+    }
+  };
+  try { return await run(limit); }
+  catch (e) {
     if (e.code !== 'ai_incomplete' || signal.aborted) throw e;
-    return complete(config, instructions, input, fetcher, limit * 2, usage, { review: true, signal });
+    return run(limit * 2);
   }
 }
 
@@ -172,7 +194,7 @@ export async function complete(config, instructions, input, fetcher, limit=1200,
       payload.incomplete_details?.reason === 'content_filter' ||
       payload.output?.some(m => m.content?.some(part => part.type === 'refusal'));
     throw Object.assign(new Error('The AI review didn’t finish. No review credit was used. Try again.'), {
-      status: 503, code: !blocked && (capped || (empty && !payload.error)) ? 'ai_incomplete' : 'ai_no_answer',
+      status: 503, code: blocked ? 'ai_no_answer' : payload.error ? 'ai_provider' : 'ai_incomplete',
     });
   }
   if(empty)throw Object.assign(new Error('The coach could not complete that answer. Please try again.'),{status:503});

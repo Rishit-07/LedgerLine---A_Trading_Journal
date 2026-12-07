@@ -10,6 +10,8 @@ test('AI off and free direct calls are rejected before generation',()=>{
 });
 test('both minimum sample thresholds and weekly/monthly budgets are enforced',()=>{
  assert.ok(insufficient({trades:9,days:4}));assert.ok(insufficient({trades:12,days:2}));assert.equal(insufficient({trades:10,days:3}),false);
+ assert.equal(insufficient({trades:10,days:0,tradeDays:3}),false);
+ assert.equal(insufficient({trades:20,days:5,tradeDays:2}),true);
  assert.throws(()=>checkQuota({plan:'free',weekly_used:true}),{status:429});
  assert.throws(()=>checkQuota({plan:'mentor',used:30}),{status:429});
 });
@@ -44,7 +46,7 @@ test('report endpoint saves and counts only a complete, validated review',async(
   async query(sql,args){
    if(sql.includes('FROM report_preferences')) return {rows:[{enabled:true,plan:'pro',used:0}]};
    if(sql.startsWith('WITH profile')) return {rows:[{
-    numbers:{score:72,kept:0,days:3,trades:10},broken:[],ids:['517'],start_day:'2026-12-01',
+    numbers:{score:72,kept:0,checks:0,days:0,tradeDays:3,trades:10},broken:[],ids:['517'],start_day:'2026-12-01',
    }]};
    if(sql.startsWith('SELECT * FROM ai_reports')) return {rows:[]};
    if(sql.startsWith('INSERT INTO ai_reports')){saved++;return {rows:[{id:1,output:args[4]}]};}
@@ -59,7 +61,7 @@ test('report endpoint saves and counts only a complete, validated review',async(
   provider,generate:(request,config)=>generateReport(request,config,undefined,async()=>{
    calls++;
    return Response.json({choices:[complete&&calls===4
-    ?{finish_reason:'stop',message:{content:JSON.stringify(output())}}
+    ?{finish_reason:'stop',message:{content:JSON.stringify({...output(),observations:[{...output().observations[0],trade_ids:['e2']}]})}}
     :{finish_reason:'length',message:{content:null}}]});
   }),
  });
@@ -70,11 +72,26 @@ test('report endpoint saves and counts only a complete, validated review',async(
   await handler(req,res);
   return res;
  };
- assert.equal((await post()).status,503);
+ const fallback=await post();
+ assert.equal(fallback.status,200);
+ assert.equal(fallback.body.fallback,true);
+ assert.equal(fallback.body.output.observations.find(x=>x.metric==='closed_trades').value,10);
+ assert.equal(fallback.body.output.observations.some(x=>x.metric==='trades_with_rule_breaks'),false);
  assert.deepEqual([saved,charged],[0,0]);
  complete=true;
  const success=await post();
  assert.equal(success.status,200);
  assert.deepEqual(success.body.output.observations[0].trade_ids,['517']);
  assert.deepEqual([saved,charged,calls],[1,1,4]);
+});
+
+test('all report attempts share a deadline, including retries for invalid JSON',async()=>{
+ const signals=[];
+ const report=await generateReport({kind:'full',facts},{},async(config,prompt,input,fetcher,limit,usage,{signal})=>{
+  signals.push(signal);
+  return signals.length===1?'{}':JSON.stringify(output());
+ });
+ assert.equal(signals.length,2);
+ assert.equal(signals[0],signals[1]);
+ assert.deepEqual(report.observations[0].trade_ids,['517']);
 });

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {configuredCoach,completeReview} from './coach.js';
+import {configuredCoach,completeReview,isReviewUnavailable,REVIEW_BUDGET_MS} from './coach.js';
 import {send,readJson} from './http.js';
 import {createRequire} from 'node:module';
 const {can,plans}=createRequire(import.meta.url)('../../src/config/plans.ts');
@@ -18,7 +18,7 @@ export function authorize(access,kind){
 export function checkQuota(access){
  if(can(access.plan,'aiReview')?access.used>=plans[access.plan].monthlyReviews:access.weekly_used)throw error(429,'Your AI review allowance has been used. Past reviews are still available.');
 }
-export const insufficient=n=>n.trades<10 || n.days<3;
+export const insufficient=n=>n.trades<10 || (n.tradeDays??n.days)<3;
 
 function reportFacts(stats,kind,topic,selectedMistake){
  const facts=[];
@@ -36,8 +36,16 @@ function reportFacts(stats,kind,topic,selectedMistake){
    }
    if(!facts.length)throw error(422,'More repeated observations are needed to identify a pattern.');
  }else{
-   add('process_score',stats.numbers.score,stats.ids);add('rule_checks_kept',stats.numbers.kept,stats.ids);
-   add('trades_with_rule_breaks',stats.broken.length,stats.broken);add('journal_days',stats.numbers.days,stats.ids);
+   const n=stats.numbers;
+   add('closed_trades',n.trades,stats.ids);add('closed_trade_days',n.tradeDays??n.days,stats.ids);
+   add('process_score',n.score,stats.ids);
+   if(n.checks>0 || (n.checks==null && n.kept>0)){
+     const checked=stats.checked_ids??stats.ids;
+     add('rule_checks_recorded',n.checks,checked);
+     add('rule_checks_kept',n.kept,checked);
+     add('trades_with_rule_breaks',stats.broken.length,stats.broken);
+   }
+   add('journal_days',n.days,stats.journaled_ids??[]);
    if(stats.previous!=null && stats.numbers.score!=null)add('score_change',stats.numbers.score-stats.previous,stats.ids);
  }
  if(kind==='ask'){
@@ -61,14 +69,38 @@ export function validateReport(raw,facts){
 }
 
 export async function generateReport({kind,facts,topic},config,ask=completeReview,fetcher=fetch){
- const instructions='Write a private trading process review in English. Only explain supplied facts. Never give buy/sell/hold advice, market predictions, or praise or blame returns. Output JSON only, exactly {summary,observations:[{text,metric,value,trade_ids}],focus}. Copy metric, numeric value and trade_ids exactly from evidence. Do not use digits, numbers written as words, percentages, or quantities in prose. Use each relevant metric once. For full, write substantial paragraphs on discipline, omissions, comparison and an experiment. For plan check use questions. For summary keep it short. For experiments propose a concrete journal habit. For patterns discuss sample limitations. For ask answer only the requested metric.';
+ const signal=AbortSignal.timeout(REVIEW_BUDGET_MS);
+ const instructions='Write a private trading process review in English. Imported and synced trades are included in closed-trade coverage. Missing rule checks, notes and risk fields are not evidence of good or bad discipline. Only explain supplied facts. Never give buy/sell/hold advice, market predictions, or praise or blame returns. Output JSON only, exactly {summary,observations:[{text,metric,value,trade_ids}],focus}. Copy metric, numeric value and trade_ids exactly from evidence. Do not use digits, numbers written as words, percentages, or quantities in prose. Use each relevant metric once. For full, write substantial paragraphs on discipline, omissions, comparison and an experiment. For plan check use questions. For summary keep it short. For experiments propose a concrete journal habit. For patterns discuss sample limitations. For ask answer only the requested metric.';
  const prompt={kind,topic,evidence:facts.map((f,i)=>({metric:f.metric,description:f.description,value:f.value,trade_ids:f.ids.length?['e'+i]:[]}))};
  for(let attempt=0;attempt<2;attempt++){
-   const raw=await ask(config,instructions,[{role:'user',content:JSON.stringify(prompt)}],fetcher,kind==='full'?3600:2400);
+   const raw=await ask(config,instructions,[{role:'user',content:JSON.stringify(prompt)}],fetcher,kind==='full'?3600:2400,undefined,{signal});
    const json=raw.trim().match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1]??raw;
    try{return validateReport(json,facts);}catch{prompt.correction='Fix the JSON and copy evidence values and citation tokens exactly. No numbers in prose.';}
  }
- throw error(502,'The review did not match your journal. No review credit was used.');
+ throw Object.assign(error(502,'The review did not match your journal. No review credit was used.'),{code:'ai_report_invalid'});
+}
+
+const evidenceLabels={
+  closed_trades:'Closed trades in the selected period',
+  closed_trade_days:'Calendar days with closed trades',
+  process_score:'Recorded process score',
+  rule_checks_recorded:'Recorded rule checks',
+  rule_checks_kept:'Recorded checks marked kept',
+  trades_with_rule_breaks:'Trades with a recorded rule break',
+  journal_days:'Journal days',
+  score_change:'Process score change from the previous period',
+  daily_limit:'Daily loss limit is present in the plan',
+  risk_defined:'A risk rule is present in the plan',
+  conditional:'The plan includes an if/then note',
+};
+function journalReport(facts) {
+  return {fallback:true,output:{
+    summary:'Journal evidence for this review',
+    observations:facts.map(({metric,value,ids,description})=>({
+      text:evidenceLabels[metric] ?? description ?? 'Recorded journal observation',metric,value,trade_ids:ids,
+    })),
+    focus:'Only recorded evidence is shown. Missing details aren’t treated as a rule kept or broken.',
+  }};
 }
 
 export function reportApi(pool,authenticate,{provider=configuredCoach(process.env),generate=generateReport}={}){
@@ -116,8 +148,16 @@ export function reportApi(pool,authenticate,{provider=configuredCoach(process.en
         if(!body.regenerate)result=await first('SELECT * FROM ai_reports WHERE user_id=$1 AND input_hash=$2 ORDER BY created_at DESC LIMIT 1',[uid,hash]);
         if(!result){
           checkQuota(access);
-          const config=provider;if(!config)throw error(503,'AI report generation is awaiting a provider connection.');
-          const output=await generate({kind,topic,facts},config);
+          const config=provider;
+          if(!config){
+            await client.query('COMMIT');return send(res,200,journalReport(facts));
+          }
+          let output;
+          try{output=await generate({kind,topic,facts},config);}
+          catch(e){
+            if(!isReviewUnavailable(e))throw e;
+            await client.query('COMMIT');return send(res,200,journalReport(facts));
+          }
           result=await first('INSERT INTO ai_reports(user_id,period,kind,input_hash,output,model) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,period,kind,output,created_at',[uid,period,kind,hash,output,config.model]);
           await client.query('INSERT INTO ai_review_usage(user_id,free) VALUES($1,$2)',[uid,!can(access.plan,'aiReview')]);
           if(kind==='experiment'){

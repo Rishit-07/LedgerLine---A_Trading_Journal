@@ -308,10 +308,12 @@ export async function authenticatedRequest(user, path, method, body) {
   const token = await user.getIdToken();
   const headers = { Authorization: 'Bearer ' + token };
   if (body) headers['Content-Type'] = 'application/json';
+  const boundedReview = method==='POST' && (path==='/api/ai/report' ||
+    path==='/api/workspace?page=replay' && body?.action==='ai-review');
   const response = await fetch(path, {
     method, headers,
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(path === '/api/ai/report' ? 85000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 45000),
+    signal: AbortSignal.timeout(boundedReview ? 22000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 45000),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(data.error ?? 'Account unavailable'), { status: response.status, reason: data.reason });

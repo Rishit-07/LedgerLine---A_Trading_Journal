@@ -330,3 +330,7 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Monthly personal quests
 - Monthly quest cards use LedgerLine's own colors and controls: earn 30 points across daily journal quests to unlock the calendar month's badge. Three quests rotate across reviews, rule checks, notes and moods. Each assigned quest awards one point once per local day; the lineup is fixed until journal midnight. Migration 090 keeps dated action credits without backdating later edits. Prior monthly badges remain earned when a month resets. The Badges shelf shows current progress and the earned months in the Monthly Quest detail.
+
+## Trade review and AI report availability
+- Reviews share a bounded provider budget. When the provider is unavailable, Trade History shows a labeled journal checklist and Reports shows a labeled evidence summary, without debiting review credits or saving a substitute AI report.
+- Report coverage includes canonical closed trades from manual entry, CSV and MT5, by close date in the journal time zone. Unrecorded rule checks are not scored as kept or broken.

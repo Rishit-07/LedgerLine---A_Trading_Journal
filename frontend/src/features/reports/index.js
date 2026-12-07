@@ -13,12 +13,12 @@ export const reports={
     <section class="n-out ws-card report-ai"><h2>AI review</h2><div class="ws-actions" data-ai-tabs></div><div class="ws-stack" data-review></div></section>
     <section class="n-out ws-card"><h2>Past reviews</h2><div class="ws-stack" data-past></div></section>`,
   async bind(page,{data,request}){
-    let period='week',tab='full',version=0,busy=false;
+    let period='week',tab='full',version=0,busy=false,visibleResult;
     const el=k=>page.querySelector('[data-'+k+']'),review=el('review');
     fileAction(el('pdf'));el('pdf').onclick=()=>window.print();
     function renderReport(record){
       const box=node('article','','n-in ws-list-card');
-      box.append(node('small','AI-written, can be wrong'),node('h3',record.output.summary));
+      box.append(node('small',record.fallback?'The AI didn’t finish. This is a journal summary, not a saved AI report. No review credit used.':'AI-written, can be wrong'),node('h3',record.output.summary));
       for(const obs of record.output.observations){
         const row=node('div');row.append(node('p',obs.text+' · '+obs.value));const refs=node('details');refs.append(node('summary','View cited trades ('+obs.trade_ids.length+')'));
         for(const id of obs.trade_ids){const a=node('a','Trade '+id);a.href='/journal?tradeId='+encodeURIComponent(id);refs.append(' ',a);}
@@ -33,23 +33,29 @@ export const reports={
       data=fresh;period=next;paint();
     }
     function fail(err){
-      const status=node('p',err.status===429?'Usage limit reached. View Subscriptions for current limits, or open a past review below.':err.message||'Could not load this review. Try again.');
+      const status=node('p',['TimeoutError','AbortError'].includes(err.name)
+        ? 'The report request timed out. Try again or open a past review below.'
+        : err.message||'Could not load this review. Try again.');
       status.setAttribute('role','status');review.append(status);
     }
     async function generate(kind,regenerate=false,question='',mistake=''){
       if(busy)return;
-      busy=true;paint();
+      busy=true;visibleResult=null;paint();
       try{
         const result=await request('/api/ai/report','POST',{period,kind,regenerate,question,mistake});
-        await load();busy=false;paint();
-        if(result.insufficient_data)review.append(node('p','Not enough trades yet. Log 10 trades across at least 3 journal days.'));
-        else review.append(renderReport(result));
+        if(!page.isConnected)return;
+        visibleResult={result,period,tab};
+        busy=false;paint();
+        // A slow refresh of counters must not hide the completed answer.
+        if(result.id)void load().catch(()=>{});
       }catch(err){busy=false;paint();fail(err);}
     }
     function paint(){
       el('periods').replaceChildren(...['week','month'].map(p=>{const b=button('This '+p,()=>load(p).catch(fail));b.disabled=busy;b.setAttribute('aria-pressed',String(p===period));return b;}));
       const n=data.numbers;
-      el('numbers').replaceChildren(metric('Process score',n.score??'—',data.previous!=null&&n.score!=null?(n.score-data.previous>=0?'+':'')+(n.score-data.previous)+' vs last '+period:''),metric('Rules followed',n.adherence==null?'—':n.adherence+'%',n.checks?n.kept+' of '+n.checks+' checks':''),metric('Journal days / streak',n.days+' / '+data.streak));
+      const tradeDays=n.tradeDays??n.days;
+      const minimumNote='Need 10 closed trades across 3 different trading dates in this period. Manual, CSV and MT5 live trades all count.';
+      el('numbers').replaceChildren(metric('Process score',n.score??'—',data.previous!=null&&n.score!=null?(n.score-data.previous>=0?'+':'')+(n.score-data.previous)+' vs last '+period:''),metric('Rules followed',n.adherence==null?'—':n.adherence+'%',n.checks?n.kept+' of '+n.checks+' checks':''),metric('Journal days / streak',n.days+' / '+data.streak),metric('Closed trades',n.trades,'Across '+tradeDays+' trading '+(tradeDays===1?'date':'dates')));
       drawLine(el('trend'),data.trend.map(d=>d.score));el('trend-note').textContent=data.trend.length?data.trend.map(d=>d.day+' · '+d.score).join(' / '):'No scored trades in this period.';
       el('mistakes').replaceChildren(...data.mistakes.map(m=>node('p',m.kind+' · '+m.n)));
       if(!data.mistakes.length)el('mistakes').append(node('p','No recorded mistakes this period.'));
@@ -74,16 +80,21 @@ export const reports={
         review.append(gate);gate.append(node('h3','Full AI review, patterns and more'),node('p','Free includes one short AI summary a week.'),button('See Pro',()=>upgradeGate('aiReview',request)));
         if(tab==='full')gate.append(button('Read weekly summary',()=>generate('summary')));
       }else if(data.remaining===0)review.append(node('p','Monthly AI review limit reached. Your past reviews are available below.'));
-      else if(n.trades<10||n.days<3)review.append(node('p','Not enough trades yet. Log 10 trades across at least 3 journal days.'));
+      else if(n.trades<10||tradeDays<3)review.append(node('p',minimumNote));
       else{
         if(Number.isFinite(data.remaining))review.append(node('p',data.remaining+' AI '+(data.remaining===1?'review':'reviews')+' left this month.','ws-note'));
-        review.append(node('p','Based on the trades and journal days in the period selected above.','ws-note'));
+        review.append(node('p','Includes closed trades from manual entries, CSV imports and MT5 live sync in the selected period.','ws-note'));
+        if(!n.checks)review.append(node('p','No rule checks were recorded. Closed trades still count, but rule adherence is unavailable.','ws-note'));
         const q=node('select');for(const question of ['How consistently did I follow my rules?','How many trades broke a rule?','How often did I journal?','What was my process score?'])q.append(new Option(question,question));q.setAttribute('aria-label','Question for your journal');
         if(tab==='ask')review.append(q);
         const habit=node('select');habit.setAttribute('aria-label','Recurring mistake to work on');
         if(tab==='experiment'){for(const m of data.mistakes.filter(m=>m.n>=2))habit.append(new Option(m.kind,m.kind));if(habit.length)review.append(habit);}
         if(tab==='plan'){const a=node('a','Edit tomorrow’s plan','btn btn-secondary');a.href='/plan?day=tomorrow';review.append(a);}
         review.append(button(tab==='ask'?'Ask':'Generate '+tabs[tab].toLowerCase(),()=>generate(tab,false,q.value,habit.value)));
+      }
+      if(!busy && visibleResult?.period===period && visibleResult.tab===tab) {
+        const {result}=visibleResult;
+        review.append(result.insufficient_data ? node('p',minimumNote) : renderReport(result));
       }
       el('past').replaceChildren(...data.past.map(r=>{
         const d=node('details');d.append(node('summary',(tabs[r.kind]??'Weekly summary')+' · '+r.period+' · '+new Date(r.created_at).toLocaleDateString()),renderReport(r));

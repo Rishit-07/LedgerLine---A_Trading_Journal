@@ -22,10 +22,20 @@ export function aiPanel({title, intro, label, usage, last, run}) {
     const sk1 = node('div', '', 'ux-skeleton-line');
     const sk2 = node('div', '', 'ux-skeleton-line is-short');
     out.replaceChildren(loaderLabel, bar, sk1, sk2);
-    const t = setTimeout(() => { if (loaderLabel.isConnected) loaderLabel.textContent = 'Still analyzing — almost ready…'; }, 5000);
-    try { const r = await run(); out.textContent = r.output; paint(r.usage); go.textContent = 'Run again'; }
-    catch (e) { out.textContent = prevOutput; status.textContent = e.message; }
-    finally { clearTimeout(t); card.removeAttribute('aria-busy'); go.classList.remove('is-loading'); go.disabled = false; }
+    try {
+      const r = await run();
+      out.textContent = r.output;
+      paint(r.usage);
+      go.textContent = r.fallback ? 'Try AI review again' : 'Run again';
+      if (r.fallback) status.textContent = 'The AI didn’t finish. Showing notes from your journal, not an AI review. No review credit used.';
+    }
+    catch (e) {
+      out.textContent = prevOutput;
+      status.textContent = ['TimeoutError','AbortError'].includes(e.name)
+        ? 'The review request timed out. Try again.'
+        : e.message;
+    }
+    finally { card.removeAttribute('aria-busy'); go.classList.remove('is-loading'); go.disabled = false; }
   };
   if (last) go.textContent = 'Run again';
   card.append(node('h2', title), node('p', intro), go, meter, out, status);

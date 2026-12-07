@@ -41,13 +41,42 @@ test('trade-review endpoint saves and charges once after an incomplete provider 
       : Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Log the rule you checked.' } }], usage: { total_tokens: 123 } }),
   });
   const post = () => call(api.workspace, 'test-user', '/api/workspace?page=replay', { action: 'ai-review', tradeId: '517' });
-  assert.equal((await post()).status, 503);
+  const fallback = await post();
+  assert.equal(fallback.status, 200);
+  assert.equal(fallback.body.fallback, true);
+  assert.match(fallback.body.output,/No rule checks were recorded/);
+  assert.equal(fallback.body.usage.used,0);
   assert.deepEqual([saved, spent], [0, 0]);
   const result = await post();
   assert.equal(result.status, 200);
   assert.equal(result.body.output, 'Log the rule you checked.');
   assert.equal(result.body.usage.used, 1);
   assert.deepEqual([saved, spent], [1, 123]);
+});
+
+test('a timed-out provider returns a labeled, uncharged Trade History fallback', async()=>{
+  const calls=[];
+  const db={
+    async query(sql){
+      calls.push(sql);
+      if(sql.includes('t.closed_at IS NOT NULL'))return {rows:[{symbol:'TEST',stop:12,setup:'Private note text'}]};
+      if(sql.includes('FROM trade_checks'))return {rows:[{text:'Private rule',kept:true}]};
+      if(sql.includes('FROM mentor_entitlements'))return {rows:[{pro_until:new Date()}]};
+      if(sql.includes('FROM ai_tool_runs'))return {rows:[{n:0}]};
+      if(sql.includes('FROM ai_token_ledger'))return {rows:[{month:0,hour:0}]};
+      assert.fail(sql);
+    },
+  };
+  const api=createWorkspaceApi(db,req=>({uid:req.uid}),{
+    coachConfig:{provider:'OpenRouter',model:'test',key:'fixture'},
+    fetchCoach:async()=>{throw new DOMException('request took too long','TimeoutError');},
+  });
+  const result=await call(api.workspace,'owner','/api/workspace?page=replay',{action:'ai-review',tradeId:'517'});
+  assert.equal(result.status,200);
+  assert.equal(result.body.fallback,true);
+  assert.match(result.body.output,/1 of 1 recorded rules were marked kept/);
+  assert.doesNotMatch(result.body.output,/Private/);
+  assert.equal(calls.some(sql=>/^INSERT|debit_coach_tokens/.test(sql)),false);
 });
 
 test('workspace uses real records, enforces ownership and only publishes selected portfolio fields', {

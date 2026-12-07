@@ -2,11 +2,11 @@ import { manualCashValue } from './manual-trade-cash.js';
 import { countedTrade } from './trade-count-scope.js';
 import {setupFields,setupColors,portfolioGroups,portfolioSetups} from '../../src/config/portfolio.js';
 import {createCandleLookup} from './replay-candles.js';
-import { configuredCoach, askCoach, checkCoachScope } from './coach.js';
+import { configuredCoach, askCoach, checkCoachScope, isReviewUnavailable } from './coach.js';
 import { communityApi } from './community.js';
 import { readJson, send } from './http.js';
 import { activePlan } from './entitlements.js';
-import { runAi, replayInput, mistakeInput, REPLAY_PROMPT, MISTAKE_PROMPT } from './ai-tools.js';
+import { runAi, replayInput, replayJournalNotes, mistakeInput, REPLAY_PROMPT, MISTAKE_PROMPT } from './ai-tools.js';
 import { FEATURE_NAMES } from './billing-config.js';
 import { usedSql, monthStart, featureWindowStart, featureResetAt, limitFor, tokenState, emptyMessage, walletAllowance, recordTokens } from './usage-limits.js';
 import { imageRequestLimit, prepareScreenshot, tradeScreenshots } from './trade-screenshots.js';
@@ -70,16 +70,28 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
   }
   const aiBusy = new Set();
   /** Check the allowance, run the AI, and only then record the run, so a failed call is never charged. One run at a time per user. */
-  async function aiRun(uid, feature, tool, ref, prompt, payload) {
-    if (!coachConfig) throw fail(503, 'AI is not connected.');
-    await spend(uid, feature);
+  async function aiRun(uid, feature, tool, ref, prompt, payload, notes) {
+    const currentUsage = await spend(uid, feature);
     if (aiBusy.has(uid)) throw fail(429, 'Your last AI request is still running.');
+    const fallback = () => ({output:notes(payload), fallback:true, usage:currentUsage});
+    if (!coachConfig) {
+      if (notes) return fallback();
+      throw fail(503, 'AI is not connected.');
+    }
     aiBusy.add(uid);
     try {
       await aiGate(uid);
       const tokens = { tokens: 0 };
-      const output = await runAi(coachConfig, fetchCoach, prompt, payload, tokens);
-      if (!output) throw fail(503, 'The AI could not finish that. Please try again.');
+      let output;
+      try { output = await runAi(coachConfig, fetchCoach, prompt, payload, tokens); }
+      catch (e) {
+        if (notes && isReviewUnavailable(e)) return fallback();
+        throw e;
+      }
+      if (!output) {
+        if (notes) return fallback();
+        throw fail(503, 'The AI could not finish that. Please try again.');
+      }
       await chargeTokens(uid, tokens.tokens);
       const [row] = await query('INSERT INTO ai_tool_runs(user_id,tool,ref,output) VALUES($1,$2,$3,$4) RETURNING created_at AS "createdAt"', [uid, tool, ref, output]);
       return { output, createdAt: row.createdAt, usage: await usage(uid, feature) };
@@ -94,6 +106,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
     if (u.used >= u.limit) throw Object.assign(new Error(u.plan === 'free'
       ? `You have used your ${u.limit} free ${FEATURE_NAMES[feature]} uses (${period}). Pro raises it to ${limitFor('pro',feature)}.`
       : `You have reached your ${FEATURE_NAMES[feature]} limit (${period}). ${resetText}`), { status: 403, reason: 'limit', feature: u.feature });
+    return u;
   }
   const coaching = new Set();
   const planOf = async (uid) => (await activePlan(pool, uid)).plan;
@@ -237,7 +250,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
           WHERE t.user_id=$1 AND t.id=$2 AND t.closed_at IS NOT NULL`, [uid, data.tradeId]);
         if (!t) throw fail(404, 'Closed trade unavailable.');
         const rules = await query(`SELECT rules.text,c.kept FROM trade_checks c JOIN rules ON rules.user_id=c.user_id AND rules.id=c.rule_id WHERE c.user_id=$1 AND c.trade_id=$2 ORDER BY rules.position`, [uid, data.tradeId]);
-        return aiRun(uid, 'replay_review', 'replay_review', data.tradeId, REPLAY_PROMPT, replayInput(t, rules));
+        return aiRun(uid, 'replay_review', 'replay_review', data.tradeId, REPLAY_PROMPT, replayInput(t, rules), replayJournalNotes);
       }
       if(data.action==='fill-price'){
         const field=data.field;

@@ -31,3 +31,18 @@ export function mistakeInput(rows) {
 
 export const runAi = async (config, fetcher, prompt, payload, usage) =>
   cleanAnswer(await completeReview(config, prompt, [{ role: 'user', content: JSON.stringify(payload) }], fetcher, 2400, usage));
+
+// Straight from the saved fields. No market assumptions, outcome predictions,
+// money, or interpretation of a rule the trader hasn't marked.
+export function replayJournalNotes(trade) {
+  const {rulesChecked} = trade;
+  const total = rulesChecked.length;
+  const kept = rulesChecked.filter(rule=>rule.kept===true).length;
+  const stop = Number.isFinite(trade.stop) ? 'A stop is recorded.' : 'No stop is recorded.';
+  const journal = trade.setup ? 'A setup is recorded.' : 'No setup is recorded.';
+  const checks = total ? kept + ' of ' + total + ' recorded rules were marked kept.' : 'No rule checks were recorded, so plan adherence can’t be assessed.';
+  const drill = !total ? 'Open your Trade Journal and mark the rules you kept or broke on this trade.'
+    : !Number.isFinite(trade.stop) ? 'Check your original plan. If you set a stop, record it from the original record.'
+    : 'Save a short note about what you would repeat or change on a similar setup.';
+  return ['What’s recorded',stop+' '+journal,'','What to check',checks,'','One journal step',drill].join('\n');
+}
