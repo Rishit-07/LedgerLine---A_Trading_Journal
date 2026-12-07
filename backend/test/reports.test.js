@@ -44,7 +44,8 @@ test('report endpoint saves and counts only a complete, validated review',async(
  const client={
   release(){},
   async query(sql,args){
-   if(sql.includes('FROM report_preferences')) return {rows:[{enabled:true,plan:'pro',used:0}]};
+   if(sql.includes('FROM report_preferences')) return {rows:[{enabled:true,used:0}]};
+   if(sql.includes('AS pro_until')) return {rows:[{pro_until:new Date()}]};
    if(sql.startsWith('WITH profile')) return {rows:[{
     numbers:{score:72,kept:0,checks:0,days:0,tradeDays:3,trades:10},broken:[],ids:['517'],start_day:'2026-12-01',
    }]};

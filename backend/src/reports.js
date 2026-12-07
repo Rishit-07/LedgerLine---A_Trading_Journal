@@ -2,13 +2,13 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {configuredCoach,completeReview,isReviewUnavailable,REVIEW_BUDGET_MS} from './coach.js';
 import {send,readJson} from './http.js';
+import {activePlan} from './entitlements.js';
 import {createRequire} from 'node:module';
 const {can,plans}=createRequire(import.meta.url)('../../src/config/plans.ts');
 
 const statsSQL=readFileSync(new URL('./report-stats.sql',import.meta.url),'utf8');
 const error=(status,message)=>Object.assign(new Error(message),{status});
 const accessSQL=`SELECT coalesce((SELECT enabled FROM report_preferences WHERE user_id=$1),false) enabled,
- coalesce((SELECT 'mentor' FROM mentor_entitlements WHERE user_id=$1 AND active AND (expires_at IS NULL OR expires_at>now())),(SELECT plan FROM report_subscriptions WHERE user_id=$1 AND valid_until>now()),'free') plan,
  (SELECT count(*)::int FROM ai_review_usage WHERE user_id=$1 AND NOT free AND created_at>=date_trunc('month',now() AT TIME ZONE p.timezone) AT TIME ZONE p.timezone) used,
  EXISTS(SELECT 1 FROM ai_review_usage WHERE user_id=$1 AND free AND created_at>=date_trunc('week',now() AT TIME ZONE p.timezone) AT TIME ZONE p.timezone) weekly_used FROM user_profile p WHERE user_id=$1`;
 export function authorize(access,kind){
@@ -103,7 +103,7 @@ function journalReport(facts) {
   }};
 }
 
-export function reportApi(pool,authenticate,{provider=configuredCoach(process.env),generate=generateReport}={}){
+export function reportApi(pool,authenticate,{provider=configuredCoach(process.env),generate=generateReport,now=()=>new Date()}={}){
  return async(req,res)=>{
    const claims=await authenticate(req,res);if(!claims)return;
    const uid=claims.uid,url=new URL(req.url,'http://localhost');
@@ -116,6 +116,7 @@ export function reportApi(pool,authenticate,{provider=configuredCoach(process.en
     const first=async(sql,args=[uid])=>(await client.query(sql,args)).rows[0];
     const access=await first(accessSQL);
     if(!access)throw error(409,'Finish onboarding first.');
+    access.plan=(await activePlan(client,uid,now())).plan;
     let result;
     if(url.pathname.endsWith('/preferences')){
       if(req.method==='PUT'){

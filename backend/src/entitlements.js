@@ -4,12 +4,21 @@
 import { GRACE_DAYS } from './billing-config.js';
 export const PLAN_RANK = { free: 0, pro: 1, mentor: 2 };
 
+export const planGraceCutoff = (now) => new Date(now.getTime() - GRACE_DAYS * 864e5);
+
+export const planGraceCutoffSql = `now() - make_interval(hours=>${GRACE_DAYS * 24})`;
+
+// Pass only trusted SQL expressions here, never a request value. Bind account IDs as parameters.
+export const mentorEntitlementExistsSql = (userIdExpression, cutoffExpression = planGraceCutoffSql) =>
+  `EXISTS(SELECT 1 FROM mentor_entitlements e WHERE e.user_id=${userIdExpression}
+    AND e.active AND (e.expires_at IS NULL OR e.expires_at>${cutoffExpression}))`;
+
 export async function activePlan(pool, userId, now = new Date()) {
   // A paid period keeps working for a short grace after it ends, so a late renewal does not lock anyone out mid-session.
-  const cutoff = new Date(now.getTime() - GRACE_DAYS * 864e5);
+  const cutoff = planGraceCutoff(now);
   const { rows: [row] } = await pool.query(
     `SELECT
-       (SELECT true FROM mentor_entitlements WHERE user_id=$1 AND active AND (expires_at IS NULL OR expires_at>$2)) AS mentor,
+       ${mentorEntitlementExistsSql('$1', '$2')} AS mentor,
        (SELECT max(valid_until) FROM report_subscriptions WHERE user_id=$1 AND valid_until>$2) AS pro_until`,
     [userId, cutoff]);
   const plan = row?.mentor ? 'mentor' : row?.pro_until ? 'pro' : 'free';

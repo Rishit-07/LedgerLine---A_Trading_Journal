@@ -23,15 +23,22 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
   const one = async (sql, p) => (await pool.query(sql, p)).rows[0];
   const audit = (space, actor, action, target, detail = '') => pool.query('INSERT INTO mentor_audit_log(space_id,actor_id,action,target_id,detail) VALUES($1,$2,$3,$4,$5)', [space, actor, action, target ?? null, detail]);
 
+  const approved = async (uid) => (await one('SELECT status FROM mentor_verifications WHERE user_id=$1', [uid]))?.status === 'approved';
+  const ownerActive = (uid, status) => status === 'active' && plans.hasPlan(pool, uid, 'mentor', now());
   async function ownerGate(uid, { writable = true } = {}) {
     const space = await one("SELECT * FROM spaces WHERE owner_id=$1 AND status IN ('active','frozen','closing')", [uid]);
     if (!space) fail(403, 'Create your space first.', 'no_space');
-    const ver = await one('SELECT status FROM mentor_verifications WHERE user_id=$1', [uid]);
-    if (ver?.status !== 'approved') fail(403, 'Get verified first.', 'not_verified');
-    if (writable && (space.status !== 'active' || !await plans.hasPlan(pool, uid, 'mentor', now()))) fail(403, 'Your space is read-only until your mentor plan is active.', 'needs_plan');
+    if (!await approved(uid)) fail(403, 'Get verified first.', 'not_verified');
+    if (writable && !await ownerActive(uid, space.status)) fail(403, 'Your space is read-only until your mentor plan is active.', 'needs_plan');
     return space;
   }
   const memberOf = (uid) => one(`SELECT m.*, s.owner_id, s.status space_status, s.space_rules, s.welcome_message FROM space_memberships m JOIN spaces s ON s.id=m.space_id WHERE m.student_id=$1 AND m.status IN ('active','paused') `, [uid]);
+  async function mayParticipate(uid, membership) {
+    return Boolean(membership?.status === 'active' && membership.level1 &&
+      await ownerActive(membership.owner_id, membership.space_status) &&
+      await approved(membership.owner_id) &&
+      await plans.hasPlan(pool, uid, 'pro', now()));
+  }
   async function sharingStudent(space, studentId) {
     const m = await one("SELECT * FROM space_memberships WHERE space_id=$1 AND student_id=$2 AND status='active' AND level1", [space.id, studentId]);
     if (!m) fail(404, 'That student is not sharing with you.');
@@ -58,7 +65,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
   async function feed(uid) {
     const m = await memberOf(uid);
     if (!m) fail(404, 'You are not in a space.');
-    return feedFor(uid, m);
+    return feedFor(uid, { ...m, space_status: await mayParticipate(uid, m) ? 'active' : 'frozen' });
   }
   async function feedFor(uid, m) {
     const sid = m.space_id;
@@ -241,25 +248,25 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
         }
         const space = await ownerGate(uid, { writable: false });
         if (view === 'students') {
-          if (space.status !== 'active' || !await plans.hasPlan(pool, uid, 'mentor', now())) return send(response, 200, { frozen: true });
+          if (!await ownerActive(uid, space.status)) return send(response, 200, { frozen: true });
           return send(response, 200, await students(space, uid));
         }
-        if (view === 'student') return send(response, 200, await studentView(space, uid, String(url.searchParams.get('id') ?? '')));
+        if (view === 'student' || view === 'export') {
+          if (!await ownerActive(uid, space.status)) fail(403, 'Your space is read-only until your mentor plan is active.', 'needs_plan');
+          if (view === 'student') return send(response, 200, await studentView(space, uid, String(url.searchParams.get('id') ?? '')));
+          return send(response, 200, { file: 'students.csv', type: 'text/csv', text: await exportCsv(space, uid) });
+        }
         if (view === 'roster') return send(response, 200, { students: (await pool.query("SELECT m.id, m.student_id, coalesce(p.display_name,'Student') name FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active' AND m.level1 ORDER BY m.joined_at", [space.id])).rows });
         if (view === 'feedback') return send(response, 200, await feedback(space));
         if (view === 'audit') return send(response, 200, { items: (await pool.query('SELECT actor_id, action, target_id, detail, at FROM mentor_audit_log WHERE space_id=$1 ORDER BY at DESC LIMIT 100', [space.id])).rows });
         if (view === 'reports') return send(response, 200, { items: (await pool.query("SELECT category, severity, status, created_at FROM space_reports WHERE space_id=$1 AND side='student' ORDER BY created_at DESC LIMIT 50", [space.id])).rows });
-        if (view === 'export') {
-          if (!await plans.hasPlan(pool, uid, 'mentor', now())) fail(403, 'Your mentor plan is not active.', 'needs_plan');
-          return send(response, 200, { file: 'students.csv', type: 'text/csv', text: await exportCsv(space, uid) });
-        }
         return send(response, 200, await cohort(space));
       }
       const { error, data } = await readJson(request, 16384);
       if (error || !data || typeof data !== 'object') return send(response, error ?? 400, { error: 'Check the details.' });
       if (data.action === 'submit') {
         const m = await memberOf(uid);
-        if (!m || m.space_status !== 'active' || !m.level1) fail(403, 'You cannot submit right now.');
+        if (!await mayParticipate(uid, m)) fail(403, 'Assignment submissions are unavailable while this space is read-only.');
         const a = await one('SELECT id FROM mentor_assignments WHERE id::text=$1 AND space_id=$2', [String(data.assignment_id), m.space_id]); if (!a) fail(404, 'Assignment not found.');
         const body = clean(data.body, 4000); if (!body) fail(400, 'Write your answer first.');
         await pool.query(`INSERT INTO assignment_submissions(assignment_id,student_id,body) VALUES($1,$2,$3)
@@ -268,14 +275,14 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
       }
       if (['register', 'unregister', 'join_session'].includes(data.action)) {
         const m = await memberOf(uid);
-        if (!m || !m.level1) fail(403, 'Join a mentor space first.');
+        if (!m) fail(403, 'Join a mentor space first.');
+        if (data.action !== 'unregister' && !await mayParticipate(uid, m)) fail(403, 'This space is read-only right now.');
         const s = await one('SELECT * FROM space_sessions WHERE id::text=$1 AND space_id=$2', [String(data.session_id), m.space_id]);
         if (!s) fail(404, 'Session not found.');
         if (data.action === 'unregister') {
           await pool.query('DELETE FROM space_session_guests WHERE session_id=$1 AND student_id=$2', [s.id, uid]);
           return send(response, 200, { ok: true });
         }
-        if (m.space_status !== 'active') fail(403, 'This space is read-only right now.');
         if (data.action === 'register') {
           if (new Date(s.starts_at) < now()) fail(400, 'This session already started.');
           const have = await one('SELECT 1 FROM space_session_guests WHERE session_id=$1 AND student_id=$2', [s.id, uid]);

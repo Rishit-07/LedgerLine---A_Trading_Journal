@@ -1,6 +1,7 @@
 import { communityFeedStore } from './community-feed.js';
 import { clubMediaQuota } from './club-uploads.js';
 import { clubGovernance } from './club-governance.js';
+import { mentorEntitlementExistsSql as mentorPlan, planGraceCutoffSql as cutoff } from './entitlements.js';
 
 const governanceActions = ['rules','role_save','role_delete','role_assign','member_remove','member_ban','member_unban'];
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -26,8 +27,10 @@ export function groupStore(query,kind){
   if(!['club','space'].includes(kind))throw Error('Invalid group type');
   const table=kind+'s',fk=kind+'_id';
   const governance=kind==='club'?clubGovernance(query):null;
-  const entitled = owner => `EXISTS(SELECT 1 FROM mentor_entitlements e JOIN mentor_verifications v USING(user_id)
-    WHERE e.user_id=${owner} AND v.status='approved' AND e.active AND (e.expires_at IS NULL OR e.expires_at>now()))`;
+  const entitled = owner => `(${mentorPlan(owner, cutoff)} AND EXISTS(SELECT 1 FROM mentor_verifications v
+    WHERE v.user_id=${owner} AND v.status='approved'))`;
+  const paid = uid => `(${mentorPlan(uid, cutoff)} OR EXISTS(SELECT 1 FROM report_subscriptions p
+    WHERE p.user_id=${uid} AND p.valid_until>${cutoff}))`;
   async function mentorState(uid){
     const [state]=await query(`SELECT (SELECT status FROM mentor_verifications WHERE user_id=$1) AS verification,
       ${entitled('$1')} AS entitled, EXISTS(SELECT 1 FROM mentor_plan_requests WHERE user_id=$1) AS requested`,[uid]);
@@ -168,7 +171,7 @@ export function groupStore(query,kind){
     const followEnabled=kind==='club'&&(await communityFeedStore(query).ready()).available;
     const clubs = await query(`SELECT ${kind==='space'?`c.topic,c.student_level,c.member_cap,c.cohort_start,c.cohort_end,c.space_rules,
       (SELECT json_build_object('display_name',v.display_name,'topics',v.topics,'bio',v.bio,'verified',true,'photo',(SELECT encode(profile_picture,'base64') FROM user_profile WHERE user_id=v.user_id)) FROM mentor_verifications v WHERE v.user_id=c.owner_id AND v.status='approved') AS mentor_profile,`:''} c.id::text,c.name,c.location,c.description,c.owner_id=$1 AS owner,
-      ${kind==='club'?"CASE WHEN c.visibility='public' THEN 'open' ELSE 'request' END":'c.join_mode'} AS "joinMode",c.visibility, ${kind==='space'?'NOT '+entitled('c.owner_id'):'false'} AS "readOnly", CASE WHEN c.owner_id=$1 THEN c.invite_code END AS code,
+      ${kind==='club'?"CASE WHEN c.visibility='public' THEN 'open' ELSE 'request' END":'c.join_mode'} AS "joinMode",c.visibility, ${kind==='space'?`(c.status<>'active' OR NOT ${entitled('c.owner_id')} OR (c.owner_id<>$1 AND NOT ${paid('$1')}))`:'false'} AS "readOnly", CASE WHEN c.owner_id=$1 THEN c.invite_code END AS code,
       EXISTS(SELECT 1 FROM ${kind}_requests r WHERE r.${fk}=c.id AND r.user_id=$1) AS pending,
       m.stats_opt_in AS "statsOptIn",m.user_id IS NOT NULL AS joined,(SELECT count(*)::int FROM ${kind}_members WHERE ${fk}=c.id) AS members
       ${kind==='club'?`, m.user_id IS NOT NULL AND (
@@ -209,7 +212,7 @@ export function groupStore(query,kind){
     const members=await query(`SELECT cm.${fk}::text AS "groupId",${kind==='club'?'cm.user_id AS uid,published.slug::text AS "portfolioSlug",':''}p.display_name AS name,encode(p.profile_picture,'base64') AS avatar,
       ${followEnabled?'EXISTS(SELECT 1 FROM community_feed_follows f WHERE f.user_id=$1 AND f.author_uid=cm.user_id) AS following,':''}
       cm.joined_at AS "joinedAt",
-      CASE WHEN ${kind==='space'?'cm.stats_opt_in AND c.owner_id=$1':'false'} THEN
+      CASE WHEN ${kind==='space'?`cm.stats_opt_in AND c.owner_id=$1 AND c.status='active' AND ${entitled('c.owner_id')} AND ${paid('cm.user_id')}`:'false'} THEN
         (SELECT round(100.0*count(*) FILTER(WHERE kept)/nullif(count(*),0)) FROM trade_checks WHERE user_id=cm.user_id) END AS adherence,
       c.owner_id=cm.user_id AS host FROM ${kind}_members cm JOIN ${table} c ON c.id=cm.${fk}
       JOIN user_profile p ON p.user_id=cm.user_id
@@ -285,7 +288,7 @@ export function groupStore(query,kind){
         id=(await query(`SELECT id FROM ${table} WHERE invite_code=$1`,[input.code]))[0]?.id;
       }
       requireField(uuid.test(id),'Choose a '+label+'.');
-      const [group]=await query(`SELECT owner_id,join_mode,invite_code,visibility, ${kind==='space'?'member_cap,':''} ${kind==='space'?entitled('owner_id'):'true'} AS writable FROM ${table} WHERE id=$1 FOR UPDATE`,[id]);
+      const [group]=await query(`SELECT owner_id,join_mode,invite_code,visibility, ${kind==='space'?'member_cap,':''} ${kind==='space'?`(status='active' AND ${entitled('owner_id')} AND (owner_id=$2 OR ${paid('$2')}))`:'true'} AS writable FROM ${table} WHERE id=$1 FOR UPDATE`,kind==='space'?[id,uid]:[id]);
       requireField(group,'Group unavailable.',403);
       if(governance&&governanceActions.includes(action)){
         await governance.change(uid,{...input,id},group.owner_id);

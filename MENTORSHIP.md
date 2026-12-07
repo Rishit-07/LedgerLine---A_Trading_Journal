@@ -9,7 +9,7 @@ One page, `/mentorship`, three states (no role, student, mentor). Joining happen
 - Consent levels: Level 1 (process) required; Levels 2 (R results) and 3 (setups) default off, asked again every 90 days. Each change is logged in `mentor_consents`. Turning Level 1 off pauses coaching and hides all data at once.
 - Mentors only get numbers computed by `mentorship-stats.js`, and only up to the level shared. Under 10 closed trades shows "Not enough data". Every view is logged in `mentor_view_audit` and the student can read that log.
 - Role change: 15 days after creating a space (monthly plan) or 2 months (yearly), then a confirm closes the space (30 days read-only, new joins stop, plan cancelled through `cancelMentorPlan`). Verification is kept.
-- Plan lapse: the daily sweep freezes the space read-only and tells members; renewing restores it. Nothing is deleted.
+- Plan lapse: paid actions check the current plan on the server, including billing grace; the daily sweep records the freeze and tells members. After grace or a full refund that ends access, students and mentors keep existing read-only space history. Students can still leave, withdraw sharing, report concerns, and cancel registrations. Renewing restores paid access to the space after the scheduled status update. Nothing is deleted.
 - Old paths are closed: creating or joining a space through the old `/api/spaces` returns "use Mentorship".
 
 ## Not built yet (from prompt 12)

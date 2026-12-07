@@ -54,7 +54,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
       out.checklist = { verified: ver.status === 'approved', plan: hasMentorPlan, space: Boolean(space) };
       out.profile = await readProfile(pool, uid);
       if (space) {
-        out.space = { id: space.id, name: space.name, status: space.status, focus: space.focus, links_paused: space.links_paused, cap: space.member_cap, closing_until: space.closing_until };
+        out.space = { id: space.id, name: space.name, status: space.status === 'active' && (!hasMentorPlan || ver.status !== 'approved') ? 'frozen' : space.status, focus: space.focus, links_paused: space.links_paused, cap: space.member_cap, closing_until: space.closing_until };
         const unlock = me.role_change_unlocks_at ? new Date(me.role_change_unlocks_at) : null;
         out.role_change = unlock && unlock > now() ? { state: 'cooldown', days: Math.ceil((unlock - now()) / 864e5), unlocks_at: unlock } : { state: 'close' };
       } else if (hasMentorPlan) out.role_change = { state: 'cancel_plan' };
@@ -135,6 +135,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     const space = await mySpace(uid);
     if (!space) fail(403, 'Create your space first.', 'no_space');
     if (writable && space.status !== 'active') fail(403, 'Your space is read-only.', 'read_only');
+    if (writable && (await verified(uid)).status !== 'approved') fail(403, 'Get verified first.', 'not_verified');
     if (writable && !await plans.hasPlan(pool, uid, 'mentor', now())) fail(403, 'Your mentor plan is not active.', 'needs_plan');
     return space;
   }
@@ -195,10 +196,17 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     if (l.email_hash && sha(String(claims.email ?? '').toLowerCase()) !== l.email_hash) fail(403, 'This link was made for a different email address.', 'email_lock');
   }
 
+  async function acceptingMentor(db, link) {
+    const mentor = await one(db, 'SELECT status, display_name FROM mentor_verifications WHERE user_id=$1', [link.owner_id]);
+    if (mentor?.status !== 'approved' || !await plans.hasPlan(db, link.owner_id, 'mentor', now()))
+      fail(423, 'This space is not taking new members.', 'closed');
+    return mentor;
+  }
+
   async function preview(uid, claims, token) {
     const l = await resolveLink(pool, token);
     checkLink(l, uid, claims);
-    const mentor = await verified(l.owner_id);
+    const mentor = await acceptingMentor(pool, l);
     const { rows: [c] } = await pool.query("SELECT count(*)::int n FROM space_memberships WHERE space_id=$1 AND status IN ('active','paused')", [l.space_id]);
     const current = await one(pool, "SELECT s.name FROM space_memberships m JOIN spaces s ON s.id=m.space_id WHERE m.student_id=$1 AND m.status IN ('active','paused','waitlist') AND m.space_id<>$2", [uid, l.space_id]);
     return {
@@ -228,6 +236,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
       const mine = await one(db, "SELECT m.* FROM space_memberships m WHERE m.student_id=$1 AND m.status IN ('active','paused','waitlist')", [uid]);
       if (mine?.space_id === l.space_id && l.claimed_by === uid) return { status: mine.status, space: l.space_name };
       checkLink(l, uid, claims);
+      await acceptingMentor(db, l);
       if (mine) {
         const cur = await one(db, 'SELECT name FROM spaces WHERE id=$1', [mine.space_id]);
         if (data.replace !== true) fail(409, `Joining ${l.space_name} will remove you from ${cur.name}.`, 'has_mentor');
@@ -278,7 +287,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
   /* ---------- mentor dashboard ---------- */
   async function dashboard(uid, studentId) {
     const space = await ownerSpace(uid, { writable: false });
-    if (space.status !== 'active' || !await plans.hasPlan(pool, uid, 'mentor', now())) return { frozen: true, space: { id: space.id, name: space.name, status: space.status }, students: [] };
+    if (space.status !== 'active' || (await verified(uid)).status !== 'approved' || !await plans.hasPlan(pool, uid, 'mentor', now())) return { frozen: true, space: { id: space.id, name: space.name, status: space.status === 'active' ? 'frozen' : space.status }, students: [] };
     const { rows: members } = await pool.query(`SELECT m.id, m.student_id, m.status, m.level1, m.level2, m.level3, m.joined_at, m.remove_after, m.via_link_id, l.label link_label,
         coalesce(p.display_name, 'Student') AS name
       FROM space_memberships m LEFT JOIN space_links l ON l.id=m.via_link_id LEFT JOIN user_profile p ON p.user_id=m.student_id
@@ -317,6 +326,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     if (!m) fail(404, 'Student not found.');
     if (data.action === 'let_in') {
       if (m.status !== 'waitlist') fail(409, 'Not on the waitlist.');
+      if (!await plans.hasPlan(pool, m.student_id, 'pro', now())) fail(409, 'This student needs an active Pro plan to join.', 'needs_pro');
       const { rows: [c] } = await pool.query("SELECT count(*)::int n FROM space_memberships WHERE space_id=$1 AND status IN ('active','paused')", [space.id]);
       if (c.n >= space.member_cap) fail(409, 'Your space is full.');
       await pool.query("UPDATE space_memberships SET status='active' WHERE id=$1", [m.id]);
@@ -364,7 +374,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     // Mentor plan lapse freezes the space read-only; renewing restores it. Nothing is deleted.
     const { rows: live } = await pool.query("SELECT id, owner_id, status FROM spaces WHERE status IN ('active','frozen')");
     for (const s of live) {
-      const ok = await plans.hasPlan(pool, s.owner_id, 'mentor', t);
+      const ok = (await verified(s.owner_id)).status === 'approved' && await plans.hasPlan(pool, s.owner_id, 'mentor', t);
       if (!ok && s.status === 'active') {
         await pool.query("UPDATE spaces SET status='frozen', frozen_at=now() WHERE id=$1", [s.id]);
         const { rows } = await pool.query("SELECT student_id FROM space_memberships WHERE space_id=$1 AND status IN ('active','paused')", [s.id]);
