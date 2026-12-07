@@ -7,6 +7,7 @@ export const PERIODS = [1, 3, 12];          // months a customer can prepay
 export const GRACE_DAYS = 3;                // crypto grace after a period ends
 export const INTRO_PERCENT_OFF = 30;
 export const QUOTE_MINUTES = 15;            // the hosted checkout locks the price for this long
+export const INVOICE_PREPARE_MS = 30_000;  // Allow a retried request to recover the same in-flight reservation.
 export const REMIND_DAYS = [7, 1];
 
 /** What buying `months` of `plan` costs, given how many payments the account has already made for that plan.

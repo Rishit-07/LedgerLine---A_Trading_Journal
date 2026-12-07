@@ -1,5 +1,6 @@
 import { sendEmailVerification, signOut } from 'firebase/auth';
 import { mountPage } from './shared.js';
+import { isAppleRelay } from '../auth-input.js';
 
 export function renderEmailVerification(previous, auth, user, { authPath, verificationReturnPath = authPath, sendAutomatically, onVerified }) {
   document.title = 'Verify your email — Ledgerline';
@@ -9,6 +10,7 @@ export function renderEmailVerification(previous, auth, user, { authPath, verifi
         <a href="/">Ledgerline</a>
         <h1 tabindex="-1">Verify your email</h1>
         <p>We’ll send a verification link to <strong data-verification-email></strong>. Open it, then return here to continue.</p>
+        <p data-relay-note hidden>This is an Apple relay address. Look for the link in the inbox Apple forwards to. If it doesn’t arrive, check your Apple account’s forwarding settings or use another account.</p>
         <div class="verification-actions">
           <button type="button" class="btn btn-primary" data-check-verification>I’ve verified my email</button>
           <button type="button" class="btn btn-secondary" data-send-verification>Send verification email</button>
@@ -20,6 +22,7 @@ export function renderEmailVerification(previous, auth, user, { authPath, verifi
   `);
   page.querySelector('h1').focus({ preventScroll: true });
   page.querySelector('[data-verification-email]').textContent = user.email ?? 'your account email';
+  page.querySelector('[data-relay-note]').hidden = !isAppleRelay(user.email);
   const send = page.querySelector('[data-send-verification]');
   const check = page.querySelector('[data-check-verification]');
   const switchAccount = page.querySelector('[data-switch-account]');

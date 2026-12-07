@@ -2,7 +2,7 @@ import { paginate } from './pagination.js';
 import { sequenceState, validSequence } from './sequence.js';
 import { select, node, stat, metric, rate, button, message, submit, formatDate, number } from './workspace-ui.js';
 
-/* Sequence follows the supplied Masenilo source. Settings and outcomes stay on this device.
+/* Sequence follows the supplied Masaniello source. Settings and outcomes stay on this device.
    The new storage version keeps older Kelly-based histories separate from matrix-based runs. */
 function bindTradePlan(host){
   const KEY='ledgerline:sequence:v2';
@@ -29,6 +29,7 @@ function bindTradePlan(host){
     plan=next;run={history:[]};note.textContent='';keep();paint();});
   const cell=(label,value,cls)=>{const c=node('div','','n-in sz-cell'+(cls?' '+cls:''));c.append(node('span',label),node('b',value));return c;};
   function paint(){
+    const priorControl=board.contains(document.activeElement)?document.activeElement?.dataset.sequenceAction:null;
     board.replaceChildren();
     if(!run){board.append(node('h2','Your sequence'),node('p','Enter your numbers and press Calculate. Record Take profit or Stop loss after each trade to update the next risk amount.','ws-note'));return;}
     const state=sequenceState(plan,run.history);
@@ -39,21 +40,29 @@ function bindTradePlan(host){
     const bar=node('div','','n-in sz-plan-bar');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(plan.trades));bar.setAttribute('aria-valuenow',String(played));bar.setAttribute('aria-label','Trades played');const fill=document.createElement('i');fill.style.width=(played/plan.trades*100)+'%';bar.append(fill);
     const grid=node('div','','sz-plan-grid');grid.append(cell('Initial Balance',money.format(state.start)),cell('Next risk',money.format(risk)),cell('Current Balance',money.format(cash)));
     const profit=node('div','','sz-plan-profit');
+    profit.setAttribute('role','status');
     profit.append(node('span','Estimated profit'),node('b',(estimatedProfit<0?'-':'')+'$'+money.format(Math.abs(estimatedProfit))));
     const target=node('div','','n-in sz-plan-tp');target.append(node('span','Take profit (TP)'),node('b',money.format(tp)));
     const acts=node('div','','sz-plan-actions');
-    const win=button('Take profit (T/P)',()=>{run.history.push('W');keep();paint();});win.classList.replace('btn-secondary','btn-primary');
-    const loss=button('Stop loss (S/L)',()=>{run.history.push('L');keep();paint();});loss.classList.add('is-loss');
+    const win=button('Take profit (TP)',()=>{run.history.push('W');keep();paint();});win.classList.replace('btn-secondary','btn-primary');
+    const loss=button('Stop loss (SL)',()=>{run.history.push('L');keep();paint();});loss.classList.add('is-loss');
+    win.dataset.sequenceAction='tp';loss.dataset.sequenceAction='sl';
     win.disabled=loss.disabled=risk<=0;
     const undo=button('Undo last',()=>{run.history.pop();keep();paint();});undo.disabled=!run.history.length;
+    undo.dataset.sequenceAction='undo';
     acts.append(win,loss,undo);
-    board.append(node('h2','Sequence'),top,bar,grid,profit,target,acts);
-    board.append(node('p','Masenilo matrix for '+plan.wins+' wins in '+plan.trades+' trades at '+fieldValue('reward')+' times the risk per win.','ws-note'));
+    const heading=node('h2','Sequence');heading.tabIndex=-1;
+    board.append(heading,top,bar,grid,profit,target,acts);
+    board.append(node('p','Masaniello matrix for '+plan.wins+' wins in '+plan.trades+' trades at '+fieldValue('reward')+' times the risk per win.','ws-note'));
     if (plan.trades-played===plan.wins-wins) board.append(node('p','Every remaining trade must win. The source risks all remaining cash at this stage.','ws-note'));
     board.append(node('p','Sequence '+(state.completed+1)+' active.','ws-note'));
     if(state.last)board.append(node('p','Last sequence '+(state.last.reached?'reached its win target':'ended below its win target')+' with '+state.last.won+' wins in '+state.last.played+' trades. Final cash '+money.format(state.last.cash)+'. '+(plan.compounding&&state.last.cash>0?'The next sequence uses that balance.':'The next sequence uses the initial balance.'),'ws-note'));
     board.append(node('p','The estimate assumes the required wins are reached using each calculated stake. Cash and risk use the same unit as your initial input.','ws-note'));
     board.append(node('p','Kept on this device only. A planning aid that uses your own numbers, not a prediction.','ws-note'));
+    if(priorControl){
+      const preferred=[win,loss,undo].find(control=>control.dataset.sequenceAction===priorControl&&!control.disabled);
+      (preferred??[undo,win].find(control=>!control.disabled)??heading).focus({preventScroll:true});
+    }
   }
   paint();
 }

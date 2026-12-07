@@ -41,7 +41,11 @@ export async function importMetaTraderReports(files, offsetMinutes, submit, onSt
       outcomes.push({ file, result });
     } catch (error) {
       const detail = error?.message?.trim();
-      const message = error?.name === 'TimeoutError'
+      const message = error?.reason === 'offline'
+        ? error.attemptedWrite
+          ? 'Connection lost before import could be confirmed. Reconnect and retry this report; saved trades won’t be imported twice.'
+          : 'You’re offline. Reconnect and retry this report.'
+        : error?.name === 'TimeoutError'
         ? 'The server took too long to respond. Retry this report; saved trades won’t be imported twice.'
         : detail && detail.length <= 180 && !/[<>\r\n]/.test(detail) ? detail : 'Could not import this report. Try again.';
       outcomes.push({ file, error: message });
@@ -63,7 +67,10 @@ export async function reviewMetaTraderReports(files, request, current = () => tr
       results.push({ file, check, time });
     } catch (error) {
       const detail = error?.message?.trim();
-      results.push({ file, error: detail && detail.length <= 180 && !/[<>\r\n]/.test(detail) ? detail : 'Could not check this report. Try selecting it again.' });
+      const recoverable = error?.reason === 'offline' || error?.name === 'TimeoutError' || error instanceof TypeError || error?.status >= 500;
+      results.push({ file, recoverable, error: error?.reason === 'offline'
+        ? 'You’re offline. This report stays selected. Reconnect and check it again.'
+        : detail && detail.length <= 180 && !/[<>\r\n]/.test(detail) ? detail : 'Could not check this report. Try again.' });
     }
   }
   return results;

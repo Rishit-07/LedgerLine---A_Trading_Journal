@@ -1,5 +1,5 @@
 import {aiPanel} from './ai-panel.js';
-import {fileCard,fileAction,startedDownload} from '../components/file-actions.js';
+import {fileCard,fileAction,startedDownload,downloadFile} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
 import { node, select, button, stat, metric, message, number, formatDate, signedR, tradeResultLabel, rate, markets, fillTradeOptions, submit, closedSummary, drawLine } from './workspace-ui.js';
 import { readTradeCsv } from './trade-csv.js';
@@ -51,10 +51,10 @@ export const history = {
       <button class="btn btn-secondary" type="button" data-history-result="open">Open</button></div>
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
-  <section class="n-out ws-card"><div class="ws-section-head"><h2>All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
+  <section class="n-out ws-card" id="export" tabindex="-1" aria-labelledby="history-trades-title"><div class="ws-section-head"><h2 id="history-trades-title">All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
     <p class="dash-muted">R measures the original risk. Cash comes from recorded broker amounts or a net amount entered by you. Verified copies are not counted or exported here. Open a trade to see its source, prices, volume and charges.</p>
-    <p class="ws-empty" data-trade-empty role="status"></p>
-    <div class="ws-table-wrap"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
+    <p class="ws-empty" data-trade-empty role="status"></p><p data-export-status role="status"></p>
+    <div class="ws-table-wrap" role="region" aria-label="Trade history table" tabindex="0"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
     <details data-preserved-copies hidden><summary>Preserved copies</summary><p>These original records and notes stay available but are not counted in totals.</p>
       <div data-preserved-list></div></details>
@@ -72,6 +72,7 @@ export const history = {
     const body = select(page,'tbody');
     const empty = select(page,'[data-trade-empty]');
     const table = select(page,'[data-trade-table]');
+    const tableRegion = table.closest('.ws-table-wrap');
     const chart = select(page,'[data-history-chart]');
     const curveEmpty = select(page,'[data-curve-empty]');
     const pager = select(page,'[data-history-pager]');
@@ -82,6 +83,8 @@ export const history = {
     const selectedMarkets = data.account.markets;
     if (selectedMarkets.length > 1) market.add(new Option('My markets','preferred'));
     const requested = new URLSearchParams(location.search).get('tradeId');
+    const exportShortcut=location.hash==='#export';
+    if (exportShortcut || (requested && data.trades.some((trade)=>trade.id===requested))) market.value='';
     let current = [], position = 0, resultFilter = 'all', selected, selectedId=requested, preservedSelection;
     const copies = select(page,'[data-preserved-copies]');
     copies.hidden = !data.preservedCopies;
@@ -180,7 +183,7 @@ export const history = {
         (!term || (trade.symbol+' '+(trade.setup??'')).toLowerCase().includes(term)) &&
         ({ all:true,wins:trade.result>0,losses:trade.result<0,open:!trade.closedAt })[resultFilter]);
       filters.forEach((item)=>item.setAttribute('aria-pressed',String(item.dataset.historyResult===resultFilter)));
-      table.hidden = !current.length;
+      table.hidden = tableRegion.hidden = !current.length;
       empty.textContent = !data.trades.length ? 'No trades logged yet. Log a trade or import a CSV to get started.'
         : !current.length ? 'No trades match these filters. Try changing the market, result, or search.'
         : data.hasOlder ? 'Showing matches from your latest 500 trades.' : '';
@@ -291,9 +294,12 @@ export const history = {
             cash?(t.manualCash?'Manual net':cash.complete?'After recorded broker charges':'Before broker charges'):null];
         })]
         .map((row)=>row.map(escape).join(',')).join('\r\n');
-      const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-      const link=node('a'); link.href=url; link.download='ledgerline-trade-history.csv'; link.click(); startedDownload(exportButton);
-      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      const status=select(page,'[data-export-status]');
+      try{
+        downloadFile('ledgerline-trade-history.csv', new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+        startedDownload(exportButton);
+        status.textContent='Download requested. Check your browser’s downloads.';
+      }catch{status.textContent='Could not start the download. Try exporting again.';}
     });
     paint();
     if(requested && /^[1-9][0-9]{0,17}$/.test(requested) && !data.trades.some(t=>t.id===requested)) {
@@ -301,7 +307,14 @@ export const history = {
         if(trade && page.isConnected) { preservedSelection=trade;review(trade); }
       }).catch(()=>{});
     }
-    if(location.hash==='#export') exportButton.click();
+    if(exportShortcut){
+      const section=select(page,'#export');
+      requestAnimationFrame(()=>{
+        if(!section.isConnected||location.hash!=='#export')return;
+        (exportButton.disabled?section:exportButton).focus({preventScroll:true});
+        section.scrollIntoView({block:'start'});
+      });
+    }
   }
 };
 

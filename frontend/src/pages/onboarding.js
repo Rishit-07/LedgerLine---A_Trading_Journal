@@ -8,11 +8,9 @@ import { animatePageExit } from './navigation.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './onboarding.css';
 
-const limits = [
-  ['risk', 'Risk per trade', [0.25, 0.5, 1, 1.5, 2], '%'],
-  ['loss', 'Daily loss limit', [1, 2, 3, 4], 'R'],
-  ['trades', 'Max trades per day', [2, 3, 5, 8, 10], ''],
-];
+import {
+  clearOnboardingDraft, loadOnboardingDraft, onboardingLimits as limits, onboardingState, saveOnboardingDraft,
+} from './onboarding-state.js';
 
 export function renderOnboarding(landing, { initial, user, auth, email, save, signOut, destination = '/dashboard' }) {
   document.title = 'Set up Ledgerline';
@@ -22,16 +20,25 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
   const progress = page.querySelector('.onboarding-progress');
   const back = form.querySelector('[data-onboarding-back]');
   const next = form.querySelector('[data-onboarding-next]');
+  const later = form.querySelector('[data-onboarding-later]');
   const status = form.querySelector('[data-onboarding-status]');
-  const { signOutButton } = bindAccountMenu(page,{name:initial.displayName||user.displayName,email,photoUrl:user.photoURL,
+  const setup = onboardingState(initial, Boolean(user.phoneNumber));
+  // Accessing Web Storage itself may throw in privacy modes.
+  let storage;
+  try { storage = window.localStorage; } catch { /* Continue with server checkpoints. */ }
+  const draft = loadOnboardingDraft(storage, user.uid, setup);
+  const { signOutButton } = bindAccountMenu(page,{name:setup.displayName||user.displayName,email,photoUrl:user.photoURL,
     signOut,status,destination:'/auth',compact:true});
   const markets = [...form.querySelectorAll('[data-market]')];
-  const selected = new Set(initial.markets ?? []);
-  const values = { risk: initial.risk ?? 1, loss: initial.loss ?? 2, trades: initial.trades ?? 3 };
-  const hardRules = new Set(initial.hardRules ?? []);
-  let step = initial.requirePhoneOtp && !user.phoneNumber ? 1 : initial.step;
+  const selected = new Set(draft.markets ?? setup.markets);
+  const values = { ...(draft.values ?? setup.values) };
+  const hardRules = new Set(draft.hardRules ?? setup.hardRules);
+  let step = setup.step;
   let saving = false;
-  form.elements.displayName.value = initial.displayName ?? '';
+  const rememberDraft = () => saveOnboardingDraft(storage, user.uid, step, {
+    markets: [...selected], values, hardRules: [...hardRules],
+  }, setup);
+  form.elements.displayName.value = setup.displayName;
   form.elements.email.value = email ?? '';
 
   const phone = form.elements.phone;
@@ -50,9 +57,9 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
     form.querySelector('[data-phone-notice]').hidden = true;
     phoneStatus.textContent = 'Phone number verified.';
   }
-  dial.set(initial.contactPhone || '');
-  send.hidden = !initial.requirePhoneOtp;
-  if (initial.requirePhoneOtp) {
+  dial.set(setup.contactPhone);
+  send.hidden = !setup.requirePhoneOtp;
+  if (setup.requirePhoneOtp) {
     form.querySelector('[data-phone-notice]').textContent = 'Google processes the number for abuse prevention. SMS rates may apply.';
   }
   refreshPhone();
@@ -62,7 +69,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
     send.textContent = 'Send verification code';
   });
   send.addEventListener('click', async () => {
-    if (!initial.requirePhoneOtp || busy || user.phoneNumber) return;
+    if (!setup.requirePhoneOtp || busy || user.phoneNumber) return;
     const number = dial.full();
     if (!/^\+[1-9]\d{6,14}$/.test(number)) {
       phoneStatus.textContent = 'Enter the full phone number, starting with + and your country code.';
@@ -118,6 +125,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
       if (selected.has(key)) selected.delete(key);
       else selected.add(key);
       button.setAttribute('aria-pressed', String(selected.has(key)));
+      rememberDraft();
       status.textContent = '';
     });
   });
@@ -141,7 +149,11 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
       for (const button of [decrease, increase]) button.setAttribute('aria-describedby', tip.id);
     }
     hard.checked = hardRules.has(key);
-    hard.addEventListener('change', () => hard.checked ? hardRules.add(key) : hardRules.delete(key));
+    hard.addEventListener('change', () => {
+      if (hard.checked) hardRules.add(key);
+      else hardRules.delete(key);
+      rememberDraft();
+    });
     function update() {
       const index = choices.indexOf(values[key]);
       rule.querySelector('output').value = values[key] + unit;
@@ -152,6 +164,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
     for (const [button, offset] of [[decrease, -1], [increase, 1]]) {
       button.addEventListener('click', () => {
         values[key] = choices[choices.indexOf(values[key]) + offset];
+        rememberDraft();
         update();
       });
     }
@@ -205,6 +218,10 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
     step--;
     showStep(true);
   });
+  later.addEventListener('click', () => {
+    if (saving) return;
+    location.assign('/');
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (saving) return;
@@ -220,7 +237,7 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
       phone.focus();
       return;
     }
-    if (initial.requirePhoneOtp && !user.phoneNumber) {
+    if (setup.requirePhoneOtp && !user.phoneNumber) {
       status.textContent = 'Verify your phone number to continue.';
       (codeHost.querySelector('input') || phone).focus();
       return;
@@ -233,11 +250,13 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
       : step === 3 ? { ...values, hardRules: [...hardRules] } : {};
     const panel = panels[step - 1];
     panel.inert = signOutButton.disabled = true;
-    saving = next.disabled = back.disabled = true;
+    saving = next.disabled = back.disabled = later.disabled = true;
     next.setAttribute('aria-busy', 'true');
     try {
       status.textContent = 'Saving your answers…';
       const profile = await save({ ...data, step });
+      if (!profile || step === 4 && !profile.completedAt) throw new Error('Could not finish setup. Try again.');
+      clearOnboardingDraft(storage, user.uid, step);
       if (profile.completedAt) {
         status.textContent = 'Setup complete. Opening Dashboard…';
         page.inert = true;
@@ -247,12 +266,13 @@ export function renderOnboarding(landing, { initial, user, auth, email, save, si
         return;
       }
       step++;
+      setup.step = Math.max(setup.step, step);
       showStep(true);
     } catch (error) {
       status.textContent = error.message || 'Could not save your answers. Try again.';
     } finally {
       next.removeAttribute('aria-busy');
-      saving = next.disabled = back.disabled = false;
+      saving = next.disabled = back.disabled = later.disabled = false;
       panel.inert = signOutButton.disabled = false;
     }
   });

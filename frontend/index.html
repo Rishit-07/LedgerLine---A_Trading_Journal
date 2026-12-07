@@ -8,8 +8,7 @@
       content="Ledgerline is a trading journal that scores your process. Plan, log and review each trade against your own rules."
     />
     <title>Ledgerline — Trading Journal &amp; Process Score</title>
-    <meta name="theme-color" content="#f3f2ec" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#23252b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f7fa" data-light-color="#f6f7fa" data-dark-color="#121722" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ledgerline" />
     <meta property="og:title" content="Ledgerline — Trading Journal &amp; Process Score" />
@@ -19,8 +18,6 @@
     <script type="speculationrules">{"prefetch":[{"where":{"href_matches":["/auth","/about","/support"]},"eagerness":"moderate"}]}</script>
     <link rel="icon" type="image/svg+xml" href="/ledgerline-icon.svg" />
     <style>
-      html[data-page-loading] { background: #f3f2ec; color: #1f1f1c; }
-      html.dark[data-page-loading] { background: #23252b; color: #eceef4; }
       html[data-page-loading] body > .n-root,
       html:not([data-page-loading]) #startup-status,
       html[data-page-loading][data-startup-failed] #route-skeleton { display: none; }
@@ -40,6 +37,8 @@
       try {
         var savedTheme = localStorage.getItem('ledgerline-theme') || 'light';
         document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+        var themeColor = document.querySelector('meta[name="theme-color"]');
+        if (savedTheme === 'dark' && themeColor) themeColor.content = themeColor.dataset.darkColor;
       } catch {}
       function showStartupRecovery() {
         var root = document.documentElement;

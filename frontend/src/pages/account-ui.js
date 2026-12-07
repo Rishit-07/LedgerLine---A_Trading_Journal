@@ -1,3 +1,4 @@
+import { profileInitials } from './profile-name.js';
 import { node } from './workspace-ui.js';
 
 const icons = {
@@ -31,7 +32,7 @@ export function accountAction({ title, detail, icon, href, attrs = '', danger = 
 }
 
 export function accountInitials(name) {
-  return String(name ?? '').trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase() || 'L';
+  return profileInitials(name);
 }
 
 export function accountAvatarMarkup(extra = '') {

@@ -1,3 +1,4 @@
+import { downloadFile } from '../components/file-actions.js';
 import { setTourReplay, tourReplayEnabled } from '../tour-replay.js';
 import { bindClubPresenceSetting } from '../features/clubs/presence.js';
 import { togglePageTheme } from './shared.js';
@@ -267,11 +268,12 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
   bindAccountDevices(page,request);
   const dataStatus=page.querySelector('[data-data-status]');
   page.querySelector('[data-export-data]').onclick=async event=>{
-    const button=event.currentTarget;button.setAttribute('aria-disabled','true');button.classList.add('is-loading');dataStatus.textContent='';
+    const button=event.currentTarget;if(button.getAttribute('aria-disabled')==='true')return;
+    button.setAttribute('aria-disabled','true');button.classList.add('is-loading');dataStatus.textContent='';
     try{
       const data=await request('/api/account/export','GET');
-      const link=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),download:'ledgerline-export.json'});
-      link.click();URL.revokeObjectURL(link.href);dataStatus.textContent='Your data was downloaded.';
+      downloadFile('ledgerline-export.json',new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+      dataStatus.textContent='Download requested. Check your browser’s downloads.';
     }catch(error){dataStatus.textContent=error.message;}
     finally{button.removeAttribute('aria-disabled');button.classList.remove('is-loading');}
   };
@@ -321,7 +323,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
   const avatarPreview=editor.querySelector('[data-account-preview-image]');
   const identityPhoto=page.querySelector('.account-settings-identity [data-account-photo]');
   let currentPhoto=typeof photoUrl==='string'&&/^(https:\/\/|data:image\/jpeg;base64,)/i.test(photoUrl) ? photoUrl : '';
-  let previewUrl='';
+  let previewUrl='', selectedAvatar;
   function paintPhoto(image,url) {
     image.hidden=true;
     if(!url){image.removeAttribute('src');return;}
@@ -341,6 +343,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
   }
   const avatarUpload=createFileUpload({input:avatarInput,label:'Profile picture',accept:'image/jpeg,image/png,image/webp',maxSize:12*1024*1024,maxFiles:1,onFilesChange:files=>{
     clearPreviewPhoto();
+    selectedAvatar=files[0];
     if(files[0]) { previewUrl=URL.createObjectURL(files[0]);showPhoto(previewUrl); }
   }});
   editor.addEventListener('close',clearPreviewPhoto);
@@ -350,8 +353,13 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
   avatarLabel.remove();
   const avatarStatus=avatarForm.querySelector('[data-avatar-save-status]');
   async function saveAvatar(remove){
-    const file=avatarForm.elements.picture.files[0];
+    const file=selectedAvatar;
     if(!remove&&!file){avatarStatus.textContent='Choose a picture first.';return;}
+    if(navigator.onLine === false) {
+      avatarStatus.textContent=remove?'You’re offline. Reconnect and try removing the picture again.':'You’re offline. Your picture is still selected. Reconnect and press Save picture again.';
+      return;
+    }
+    avatarStatus.textContent=remove?'Removing picture…':'Saving picture…';
     const controls=[...avatarForm.querySelectorAll('button,input')];
     controls.forEach(control=>control.disabled=true);
     try{
@@ -360,7 +368,11 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
       for(const photo of page.querySelectorAll('[data-account-photo]:not([data-account-preview-image])'))paintPhoto(photo,currentPhoto);
       avatarUpload.clear();
       avatarStatus.textContent=remove?'Profile picture removed.':'Profile picture saved.';
-    }catch(error){avatarStatus.textContent=error.message;}
+    }catch(error){
+      avatarStatus.textContent=!remove && (error?.reason==='offline' || error instanceof TypeError || error?.name==='TimeoutError')
+        ? 'LedgerLine couldn’t confirm the upload. Your picture is still selected. Reconnect and press Save picture again.'
+        : error.message || 'Could not save the profile picture.';
+    }
     finally{controls.forEach(control=>control.disabled=false);}
   }
   avatarForm.onsubmit=event=>{event.preventDefault();void saveAvatar(false);};

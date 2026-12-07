@@ -6,6 +6,7 @@ import {playBillingIntro} from '../../components/billing-ready.js';
 import {planReadyScreen} from './plan-ready.js';
 import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
 import {billingReturnDestination,billingSuccessPath,subscriptionTerm} from './route.js';
+import {checkoutPointer, recoverCheckout, checkoutSheetHistory, checkoutPolling} from './recovery.js';
 import './page.css';
 
 const labels={free:'Free',pro:'Pro',mentor:'Mentor'};
@@ -31,9 +32,11 @@ export const billing={
   announcePlan(data.current);
   const params=new URLSearchParams(location.search);
   const destination=billingReturnDestination(params.get('from'));
-  const orderKey='ledgerline.billing.'+uid;
-  let plan=params.get('plan')==='mentor'?'mentor':'pro',term=subscriptionTerm(params),months=term==='yearly'?12:1,busy=false,activeOrder=null,pollTimer;
-  if(!morph&&!sessionStorage.getItem(orderKey)){const board=el('period').closest('.bill-board');board.hidden=true;await playBillingIntro();board.hidden=false;}
+  const pointer=checkoutPointer(()=>sessionStorage,'ledgerline.billing.'+uid);
+  const sheet=checkoutSheetHistory(history,()=>location.href,uid);
+  const saved=recoverCheckout(pointer.read(),data.pendingCheckout,destination);
+  let plan=params.get('plan')==='mentor'?'mentor':'pro',term=subscriptionTerm(params),months=term==='yearly'?12:1,busy=false,activeOrder=null,cancelling=false,orderDestination=destination;
+  if(!morph&&!saved&&!sheet.isOpen()){const board=el('period').closest('.bill-board');board.hidden=true;await playBillingIntro();board.hidden=false;}
   const toolbar=page.querySelector('.dash-actions');if(toolbar){const notifications=node('a','Notifications','btn btn-secondary');notifications.href='/settings#notifications';toolbar.insertBefore(notifications,toolbar.lastElementChild);}
   const payment=page.querySelector('.bill-payment');
   bindMobileSheetDismiss(payment.querySelector('.bill-payment-grip'), {
@@ -67,9 +70,23 @@ export const billing={
   let latestNote = '';
   const note=text=>{latestNote=text;const target=payment.open?el('payment-message'):el('notice');if(target.textContent!==text)target.textContent=text;};
   const canCheckout=()=>data.ready&&plan!=='free'&&(plan!=='mentor'||data.verified);
-  function openPayment(){if(payment.open||(!busy&&!canCheckout()))return;el('notice').textContent='';payment.showModal();if(busy)note(latestNote);}
+  function openPayment(record=true){
+    if(payment.open||(!busy&&!canCheckout()))return;
+    if(record)sheet.open();
+    el('notice').textContent='';payment.showModal();if(busy)note(latestNote);
+  }
   payment.querySelector('[data-close-payment]').onclick=()=>payment.close();
-  payment.addEventListener('close',()=>{if(busy)note(latestNote);el('actions').querySelector('.bill-start')?.focus({preventScroll:true});});
+  payment.addEventListener('close',()=>{
+    if(payment.open || signal?.aborted || !page.isConnected)return;
+    sheet.close();
+    if(busy)note(latestNote);
+    el('actions').querySelector('.bill-start')?.focus({preventScroll:true});
+  });
+  window.addEventListener('popstate',()=>{
+    if(location.pathname!=='/subscriptions'||signal?.aborted||!page.isConnected)return;
+    if(sheet.sync())openPayment(false);
+    else if(payment.open)payment.close();
+  },{signal});
   function choices(container,options,value,change){
    container.replaceChildren(...options.map(([key,label])=>{const b=button(label,()=>{const restore=document.activeElement===b;change(key);if(restore)Array.from(container.querySelectorAll('button')).find(next=>next.textContent===label)?.focus({preventScroll:true});});b.setAttribute('aria-pressed',String(key===value));return b;}));
   }
@@ -105,7 +122,7 @@ export const billing={
    confirm.classList.replace('btn-secondary','btn-primary');confirm.classList.add('subscription-cta');confirm.disabled=busy||!canCheckout();
    el('confirm-payment').replaceChildren(...(busy?[]:[confirm]));
    const actions=el('actions');
-   const start=button(busy?'View payment':labels[plan]===labels[data.current]?'Extend '+labels[plan]:'Start '+labels[plan],openPayment);
+   const start=button(busy?'View payment':labels[plan]===labels[data.current]?'Extend '+labels[plan]:'Start '+labels[plan],()=>openPayment());
    start.classList.replace('btn-secondary','btn-primary');start.classList.add('bill-start','subscription-cta');start.disabled=!busy&&!canCheckout();
    const availability=el('availability');
    availability.hidden=!start.disabled;
@@ -128,22 +145,50 @@ export const billing={
    busy=true;paint();note('Preparing your payment link…');
    try{
     const order=await request('/api/billing/checkout','POST',{plan,months});activeOrder=order.id;
-    sessionStorage.setItem(orderKey,JSON.stringify({id:order.id,destination}));
+    orderDestination=destination;pointer.save({id:order.id,destination});
     if(signal?.aborted)return;
-    const link=showPaymentLink(order.url,'Open secure payment');
-    note('Opens NOWPayments in a new tab. Return here to check your payment status.');
-    if(payment.open&&transferFocus)link.focus();
-    poll();
-   }catch(e){busy=false;paint();note(e.message);if(payment.open&&transferFocus)el('confirm-payment').querySelector('button')?.focus();}
+    if(order.url){
+      const link=showPaymentLink(order.url,'Open secure payment');
+      note('Opens NOWPayments in a new tab. Return here to check your payment status.');
+      if(payment.open&&transferFocus)link.focus();
+    }else note('Your existing payment link is still being prepared…');
+    void polling.resume();
+   }catch(e){if(signal?.aborted)return;busy=false;paint();note(e.message);if(payment.open&&transferFocus)el('confirm-payment').querySelector('button')?.focus();}
   }
   const payActions=()=>paymentStatus.querySelector('[data-bill=pay-actions]');
-  function cancelButton(){return button('Cancel payment',async()=>{const id=activeOrder;if(!id)return;try{await request('/api/billing/cancel','POST',{id});reset();note('Payment cancelled. You can start again any time.');}catch(e){note(e.message);}});}
-  function reset(){clearTimeout(pollTimer);activeOrder=null;payActions()?.replaceChildren();el('payment-message').textContent='';sessionStorage.removeItem(orderKey);busy=false;paint();}
+  function cancelButton(){
+    const cancel=button('Cancel payment',async()=>{
+      const id=activeOrder;if(!id||cancelling)return;
+      cancelling=true;cancel.disabled=true;
+      try{
+        await request('/api/billing/cancel','POST',{id});
+        if(id===activeOrder&&!signal?.aborted){reset();note('Payment cancelled. You can start again any time.');}
+      }catch(e){if(id===activeOrder&&!signal?.aborted)note(e.message);}
+      finally{cancelling=false;cancel.disabled=false;}
+    });
+    return cancel;
+  }
+  function reset(){polling.pause();activeOrder=null;payActions()?.replaceChildren();el('payment-message').textContent='';pointer.clear();busy=false;paint();}
   async function poll(){
    const id=activeOrder;if(!id||!page.isConnected)return;
    try{
     const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder||signal?.aborted)return;
-    if(state.confirmed){const saved=JSON.parse(sessionStorage.getItem(orderKey)||'{}');reset();payment.close();const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current));showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{const fresh=await overview;const go=()=>location.assign(billingSuccessPath(saved.destination));const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);});return;}
+    if(state.confirmed){
+      const next=billingSuccessPath(orderDestination);
+      reset();
+      // Keep this history entry while showing the post-payment confirmation.
+      sheet.clear();
+      if(payment.open)payment.close();
+      const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current));
+      showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{
+        const fresh=await overview;const go=()=>location.assign(next);
+        const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);
+        planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);
+      });return;
+    }
+    if(Object.hasOwn(labels,state.plan)&&[1,3,12].includes(Number(state.months))&&(plan!==state.plan||months!==Number(state.months))){
+     plan=state.plan;months=Number(state.months);term=months===12?'yearly':'monthly';paint();
+    }
     if(state.payment_state==='waiting'&&!payActions().children.length&&state.hosted_url){
      showPaymentLink(state.hosted_url,'Resume secure payment');
      note('Payment not completed. Open NOWPayments in a new tab to continue.');
@@ -157,8 +202,25 @@ export const billing={
      note(updates[state.payment_state]);
      if(restore&&payment.open)payment.querySelector('[data-close-payment]').focus();
     }
-   }catch(e){note('Couldn’t check the payment status. Retrying automatically…');}
-   if(!signal?.aborted)pollTimer=setTimeout(poll,3500);
+   }catch(e){
+     if(id!==activeOrder||signal?.aborted)return;
+     if(e.status===404){
+       reset();
+       const pending=recoverCheckout(null,data.pendingCheckout,destination);
+       if(pending&&pending.id!==id){restore(pending);return;}
+       note('That payment link is no longer available. You can start again.');return;
+     }
+     note('Couldn’t check the payment status. Retrying automatically…');
+   }
+  }
+  const polling=checkoutPolling(poll,{eligible:()=>Boolean(activeOrder)&&page.isConnected&&!signal?.aborted&&!document.hidden&&navigator.onLine!==false});
+  function restore(order){
+    busy=true;activeOrder=order.id;orderDestination=order.destination??destination;pointer.save(order);
+    if(Object.hasOwn(labels,order.plan)&&[1,3,12].includes(Number(order.months))){
+      plan=order.plan;months=Number(order.months);term=months===12?'yearly':'monthly';
+    }
+    paint();if(sheet.isOpen())openPayment(false);
+    note('Checking your existing payment. You don’t need to pay again.');void polling.resume();
   }
   const table=node('table');table.innerHTML='<thead><tr><th>Feature</th><th>Free</th><th>Pro</th><th>Mentor</th></tr></thead>';
   const rows=limitRows(data.limits);
@@ -178,7 +240,7 @@ export const billing={
   paginate(invoiceList,'Payments',5);
   if(!data.payments.length)el('invoices').append(node('p','Your first receipt appears here after payment.'));
   const ended=data.orders.find(o=>Date.parse(o.paid_until)<Date.now());if(ended)note('Your '+labels[ended.plan]+' period ended. Extend within 3 days to keep access.');
-  paint();const saved=JSON.parse(sessionStorage.getItem(orderKey)||'null');if(saved){busy=true;activeOrder=saved.id;paint();openPayment();note('Checking payment status…');poll();}
+  if(saved)restore(saved);else {paint();if(sheet.isOpen())openPayment(false);}
   let checking = false;
   async function refreshPlan() {
     if (checking || document.hidden || busy || payment.open || !page.isConnected) return;
@@ -192,9 +254,12 @@ export const billing={
     } catch { /* A later visit to the tab retries. */ }
     finally { checking = false; }
   }
-  document.addEventListener('visibilitychange', refreshPlan, {signal});
-  window.addEventListener('pageshow', event => { if (event.persisted) refreshPlan(); },{signal});
-  window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);},{once:true,signal});
-  signal?.addEventListener('abort',()=>clearTimeout(pollTimer),{once:true});
+  const returned=()=>{if(activeOrder)void polling.resume();else void refreshPlan();};
+  document.addEventListener('visibilitychange',()=>document.hidden?polling.pause():returned(),{signal});
+  window.addEventListener('pageshow',event=>{if(event.persisted)returned();},{signal});
+  window.addEventListener('online',returned,{signal});
+  window.addEventListener('offline',polling.pause,{signal});
+  window.addEventListener('pagehide',polling.pause,{signal});
+  signal?.addEventListener('abort',polling.pause,{once:true});
  }
 };

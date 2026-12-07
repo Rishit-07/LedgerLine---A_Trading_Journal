@@ -5,6 +5,7 @@ import { mountPage } from './shared.js';
 import { bindWorkspaceSearch } from './workspace-search.js';
 import { bindAccountMenu } from './account-menu.js';
 import { bindMobileSheetDismiss } from './mobile-sheet.js';
+import { resolveNavLayout } from './workspace-nav-layout.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
 import './workspace.css';
@@ -126,10 +127,12 @@ export function bindWorkspaceMenu(page, signal) {
   const parts = [...sidebar.children].filter((el) => el !== header);
   /* Closed, the drawer (or the pill's card) must not be reachable with the keyboard. */
   const dock = matchMedia(DOCK_QUERY);
+  const isDocked = () => DOCKED_SIDEBAR && dock.matches;
   const sync = (open) => {
-    if (DOCKED_SIDEBAR && dock.matches) {
+    if (isDocked()) {
       for (const el of parts) el.inert = false;
       sidebar.inert = false; header.inert = false;
+      for (const b of [menu, trigger]) b.setAttribute('aria-expanded', 'false');
       return;
     }
     const hidden = !open;
@@ -150,8 +153,24 @@ export function bindWorkspaceMenu(page, signal) {
     isOpen: () => phone.matches && page.hasAttribute('data-menu-open'),
     dismiss: () => changeMenu(false, true), signal,
   });
-  phone.addEventListener('change', () => changeMenu(false), { signal });
-  dock.addEventListener('change', () => changeMenu(false), { signal });
+  // Crossing from bottom sheet to drawer (for example on phone rotation)
+  // changes presentation only. Keep the links and focus available in the new layout.
+  const syncLayout = () => {
+    const active = document.activeElement;
+    const inSidebar = parts.some(part => part.contains(active));
+    const { open, destination } = resolveNavLayout({
+      docked: isDocked(), phone: phone.matches, wasOpen: page.hasAttribute('data-menu-open'),
+      inSidebar, onTrigger: active === menu || active === trigger,
+    });
+    page.toggleAttribute('data-menu-open', open);
+    sync(open);
+    if (open) positionDrawer();
+    const target = destination === 'link' ? (nav.querySelector('a[aria-current="page"]') || nav.querySelector('a'))
+      : destination === 'menu' ? menu : destination === 'trigger' ? trigger : null;
+    if (target && target !== active) target.focus({ preventScroll: true });
+  };
+  phone.addEventListener('change', syncLayout, { signal });
+  dock.addEventListener('change', syncLayout, { signal });
   bindDock(nav, signal);
   if (typeof ResizeObserver === 'function') {
     const drawerObserver = new ResizeObserver(() => {

@@ -1,3 +1,5 @@
+import { PORTFOLIO_BIO_MAX, portfolioBioLength } from '../../../src/config/portfolio-bio.mjs';
+import { profileInitials, takeNameGraphemes } from './profile-name.js';
 import {bindShareQrPreview} from '../components/share-card-qr.js';
 import {medal} from './badge-shelf.js';
 import {avatarUrl} from './profile-picture.js';
@@ -52,7 +54,7 @@ export const portfolio = {
             <label>Display name<input class="n-in" name="displayName" maxlength="100" required></label>
             <div><span class="pf-field-label">Link</span><div class="n-in pf-saved-link" data-pf-link></div></div>
             <label>Headline<input class="n-in" name="headline" maxlength="120"></label>
-            <label>About<textarea class="n-in" name="about" rows="4" maxlength="1000"></textarea></label>
+            <label>About<textarea class="n-in" name="about" rows="4" aria-describedby="pf-about-length"></textarea><small id="pf-about-length"></small></label>
             <div data-pf-markets hidden><span class="pf-field-label">Markets</span><div class="pf-market-list"></div></div>
             <button class="btn btn-primary" type="submit">Save portfolio</button>
           </form>
@@ -179,7 +181,17 @@ export const portfolio = {
     marketsBox.hidden = !marketNames.length;
     marketsBox.querySelector('.pf-market-list').append(...marketNames.map(name=>node('span',name,'n-in')));
 
+    const about = form.elements.about;
+    const aboutLength = find('#pf-about-length');
+    function checkBio() {
+      const { count, excess, message } = portfolioBioLength(about.value);
+      aboutLength.textContent = excess ? message : count.toLocaleString() + ' / ' + PORTFOLIO_BIO_MAX.toLocaleString() + ' characters';
+      about.setCustomValidity(message);
+      return !excess;
+    }
+
     function paint() {
+      const bioFits = checkBio();
       const values = formValues(form);
       const name = values.displayName.trim() || data.account.displayName;
       const sections = readPortfolioVisibility(formValues(sectionForm)).sections;
@@ -188,15 +200,15 @@ export const portfolio = {
         values.headline.trim() !== (saved?.headline ?? '') || values.about.trim() !== (saved?.about ?? '') ||
         values.design !== (saved?.design ?? 'marginalia') ||
         Object.keys(portfolioSections).some(key => sections[key] !== (saved?.sections?.[key] === true));
-      find('[data-portfolio-preview-state]').textContent = pending
+      find('[data-portfolio-preview-state]').textContent = !bioFits ? 'Showing the last saved bio until the draft fits.' : pending
         ? 'Editor preview with unsaved changes. Visitors only see the last saved version.'
         : savedVisibility === 'private' ? 'Private preview. Only you can see this portfolio.' : 'This preview matches your last saved portfolio.';
       preview.dataset.design = values.design;
       preview.replaceChildren(...buildPortfolioSheets({
-        displayName:name, headline:values.headline.trim(), about:values.about.trim(), sections,
+        displayName:name, headline:values.headline.trim(), about:bioFits ? values.about.trim() : (saved?.about ?? ''), sections,
         stats, avatar:sections.photo?data.avatar:null, badges:data.badges?.filter(b=>b.shared!==false),
       },'h3').sheets);
-      for (const mark of page.querySelectorAll('[data-pf-monogram]')) mark.textContent = Array.from(name).slice(0,2).join('');
+      for (const mark of page.querySelectorAll('[data-pf-monogram]')) mark.textContent = takeNameGraphemes(name, 2) || 'L';
       for (const control of page.querySelectorAll('[data-pf-visibility]')) {
         control.setAttribute('aria-pressed',String(control.dataset.pfVisibility===visibility));
       }
@@ -325,6 +337,7 @@ export const portfolio = {
       control.disabled=true;
       try {
         if(!saved?.slug) {
+          checkBio();
           if(!form.reportValidity())return;
           await persist({...formValues(form),action:'customize'});
         }
@@ -360,6 +373,7 @@ export const portfolio = {
       return 'Portfolio sections saved.';
     });
     form.onsubmit=event=>submit(event,find('[data-portfolio-status]'),async(values)=>{
+      if (!checkBio()) { about.reportValidity(); throw new Error(about.validationMessage); }
       await persist({...values,action:'customize'});
       paint();
       if(new URLSearchParams(location.search).get('return')==='portfolio')location.assign(portfolioPath(saved.slug));
@@ -381,7 +395,7 @@ export const portfolio = {
         control.textContent='Copied';
         setTimeout(()=>{ control.textContent=original; },1400);
       } catch {
-        copyStatus.textContent=url;
+        copyStatus.textContent='Couldn’t copy automatically. Select and copy this link: ' + url;
         copyStatus.scrollIntoView({block:'nearest'});
       }
     };
@@ -429,7 +443,7 @@ function buildPortfolioSheets(data, headingTag = 'h1') {
     photo.src = avatarUrl(data.avatar);
     photo.alt = '';
     photo.onerror = () => photo.remove();
-    portrait.append(node('span',Array.from(data.displayName)[0]?.toUpperCase()??'L'),photo);
+    portrait.append(node('span',profileInitials(data.displayName, 1)),photo);
     cover.append(portrait);
   }
   cover.append(title);

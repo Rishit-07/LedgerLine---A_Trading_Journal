@@ -1,3 +1,4 @@
+import {mentorCameraMessage} from './camera-message.js';
 import {fields,steps,mentorFieldApplies,sectionError,termsVersion} from '../../../../src/config/mentor-form.js';
 import {node,button} from '../../pages/workspace-ui.js';
 import {confirmationCard} from '../../components/confirmation-motion.js';
@@ -13,6 +14,25 @@ export const application={title:'Verify you teach',description:'Apply for human 
  const root=page.querySelector('.mentor-application');let step=data.step??0,stream,photo=data.photo,editing=false,epoch=0;
  function stop(){epoch++;stream?.getTracks().forEach(t=>t.stop());stream=null;}
  window.addEventListener('pagehide',stop,{once:true});
+ async function startCamera(video, capture, status, required) {
+  stop();
+  const ticket=epoch;
+  video.srcObject=null;video.hidden=capture.hidden=true;
+  status.textContent='';
+  try {
+   const camera=await navigator.mediaDevices?.getUserMedia?.({video:{facingMode:'user'},audio:false});
+   if(!camera)throw new TypeError('Camera unavailable');
+   if(epoch!==ticket||!video.isConnected){camera.getTracks().forEach(track=>track.stop());return;}
+   stream=camera;
+   video.srcObject=camera;video.hidden=false;await video.play();
+   if(epoch!==ticket||!video.isConnected)return;
+   capture.hidden=false;
+  } catch(error) {
+   if(epoch!==ticket||!video.isConnected)return;
+   stop();video.srcObject=null;video.hidden=capture.hidden=true;
+   status.textContent=mentorCameraMessage(error,required);
+  }
+ }
  function draw(direction=0){
   stop();root.replaceChildren();const status=node('p');status.setAttribute('role','status');
   root.classList.toggle('mentor-status-card',!editing && ['pending','needs_info','rejected','approved','revoked'].includes(data.status));
@@ -134,7 +154,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
     const video=node('video','','mentor-photo');video.muted=true;video.playsInline=true;video.hidden=true;
     const store=source=>{const canvas=document.createElement('canvas'),w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight;if(!w||!h)throw Error('Wait for the camera image.');const scale=Math.min(1,720/Math.max(w,h));canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);preview.src=canvas.toDataURL('image/jpeg',.84);photo=preview.src.split(',')[1];preview.hidden=false;};
     const capture=button('Take photo',()=>{try{store(video);stop();video.hidden=capture.hidden=true;}catch(e){status.textContent=e.message;}});capture.hidden=true;
-    const start=button('Open camera',async()=>{stop();const ticket=epoch;try{const camera=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});if(epoch!==ticket||!video.isConnected){camera.getTracks().forEach(t=>t.stop());return;}stream=camera;video.srcObject=camera;video.hidden=false;await video.play();capture.hidden=false;}catch{stop();status.textContent='Camera unavailable. Allow camera access, or upload a photo.';}});
+    const start=button('Open camera',()=>startCamera(video,capture,status,false));
     const file=node('input');file.type='file';file.accept='image/jpeg,image/png,image/webp';file.onchange=async()=>{const blob=file.files[0];if(!blob)return;if(blob.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(blob.type)){status.textContent='Choose a JPEG, PNG or WebP under 5 MB.';return;}const url=URL.createObjectURL(blob);try{const im=new Image();im.src=url;await im.decode();store(im);}catch{status.textContent='Unable to read photo.';}finally{URL.revokeObjectURL(url);}};
     const photos=node('div','','mentor-photo-section');
     const photoActions=node('div','','ws-actions');
@@ -155,7 +175,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
       data.live_photo=true;stop();live.hidden=shoot.hidden=true;paintLive();status.textContent='';
      }catch(e){status.textContent=e.message;}
     });shoot.hidden=true;
-    const openCam=button('Open camera',async()=>{stop();const ticket=epoch;try{const camera=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});if(epoch!==ticket||!live.isConnected){camera.getTracks().forEach(t=>t.stop());return;}stream=camera;live.srcObject=camera;live.hidden=false;await live.play();shoot.hidden=false;}catch{status.textContent='The camera could not open. Allow camera access in your browser and try again.';}});
+    const openCam=button('Open camera',()=>startCamera(live,shoot,status,true));
     box.append(node('h3','Live photo'),node('p','Take this with your camera now. A person at Ledgerline compares it with your documents. It is a human check, not an automatic face scan, and uploads from your gallery are not accepted for this step.'),shown,live,openCam,shoot);
     const list=node('div','','mentor-documents'),kind=node('select','','n-in'),label=node('input','','n-in'),pick=node('input');
     for(const [v,l] of [['certificate','Certificate'],['id','ID document'],['other','Other document']])kind.append(new Option(l,v));

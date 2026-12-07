@@ -26,6 +26,7 @@ import { initLetterPortal } from './letter-portal.js';
 import './pendulum.css';
 import { initLandingPricing } from './landing-pricing.js';
 import { transitionTheme } from './theme-transition.js';
+import { bindBrowserThemeColor } from './browser-theme.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
@@ -44,6 +45,7 @@ const appCheckReady = import.meta.env.VITE_APPCHECK_SITE_KEY
   ? import('./app-check.js').then((module) => module.startAppCheck()).catch(() => {}) : Promise.resolve();
 const landing = document.querySelector('#landing');
 const root = document.documentElement;
+bindBrowserThemeColor(root, document.querySelector('meta[name="theme-color"]'));
 let themeToggle = document.querySelector('[data-action="toggleTheme"]');
 
 function setTheme(dark) {

@@ -1,3 +1,4 @@
+import { PORTFOLIO_BIO_MAX, portfolioBioLength } from '../../src/config/portfolio-bio.mjs';
 import { manualCashValue } from './manual-trade-cash.js';
 import { countedTrade } from './trade-count-scope.js';
 import {setupFields,setupColors,portfolioGroups,portfolioSetups} from '../../src/config/portfolio.js';
@@ -343,7 +344,11 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
           RETURNING ${portfolioFields}`,[uid,data.visibility,sections]);
         return {portfolio};
       }
-      const validDetails=string(data.headline,120) && string(data.displayName,100) && string(data.about,1000) &&
+      if (typeof data.about === 'string') {
+        const { excess, message } = portfolioBioLength(data.about);
+        requireValue(!excess, message);
+      }
+      const validDetails=string(data.headline,120) && string(data.displayName,100) && string(data.about,PORTFOLIO_BIO_MAX) &&
         ['dashboard','marginalia','terracotta'].includes(data.design);
       if(data.action==='customize'){
         requireValue(validDetails,'Choose valid portfolio details.');

@@ -55,7 +55,7 @@ export function bindMetaTrader(root,request){
     bar.setAttribute('aria-hidden','true');
     bar.append(fill);card.append(meter,bar);
     const file=el('input');file.type='file';file.setAttribute('aria-label','MetaTrader report files');
-    let selected=[], revision=0, go, view;
+    let selected=[], revision=0, go, view, recheck;
     const syncActions=()=>{if(go)go.disabled=reportBusy||!review.canSubmit();if(view)view.disabled=reportBusy||selected.length!==1;};
     const review=makeReportReview({el,changed:syncActions});
     const preview=createReportOnlyView();
@@ -76,15 +76,25 @@ export function bindMetaTrader(root,request){
         reportBusy=false;syncActions();uploader.root.inert=false;
       }
     });
+    function checkSelectedReports() {
+      const files = selected.slice();
+      const version=++revision, current=()=>version===revision&&host.isConnected;
+      if (recheck) recheck.hidden = true;
+      review.reset(!!files.length,!!files.length);
+      if(files.length) void reviewMetaTraderReports(files,body=>request('/api/metatrader','POST',body),current)
+        .then(results=>{
+          if (current()) {
+            review.show(results);
+            recheck.hidden = !results.some(item => item.recoverable);
+          }
+        });
+    }
     const uploader=createFileUpload({
       input:file,label:'MetaTrader report files',accept:'.html,.htm,.csv,.txt',
       maxSize:MAX_REPORT_BYTES,maxFiles:MAX_REPORT_FILES,multiple:true,
       onFilesChange(files){
         selected=files;preview.clear();
-        const version=++revision, current=()=>version===revision&&host.isConnected;
-        review.reset(!!files.length,!!files.length);
-        if(files.length) void reviewMetaTraderReports(files,body=>request('/api/metatrader','POST',body),current)
-          .then(results=>{if(current())review.show(results);});
+        checkSelectedReports();
       },
     });
     const out=el('p',undefined,'mt-result');out.setAttribute('role','status');out.setAttribute('aria-atomic','true');
@@ -93,8 +103,9 @@ export function bindMetaTrader(root,request){
       if(reportBusy)return;
       if(!selected.length){note(out,'Choose one or more report files first.');return;}
       if(!review.canSubmit()){note(out,'Confirm these are your trades before importing.');return;}
+      if(navigator.onLine === false){note(out,'You’re offline. Your reports are still selected. Reconnect and press Import reports again.');return;}
       const files=review.files(),completed=[];
-      review.root.inert=true;
+      review.root.inert=true;recheck.disabled=true;
       go.classList.add('is-loading');go.disabled=true;view.disabled=true;uploader.root.inert=true;
       note(out,'');details.replaceChildren();
       mutation++;saving++;reportBusy=true;
@@ -158,13 +169,14 @@ export function bindMetaTrader(root,request){
         note(out,'Could not show the complete result. Check your journal before retrying.');
         reportMotion.setStatus('Check the import result','idle');
       }finally{
-        saving--;reportBusy=false;review.root.inert=false;uploader.root.inert=false;syncActions();
+        saving--;reportBusy=false;review.root.inert=false;uploader.root.inert=false;recheck.disabled=false;syncActions();
         go.classList.remove('is-loading');
         poll();
       }
     });
     go.dataset.mtImport='';
-    const actions=el('div',undefined,'mt-actions');actions.append(go,view);
+    recheck=btn('Check selected reports again','btn-secondary',checkSelectedReports); recheck.hidden=true;
+    const actions=el('div',undefined,'mt-actions');actions.append(go,view,recheck);
     const hint=el('p','To view a report without saving trades, select one file.','mt-note');
     hint.id='mt-view-report-help';view.setAttribute('aria-describedby',hint.id);
     syncActions();

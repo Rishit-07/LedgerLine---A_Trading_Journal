@@ -1,3 +1,4 @@
+import { sendTicketAttachments } from './attachment-recovery.js';
 import {node,button} from '../../pages/workspace-ui.js';
 
 const MAX=3*1024*1024,KINDS='.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,image/*,application/pdf,text/plain';
@@ -5,20 +6,35 @@ const size=n=>n<1024*1024?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFix
 const when=v=>new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 const toBase64=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]||'');r.onerror=()=>reject(new Error('Could not read '+file.name+'.'));r.readAsDataURL(file);});
 
-/* A file chooser. picker.upload(ticketId) sends the chosen files one by one, and returns the names that failed. */
-export function filePicker(request){
+/* A chooser keeps interrupted attachments in memory independently of the native input. */
+export function filePicker(request, initial = {}) {
  const wrap=node('div','','ws-stack'),input=node('input');input.type='file';input.multiple=true;input.accept=KINDS;
  const label=node('label','','ws-stack');label.append(node('span','Attach images, a PDF or a text file (optional, up to 3 MB each)'),input);
- const note=node('small');note.setAttribute('role','status');wrap.append(label,note);
- input.addEventListener('change',()=>{const big=[...input.files].filter(f=>f.size>MAX);note.textContent=big.length?big.map(f=>f.name).join(', ')+' is over 3 MB and will be skipped.':'';});
- return {el:wrap,has:()=>input.files.length>0,
+ const note=node('small');note.setAttribute('role','status');
+ let selected = [...(initial.files ?? [])], uncertain = initial.uncertain === true;
+ const clear=button('Remove selected attachments',()=>{selected=[];uncertain=false;paint();});
+ wrap.append(label,note,clear);
+ function paint(){
+  clear.hidden=!selected.length;
+  note.textContent=selected.length
+   ? 'Selected: ' + selected.map(f=>f.name).join(', ') + (uncertain ? '. Review the attachments already on the ticket before retrying.' : '.')
+   : '';
+ }
+ input.addEventListener('change',()=>{
+  if(input.files.length){selected=[...input.files];uncertain=false;}
+  input.value='';paint();
+ });
+ paint();
+ return {el:wrap,has:()=>selected.length>0, draft:()=>({ files:[...selected],uncertain }),
   async upload(ticket){
-   const failed=[];
-   for(const file of input.files){
-    if(file.size>MAX){failed.push(file.name+' (over 3 MB)');continue;}
-    try{await request('/api/ticket-files','POST',{ticket,name:file.name,data:await toBase64(file)});}catch(e){failed.push(file.name+' ('+e.message+')');}
-   }
-   input.value='';input.dispatchEvent(new Event('change', { bubbles:true }));return failed;
+   input.disabled=clear.disabled=true;
+   try {
+    const result=await sendTicketAttachments(selected,{
+      maxBytes:MAX,isOnline:()=>navigator.onLine!==false,read:toBase64,
+      write:(file,data)=>request('/api/ticket-files','POST',{ticket,name:file.name,data}),
+    });
+    selected=result.kept;uncertain=result.uncertain;paint();return result.failed;
+   } finally {input.disabled=clear.disabled=false;}
   }};
 }
 

@@ -11,12 +11,31 @@ function deviceId() {
 
 export class PushError extends Error { name = 'PushError'; }
 
+const pendingPrompts = new WeakMap();
+export async function requireBrowserNotifications(notification) {
+  let permission = notification.permission;
+  if (permission === 'default') {
+    let pending = pendingPrompts.get(notification);
+    if (!pending) {
+      // The caller's click must still carry browser user activation.
+      try { pending = Promise.resolve(notification.requestPermission()).finally(()=>pendingPrompts.delete(notification)); }
+      catch { pending = Promise.reject(new PushError('Could not ask for browser notifications. In-app and email settings are unchanged.')); }
+      if (pending) pendingPrompts.set(notification,pending);
+    }
+    try { permission = await pending; }
+    catch {
+      pendingPrompts.delete(notification);
+      throw new PushError('Could not ask for browser notifications. In-app and email settings are unchanged.');
+    }
+  }
+  if (permission === 'denied') throw new PushError('Browser notifications are blocked on this device. In-app and email settings are unchanged.');
+  if (permission !== 'granted') throw new PushError('Push stays off until you allow browser notifications. In-app and email settings are unchanged.');
+}
 export async function enablePush(request) {
   const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
   if (!vapidKey) throw new PushError('Push is not set up on this site yet.');
   if (!('Notification' in window) || !('serviceWorker' in navigator)) throw new PushError('This browser cannot show push notifications.');
-  const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-  if (permission !== 'granted') throw new PushError('Push is blocked in your browser. Allow notifications for this site, then try again.');
+  await requireBrowserNotifications(Notification);
   const [{ getMessaging, getToken, isSupported }, { app }] = await Promise.all([import('firebase/messaging'), import('../../firebase-session.js')]);
   if (!(await isSupported())) throw new PushError('This browser cannot show push notifications.');
   const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');

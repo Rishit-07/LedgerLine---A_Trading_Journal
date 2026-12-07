@@ -22,10 +22,10 @@ function tabs(root, labels, onChange, roomRoot, roomViews=[]) {
 }
 export const houseRules="<div class=\"ws-notice\"><strong>House rules</strong><p>Share how you plan, trade and review. Keep tips, trade calls and paid signals out of the discussion.</p></div>";
 export function roomMarkup(label){
-  return `<div class="community-tabs n-in" data-tabs></div><section data-directory>
+  return `<div class="community-tabs n-in" data-tabs role="group" aria-label="Mentor space views"></div><section data-directory>
       <div class="community-list-head"><label>Find a ${label}<input type="search" class="n-in" data-club-search placeholder="Name or location"></label>
       <label>Reach<select class="n-in" data-reach><option>All</option><option>Global</option><option>Local</option></select></label></div>
-      <form class="ws-form" data-code-form><label>Join with code<input name="code" required></label><button class="btn btn-secondary">Join</button></form><div class="community-grid" data-clubs></div></section>
+      <form class="ws-form" data-code-form><label>Join with code<input name="code" required autocapitalize="none" spellcheck="false"></label><button class="btn btn-secondary">Join</button></form><div class="community-grid" data-clubs></div></section>
       <section class="ws-columns" data-room hidden><div class="n-out ws-card"><label>Your ${label}<select data-room-select class="n-in"></select></label>
         <h2 data-room-title></h2><p data-room-about></p><div class="ws-stack" data-topics></div></div>
         <div class="n-out ws-card" data-compose><h2 data-compose-title></h2><form class="ws-form" data-topic-form>

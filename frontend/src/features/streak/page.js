@@ -34,18 +34,30 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   const share=bindStreakShare(page,request);
 
   /* ---------- tabs ---------- */
-  const tabs=node('div','','sk-tabs n-in');tabs.setAttribute('role','tablist');
+  const tabs=node('div','','sk-tabs n-in');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Streak views');
   const personal=node('div','','sk-panel'),friends=node('div','','sk-panel'),tabButtons={};
-  for(const [key,label] of [['personal','Personal'],['friends','Friends']]){
+  for(const [key,label,panel] of [['personal','Personal',personal],['friends','Friends',friends]]){
    const b=node('button',label,'sk-tab');b.type='button';b.setAttribute('role','tab');
+   b.id='streak-tab-'+key;panel.id='streak-panel-'+key;
+   b.setAttribute('aria-controls',panel.id);panel.setAttribute('aria-labelledby',b.id);panel.setAttribute('role','tabpanel');
    if(key==='friends')b.append(node('span','','sk-pin'));
-   b.addEventListener('click',()=>show(key));tabs.append(b);tabButtons[key]=b;
+   b.addEventListener('click',()=>show(key));
+   b.addEventListener('keydown',event=>{
+    if(event.altKey||event.ctrlKey||event.metaKey)return;
+    const other=key==='personal'?'friends':'personal';
+    const target={ArrowLeft:other,ArrowRight:other,Home:'personal',End:'friends'}[event.key];
+    if(!target || !Object.hasOwn(tabButtons,target))return;
+    event.preventDefault();
+    for(const [id,control] of Object.entries(tabButtons))control.tabIndex=id===target?0:-1;
+    tabButtons[target].focus();
+   });
+   tabs.append(b);tabButtons[key]=b;
   }
   const top=node('div','','sk-top'),shareBtn=button('Share streak',()=>share(state,()=>{}));
   top.append(tabs,shareBtn);root.append(top,personal,friends);
   function show(key){
    tab=key;personal.hidden=key!=='personal';friends.hidden=key!=='friends';
-   for(const [k,b] of Object.entries(tabButtons)){b.setAttribute('aria-selected',String(k===key));b.classList.toggle('sk-active',k===key);}
+   for(const [k,b] of Object.entries(tabButtons)){b.setAttribute('aria-selected',String(k===key));b.classList.toggle('sk-active',k===key);b.tabIndex=k===key?0:-1;}
    const url=new URL(location.href);url.searchParams.delete('invite');if(key==='friends')url.searchParams.set('tab','friends');else url.searchParams.delete('tab');history.replaceState(history.state,'',url.pathname+url.search);
    if(key==='friends')void loadSocial();
    else void loadPersonalQuest();

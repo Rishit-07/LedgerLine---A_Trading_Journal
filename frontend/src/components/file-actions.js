@@ -50,3 +50,17 @@ export function fileCard(form,{label,maxBytes}) {
   outer.remove();
   return (done,total)=>uploader.setProgress(done,total);
 }
+
+// Keep the anchor in the document during the click and let the browser consume the Blob URL.
+export function downloadFile(name, blob) {
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;link.download=name;link.hidden=true;
+  try{
+    document.body.append(link);
+    link.click();
+  }finally{
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30_000);
+  }
+}

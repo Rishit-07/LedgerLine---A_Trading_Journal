@@ -2,7 +2,7 @@
    Access is granted only after our server fetches the payment from NOWPayments and finds it finished, for our order and our price. */
 import {createHash} from 'node:crypto';
 import {verified,overview,grant,invoice,invoicePdf} from './billing-ledger.js';
-import {PERIODS,GRACE_DAYS,QUOTE_MINUTES,REMIND_DAYS,priceFor,PRICES,REWARD_DISCOUNT_PERCENT} from './billing-config.js';
+import {PERIODS,GRACE_DAYS,QUOTE_MINUTES,REMIND_DAYS,priceFor,PRICES,INVOICE_PREPARE_MS,REWARD_DISCOUNT_PERCENT} from './billing-config.js';
 import {usableDiscount} from './rewards.js';
 import {nowpaymentsReady,createInvoice,getPayment,verifyIpn,classify} from './nowpayments.js';
 import {eligibleReviewer} from './mentor-verification.js';
@@ -89,8 +89,12 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
   try{
    await db.query('BEGIN');
    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,21))',[claims.uid]);
-   const {rows:[open]}=await db.query("SELECT id,hosted_url FROM report_checkouts WHERE user_id=$1 AND plan=$2 AND months=$3 AND method='Crypto' AND payment_state IN ('waiting','confirming') AND expires_at>$4 AND hosted_url IS NOT NULL",[claims.uid,plan,months,now()]);
-   if(open){await db.query('COMMIT');return send(res,200,{id:open.id,url:open.hosted_url});}
+   const started=now();
+   const {rows:[open]}=await db.query(`SELECT id,hosted_url FROM report_checkouts
+     WHERE user_id=$1 AND plan=$2 AND months=$3 AND method='Crypto' AND payment_state IN ('waiting','confirming')
+       AND expires_at>$4 AND (hosted_url IS NOT NULL OR created_at>$5)
+     ORDER BY (hosted_url IS NOT NULL) DESC, created_at DESC LIMIT 1`,[claims.uid,plan,months,started,new Date(started.getTime()-INVOICE_PREPARE_MS)]);
+   if(open){await db.query('COMMIT');return send(res,open.hosted_url?200:202,{id:open.id,url:open.hosted_url});}
    // Payments already made for this plan (refunded ones do not count), plus an open quote that already holds the 30% off, so two tabs cannot both get it.
    const {rows:[recent]}=await db.query("SELECT count(*)::int n FROM report_checkouts WHERE user_id=$1 AND created_at>$2",[claims.uid,new Date(now().getTime()-36e5)]);
    if(recent.n>=12){await db.query('ROLLBACK');return send(res,429,{error:'Too many checkouts just now. Please wait a little and try again.'});}
@@ -104,8 +108,8 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     const held=await usableDiscount(db,claims.uid,now(),true);
     if(held){const full=months===12?PRICES.pro.yearly:PRICES.pro.monthly*months;price={cents:Math.round(full*(100-REWARD_DISCOUNT_PERCENT)/100),intro:0,reward:held.id};}
    }
-   ({rows:[order]}=await db.query("INSERT INTO report_checkouts(user_id,term,plan,method,months,plan_ref,price_usd_cents,intro_months,recipient,expires_at) VALUES($1,$2,$3,'Crypto',$4,'nowpayments',$5,$6,$7,$8) RETURNING id",
-    [claims.uid,months===12?'yearly':'monthly',plan,months,price.cents,price.intro,claims.email,new Date(now().getTime()+QUOTE_MINUTES*60000)]));
+   ({rows:[order]}=await db.query("INSERT INTO report_checkouts(user_id,term,plan,method,months,plan_ref,price_usd_cents,intro_months,recipient,expires_at,created_at) VALUES($1,$2,$3,'Crypto',$4,'nowpayments',$5,$6,$7,$8,$9) RETURNING id",
+    [claims.uid,months===12?'yearly':'monthly',plan,months,price.cents,price.intro,claims.email,new Date(started.getTime()+QUOTE_MINUTES*60000),started]));
    if(price.reward)await db.query('UPDATE reward_vouchers SET order_id=$2 WHERE id=$1',[price.reward,order.id]);
    await log(db,order.id,'checkout','waiting',`${months} month(s), ${price.cents} cents${price.intro?' (30% off, second payment)':''}${price.reward?' (30% off, streak reward)':''}`);
    await db.query('COMMIT');
@@ -126,7 +130,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    const url=new URL(req.url,'http://localhost');
    if(url.pathname.endsWith('/webhook'))return await webhook(req,res);
    const claims=await authenticate(req,res);if(!claims)return;
-   if(url.pathname.endsWith('/overview'))return send(res,200,{...await overview(pool,claims),ready:nowpaymentsReady(env)});
+   if(url.pathname.endsWith('/overview'))return send(res,200,{...await overview(pool,claims,now()),ready:nowpaymentsReady(env)});
    if(url.pathname.endsWith('/invoice')){
     const {rows:[row]}=await pool.query('SELECT i.* FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE i.id::text=$1 AND o.user_id=$2',[url.searchParams.get('id'),claims.uid]);
     if(!row)return send(res,404,{error:'Invoice not found.'});
@@ -141,12 +145,17 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     return send(res,200,{cancelled:true});
    }
    if(url.pathname.endsWith('/status')){
-    const look=()=>pool.query('SELECT id,plan,months,hosted_url,payment_state,expires_at,provider_payment_id,coalesce(paid_until>now(),false) confirmed FROM report_checkouts WHERE id::text=$1 AND user_id=$2',[url.searchParams.get('id'),claims.uid]).then(r=>r.rows[0]);
+    const look=()=>pool.query('SELECT id,plan,months,hosted_url,payment_state,expires_at,created_at,provider_payment_id,coalesce(paid_until>now(),false) confirmed FROM report_checkouts WHERE id::text=$1 AND user_id=$2',[url.searchParams.get('id'),claims.uid]).then(r=>r.rows[0]);
     let order=await look();
     if(!order)return send(res,404,{error:'Checkout not found.'});
     // Coming back to the page asks NOWPayments directly, so a late or missed notification never leaves a paid order waiting.
     if(!order.confirmed&&order.provider_payment_id){await settle(order.id,'status').catch(()=>{});order=await look();}
-    const {provider_payment_id,...safe}=order;
+    const {provider_payment_id,created_at,...safe}=order;
+    if(!provider_payment_id&&safe.payment_state==='waiting'){
+      const tick=now().getTime();
+      if(Date.parse(safe.expires_at)<=tick)safe.payment_state='expired';
+      else if(!safe.hosted_url&&Date.parse(created_at)+INVOICE_PREPARE_MS<=tick)safe.payment_state='failed';
+    }
     return send(res,200,safe);
    }
    if(url.pathname.endsWith('/needs-review')){

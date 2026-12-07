@@ -30,10 +30,14 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
   const uid = 'flow-' + randomUUID(), email = uid + '@example.com';
   let clock = new Date('2026-12-03T10:00:00Z');
   const held = new Map();   // what NOWPayments says each payment is
-  let pid = 100;
+  let pid = 100, waitForInvoice, signalInvoice;
   const fetcher = async (u, init) => {
     const ok = (o) => ({ ok: true, status: 200, text: async () => JSON.stringify(o) });
-    if (init.method === 'POST') { const b = JSON.parse(init.body); return ok({ id: 'inv-' + b.order_id.slice(0, 8), invoice_url: 'https://nowpayments.io/payment/?iid=' + b.order_id.slice(0, 8), price_amount: b.price_amount }); }
+    if (init.method === 'POST') {
+      const b = JSON.parse(init.body);
+      if(waitForInvoice){signalInvoice(b.order_id);await waitForInvoice;}
+      return ok({ id: 'inv-' + b.order_id.slice(0, 8), invoice_url: 'https://nowpayments.io/payment/?iid=' + b.order_id.slice(0, 8), price_amount: b.price_amount });
+    }
     const id = u.split('/').pop();
     return held.has(id) ? ok(held.get(id)) : { ok: false, status: 404, text: async () => '{"message":"nope"}' };
   };
@@ -55,7 +59,20 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
     assert.equal((await activePlan(pool, uid, clock)).plan, 'free');
 
     // 1. First month: full price, $11.11. Nothing is granted before payment.
-    const first = await buy(1);
+    let finish;
+    const providerStarted=new Promise(resolve=>{signalInvoice=resolve;});
+    waitForInvoice=new Promise(resolve=>{finish=resolve;});
+    const firstQuote=buy(1);
+    const reservedId=await Promise.race([providerStarted,firstQuote.then(()=>{throw Error('Provider was not invoked');})]);
+    try {
+      const retry=await call(api.handler,'POST','/api/billing/checkout',{plan:'pro',months:1});
+      assert.deepEqual(retry,{status:202,body:{id:reservedId,url:null}},'back/retry reuses the in-flight reservation');
+      const returnPage=await call(api.handler,'GET','/api/billing/overview');
+      assert.deepEqual(returnPage.body.pendingCheckout,{id:reservedId,plan:'pro',months:1});
+      const other=createBillingApi(pool,{authenticate:async()=>({uid:'other-'+uid,email}),env,fetcher,now:()=>clock});
+      assert.equal((await call(other.handler,'GET','/api/billing/status?id='+reservedId)).status,404);
+    } finally { finish(); waitForInvoice=null; }
+    const first = await firstQuote;
     assert.equal(first.cents, 1111); assert.equal(PRICES.pro.monthly, 1111);
     assert.equal((await activePlan(pool, uid, clock)).plan, 'free');
     const again = await call(api.handler, 'POST', '/api/billing/checkout', { plan: 'pro', months: 1 });

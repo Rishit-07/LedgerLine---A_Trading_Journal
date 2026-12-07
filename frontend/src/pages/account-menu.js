@@ -1,3 +1,4 @@
+import { profileInitials } from './profile-name.js';
 import { bindPageTheme } from './shared.js';
 import './account-menu.css';
 
@@ -66,7 +67,7 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
   const emailLine = account.querySelector('[data-account-email]');
   emailLine.textContent = email?.trim() || '';
   emailLine.hidden = !emailLine.textContent || emailLine.textContent === displayName;
-  const initials = displayName.split(/\s+/).slice(0,2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
+  const initials = profileInitials(displayName);
   for (const label of account.querySelectorAll('[data-account-initials]')) label.textContent = initials;
   if (typeof photoUrl === 'string' && /^(https:\/\/|data:image\/jpeg;base64,)/i.test(photoUrl)) {
     for (const photo of account.querySelectorAll('[data-account-photo]')) {

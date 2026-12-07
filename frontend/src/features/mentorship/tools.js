@@ -177,7 +177,11 @@ export function mentorTools(root, { request, readOnly, studentId }) {
           const q = el('ul', 'mt-flow-list');
           for (const n of quiet.slice(0, 3)) {
             const row = el('li', 'mt-flow-row'); const copy = el('div'); copy.append(el('strong', '', n.name), el('p', 'mt-note', n.reason));
-            const go = btn('View progress', 'btn-secondary', () => { studentId = n.id; void show('Students'); });
+            const go = btn('View progress', 'btn-secondary', () => {
+              studentId = n.id;
+              void show('Students');
+              bs.Students.focus();
+            });
             go.setAttribute('aria-label', 'View progress for ' + n.name); row.append(copy, go); q.append(row);
           }
           checkin.append(q);

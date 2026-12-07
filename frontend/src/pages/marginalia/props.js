@@ -1,3 +1,4 @@
+import { profileInitials } from '../profile-name.js';
 import {portfolioSetups,setupColors} from '../../../../src/config/portfolio.js';
 import {avatarUrl} from '../profile-picture.js';
 
@@ -88,7 +89,7 @@ export function marginaliaProps(data, {url='',owner=false}={}) {
   const year = String(new Date().getFullYear());
   const name = data.displayName || 'Ledgerline';
   const photo = data.sections?.photo && data.avatar ? avatarUrl(data.avatar) : '';
-  const portrait = photo || monogram(Array.from(name)[0]?.toUpperCase() ?? 'L',theme.pen,theme.night);
+  const portrait = photo || monogram(profileInitials(name, 1),theme.pen,theme.night);
 
   const badges = show('education') ? (data.badges ?? []) : [];
   const courses = show('education') ? lines(content.courses) : [];

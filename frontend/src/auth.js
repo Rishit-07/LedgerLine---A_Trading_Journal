@@ -1,3 +1,4 @@
+import { authEmail, hasExistingAccount, passwordProblem } from './auth-input.js';
 import { offlineError } from './connectivity.js';
 import { workspaceMorphPath } from './pages/workspace-soft-path.js';
 import { tourReplayDestination, tourRequestFor } from './tour-replay.js';
@@ -87,7 +88,8 @@ function renderSignIn(landing, next, startWithSignup = false) {
   const ticketBody = ticket.querySelector('.au-ticket-body');
   const fields = [form.elements.email, password, displayName];
   const resetPassword = form.querySelector('[data-reset-password]');
-  const actions = [resetPassword, form.querySelector('button[type="submit"]'), google, ...modes];
+  const recovery = page.querySelector('[data-auth-recovery]');
+  const actions = [resetPassword, recovery, form.querySelector('button[type="submit"]'), google, ...modes];
   const flipTicket = bindTicketMotion(ticket);
   const addCandle = animateSignInChart(page.querySelector('#hero-svg'));
   const meter = form.querySelector('[data-meter]');
@@ -122,10 +124,11 @@ function renderSignIn(landing, next, startWithSignup = false) {
     field.closest('.n-field')?.classList.remove('au-field-error');
   }
 
-  function showError(text, fields = []) {
+  function showError(text, fields = [], recover = false) {
     const inputs = fields.map((name) => form.elements.namedItem(name));
     message.textContent = text;
     message.hidden = false;
+    recovery.hidden = !recover;
     inputs.forEach((field) => {
       const wrapper = field.closest('.n-field');
       clearField(field);
@@ -139,7 +142,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
 
   function updateMeter() {
     const value = password.value;
-    const strength = value.length
+    const strength = value.trim().length
       ? Math.max(
           1,
           Number(value.length >= 8) +
@@ -173,7 +176,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
     displayName.required = creating;
     if (creating) password.minLength = 10;
     else password.removeAttribute('minlength');
-    message.hidden = true;
+    message.hidden = recovery.hidden = true;
     fields.forEach(clearField);
     updateMeter();
   }
@@ -181,13 +184,14 @@ function renderSignIn(landing, next, startWithSignup = false) {
   resetPassword.addEventListener('click', async () => {
     if (creating || submitting || accepted) return;
     const email = form.elements.email;
-    if (!email.validity.valid) return showError('Enter your email address to receive a reset link.', ['email']);
+    const address = authEmail(email.value, email.validity.valid);
+    if (!address) return showError('Enter your email address to receive a reset link.', ['email']);
     submitting = true;
     actions.forEach(control => { control.disabled = true; });
     fields.forEach(clearField);
     const confirmation = 'If this address can receive a password reset, check your inbox and spam folder for the link.';
     try {
-      await sendPasswordResetEmail(auth, email.value.trim());
+      await sendPasswordResetEmail(auth, address);
       message.textContent = confirmation;
     } catch (error) {
       message.textContent = error.code === 'auth/user-not-found' ? confirmation
@@ -204,7 +208,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
     submitting = true;
     const submittedVersion = editVersion;
     const confirmedSignup = creating && adult.checked && consent.checked;
-    message.hidden = true;
+    message.hidden = recovery.hidden = true;
     fields.forEach(clearField);
     actions.forEach((control) => {
       control.disabled = true;
@@ -223,7 +227,8 @@ function renderSignIn(landing, next, startWithSignup = false) {
       await enterVerified(page, user, next);
     } catch (error) {
       if (submittedVersion === editVersion) {
-        showError(errors[error.code] ?? 'Unable to sign in right now. Please try again.', errorFields[error.code]);
+        showError(errors[error.code] ?? 'Unable to sign in right now. Please try again.', errorFields[error.code],
+          creating && hasExistingAccount(error.code));
       }
     } finally {
       submitting = false;
@@ -246,14 +251,19 @@ function renderSignIn(landing, next, startWithSignup = false) {
       flipTicket(creating);
     });
   });
+  recovery.addEventListener('click', () => {
+    if (submitting || accepted || !creating) return;
+    modes[0].click();
+    password.focus();
+  });
   form.addEventListener('input', (event) => {
     if (!fields.includes(event.target)) return;
     editVersion += 1;
     addCandle();
     if (event.target === password) updateMeter();
-    if (event.target.matches('[aria-invalid]')) {
+    if (event.target.matches('[aria-invalid]') || !recovery.hidden) {
       fields.forEach(clearField);
-      message.hidden = true;
+      message.hidden = recovery.hidden = true;
     }
   });
   form.addEventListener(
@@ -278,8 +288,19 @@ function renderSignIn(landing, next, startWithSignup = false) {
   );
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const email = form.elements.email.value.trim();
+    if (submitting || accepted) return;
+    const emailField = form.elements.email;
+    const email = authEmail(emailField.value, emailField.validity.valid);
+    if (!email) {
+      showError('Enter a valid email address.', ['email']);
+      return;
+    }
     const secret = password.value;
+    const invalidPassword = passwordProblem(secret, creating);
+    if (invalidPassword) {
+      showError(invalidPassword, ['password']);
+      return;
+    }
     if (!creating) {
       void authenticate(() => signInWithEmailAndPassword(auth, email, secret));
       return;

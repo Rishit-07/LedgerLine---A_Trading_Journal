@@ -2,7 +2,7 @@ import {toolUsage,limitTable} from './usage-limits.js';
 import {decryptField} from './field-crypto.js';
 import {createRequire} from 'node:module';
 import PDFDocument from 'pdfkit';
-import {PRICES,REWARD_DISCOUNT_PERCENT} from './billing-config.js';
+import {PRICES,REWARD_DISCOUNT_PERCENT,INVOICE_PREPARE_MS} from './billing-config.js';
 import {planGraceCutoff} from './entitlements.js';
 import {usableDiscount} from './rewards.js';
 const features=createRequire(import.meta.url)('../../src/config/plans.ts').plans;
@@ -20,10 +20,10 @@ export async function rewardDiscount(db,uid){
 export async function verified(db,uid){
  return (await db.query("SELECT 1 FROM mentor_verifications WHERE user_id=$1 AND status='approved'",[uid])).rowCount>0;
 }
-export async function overview(db,user){
+export async function overview(db,user,now=new Date()){
  const uid=user.uid;
- const cutoff = planGraceCutoff(new Date());
- const [sub,profile,invoices,replays,orders,intro,mentor,payments]=await Promise.all([
+ const cutoff = planGraceCutoff(now);
+ const [sub,profile,invoices,replays,orders,intro,mentor,payments,pending]=await Promise.all([
   db.query('SELECT valid_until FROM report_subscriptions WHERE user_id=$1 AND valid_until>$2',[uid,cutoff]),
   db.query('SELECT billing_name,address,gstin FROM billing_profiles WHERE user_id=$1',[uid]),
   db.query('SELECT i.id,i.created_at,i.amount_paise,i.currency,o.method FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE o.user_id=$1 ORDER BY i.id DESC',[uid]),
@@ -34,10 +34,15 @@ export async function overview(db,user){
   db.query(`SELECT c.id::text, c.created_at, c.plan, c.months, c.price_usd_cents, c.payment_state, c.paid_until, c.intro_months>0 AS discounted,
       i.id AS invoice_id, i.transaction_id, i.created_at AS paid_at,
       EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled') AS refunded
-    FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id=c.id WHERE c.user_id=$1 AND c.method='Crypto' ORDER BY c.created_at DESC LIMIT 100`,[uid])
+    FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id=c.id WHERE c.user_id=$1 AND c.method='Crypto' ORDER BY c.created_at DESC LIMIT 100`,[uid]),
+  db.query(`SELECT id::text,plan,months FROM report_checkouts
+    WHERE user_id=$1 AND method='Crypto' AND paid_until IS NULL AND
+      ((payment_state='waiting' AND expires_at>$2 AND (hosted_url IS NOT NULL OR created_at>$3))
+       OR payment_state IN ('confirming','underpaid','needs_review'))
+    ORDER BY (payment_state <> 'waiting') DESC, created_at DESC, id DESC LIMIT 1`,[uid,now,new Date(now.getTime()-INVOICE_PREPARE_MS)])
  ]);
  const current=mentor.rowCount?'mentor':sub.rowCount?'pro':'free';
- return {plans,discount:await rewardDiscount(db,uid),verified:await verified(db,uid),current,profile:{...profile.rows[0],address:decryptField(profile.rows[0]?.address),gstin:decryptField(profile.rows[0]?.gstin),email:user.email},invoices:invoices.rows,tools:await toolUsage(db,uid,current),limits:limitTable(),orders:orders.rows,payments:payments.rows,paidCount:Object.fromEntries(['pro','mentor'].map(k=>[k,intro.rows.find(r=>r.plan===k)?.n??0])),activeUntil:current==='free'?null:(current==='mentor'?mentor.rows[0]?.expires_at:sub.rows[0]?.valid_until)??null};
+ return {plans,discount:await rewardDiscount(db,uid),verified:await verified(db,uid),current,profile:{...profile.rows[0],address:decryptField(profile.rows[0]?.address),gstin:decryptField(profile.rows[0]?.gstin),email:user.email},invoices:invoices.rows,tools:await toolUsage(db,uid,current),limits:limitTable(),orders:orders.rows,payments:payments.rows,pendingCheckout:pending.rows[0]??null,paidCount:Object.fromEntries(['pro','mentor'].map(k=>[k,intro.rows.find(r=>r.plan===k)?.n??0])),activeUntil:current==='free'?null:(current==='mentor'?mentor.rows[0]?.expires_at:sub.rows[0]?.valid_until)??null};
 }
 export async function grant(db,order,until){
  await db.query("INSERT INTO report_subscriptions (user_id,plan,valid_until) VALUES($1,'pro',$2) ON CONFLICT(user_id) DO UPDATE SET valid_until=greatest(report_subscriptions.valid_until,excluded.valid_until)",[order.user_id,until]);

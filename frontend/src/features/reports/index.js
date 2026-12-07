@@ -8,9 +8,9 @@ import './reports.css';
 const tabs={full:'Full report',patterns:'Patterns',plan:'Plan check',experiment:'Experiments',ask:'Ask your journal'};
 export const reports={
   title:'AI Reports',description:'Review your trading process.',endpoint:'/api/reports',
-  content:`<div class="ws-section-head"><div class="ws-actions" data-periods></div><button class="btn btn-secondary" data-pdf>Export PDF</button></div>
+  content:`<div class="ws-section-head"><div class="ws-actions" data-periods role="group" aria-label="Report period"></div><button class="btn btn-secondary" data-pdf>Export PDF</button></div>
     <div class="report-metrics" data-numbers></div><div><section class="n-out ws-card"><h2>Score trend</h2><canvas class="ws-chart" width="800" height="240" data-trend aria-label="Daily process score"></canvas><p data-trend-note></p><h3>Top mistakes</h3><div data-mistakes></div></section></div>
-    <section class="n-out ws-card report-ai"><h2>AI review</h2><div class="ws-actions" data-ai-tabs></div><div class="ws-stack" data-review></div></section>
+    <section class="n-out ws-card report-ai"><h2>AI review</h2><div class="ws-actions" data-ai-tabs role="group" aria-label="AI review type"></div><div class="ws-stack" data-review></div></section>
     <section class="n-out ws-card"><h2>Past reviews</h2><div class="ws-stack" data-past></div></section>`,
   async bind(page,{data,request}){
     let period='week',tab='full',version=0,busy=false,visibleResult;
@@ -50,8 +50,22 @@ export const reports={
         if(result.id)void load().catch(()=>{});
       }catch(err){busy=false;paint();fail(err);}
     }
+    const periodButtons=['week','month'].map(key=>[key,button('This '+key,()=>load(key).catch(fail))]);
+    const reviewButtons=Object.entries(tabs).map(([key,label])=>{
+      const control=button(label,()=>{tab=key;paint();});
+      const lock=node('span','','report-lock');
+      lock.setAttribute('aria-hidden','true');
+      control.prepend(lock);
+      return {key,label,control,lock};
+    });
+    el('periods').append(...periodButtons.map(([,control])=>control));
+    el('ai-tabs').append(...reviewButtons.map(({control})=>control));
+
     function paint(){
-      el('periods').replaceChildren(...['week','month'].map(p=>{const b=button('This '+p,()=>load(p).catch(fail));b.disabled=busy;b.setAttribute('aria-pressed',String(p===period));return b;}));
+      for(const [key,control] of periodButtons){
+        control.disabled=busy;
+        control.setAttribute('aria-pressed',String(key===period));
+      }
       const n=data.numbers;
       const tradeDays=n.tradeDays??n.days;
       const minimumNote='Need 10 closed trades across 3 different trading dates in this period. Manual, CSV and MT5 live trades all count.';
@@ -59,18 +73,14 @@ export const reports={
       drawLine(el('trend'),data.trend.map(d=>d.score));el('trend-note').textContent=data.trend.length?data.trend.map(d=>d.day+' · '+d.score).join(' / '):'No scored trades in this period.';
       el('mistakes').replaceChildren(...data.mistakes.map(m=>node('p',m.kind+' · '+m.n)));
       if(!data.mistakes.length)el('mistakes').append(node('p','No recorded mistakes this period.'));
-      el('ai-tabs').replaceChildren(...Object.entries(tabs).map(([key,label])=>{
-        const b=button(label,()=>{tab=key;paint();});
-        b.disabled=busy;
-        b.setAttribute('aria-pressed',String(tab===key));
-        if (!data.pro && key!=='full') {
-          const lock=node('span','','report-lock');
-          lock.setAttribute('aria-hidden','true');
-          b.prepend(lock);
-          b.setAttribute('aria-label',label+' · Pro feature');
-        }
-        return b;
-      }));
+      for(const {key,label,control,lock} of reviewButtons){
+        const locked=!data.pro&&key!=='full';
+        control.disabled=busy;
+        control.setAttribute('aria-pressed',String(tab===key));
+        lock.hidden=!locked;
+        if(locked)control.setAttribute('aria-label',label+' · Pro feature');
+        else control.removeAttribute('aria-label');
+      }
       review.classList.remove('is-locked');review.replaceChildren();
       if(busy){const p=node('p','Reading your trade checks and journal days…','report-generating');p.setAttribute('role','status');review.append(p);}
       else if(!data.enabled){const a=node('a','Open Settings','btn btn-secondary');a.href='/settings#privacy';review.append(node('p','AI features are off'),a);}

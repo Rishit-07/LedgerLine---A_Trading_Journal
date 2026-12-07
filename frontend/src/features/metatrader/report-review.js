@@ -43,7 +43,7 @@ export function makeReportReview({ el, changed }) {
     results = reviews.map(item => item.check?.blocked ? { ...item, error: item.check.blocked } : item);
     reviews = results;
     const ready = results.filter(x => !x.error);
-    status.textContent = ready.length ? 'Check the account before saving.' : 'No reports are ready to import. Remove failed files or select them again to retry.';
+    status.textContent = ready.length ? 'Check the account before saving.' : results.some(item => item.recoverable) ? 'No reports are ready yet. Your files are still selected.' : 'No reports are ready to import. Check the file details below.';
     label.hidden = !ready.length;
     for (const item of reviews) {
       const row = el('div', undefined, 'mt-review-row');

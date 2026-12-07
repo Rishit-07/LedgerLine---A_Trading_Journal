@@ -1,3 +1,4 @@
+import { profileInitials } from './profile-name.js';
 import {bindShareQrPreview, paintShareCardQr} from '../components/share-card-qr.js';
 import {avatarUrl} from './profile-picture.js';
 import {button,node,rate} from './workspace-ui.js';
@@ -206,7 +207,7 @@ export async function buildPortfolioCard(profile,stats,name,format,href) {
     ctx.drawImage(portrait,cx-photoRadius,portraitY-photoRadius,layout.portrait,layout.portrait);
     ctx.restore();
   }else{
-    cardText(ctx,Array.from(display.trim())[0]?.toUpperCase()??'L',cx,portraitY+layout.portrait*.21,
+    cardText(ctx,profileInitials(display, 1),cx,portraitY+layout.portrait*.21,
       {fill:accent,size:layout.portrait*.56,weight:750,align:'center'});
   }
   const nameY=portraitY+photoRadius+layout.name+14;

@@ -1,5 +1,6 @@
 import {node,button} from '../../pages/workspace-ui.js';
 import {filePicker,fileList} from './files.js';
+import {writeNeedsConfirmation} from './attachment-recovery.js';
 import {queueCard,queueGrid} from '../admin/queue.js';
 import {chips, focusHeading, rememberListFocus, restoreListFocus} from '../admin/ui.js';
 const path='/api/ticket-admin';
@@ -32,7 +33,7 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    msg.textContent=`${items.length} tickets shown.`;
    restoreListFocus(root,active);
   }
-  async function open(id){
+  async function open(id,pending={},replyDraft=''){
    const run=++generation;
    const {ticket:t,messages,files}=await request(path+'?id='+encodeURIComponent(id),'GET');
    if(run!==generation)return;
@@ -43,14 +44,38 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    if(!entries.length)details.append(node('p','The customer did not share technical details.'));
    for(const [k,v] of entries)details.append(node('p',k+': '+(Array.isArray(v)?(v.join(' | ')||'none'):v)));
    root.append(details,fileList(files,request,{admin:'Support',user:'Customer'}));
-   const picker=filePicker(request),box=node('textarea','','n-in');box.maxLength=2000;box.placeholder='Reply to the customer (they receive it by email and under My tickets)';box.setAttribute('aria-label','Reply');
+   const picker=filePicker(request,pending),box=node('textarea','','n-in');box.maxLength=2000;box.placeholder='Reply to the customer (they receive it by email and under My tickets)';box.setAttribute('aria-label','Reply');
    const actions=node('div','','btn-row');root.append(box,picker.el,actions,msg);
-   const act=async(body)=>{try{const r=await request(path,'POST',{id,...body});const failed=picker.has()?await picker.upload(id):[];if(failed.length)alert('Not attached: '+failed.join('; '));msg.textContent=r.emailed===false?'Saved. The email could not be sent; contact them directly.':'Saved.';await open(id);}catch(e){msg.textContent=e.message;}};
+   box.value=replyDraft;
+   let busy=false,unconfirmed=false;
+   const act=async(body)=>{
+    if(busy)return;
+    if(body && unconfirmed){msg.textContent='Check the ticket for the previous change before sending again.';return;}
+    if(picker.has() && picker.draft().uncertain &&
+       !confirm('Check the attachments already on this ticket before retrying. Upload the still-selected files now?'))return;
+    busy=true;actions.inert=true;
+    let saved=false;
+    try{
+     const r=body ? await request(path,'POST',{id,...body}) : {};
+     saved=!!body;if(body?.action==='reply')box.value='';
+     const failed=picker.has()?await picker.upload(id):[];
+     msg.textContent=(r.emailed===false?'Saved. The email could not be sent; contact them directly.':'Saved.')+
+      (failed.length?' Not attached: '+failed.join('; '):'');
+     await open(id,picker.draft(),box.value);
+    }catch(e){
+     if(body && !saved && writeNeedsConfirmation(e)) unconfirmed=true;
+     msg.textContent=saved?'Change saved. Refresh the ticket after reconnecting. Selected attachments stay here.'
+      :unconfirmed?'LedgerLine couldn’t confirm the change. Refresh the ticket before resending.':e.message;
+    }finally{busy=false;actions.inert=false;}
+   };
    const reply=node('button','Send reply','btn btn-primary');reply.type='button';
    reply.addEventListener('click',()=>{if(!box.value.trim()){msg.textContent='Write a reply first.';return;}act({action:'reply',body:box.value});});
    const solve=node('button','Reply and resolve','btn btn-secondary');solve.type='button';
    solve.addEventListener('click',()=>{if(!box.value.trim()){msg.textContent='Write a reply first.';return;}if(confirm('Send this reply and resolve '+t.ref+'?'))act({action:'reply',body:box.value,status:'resolved'});});
-   actions.append(reply,solve);
+   actions.append(reply,solve,button('Upload selected attachments',()=>picker.has()
+    ?act(null)
+    :void(msg.textContent='Select an attachment first.')),
+    button('Refresh messages and attachments',()=>open(id,picker.draft(),box.value).catch(e=>{msg.textContent=e.message;})));
    focusHeading(root);
    if(t.status==='resolved')actions.append(button('Reopen',()=>act({action:'status',status:'open'})));
    else{actions.append(button('Mark resolved',()=>{if(confirm('Resolve '+t.ref+' without a reply?'))act({action:'status',status:'resolved'});}));if(t.status==='open')actions.append(button('Mark in progress',()=>act({action:'status',status:'in_progress'})));}

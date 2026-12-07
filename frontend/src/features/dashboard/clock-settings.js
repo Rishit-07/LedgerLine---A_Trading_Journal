@@ -2,7 +2,17 @@ import { createClock, cityName } from './clock.js';
 import './clock.css';
 
 const DEFAULTS = { face: 'digital', hours: 12, seconds: true, places: [{ tz: 'local' }] };
-const zones = () => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['UTC', 'Asia/Kolkata', 'Europe/London', 'America/New_York', 'Asia/Tokyo']; } };
+const PREFERRED_ZONES = ['Asia/Kolkata', 'America/New_York', 'Europe/London', 'Asia/Tokyo', 'Asia/Dubai', 'UTC'];
+function validZone(tz) {
+  try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; }
+}
+const zones = () => {
+  let supported = [];
+  try { supported = Intl.supportedValuesOf('timeZone'); } catch { /* Older browsers use the preferred zones. */ }
+  // Some engines list older aliases (such as Asia/Calcutta) rather than the
+  // newer name, and supportedValuesOf does not necessarily include UTC.
+  return [...new Set([...PREFERRED_ZONES.filter(validZone), ...supported])];
+};
 
 export const clockSettingsMarkup = () => `<p>A live clock for your Dashboard. Choose how it looks and which places it shows.</p>
   <form class="ws-form ck-form" data-clock-form>
@@ -26,9 +36,17 @@ export function bindClockSettings(root, request) {
     const row = document.createElement('div'); row.className = 'ck-place';
     const select = document.createElement('select'); select.className = 'n-in'; select.setAttribute('aria-label', 'Place');
     select.append(option('local', 'This device'), ...all.map((z) => option(z, z.replaceAll('_', ' '))));
-    select.value = tz; select.addEventListener('change', draw);
+    if (tz !== 'local' && !all.includes(tz) && validZone(tz)) select.append(option(tz, tz.replaceAll('_', ' ')));
+    select.value = [...select.options].some(o => o.value === tz) ? tz : 'local';
+    select.addEventListener('change', draw);
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn btn-ghost'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', 'Remove this place');
-    remove.addEventListener('click', () => { if (list.children.length > 1) { row.remove(); draw(); } });
+    remove.addEventListener('click', () => {
+      if (list.children.length <= 1) return;
+      const neighbor = row.nextElementSibling ?? row.previousElementSibling;
+      row.remove();
+      draw();
+      neighbor?.querySelector('select')?.focus();
+    });
     row.append(select, remove); list.append(row);
   }
   const current = () => ({
@@ -44,8 +62,12 @@ export function bindClockSettings(root, request) {
   for (const field of ['face', 'hours', 'seconds']) form[field].addEventListener('change', draw);
   form.querySelector('[data-clock-add]').addEventListener('click', () => {
     const used = new Set(current().places.map((p) => p.tz));
-    const next = ['Asia/Kolkata', 'America/New_York', 'Europe/London', 'Asia/Tokyo', 'Asia/Dubai', 'UTC'].find((z) => !used.has(z)) ?? all.find((z) => !used.has(z));
-    if (next && list.children.length < 4) { addRow(next); draw(); }
+    const next = all.find((z) => !used.has(z));
+    if (next && list.children.length < 4) {
+      addRow(next);
+      draw();
+      list.lastElementChild?.querySelector('select')?.focus();
+    }
   });
   form.addEventListener('submit', async (event) => {
     event.preventDefault(); status.textContent = 'Saving…';
