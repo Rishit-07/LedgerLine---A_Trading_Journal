@@ -91,7 +91,7 @@ button.fr-chest-art { cursor: pointer; }
 .fr-month-badge.is-earned { color: var(--hotInk, #c2410c); }
 .fr-month-lead { display: grid; gap: var(--space-2, 8px); padding: var(--space-4, 16px); border-radius: var(--radius-nested, 16px); }
 .fr-month-slots { display: grid; grid-template-columns: repeat(var(--quest-slots), minmax(0, 1fr)); gap: var(--space-1, 4px); }
-.fr-month-slots span { display: grid; place-items: center; min-height: 24px; border: 1px solid var(--line, var(--sd)); border-radius: 8px; background: var(--bg); }
+.fr-month-slots span { display: grid; place-items: center; min-height: 24px; border: 1px solid var(--line, var(--sd)); border-radius: 8px; background: linear-gradient(to right, var(--acc-fill) var(--quest-fill, 0%), var(--bg) var(--quest-fill, 0%)); }
 .fr-month-slots .is-filled { background: var(--acc-fill); border-color: var(--acc-fill); color: var(--on-acc-fill); }
 .fr-daily-head h3 { margin: 0; font-size: 1rem; }
 .fr-daily-journal { justify-self: start; }

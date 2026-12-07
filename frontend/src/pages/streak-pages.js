@@ -324,6 +324,19 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
       }
       else detail.append(element('p','No rule checks recorded.'));
       noteForm.elements.note.value=trade.note;
+      if (trade.closedAt && trade.reviewed) {
+        const mood = element('select','','n-out');
+        mood.setAttribute('aria-label','Trading mood');
+        mood.append(new Option('Trading mood',''),...['Calm','Rushed','Fearful','Confident'].map(value=>new Option(value,value)));
+        mood.value=trade.mood??'';
+        const saveMood=action('Save mood',async()=>{
+          if (!mood.value) {journalStatus.textContent='Choose a trading mood first.';return;}
+          applyStreak(await request('/api/streak/journal/review','POST',{tradeId:trade.id,mood:mood.value}));
+          journalStatus.textContent='Trading mood saved.';await loadJournal();
+        },journalStatus);
+        const moodControls=element('div','','ws-actions');moodControls.append(mood,saveMood);
+        detail.append(moodControls);
+      }
       if (!trade.closedAt) {
         const close=element('button','Close trade','btn btn-primary');
         close.type='button';

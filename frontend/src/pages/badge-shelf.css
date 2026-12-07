@@ -54,3 +54,7 @@
   .badge-shelf .account-summary { grid-template-columns:minmax(0,1fr); gap:12px; }
   .badge-shelf .account-summary .ws-stat { padding:14px 18px; }
 }
+
+.badge-month-history { margin-block:16px; }
+.badge-month-history ul { display:flex; flex-wrap:wrap; gap:8px; padding:0; list-style:none; }
+.badge-month-history li { padding:4px 10px; border:1px solid var(--line,var(--track)); border-radius:99px; color:var(--ink); }

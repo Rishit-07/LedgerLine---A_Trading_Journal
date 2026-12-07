@@ -4,8 +4,18 @@ import './badge-shelf.css';
 
 const groups = { Process:'Rules you kept', Streaks:'Showing up', Review:'Learning from trades', Community:'Shown when Community is on' };
 const colors = { Process:['#6f7ff0','#2f3b8f','#5b6ee1'], Streaks:['#ffa24a','#e5531a','#f0762b'], Review:['#35c08b','#17724a','#1f9a68'], Community:['#9a80f0','#4b36b0','#7a5fe0'] };
-const portion = item => item.earnedAt ? 1 : Math.min(1,(item.progress ?? 0)/item.target);
-const status = item => item.earnedAt ? 'Earned '+formatDate(item.earnedAt) : item.progress == null ? 'Tracking unavailable' : Math.min(item.progress,item.target)+' of '+item.target+' '+item.unit;
+const completeNow = item => item.questMonth ? item.earnedThisMonth : Boolean(item.earnedAt);
+const portion = item => completeNow(item) ? 1 : Math.min(1,(item.progress ?? 0)/item.target);
+const monthName = (month, year = false) => new Intl.DateTimeFormat('en-GB', {
+  month:'long', ...(year ? {year:'numeric'} : {}), timeZone:'UTC',
+}).format(new Date(month + '-01T00:00:00Z'));
+const status = item => {
+  if(item.questMonth){
+    const month = monthName(item.questMonth);
+    return item.earnedThisMonth ? month + ' badge earned' : month + ': ' + item.progress + ' / ' + item.target + ' points';
+  }
+  return item.earnedAt ? 'Earned '+formatDate(item.earnedAt) : item.progress == null ? 'Tracking unavailable' : Math.min(item.progress,item.target)+' of '+item.target+' '+item.unit;
+};
 
 export function medal(item) {
   const shell=node('div','','bd-m'+(item.earnedAt?'':' bd-lock'));
@@ -38,7 +48,7 @@ export async function paintBadges(page,request) {
   const earned=items.filter(item=>item.earnedAt).sort((a,b)=>Date.parse(b.earnedAt)-Date.parse(a.earnedAt));
   const next=items.filter(item=>!item.earnedAt&&item.progress!=null).sort((a,b)=>portion(b)-portion(a));
   const categories=Object.keys(groups).filter(category=>items.some(item=>item.category===category));
-  const summary=[stat('On your shelf',earned.length+' of '+items.length),stat('Latest',earned[0]?.name??'None yet',earned[0]?status(earned[0]):''),stat('Next up',next[0]?.name??'Shelf complete',next[0]?status(next[0]):'')];
+  const summary=[stat('On your shelf',earned.length+' of '+items.length),stat('Latest',earned[0]?.name??'None yet',earned[0]?'Earned '+formatDate(earned[0].earnedAt):''),stat('Next up',next[0]?.name??'Shelf complete',next[0]?status(next[0]):'')];
   for(const tile of summary){tile.classList.replace('n-in','n-out');}
   shelf.querySelector('[data-shelf-summary]').replaceChildren(...summary);
   shelf.querySelector('[data-badge-total]').textContent=earned.length+' of '+items.length+' earned';
@@ -68,7 +78,16 @@ export async function paintBadges(page,request) {
         run('Download certificate',()=>downloadCertificate(request,item.key)),run('Share certificate',()=>shareCertificate(request,item.key,item.name)));
     }
     const close=button('Close',()=>dialog.close());
-    dialog.replaceChildren(close,medal(item),node('small',item.category),title,node('p',item.description),progress,node('p',status(item)),node('h3','How to get there'),steps,share,acts,message);
+    const history = node('section','','badge-month-history');
+    if(item.questMonth){
+      history.append(node('h3','Months earned'));
+      if(item.earnedMonths?.length){
+        const months = node('ul');
+        for(const month of item.earnedMonths) months.append(node('li',monthName(month,true)));
+        history.append(months);
+      }else history.append(node('p','No monthly badges earned yet.'));
+    }
+    dialog.replaceChildren(close,medal(item),node('small',item.category),title,node('p',item.description),progress,node('p',status(item)),node('h3','How to get there'),steps,...(item.questMonth?[history]:[]),share,acts,message);
     dialog.showModal();
   }
 

@@ -2,7 +2,7 @@ import { countedTrade } from './trade-count-scope.js';
 import { readJson, send } from './http.js';
 import { localDay } from './streak-logic.js';
 import { pairStats } from './streak-social.js';
-import { MONTHLY_QUEST_BADGE, MONTHLY_QUEST_REQUIRED, monthlyQuest } from './monthly-quest.js';
+import { creditDailyQuest, MONTHLY_QUEST_BADGE, MONTHLY_QUEST_POINTS_TARGET, monthlyQuest } from './monthly-quest.js';
 import { preferredExchanges, StreakError } from './streak-store.js';
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -103,12 +103,17 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
       // Writing a review note is journaling the trade, so it counts for the streak.
       const { result, streak } = await recomputeStreak(uid, async (db, profile, now) => {
         const id = requiredId(tradeId), text = note.trim();
+        const { rows: [prior] } = await db.query(`SELECT note FROM journal_entries
+          WHERE user_id=$1 AND trade_id=$2 AND tags @> ARRAY['review']::text[]`, [uid,id]);
         const { rows } = await db.query(`INSERT INTO journal_entries (user_id,trade_id,date,note,tags)
           SELECT user_id,id,(opened_at AT TIME ZONE $4)::date,$3,ARRAY['review'] FROM trades WHERE user_id=$1 AND id=$2
           ON CONFLICT (user_id,trade_id) WHERE tags @> ARRAY['review']::text[] DO UPDATE SET note=excluded.note RETURNING note`,
         [uid,id,text,profile.timezone]);
         if (!rows.length) throw new StreakError(404,'Trade unavailable.');
-        if (text) await db.query('UPDATE trades SET reviewed_at=coalesce(reviewed_at,$3) WHERE user_id=$1 AND id=$2',[uid,id,now]);
+        if (text) {
+          await db.query('UPDATE trades SET reviewed_at=coalesce(reviewed_at,$3) WHERE user_id=$1 AND id=$2',[uid,id,now]);
+          if (text !== prior?.note) await creditDailyQuest(db,uid,localDay(now,profile.timezone),'note',id);
+        }
         return rows[0];
       },trackDailyQuest);
       return { ...result, streak };
@@ -118,15 +123,19 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
       if (!entries.length || entries.length > 30 || entries.some(([id,kept]) => !numericId.test(id) || typeof kept !== 'boolean')) {
         throw new StreakError(400,'Choose which rules you kept.');
       }
-      return mutate(uid,async (db)=>{
+      return mutate(uid,async (db,profile,now)=>{
         const id=requiredId(tradeId);
         const {rowCount}=await db.query('SELECT 1 FROM trades WHERE user_id=$1 AND id=$2',[uid,id]);
         if(!rowCount)throw new StreakError(404,'Trade unavailable.');
+        let changed = false;
         for(const [ruleId,kept] of entries){
-          await db.query(`INSERT INTO trade_checks(user_id,trade_id,rule_id,kept)
+          const saved = await db.query(`INSERT INTO trade_checks(user_id,trade_id,rule_id,kept)
             SELECT $1,$2,r.id,$4 FROM rules r WHERE r.user_id=$1 AND r.id=$3
-            ON CONFLICT (user_id,trade_id,rule_id) DO UPDATE SET kept=excluded.kept`,[uid,id,ruleId,kept]);
+            ON CONFLICT (user_id,trade_id,rule_id) DO UPDATE SET kept=excluded.kept
+              WHERE trade_checks.kept IS DISTINCT FROM excluded.kept`,[uid,id,ruleId,kept]);
+          if(saved.rowCount) changed = true;
         }
+        if(changed) await creditDailyQuest(db,uid,localDay(now,profile.timezone),'ruleChecks',id);
       },trackDailyQuest);
     },true),
     inboxReview: endpoint(({uid},{tradeId,setup,mood}) => {
@@ -139,10 +148,13 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         const {rowCount}=await db.query(`UPDATE trades SET reviewed_at=coalesce(reviewed_at,$3),setup=coalesce($4,setup)
           WHERE user_id=$1 AND id=$2`,[uid,id,now,setup?.trim() || null]);
         if(!rowCount)throw new StreakError(404,'Trade unavailable.');
-        if(mood)await db.query(`INSERT INTO journal_entries (user_id,trade_id,date,note,mood,tags)
-          SELECT user_id,id,(opened_at AT TIME ZONE $3)::date,'',$4,ARRAY['review'] FROM trades WHERE user_id=$1 AND id=$2
-          ON CONFLICT (user_id,trade_id) WHERE tags @> ARRAY['review']::text[] DO UPDATE SET mood=excluded.mood`,
-        [uid,id,profile.timezone,mood]);
+        if(mood){
+          const saved = await db.query(`INSERT INTO journal_entries (user_id,trade_id,date,note,mood,tags)
+            SELECT user_id,id,(opened_at AT TIME ZONE $3)::date,'',$4,ARRAY['review'] FROM trades WHERE user_id=$1 AND id=$2
+            ON CONFLICT (user_id,trade_id) WHERE tags @> ARRAY['review']::text[] DO UPDATE SET mood=excluded.mood
+              WHERE journal_entries.mood IS DISTINCT FROM excluded.mood`, [uid,id,profile.timezone,mood]);
+          if(saved.rowCount) await creditDailyQuest(db,uid,localDay(now,profile.timezone),'mood',id);
+        }
       },trackDailyQuest);
     },true),
     friends: endpoint(async ({ uid }) => {
@@ -296,13 +308,16 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
           OR EXISTS(SELECT 1 FROM space_members WHERE user_id=$1)
           OR EXISTS(SELECT 1 FROM streak_friends WHERE $1 IN(user_id,friend_user_id) AND status='active')
         ORDER BY c.position
-      `,[uid,streak.perfectBest,month.completedDays]);
-      const steps = ['Review one closed trade and record at least one rule check on a trade reviewed that day.',
-        'Finish both daily quests on ' + MONTHLY_QUEST_REQUIRED + ' different days in one month. You can review an older trade.'];
+      `,[uid,streak.perfectBest,month.points]);
+      const steps = [
+        'Complete any of the three journal quests assigned that day. Each completed quest earns 1 point.',
+        'Quests rotate at midnight in your journal time zone, whether or not you finish them. Earn ' + MONTHLY_QUEST_POINTS_TARGET + ' points in one month.',
+      ];
       return {items:items.map(item=>item.key===MONTHLY_QUEST_BADGE ? {
-        ...item, description: 'Finish both daily quests on ' + MONTHLY_QUEST_REQUIRED + ' days in one month to earn that month’s badge.',
-        steps, target: MONTHLY_QUEST_REQUIRED, unit: 'days',
-        progress: Math.min(item.progress, MONTHLY_QUEST_REQUIRED),
+        ...item, description: 'Earn ' + MONTHLY_QUEST_POINTS_TARGET + ' points from daily quests in one month to unlock that month’s badge.',
+        steps, target: MONTHLY_QUEST_POINTS_TARGET, unit: 'points',
+        questMonth: month.label, earnedThisMonth: month.badgeEarned, earnedMonths: month.earnedMonths,
+        progress: Math.min(item.progress, MONTHLY_QUEST_POINTS_TARGET),
       } : item)};
     }),
     badgeVisibility: endpoint(async ({uid},{key,shared}) => {

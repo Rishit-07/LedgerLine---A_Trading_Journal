@@ -313,7 +313,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
       questCard.append(head, wrap);
     }
     const m = data.month;
-    if (!m?.daily || !m.label || !m.today) {
+    if (!m?.daily || !m.label || !m.today || !Number.isFinite(m.points) || !Number.isFinite(m.pointsTarget) || m.pointsTarget <= 0) {
       monthCard.replaceChildren(node('h2', 'Daily quests'), node('p', 'Daily quests are unavailable right now. Try again in a moment.', 'fr-muted'));
       return;
     }
@@ -331,26 +331,31 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
       const bar = node('progress', '', 'fr-goal-meter'); bar.max = target; bar.value = Math.min(current, target);
       bar.setAttribute('aria-label', label); return bar;
     };
-    const completed = Math.min(m.completedDays, m.required);
+    const earnedPoints = Math.min(m.points, m.pointsTarget);
     const lead = node('div', '', 'n-in fr-month-lead');
     const slots = node('div', '', 'fr-month-slots');
-    slots.style.setProperty('--quest-slots', String(m.required));
+    const slotCount = 5, slotValue = m.pointsTarget / slotCount;
+    slots.style.setProperty('--quest-slots', String(slotCount));
     slots.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < m.required; i += 1) {
-      const slot = node('span', '', i < completed ? 'is-filled' : '');
-      if (i < completed) slot.append(icon('M5 12l4 4L19 6', 14));
+    for (let i = 0; i < slotCount; i += 1) {
+      const fill = Math.max(0, Math.min(1, (earnedPoints - i * slotValue) / slotValue));
+      const slot = node('span', '', fill === 1 ? 'is-filled' : '');
+      slot.style.setProperty('--quest-fill', fill * 100 + '%');
+      if (fill === 1) slot.append(icon('M5 12l4 4L19 6', 14));
       slots.append(slot);
     }
-    lead.append(node('b', m.badgeEarned ? label + ' badge unlocked' : 'Complete both quests on ' + m.required + ' days'),
-      slots, node('p', completed + ' / ' + m.required + ' days completed', 'fr-muted'));
+    lead.append(node('b', m.badgeEarned ? label + ' badge unlocked' : 'Earn ' + m.pointsTarget + ' quest points this month'),
+      slots, node('p', earnedPoints + ' / ' + m.pointsTarget + ' points', 'fr-muted'));
     monthCard.append(lead);
     const dayHead = node('div', '', 'fr-head fr-daily-head');
     const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(m.today));
     dayHead.append(node('h3', 'Today’s quests'), node('span', date, 'fr-status'));
-    monthCard.append(dayHead);
+    monthCard.append(dayHead, node('p', 'Three quests rotate at midnight in your journal time zone.', 'fr-muted'));
     const goalNames = {
       review: ['Review a closed trade', 'An older unreviewed trade counts, too.', 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4'],
-      ruleChecks: ['Record a rule check', 'On a trade you reviewed today, mark a rule you kept or broke.', 'M5 7l2 2 4-4 M13 7h6 M5 15l2 2 4-4 M13 15h6'],
+      ruleChecks: ['Record a rule check', 'Mark a rule you kept or broke on a closed trade.', 'M5 7l2 2 4-4 M13 7h6 M5 15l2 2 4-4 M13 15h6'],
+      note: ['Write a review note', 'Add a new observation or lesson to a closed trade.', 'M4 18l4-1L20 5l-2-2L6 15z M4 21h16'],
+      mood: ['Record your trading mood', 'Save how you felt on a closed trade in the Trade Journal.', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 11h.01 M16 11h.01 M8 15c2 2 6 2 8 0'],
     };
     const list = node('ul', '', 'fr-goal-list');
     for (const goal of m.daily) {
@@ -359,7 +364,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
       const row = node('li', '', 'fr-goal-row'), glyph = node('span', '', 'n-in fr-goal-icon'), body = node('div', '', 'fr-goal-body');
       glyph.append(icon(goal.complete ? 'M5 12l4 4L19 6' : path)); row.classList.toggle('is-complete', goal.complete);
       const headline = node('div', '', 'fr-head');
-      headline.append(node('b', title), node('span', goal.complete ? 'Done' : goal.current + ' / ' + goal.target, 'fr-status'));
+      headline.append(node('b', title), node('span', goal.complete ? '+1 point earned' : '+1 point', 'fr-status'));
       body.append(headline, node('p', hint, 'fr-muted'), meter(title, goal.current, goal.target));
       row.append(glyph, body); list.append(row);
     }
@@ -367,7 +372,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     if (m.daily.some((goal) => !goal.complete)) {
       const journal = node('a', 'Open trade journal', 'btn btn-secondary fr-daily-journal'); journal.href = '/journal'; monthCard.append(journal);
     } else {
-      monthCard.append(node('p', 'Today’s quests are complete. A new checklist starts tomorrow in your journal time zone.', 'fr-muted'));
+      monthCard.append(node('p', 'Today’s quests are complete. Come back tomorrow for a new lineup.', 'fr-muted'));
     }
     if (m.earnedMonths?.length) {
       const details = node('details', '', 'fr-earned-months');
@@ -376,17 +381,33 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     }
   }
 
+  let requestId = 0, questResetTimer;
+  function scheduleQuestReset(resetAt) {
+    clearTimeout(questResetTimer);
+    const time = Date.parse(resetAt);
+    if (!Number.isFinite(time) || signal?.aborted) return;
+    questResetTimer = setTimeout(() => {
+      if (root.isConnected && !root.hidden && !document.hidden) void load();
+    }, Math.max(1000, time - Date.now() + 200));
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !root.hidden && root.isConnected && Date.parse(data.month?.resetAt) <= Date.now()) void load();
+  }, {signal});
+  signal?.addEventListener('abort', () => clearTimeout(questResetTimer), {once:true});
+
   async function load() {
+    const id = ++requestId;
     let f, b;
     try { [f, b] = await Promise.all([request('/api/streak/friends', 'GET'), request('/api/streak/battles', 'GET')]); } catch { say('Could not load your friends. Reload to try again.'); return; }
-    if (signal?.aborted) return;
+    if (signal?.aborted || id !== requestId) return;
     data = f; battles = b.battles;
+    scheduleQuestReset(f.month?.resetAt);
     const count = f.friends.filter((x) => x.status === 'pending' && !x.outgoing).length + battles.filter((x) => x.status === 'pending' && !x.outgoing).length;
     pin.textContent = count ? String(count) : ''; pin.hidden = !count;
     paintShared(f, battles);
     if (!panel || !inviteCard.querySelector('.fr-panel')?.contains(document.activeElement)) paintInvite();
     paintBattles(); paintQuests();
-    const day = state.today;
+    const day = data.month?.today ?? state.today;
     if (root.hidden || momentOpen) return;   // full-screen moments wait until the Friends tab is open
     let shownMoment = false;   // one full-screen moment at a time; the next one appears on the next refresh
     for (const x of f.friends) if (x.status === 'active' && x.mineToday && x.theirsToday && x.shared > 0 && !seen.has('day:' + x.id + ':' + day)) { seen.add('day:' + x.id + ':' + day); overlay({ title: 'Day complete', count: x.shared, friend: x, note: 'You and ' + name(x) + ' both kept your rules today.', strip: weekStrip(x), more: ['Share this streak', () => { const t = 'We are on a ' + x.shared + '-day shared streak on Ledgerline.'; if (navigator.share) navigator.share({ text: t, url: link }).catch(() => {}); else navigator.clipboard?.writeText(t + ' ' + link).then(() => say('Copied.')).catch(() => {}); }] }); shownMoment = true; break; }
