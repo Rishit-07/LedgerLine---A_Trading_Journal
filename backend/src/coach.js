@@ -126,33 +126,56 @@ export async function askCoach(config, question, trades, history, fetcher=fetch,
   return answer;
 }
 
-export async function complete(config, instructions, input, fetcher, limit=1200, usage) {
+// Keep the review text budget separate from chat/classifier limits. Reasoning
+// tokens also count toward the provider's completion limit.
+export async function completeReview(config, instructions, input, fetcher, limit=2400, usage) {
+  const signal = AbortSignal.timeout(30_000);
+  try {
+    return await complete(config, instructions, input, fetcher, limit, usage, { review: true, signal });
+  } catch (e) {
+    if (e.code !== 'ai_incomplete' || signal.aborted) throw e;
+    return complete(config, instructions, input, fetcher, limit * 2, usage, { review: true, signal });
+  }
+}
+
+export async function complete(config, instructions, input, fetcher, limit=1200, usage, { review = false, signal = AbortSignal.timeout(30_000) } = {}) {
   const openRouter = config.provider === 'OpenRouter';
   const chatEndpoint = openRouter || config.provider === 'Groq';
   const body=chatEndpoint
     ? {model:config.model,messages:[{role:'system',content:instructions},...input],max_completion_tokens:limit}
-    : {model:config.model,instructions,input,store:false,max_output_tokens:Math.min(limit,900)};
+    : {model:config.model,instructions,input,store:false,max_output_tokens:review?limit:Math.min(limit,900)};
   if (openRouter) {
     body.provider = process.env.OPENROUTER_REQUIRE_ZDR === 'true'
       ? { zdr: true, data_collection: 'deny' }
       : { data_collection: 'deny' };
     body.max_tokens = body.max_completion_tokens;
     delete body.max_completion_tokens;
-    body.reasoning = { effort: 'low' };   // hidden reasoning is billed as tokens and slows the answer
+    body.reasoning = { effort: 'low', ...(review ? { exclude: true } : {}) };
   } else if (config.provider === 'Groq') body.reasoning_effort = 'low';
   const endpoint = openRouter ? 'https://openrouter.ai/api/v1/chat/completions'
     : chatEndpoint ? 'https://api.groq.com/openai/v1/chat/completions'
     : 'https://api.openai.com/v1/responses';
   const response=await fetcher(endpoint,{
     method:'POST',headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
-    signal:AbortSignal.timeout(30000),body:JSON.stringify(body),
+    signal,body:JSON.stringify(body),
   });
   if(response.status===429) throw Object.assign(new Error(config.provider+' is limiting requests. Your Coach tokens were not charged. Try again later.'),{status:429});
   if(!response.ok)throw Object.assign(new Error('The coach could not connect to the AI provider.'),{status:503});
   const payload=await response.json();
-  const text=chatEndpoint?payload.choices?.[0]?.message?.content:payload.output?.filter(m=>m.type==='message')
-    .flatMap(m=>m.content).filter(part=>part.type==='output_text').map(part=>part.text).join('\n');
-  if(typeof text!=='string'||!text.trim())throw Object.assign(new Error('The coach could not complete that answer. Please try again.'),{status:503});
+  const choice=payload.choices?.[0];
+  const text=chatEndpoint?choice?.message?.content:payload.output?.filter(m=>m.type==='message')
+    .flatMap(m=>m.content ?? []).filter(part=>part.type==='output_text').map(part=>part.text).join('\n');
+  const capped = chatEndpoint ? choice?.finish_reason === 'length' : payload.incomplete_details?.reason === 'max_output_tokens';
+  const empty = typeof text !== 'string' || !text.trim();
+  if (review && (capped || empty)) {
+    const blocked = choice?.finish_reason === 'content_filter' || choice?.message?.refusal ||
+      payload.incomplete_details?.reason === 'content_filter' ||
+      payload.output?.some(m => m.content?.some(part => part.type === 'refusal'));
+    throw Object.assign(new Error('The AI review didn’t finish. No review credit was used. Try again.'), {
+      status: 503, code: !blocked && (capped || (empty && !payload.error)) ? 'ai_incomplete' : 'ai_no_answer',
+    });
+  }
+  if(empty)throw Object.assign(new Error('The coach could not complete that answer. Please try again.'),{status:503});
   if (usage) {
     const reported = payload.usage?.total_tokens;
     usage.tokens += Number.isSafeInteger(reported) && reported > 0 ? reported :

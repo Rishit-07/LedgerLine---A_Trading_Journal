@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac} from 'node:crypto';
-import {authorize,checkQuota,insufficient,validateReport,generateReport} from '../src/reports.js';
+import {Readable} from 'node:stream';
+import {authorize,checkQuota,insufficient,validateReport,generateReport,reportApi} from '../src/reports.js';
 
 test('AI off and free direct calls are rejected before generation',()=>{
  assert.throws(()=>authorize({plan:'pro',enabled:false},'full'),{status:403});
@@ -23,4 +23,58 @@ test('validate evidence, citations and prose before replacing aliases with real 
 });
 test('invalid model output is retried once',async()=>{
  let calls=0;await assert.rejects(generateReport({kind:'full',facts},{},async()=>{calls++;return '{}';}),{status:502});assert.equal(calls,2);
+});
+
+test('report generation recovers after a truncated reply and verifies the cited facts',async()=>{
+ const budgets=[];
+ const report=await generateReport({kind:'full',facts},{provider:'Groq',model:'openai/gpt-oss-120b',key:'test'},undefined,async (url,{body})=>{
+  assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');
+  budgets.push(JSON.parse(body).max_completion_tokens);
+  if(budgets.length===1) return Response.json({choices:[{finish_reason:'length',message:{content:'{"summary":'}}]});
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'```json\n'+JSON.stringify(output())+'\n```'}}]});
+ });
+ assert.deepEqual(budgets,[3600,7200]);
+ assert.deepEqual(report.observations[0].trade_ids,['517']);
+});
+
+test('report endpoint saves and counts only a complete, validated review',async()=>{
+ let saved=0,charged=0,calls=0;
+ const client={
+  release(){},
+  async query(sql,args){
+   if(sql.includes('FROM report_preferences')) return {rows:[{enabled:true,plan:'pro',used:0}]};
+   if(sql.startsWith('WITH profile')) return {rows:[{
+    numbers:{score:72,kept:0,days:3,trades:10},broken:[],ids:['517'],start_day:'2026-12-01',
+   }]};
+   if(sql.startsWith('SELECT * FROM ai_reports')) return {rows:[]};
+   if(sql.startsWith('INSERT INTO ai_reports')){saved++;return {rows:[{id:1,output:args[4]}]};}
+   if(sql.startsWith('INSERT INTO ai_review_usage')) charged++;
+   else assert.match(sql,/^(BEGIN|COMMIT|ROLLBACK|SELECT pg_advisory_xact_lock)/);
+   return {rows:[]};
+  },
+ };
+ const provider={provider:'Groq',model:'openai/gpt-oss-120b',key:'test'};
+ let complete=false;
+ const handler=reportApi({connect:async()=>client},async()=>({uid:'journal-owner'}),{
+  provider,generate:(request,config)=>generateReport(request,config,undefined,async()=>{
+   calls++;
+   return Response.json({choices:[complete&&calls===4
+    ?{finish_reason:'stop',message:{content:JSON.stringify(output())}}
+    :{finish_reason:'length',message:{content:null}}]});
+  }),
+ });
+ const post=async()=>{
+  const req=Readable.from([Buffer.from('{"kind":"full","period":"month"}')]);
+  Object.assign(req,{method:'POST',url:'/api/ai/report',headers:{'content-type':'application/json'}});
+  const res={writeHead(status){this.status=status;},end(payload){this.body=JSON.parse(payload);}};
+  await handler(req,res);
+  return res;
+ };
+ assert.equal((await post()).status,503);
+ assert.deepEqual([saved,charged],[0,0]);
+ complete=true;
+ const success=await post();
+ assert.equal(success.status,200);
+ assert.deepEqual(success.body.output.observations[0].trade_ids,['517']);
+ assert.deepEqual([saved,charged,calls],[1,1,4]);
 });

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {configuredCoach,complete} from './coach.js';
+import {configuredCoach,completeReview} from './coach.js';
 import {send,readJson} from './http.js';
 import {createRequire} from 'node:module';
 const {can,plans}=createRequire(import.meta.url)('../../src/config/plans.ts');
@@ -60,12 +60,13 @@ export function validateReport(raw,facts){
  return report;
 }
 
-export async function generateReport({kind,facts,topic},config,ask=complete){
+export async function generateReport({kind,facts,topic},config,ask=completeReview,fetcher=fetch){
  const instructions='Write a private trading process review in English. Only explain supplied facts. Never give buy/sell/hold advice, market predictions, or praise or blame returns. Output JSON only, exactly {summary,observations:[{text,metric,value,trade_ids}],focus}. Copy metric, numeric value and trade_ids exactly from evidence. Do not use digits, numbers written as words, percentages, or quantities in prose. Use each relevant metric once. For full, write substantial paragraphs on discipline, omissions, comparison and an experiment. For plan check use questions. For summary keep it short. For experiments propose a concrete journal habit. For patterns discuss sample limitations. For ask answer only the requested metric.';
  const prompt={kind,topic,evidence:facts.map((f,i)=>({metric:f.metric,description:f.description,value:f.value,trade_ids:f.ids.length?['e'+i]:[]}))};
  for(let attempt=0;attempt<2;attempt++){
-   const raw=await ask(config,instructions,[{role:'user',content:JSON.stringify(prompt)}],fetch,kind==='full'?2600:900);
-   try{return validateReport(raw,facts);}catch{prompt.correction='Fix the JSON and copy evidence values and citation tokens exactly. No numbers in prose.';}
+   const raw=await ask(config,instructions,[{role:'user',content:JSON.stringify(prompt)}],fetcher,kind==='full'?3600:2400);
+   const json=raw.trim().match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1]??raw;
+   try{return validateReport(json,facts);}catch{prompt.correction='Fix the JSON and copy evidence values and citation tokens exactly. No numbers in prose.';}
  }
  throw error(502,'The review did not match your journal. No review credit was used.');
 }

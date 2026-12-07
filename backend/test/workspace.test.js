@@ -19,6 +19,37 @@ async function call(handler, uid, url, body) {
   return response;
 }
 
+test('trade-review endpoint saves and charges once after an incomplete provider answer', async () => {
+  let saved = 0, spent = 0, attempts = 0;
+  const db = {
+    async query(sql, args) {
+      if (sql.includes('t.closed_at IS NOT NULL')) return { rows: [{ symbol: 'TEST', result: null }] };
+      if (sql.includes('FROM trade_checks')) return { rows: [] };
+      if (sql.includes('FROM mentor_entitlements')) return { rows: [{ pro_until: new Date() }] };
+      if (sql.includes('FROM ai_tool_runs')) return { rows: [{ n: saved }] };
+      if (sql.includes('FROM ai_token_ledger')) return { rows: [{ month: spent, hour: spent }] };
+      if (sql.startsWith('INSERT INTO ai_token_ledger')) { spent += args[1]; return { rows: [] }; }
+      assert.match(sql, /^INSERT INTO ai_tool_runs/);
+      saved++;
+      return { rows: [{ createdAt: new Date() }] };
+    },
+  };
+  const api = createWorkspaceApi(db, req => ({ uid: req.uid }), {
+    coachConfig: { provider: 'Groq', key: 'fixture', model: 'openai/gpt-oss-120b' },
+    fetchCoach: async () => ++attempts < 4
+      ? Response.json({ choices: [{ finish_reason: 'length', message: { content: null } }] })
+      : Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Log the rule you checked.' } }], usage: { total_tokens: 123 } }),
+  });
+  const post = () => call(api.workspace, 'test-user', '/api/workspace?page=replay', { action: 'ai-review', tradeId: '517' });
+  assert.equal((await post()).status, 503);
+  assert.deepEqual([saved, spent], [0, 0]);
+  const result = await post();
+  assert.equal(result.status, 200);
+  assert.equal(result.body.output, 'Log the rule you checked.');
+  assert.equal(result.body.usage.used, 1);
+  assert.deepEqual([saved, spent], [1, 123]);
+});
+
 test('workspace uses real records, enforces ownership and only publishes selected portfolio fields', {
   skip:!process.env.STREAK_TEST_DATABASE_URL,
 }, async () => {

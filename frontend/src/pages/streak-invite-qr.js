@@ -80,6 +80,17 @@ export async function drawInviteQr(canvas,link,{ink=defaultInk}={}) {
   }
 }
 
+// Keep friend-invite codes simple for phone cameras. A smaller matrix and
+// standard finder patterns leave more readable pixels per module on screen.
+export async function drawScannableInviteQr(canvas, link) {
+  await QRCode.toCanvas(canvas, link, {
+    errorCorrectionLevel: 'M',
+    margin: quietZone,
+    scale: 12,
+    color: { dark: defaultInk, light: '#fff' },
+  });
+}
+
 export async function inviteQrSvg(link,{ink=defaultInk}={}) {
   const icon=await loadIcon();
   const {width,squares,badge}=qrArtwork(link,ink,Boolean(icon));

@@ -23,7 +23,7 @@ const dayNumber=(state,startedOn)=>Math.floor((new Date(state.today+'T00:00:00')
 
 export const streakHubPage={title:'Streak',description:'Your journaling streak, milestones, friends and battles.',endpoint:'/api/streak',
  content:'<div class="sk" data-streak-hub></div>',
- bind(page,{data,request,signal,morph}){
+ bind(page,{data,request,signal,morph,uid}){
   const root=page.querySelector('[data-streak-hub]');
   let state=data,badges=[],rewards=null;
   const params=new URLSearchParams(location.search);
@@ -161,7 +161,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   personal.append(hero,rule,mileCard,layout);
 
   /* ---------- friends ---------- */
-  const social=bindFriends({root:friends,state,request,params,pin:tabButtons.friends.querySelector('.sk-pin'),dayNumber,signal});
+  const social=bindFriends({root:friends,state,request,params,pin:tabButtons.friends.querySelector('.sk-pin'),dayNumber,signal,uid});
   const loadSocial=social.load;
 
   /* ---------- go ---------- */
@@ -169,7 +169,7 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
   paintHero(!morph);paintMilestones();paintMonth();void loadMonth();show(tab);
   void request('/api/streak/badges','GET').then(r=>{badges=r.items;paintMilestones();}).catch(()=>{});
   void request('/api/rewards','GET').then(r=>{rewards=r;paintMilestones();}).catch(()=>{});
-  void loadSocial();
+  if(tab!=='friends')void loadSocial();
   const timer=setInterval(()=>{if(!page.isConnected){clearInterval(timer);return;}if(!document.hidden&&tab==='friends')void loadSocial();},20000);
   signal?.addEventListener('abort',()=>clearInterval(timer),{once:true});
  }};

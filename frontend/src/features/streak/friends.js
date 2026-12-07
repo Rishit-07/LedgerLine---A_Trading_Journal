@@ -5,6 +5,7 @@ import { communityAvatar } from '../../pages/profile-picture.js';
 import { parseStreakInvite, streakInvitePath } from '../../streak-invite.js';
 import { mountInline } from '../ledger-bot/index.js';
 import { gsap } from 'gsap';
+import { nextBattleMoment, rememberBattleResult } from './battle-moments.js';
 import './friends.css';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -22,14 +23,18 @@ const name = (f) => f.name || 'A Ledgerline member';
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const seen = { has: (k) => { try { return localStorage.getItem('fr:' + k) === '1'; } catch { return false; } }, add: (k) => { try { localStorage.setItem('fr:' + k, '1'); } catch { /* private mode */ } } };
 
-export function bindFriends({ root, state, request, params, pin, dayNumber, signal }) {
+export function bindFriends({ root, state, request, params, pin, dayNumber, signal, uid }) {
   const msg = node('p', '', 'sk-msg'); msg.setAttribute('role', 'status');
   const shared = node('section', '', 'n-out fr-card');
-  const grid1 = node('div', '', 'fr-grid'); const inviteCard = node('section', '', 'n-out fr-card'), battleCard = node('section', '', 'n-out fr-card'); grid1.append(inviteCard, battleCard);
-  const grid2 = node('div', '', 'fr-grid'); const questCard = node('section', '', 'n-out fr-card'), monthCard = node('section', '', 'n-out fr-card'); grid2.append(questCard, monthCard);
-  root.replaceChildren(msg, shared, grid1, grid2);
+  const grid = node('div', '', 'fr-grid');
+  const inviteColumn = node('div', '', 'fr-column'), battleColumn = node('div', '', 'fr-column');
+  const inviteCard = node('section', '', 'n-out fr-card'), battleCard = node('section', '', 'n-out fr-card');
+  const questCard = node('section', '', 'n-out fr-card'), monthCard = node('section', '', 'n-out fr-card');
+  inviteColumn.append(inviteCard, questCard); battleColumn.append(battleCard, monthCard);
+  grid.append(inviteColumn, battleColumn);
+  root.replaceChildren(msg, shared, grid);
   const say = (t) => { msg.textContent = t; clearTimeout(say.t); if (t) say.t = setTimeout(() => { msg.textContent = ''; }, 4000); };
-  let data = { friends: [], me: null, month: { total: 0, target: 40 } }, battles = [], panel = null, questFriend = null, lastLink = '';
+  let data = { friends: [], me: null, month: { total: 0, target: 40 } }, battles = [], panel = null, questFriend = null, momentOpen = false;
   const link = state.inviteCode ? new URL(streakInvitePath('/streak/invite', state.inviteCode), location.origin).href : '';
 
   const run = (fn, done) => async (event) => {
@@ -42,12 +47,13 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
 
   /* Full-screen moments: a friend streak, a finished day, a finished battle. */
   function overlay({ title, count, note, friend, tone = 'flame', strip, card, button: label = 'Continue', more }) {
-    if (signal?.aborted) return;
+    if (signal?.aborted || momentOpen) return;
+    momentOpen = true;
     const ov = node('div', '', 'fr-ov fr-ov-' + tone); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
     const pairRow = node('div', '', 'fr-ov-pair'); pairRow.append(pair(friend));
     const done = button(label, () => close()); pri(done); done.classList.add('fr-ov-go');
     const prev = document.activeElement;
-    function close() { document.removeEventListener('keydown', key); signal?.removeEventListener('abort', close); ov.remove(); if (prev?.isConnected && !signal?.aborted) prev.focus?.(); }
+    function close() { document.removeEventListener('keydown', key); signal?.removeEventListener('abort', close); ov.remove(); momentOpen = false; if (prev?.isConnected && !signal?.aborted) prev.focus?.(); }
     const key = (e) => { if (e.key === 'Escape') close(); };
     if (tone === 'flame') {
       const num = node('div', '', 'fr-ov-num'); num.append(node('span', String(count)));
@@ -109,6 +115,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
   const shareText = 'Keep your trading rules with me on Ledgerline. Friends see only whether you kept your rules each day: ';
   function savePng(canvas, who) {
     const out = document.createElement('canvas'); out.width = 640; out.height = 760; const c = out.getContext('2d');
+    c.imageSmoothingEnabled = false;
     c.fillStyle = '#fff'; c.fillRect(0, 0, 640, 760); c.drawImage(canvas, 60, 60, 520, 520);
     c.fillStyle = '#1f1f1c'; c.font = '700 30px Schibsted Grotesk, sans-serif'; c.textAlign = 'center'; c.fillText('Scan to join ' + who + '’s streak', 320, 650);
     c.fillStyle = '#7b7a72'; c.font = '500 20px Schibsted Grotesk, sans-serif'; c.fillText('Ledgerline', 320, 692);
@@ -167,11 +174,19 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     }
     const more = node('button'); more.type = 'button'; more.addEventListener('click', async () => { try { if (navigator.share) await navigator.share({ title: 'Ledgerline streak', text: shareText, url: link }); else { await navigator.clipboard.writeText(link); say('Link copied.'); } } catch { /* cancelled */ } }); tile('More', '#77766F', more);
     inviteCard.append(targets);
-    const qrw = node('div', '', 'fr-qr'); const canvas = node('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'QR code for your invite link'); canvas.className = 'fr-qr-canvas';
-    const qrt = node('div', '', 'fr-qr-text'); qrt.append(node('b', 'Or let them scan'), node('p', 'Open the phone camera, or scan from Ledgerline. Same rules as the link.', 'fr-muted'));
-    const qrActions = node('div', '', 'fr-btns'); const saveBtn = button('Save image', () => { if (canvas.width > 300) savePng(canvas, state.displayName || 'my'); }); saveBtn.disabled = !link;
+    const qrw = node('div', '', 'fr-qr'); const canvas = node('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'QR code for your invite link'); canvas.className = 'fr-qr-canvas'; canvas.hidden = true;
+    const qrt = node('div', '', 'fr-qr-text');
+    const qrTitle = node('b', 'Scan an invite');
+    const qrHint = node('p', 'Use Ledgerline to scan a friend’s code.', 'fr-muted');
+    qrt.append(qrTitle, qrHint);
+    const qrActions = node('div', '', 'fr-btns'); const saveBtn = button('Save image', () => savePng(canvas, state.displayName || 'my')); saveBtn.hidden = true;
     qrActions.append(saveBtn, button('Scan a friend’s code', scanDialog)); qrt.append(qrActions); qrw.append(canvas, qrt); inviteCard.append(qrw);
-    if (link) import('../../pages/streak-invite-qr.js').then(({ drawInviteQr }) => drawInviteQr(canvas, link)).catch(() => { qrw.hidden = true; });
+    if (link) import('../../pages/streak-invite-qr.js').then(async ({ drawScannableInviteQr }) => {
+      await drawScannableInviteQr(canvas, link);
+      canvas.hidden = saveBtn.hidden = false;
+      qrTitle.textContent = 'Or let them scan';
+      qrHint.textContent = 'Open the phone camera, or scan from Ledgerline. Same rules as the link.';
+    }).catch(() => { qrHint.textContent = 'Couldn’t load your QR code. You can still copy your invite link or scan a friend’s code.'; });
     inviteCard.append(node('p', 'Your link is personal to you and anyone with it can send you an invite, which you accept or decline. Friends see only whether you kept your rules, never your trades or results.', 'fr-fine'));
     if (panel === 'streak') {
       const box = node('div', '', 'n-in fr-panel'); box.append(node('h4', 'Invite to a friend streak'), node('p', 'Paste your friend’s invite link or code. They see only that you invited them.', 'fr-muted'));
@@ -206,15 +221,18 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
   const DAY_PATH = 'M5 12l5 5 9-10';
   function dayStrip(days, who) { const s = node('div', '', 'fr-days'); s.setAttribute('role', 'img'); const kept = days.filter(Boolean).length; s.setAttribute('aria-label', who + ': ' + kept + ' of ' + days.length + ' days kept'); for (const v of days) s.append(node('i', '', v === true ? 'on' : v === false ? 'off' : '')); return s; }
   function battleResult(x) {
-    if (x.status !== 'completed' || seen.has('battle:' + x.id)) return false;
-    seen.add('battle:' + x.id);
+    if (x.status !== 'completed' || momentOpen || signal?.aborted) return;
+    rememberBattleResult(uid, x.id);
     const won = x.result === 'won', tie = x.result === 'tie';
     const total = 2 * x.lengthDays; const card = node('div', '', 'n-out fr-ov-card');
     const bar = node('div', '', 'fr-bar'); const track = node('div', '', 'n-in fr-track'); const a1 = node('div', '', 'fr-a'), o1 = node('div', '', 'fr-b'); a1.style.width = (x.mine / total * 100) + '%'; o1.style.width = (x.theirs / total * 100) + '%'; track.append(a1, o1); const ch = node('span', '', 'fr-chest-art'); ch.append(chestArt(48)); bar.append(track, ch);
     const days = (n) => n + (n === 1 ? ' clean day' : ' clean days'); const vs = node('div', '', 'fr-vs'); const y = node('div'); y.append(node('b', 'You'), node('span', days(x.mine), 'fr-you')); const t = node('div'); t.append(node('b', name(x)), node('span', days(x.theirs), 'fr-them')); vs.append(y, t);
     card.append(node('b', 'Keep your rules for ' + x.lengthDays + ' days'), bar, vs);
-    overlay({ tone: 'chest', title: won ? 'Battle won!' : tie ? 'A tie' : 'Good battle', friend: x, card, note: x.lengthDays + ' days. ' + (won ? 'You kept your rules on ' + x.mine + ', ' + name(x) + ' on ' + x.theirs + '.' : tie ? 'You both kept the same number of days. Nobody loses.' : name(x) + ' kept more days this time. Start another any time.'), button: 'Continue', more: ['Start another battle', () => openPanel('battle', true)] });
-    return true;
+    const note = x.forfeited === 'me' ? 'You ended this battle early.' : x.forfeited === 'them'
+      ? name(x) + ' ended this battle early.'
+      : tie ? 'The battle ended in a tie.' : won ? 'You won this battle.' : name(x) + ' won this battle.';
+    overlay({ tone: 'chest', title: won ? 'Battle won!' : tie ? 'A tie' : 'Good battle', friend: x, card,
+      note: x.lengthDays + '-day battle. ' + note, more: ['Start another battle', () => openPanel('battle', true)] });
   }
   function paintBattles() {
     battleCard.replaceChildren(node('h2', 'Battles'));
@@ -236,6 +254,10 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
         const acts = node('div', '', 'fr-btns');
         acts.append(button('Send a cheer', run(() => request('/api/streak/battles/cheer', 'POST', { id: x.id }), 'Cheer sent.')), button('Forfeit', () => { if (confirm('Forfeit this battle? ' + name(x) + ' will be marked the winner. This cannot be undone.')) void run(() => request('/api/streak/battles/forfeit', 'POST', { id: x.id }), 'Battle ended.')(); }));
         box.append(acts);
+      } else {
+        const result = button('View result', () => battleResult(x));
+        result.setAttribute('aria-label', 'View battle result with ' + name(x));
+        box.append(result);
       }
       battleCard.append(box);
     }
@@ -282,10 +304,13 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     pin.textContent = count ? String(count) : ''; pin.hidden = !count;
     paintShared(f, battles); paintInvite(); paintBattles(); paintQuests();
     const day = state.today;
-    if (root.hidden) return;   // full-screen moments wait until the Friends tab is open
+    if (root.hidden || momentOpen) return;   // full-screen moments wait until the Friends tab is open
     let shownMoment = false;   // one full-screen moment at a time; the next one appears on the next refresh
     for (const x of f.friends) if (x.status === 'active' && x.mineToday && x.theirsToday && x.shared > 0 && !seen.has('day:' + x.id + ':' + day)) { seen.add('day:' + x.id + ':' + day); overlay({ title: 'Day complete', count: x.shared, friend: x, note: 'You and ' + name(x) + ' both kept your rules today.', strip: weekStrip(x), more: ['Share this streak', () => { const t = 'We are on a ' + x.shared + '-day shared streak on Ledgerline.'; if (navigator.share) navigator.share({ text: t, url: link }).catch(() => {}); else navigator.clipboard?.writeText(t + ' ' + link).then(() => say('Copied.')).catch(() => {}); }] }); shownMoment = true; break; }
-    if (!shownMoment) for (const x of battles) if (battleResult(x)) break;
+    if (!shownMoment) {
+      const result = nextBattleMoment(uid, battles);
+      if (result) battleResult(result);
+    }
   }
   if (params.has('invite')) panel = 'streak';
   return { load, openInvite: () => openPanel('streak', true) };

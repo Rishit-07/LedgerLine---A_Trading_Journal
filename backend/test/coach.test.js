@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { askCoach, configuredCoach, checkCoachScope } from '../src/coach.js';
+import { runAi, REPLAY_PROMPT } from '../src/ai-tools.js';
 
 test('scope check blocks prompt injection directly and defaults to ALLOW on ambiguous or failed classifier responses', async () => {
   const config = configuredCoach({ GROQ_API_KEY:'test' });
@@ -57,4 +58,50 @@ test('OpenRouter uses the free model and only eligible endpoints for journal con
     return Response.json({ choices: [{ message: { content: 'Start with the checklist.' } }] });
   });
   assert.equal(answer, 'Start with the checklist.');
+});
+
+test('a trade review retries a reasoning-only response without using review credits for that response', async () => {
+  const config = configuredCoach({OPENROUTER_API_KEY:'test'});
+  const usage = {tokens:0};
+  const budgets = [];
+  const answer = await runAi(config, async (_, options) => {
+    const request = JSON.parse(options.body);
+    budgets.push(request.max_tokens);
+    assert.equal(request.provider.data_collection, 'deny');
+    assert.equal(request.reasoning.exclude, true);
+    if (budgets.length === 1) return Response.json({
+      choices:[{finish_reason:'length',message:{content:null,reasoning:'private reasoning'}}],
+      usage:{total_tokens:2400},
+    });
+    return Response.json({choices:[{finish_reason:'stop',message:{content:'Record your rule checks.'}}],usage:{total_tokens:180}});
+  }, REPLAY_PROMPT, {rulesChecked:[],resultR:null}, usage);
+  assert.deepEqual(budgets,[2400,4800]);
+  assert.equal(answer,'Record your rule checks.');
+  assert.equal(usage.tokens,180);
+});
+
+test('an incomplete OpenAI trade review is never saved as a partial answer', async () => {
+  const config = configuredCoach({OPENAI_API_KEY:'test',LEDGERLINE_COACH_MODEL:'configured-model'});
+  const usage = {tokens:0};
+  let calls = 0;
+  await assert.rejects(runAi(config, async (_, options) => {
+    const request = JSON.parse(options.body);
+    assert.equal(request.store,false);
+    assert.equal(request.max_output_tokens,++calls === 1 ? 2400 : 4800);
+    return Response.json({incomplete_details:{reason:'max_output_tokens'},output:[
+      {type:'message',content:[{type:'output_text',text:'Part of an answer'}]},
+    ]});
+  }, REPLAY_PROMPT, {}, usage),{status:503,code:'ai_incomplete'});
+  assert.equal(calls,2);
+  assert.equal(usage.tokens,0);
+});
+
+test('provider filters and rate limits do not trigger a review retry', async () => {
+  const config = configuredCoach({GROQ_API_KEY:'test'});
+  for (const [status, response] of [[503, () => Response.json({choices:[{finish_reason:'content_filter',message:{content:null}}]})],
+    [429, () => new Response(null,{status:429})]]) {
+    let calls = 0;
+    await assert.rejects(runAi(config, async () => {calls++;return response();}, REPLAY_PROMPT, {}, {tokens:0}),{status});
+    assert.equal(calls,1);
+  }
 });
