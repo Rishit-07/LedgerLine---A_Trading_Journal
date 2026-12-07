@@ -13,6 +13,7 @@ import { tradeResultLabel, signedR, stat, metric, rate, closedSummary, number } 
 import { brokerAmountRows } from './broker-profit.js';
 import { screenshotPicker, screenshotData, tradeScreenshots } from '../components/trade-screenshots.js';
 import { bindQuickTrade, showReceipt } from './quick-trade.js';
+import { journalDraftStore, readJournalFields, restoreJournalFields } from './journal-draft.js';
 import { badgeMarkup, bindBadgeUnlock, notifyStreak, element } from './streak-view.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
@@ -49,7 +50,8 @@ const journal = `
             <label>Result (R) <small>Leave blank for an open trade</small><input class="n-in" type="number" name="result" min="-10000" max="10000" step="any"></label>
             <div class="ws-stack" data-journal-log-rules></div>
           </details>
-          <button class="btn btn-primary journal-hold" type="submit">Log this trade →</button>
+          <button class="btn btn-primary journal-hold" type="submit" disabled>Log this trade →</button>
+          <button class="btn btn-secondary" type="button" data-discard-journal-draft hidden>Discard draft</button>
           <p class="dash-muted journal-hold-help">Hold to save, or press Enter.</p><p role="status" data-journal-log-status></p>
         </form>
       </section>
@@ -165,7 +167,7 @@ export function beginStreakPage(landing, { path, request, uid, name, email, plan
   const hideSkeleton = showSkeleton(pageStatus, 'cards');
   const ready = (async () => {
     try {
-      if (mode === 'journal') await bindJournal(page, request, showBadge, { signal, prepared });
+      if (mode === 'journal') await bindJournal(page, request, showBadge, { signal, prepared, uid });
       else if (mode === 'settings') {
         void request('/api/streak','GET').then(state=>paintTradingShell(page,{},state.current)).catch(()=>{});
         await Promise.all([bindAccountSettings(page, request, {photoUrl, uid, signal}),bindSettings(page, request, showBadge)]);
@@ -195,7 +197,7 @@ export async function renderStreakPage(landing, options) {
   await beginStreakPage(landing, options).ready;
 }
 
-async function bindJournal(page, request, showBadge, { signal, prepared } = {}) {
+async function bindJournal(page, request, showBadge, { signal, prepared, uid } = {}) {
   const links=page.querySelectorAll('.journal-mode-switch a');
   function showSection(){
     const hasTrade=new URLSearchParams(location.search).has('tradeId');
@@ -441,7 +443,7 @@ async function bindJournal(page, request, showBadge, { signal, prepared } = {}) 
     save: (trade) => request('/api/trades', 'POST', trade),
     onSaved,
   });
-  bindJournalLog(page, dashboard, request, onSaved);
+  bindJournalLog(page, dashboard, request, onSaved, { uid, signal });
 
   more.addEventListener('click', () => run(more, journalStatus, () => loadJournal(true)));
   filterControls.forEach((control)=>control.addEventListener('click',()=>{filter=control.dataset.journalFilter;drawJournal();}));
@@ -483,7 +485,7 @@ function initialDashboard(data, state) {
   return { ...data, streakTimezone: state.timezone };
 }
 
-function bindJournalLog(page, dashboard, request, onSaved) {
+function bindJournalLog(page, dashboard, request, onSaved, { uid, signal }) {
   const form=page.querySelector('[data-journal-log]');
   const status=form.querySelector('[data-journal-log-status]');
   const save=form.querySelector('button[type=submit]');
@@ -494,7 +496,21 @@ function bindJournalLog(page, dashboard, request, onSaved) {
   const fields=form.elements;
   const optional=(name)=>fields[name].value===''?null:fields[name].valueAsNumber;
   const rules=form.querySelector('[data-journal-log-rules]');
-  let requestId=crypto.randomUUID(),hold;
+  const discard = form.querySelector('[data-discard-journal-draft]');
+  let storage;
+  try { storage = window.sessionStorage; } catch { /* Storage disabled by browser. */ }
+  const drafts = journalDraftStore(uid, storage);
+  const restored = drafts.read();
+  let requestId = restored?.id ?? crypto.randomUUID();
+  let uncertain = Boolean(restored?.uncertain), attachment = Boolean(restored?.attachment), hold;
+  const screenshot = before.querySelector('input');
+  const details = form.querySelector('details');
+  const uncertainMessage = 'Save not confirmed. Retry without changing the trade, or check Review trades before logging it again.';
+  function lockRetryFields() {
+    for (const control of form.querySelectorAll('input:not([type="file"]), select, [data-offset]')) {
+      control.disabled = uncertain;
+    }
+  }
   fields.market.value=market;
   rules.replaceChildren(...dashboard.rules.map((rule)=>{
     const label=element('label','','ws-check');
@@ -508,38 +524,105 @@ function bindJournalLog(page, dashboard, request, onSaved) {
     const ratio=stop>0&&target>0?number.format(target/stop)+':1':'—';
     sizing.replaceChildren(stat('Reward / risk',ratio),stat('Risk per trade',number.format(dashboard.riskPerTrade)+'%'));
   }
+  if (restored) {
+    restoreJournalFields(form, restored.values);
+    if (fields.setup.value || fields.result.value || rules.querySelector(':checked')) details.open = true;
+    status.textContent = uncertain ? uncertainMessage : 'Draft restored in this tab.';
+    if (attachment) status.textContent += ' Reattach your screenshot if needed.';
+    discard.hidden = false;
+  }
+  lockRetryFields();
   size();
-  form.addEventListener('input',size);
+  save.disabled = false;
+  function rememberDraft() {
+    const values = readJournalFields(form);
+    const changed = Object.entries(values).some(([name, value]) =>
+      name === 'side' ? value !== 'long' : name === 'market' ? value !== market : Boolean(value.length));
+    discard.hidden = !changed && !attachment && !uncertain;
+    if (discard.hidden) drafts.clear(requestId);
+    else drafts.write(requestId, values, { uncertain, attachment });
+  }
+  function resetEntry() {
+    drafts.clear(requestId);
+    requestId = crypto.randomUUID();
+    uncertain = attachment = false;
+    lockRetryFields();
+    form.reset();
+    fields.market.value = market;
+    discard.hidden = true;
+    size();
+  }
+  discard.addEventListener('click', () => {
+    if (save.disabled) return;
+    if (uncertain && !window.confirm('The last save may have succeeded. Discard the draft anyway?')) return;
+    resetEntry();
+    status.textContent = 'Draft discarded.';
+    fields.symbol.focus();
+  });
+  form.addEventListener('input', () => { size(); rememberDraft(); });
+  form.addEventListener('change', () => {
+    if (screenshot.files.length) attachment = true;
+    rememberDraft();
+  });
+  screenshot.addEventListener('change', () => { attachment = Boolean(screenshot.files.length); });
   for(const button of form.querySelectorAll('[data-offset]')) button.addEventListener('click',()=>{
     const input=button.parentElement.querySelector('input');
     const next=Math.max(0,(Number(input.value)||0)+Number(button.dataset.offset));
     input.value=next?String(Number(next.toFixed(8))):'';
     size();
+    rememberDraft();
   });
   function endHold(){clearTimeout(hold);save.classList.remove('is-holding');}
   save.addEventListener('pointerdown',(event)=>{
     if(event.button!==0||!event.isPrimary||save.disabled)return;
+    endHold();
     save.classList.add('is-holding');
     hold=setTimeout(()=>{endHold();form.requestSubmit(save);},850);
   });
   for(const type of ['pointerup','pointercancel','pointerleave','blur'])save.addEventListener(type,endHold);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) endHold(); }, { signal });
+  form.addEventListener('invalid', event => { if (details.contains(event.target)) details.open = true; }, true);
+  signal?.addEventListener('abort', endHold, { once:true });
   save.addEventListener('click',(event)=>{if(event.detail>0)event.preventDefault();});
-  bindSubmit(form,status,async(data)=>{
+  bindSubmit(form,status,async()=>{
     endHold();
+    const values = readJournalFields(form);
     const entry=optional('entry'),stop=optional('stop'),target=optional('target');
     if(entry===null&&(stop!==null||target!==null)) { fields.entry.focus(); throw new Error('Enter a price to calculate stop and target levels.'); }
-    const direction=data.get('side')==='long'?1:-1;
+    const direction=values.side==='long'?1:-1;
     const stopPrice=stop===null?null:Number((entry-direction*stop).toFixed(8));
     const targetPrice=target===null?null:Number((entry+direction*target).toFixed(8));
     if ([stopPrice,targetPrice].some((price)=>price!==null&&price<=0)) throw new Error('Stop and target prices must be greater than zero.');
-    const trade={requestId,symbol:data.get('symbol'),market:data.get('market'),side:data.get('side'),entry,
-      stop:stopPrice,target:targetPrice,setup:data.get('setup'),mood:data.get('mood'),result:optional('result'),kept:data.getAll('kept')};
-    trade.beforeScreenshot=await screenshotData(before.querySelector('input').files[0]);
-    const saved=await request('/api/trades','POST',trade);
-    requestId=crypto.randomUUID();
-    form.reset();fields.market.value=market;size();
-    status.textContent='Trade saved.';
-    showReceipt(page.querySelector('[data-trade-receipt]'),trade,dashboard.rules,saved);
+    const trade={requestId,symbol:values.symbol,market:values.market,side:values.side,entry,
+      stop:stopPrice,target:targetPrice,setup:values.setup,mood:values.mood||null,result:optional('result'),kept:values.kept};
+    const file = screenshot.files[0];
+    const edits = [...form.elements].filter(control => control !== save && 'disabled' in control && !control.disabled);
+    const retry = uncertain;
+    // Record the exact retry key before any request can outlive the page.
+    edits.forEach(control => { control.disabled = true; });
+    status.textContent = 'Saving your trade…';
+    let saved;
+    try {
+      trade.beforeScreenshot = await screenshotData(file);
+      uncertain = true;
+      drafts.write(requestId, values, { uncertain, attachment });
+      try {
+        saved = await request('/api/trades', 'POST', trade);
+        if (saved?.saved !== true) throw new Error('Trade save was not confirmed.');
+      } catch (error) {
+        // An explicit client rejection isn't a lost reply, unless we were already retrying one.
+        uncertain = retry || (error.attemptedWrite !== false && !(error.status >= 400 && error.status < 500));
+        drafts.write(requestId, values, { uncertain, attachment });
+        throw uncertain ? new Error(uncertainMessage) : error;
+      }
+    } finally {
+      edits.forEach(control => { control.disabled = false; });
+      lockRetryFields();
+    }
+    resetEntry();
+    if (signal?.aborted || !page.isConnected) return;
+    status.textContent = retry ? 'Save confirmed. Open Review trades to check the saved details.' : 'Trade saved.';
+    if (!retry) showReceipt(page.querySelector('[data-trade-receipt]'),trade,dashboard.rules,saved);
     await onSaved(saved);
   });
 }

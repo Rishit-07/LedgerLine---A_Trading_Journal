@@ -334,3 +334,9 @@ button:focus-visible {
     grid-template-columns: repeat(3, max-content);
   }
 }
+
+@media (max-width: 480px) {
+  .pending-page .n-out { min-inline-size: 0; max-inline-size: 100%; padding: var(--space-5); }
+  .pending-page :is(h1,p) { overflow-wrap: anywhere; }
+  .lp-faq button { flex-wrap: nowrap; overflow-wrap: anywhere; }
+}

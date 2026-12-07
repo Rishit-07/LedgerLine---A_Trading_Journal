@@ -101,3 +101,17 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboard-page .dash-sidebar, .nav-scrim, .dashboard-page .dash-navigation a, .dashboard-page .dash-sidebar > * { transition-duration: .01ms !important; transition-delay: 0s !important; animation: none !important; }
 }
+
+@media (max-width: 760px) {
+  .dashboard-page .dash-sidebar .dash-menu-toggle,
+  .dashboard-page .dash-sidebar .dash-navigation a { min-block-size: 44px; }
+  .dashboard-page .dash-sidebar .dash-navigation a {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .dashboard-page .dash-sidebar .dash-navigation a:focus-visible {
+    outline-offset: -2px;
+  }
+  .dashboard-page .dash-sidebar .dash-nav-collapsible a { line-height: 1.3; }
+}

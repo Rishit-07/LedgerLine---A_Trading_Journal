@@ -1,3 +1,4 @@
+import { offlineError } from './connectivity.js';
 import { workspaceMorphPath } from './pages/workspace-soft-path.js';
 import { tourReplayDestination, tourRequestFor } from './tour-replay.js';
 import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
@@ -305,7 +306,12 @@ function renderSignIn(landing, next, startWithSignup = false) {
 }
 
 export async function authenticatedRequest(user, path, method, body) {
-  const token = await user.getIdToken();
+  if (navigator.onLine === false) throw offlineError();
+  const token = await user.getIdToken().catch(error => {
+    if (navigator.onLine === false) throw offlineError();
+    throw error;
+  });
+  if (navigator.onLine === false) throw offlineError();
   const headers = { Authorization: 'Bearer ' + token };
   if (body) headers['Content-Type'] = 'application/json';
   const boundedReview = method==='POST' && (path==='/api/ai/report' ||
@@ -314,8 +320,14 @@ export async function authenticatedRequest(user, path, method, body) {
     method, headers,
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(boundedReview ? 22000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 45000),
+  }).catch(error => {
+    if (navigator.onLine === false) throw offlineError({ attemptedWrite: method !== 'GET' });
+    throw error;
   });
-  const data = await response.json().catch(() => ({}));
+  const data = await response.json().catch(error => {
+    if (navigator.onLine === false) throw offlineError({ attemptedWrite: method !== 'GET' });
+    return {};
+  });
   if (!response.ok) throw Object.assign(new Error(data.error ?? 'Account unavailable'), { status: response.status, reason: data.reason });
   return data;
 }
@@ -328,7 +340,7 @@ function requestAccount(user, onWaking, acceptance = pendingSignup(user.uid)) {
   return load().catch(async (first) => {
     let error = first;
     for (const delay of [2500, 5000, 7500, 10000, 12000, 15000]) {
-      if (error.status && error.status < 500) throw error;
+      if (error.reason === 'offline' || error.status && error.status < 500) throw error;
       onWaking?.();
       await wait(delay);
       try { return await load(); } catch (next) { error = next; }

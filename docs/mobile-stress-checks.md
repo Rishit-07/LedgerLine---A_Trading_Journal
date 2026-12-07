@@ -1,0 +1,9 @@
+# Mobile stress checks
+
+Use a test account and made-up trades. Run against a built frontend over HTTPS or localhost. Keep payments, live broker sync, and production data out of the test.
+
+1. **Airplane mode.** Open LedgerLine online and wait for its service worker to activate. Disconnect on an open page: the offline notice should appear without replacing the current screen. Refresh a workspace URL: a plain offline page should appear, with no account data. Reconnect and use Try again; the same route should load or ask for sign-in. A first-ever offline visit cannot load LedgerLine. APIs and private pages are not available offline; nothing is queued in the background.
+2. **Large text.** Check a 320 CSS pixel phone viewport with the browser’s default font set to twice normal size. Verify the public landing, sign-in, About, Help, and Privacy fit the viewport. On a real phone, also check the OS’s maximum text setting, the workspace drawer, and the bottom of each long form. Tables are allowed to scroll within their panel.
+3. **Half a form.** Half-fill the Journal’s Log a trade form, navigate away, and return in the same tab. Repeat after refresh. Verify the draft stays with the same account, that it can be discarded, and that no screenshot is retained by the draft.
+4. **Rapid taps.** With a delayed save response, invoke the Journal submit action repeatedly. Check one request is sent. Simulate a lost response, then retry the original entry. The original request key must be reused so the server can return the saved trade without creating a duplicate. Check Review trades before entering a new copy.
+5. **Dark mode.** Repeat the offline and form checks with dark mode on. Check text, focus indicators, selected controls, and error states. The JavaScript-free offline page follows the device’s color setting.

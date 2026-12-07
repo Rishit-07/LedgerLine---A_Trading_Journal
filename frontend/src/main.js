@@ -13,6 +13,7 @@ import './styles/landing.css';
 import './styles/responsive.css';
 import './styles/controls.css';
 import './styles/skeleton.css';
+import { installConnectivityNotice, registerOfflinePage } from './connectivity.js';
 import { initControls } from './controls.js';
 import { initFilePickers } from './components/file-upload.js';
 import { initButtonIcons } from './button-icons.js';
@@ -33,6 +34,8 @@ import { mountEditorialLanding, mountNotebookHero } from './pages/editorial-land
 import { mountPendulumHero } from './pages/pendulum-hero.js';
 
 initControls();
+installConnectivityNotice();
+if (import.meta.env.PROD) void registerOfflinePage();
 initFilePickers();
 initButtonIcons();
 installTwoStep();
@@ -82,7 +85,8 @@ function renderPending(title, message, recovery) {
 }
 
 const retryPage = { label: 'Try again', run: () => location.reload() };
-const renderLoadError = () => renderPending('Page unavailable', 'Reload the page to try again.', retryPage);
+const renderLoadError = () => renderPending('Page unavailable', navigator.onLine
+  ? 'Reload the page to try again.' : 'You’re offline. Reconnect and try again.', retryPage);
 
 applySeo(path);
 const communityDestination=communityRedirect(new URL(location.href));
@@ -195,6 +199,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
         : status === 403 ? (error.message || 'This account cannot open that page right now.')
         : status >= 500 ? 'Our server had a problem and may be waking up. Try again in a minute.'
         : status ? (error.message || 'Try again in a moment.')
+        : error?.reason === 'offline' ? error.message
         : 'Could not reach the server. Check your connection, then try again.';
       const recovery = status === 401 && path !== '/auth' ? {
         label: 'Sign in again',

@@ -75,3 +75,11 @@
 @media (prefers-reduced-motion: reduce) { .onboarding-panels { animation: none; } .onboarding-adjust i { transition: none; } }
 @media(min-width:860px){.onboarding-panels[data-onboarding-panel="2"]{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}.onboarding-form:has([data-onboarding-panel="2"]:not([hidden])) .onboarding-controls{width:100%}}
 .onboarding-preview h2{margin:0;font-size:20px}.onboarding-preview .onboarding-summary{grid-template-columns:1fr auto}
+
+@media (max-width: 440px) {
+  .onboarding-header-actions, .onboarding-controls { flex-wrap: wrap; }
+  .onboarding-controls button { min-block-size: 44px; max-inline-size: 100%; white-space: normal; }
+  .onboarding-progress li { min-inline-size: 0; font-size: .8125rem; overflow-wrap: anywhere; }
+  .onboarding-card h1 { text-wrap: balance; }
+  .onboarding-markets button { min-inline-size: 0; overflow-wrap: anywhere; }
+}
