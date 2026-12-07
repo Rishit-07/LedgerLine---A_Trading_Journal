@@ -9,9 +9,9 @@ const strokeCenter = secondL + 12;
 
 export function initLetterPortal(landing, lenis, toggleTheme) {
   const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const hero = landing.querySelector('#lp-hero');
+  const hero = landing.querySelector('#trade-book.ed-hero--classic, #lp-hero');
   const editorial = landing.classList.contains('ed-landing');
-  const releaseStage = editorial || hero?.matches('.ed-hero--classic, .ll-pendulum-hero');
+  const releaseStage = editorial || hero?.matches('.ed-hero--classic');
   const inkEnabled = editorial && new URLSearchParams(location.search).get('reveal') === 'ink';
   if (!hero || prefersReduced.matches || location.hash || window.scrollY > 8
       || performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
