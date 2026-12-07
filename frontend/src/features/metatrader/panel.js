@@ -6,7 +6,7 @@ import { createReportOnlyView } from './report-only.js';
 import { readMetaTraderReport } from './report-file.js';
 import { makeReportReview } from './report-review.js';
 import { importMetaTraderReports, reviewMetaTraderReports, reportBatchSummary, reportRecoveryHint, MAX_REPORT_BYTES, MAX_REPORT_FILES } from './report-batch.js';
-import { createAccountsCard } from './accounts.js';
+import { afterAccountRemoval, createAccountsCard } from './accounts.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,cls,onclick)=>{const b=el('button',text,'btn '+cls);b.type='button';b.onclick=onclick;return b;};
@@ -17,7 +17,15 @@ export function bindMetaTrader(root,request){
   const host=root.querySelector('[data-mt]');
   let state=null,secret='', mutation=0, saving=0, reportBusy=false;
   const reportMotion=createTradeProgress({announce:false}), liveMotion=createTradeProgress();
-  const accountsUI=createAccountsCard(request,next=>{ if(next&&next.accounts){state={...state,...next};accountsUI.render(state);}else void refresh(true); });
+  const accountsUI=createAccountsCard(request,(next,change)=>{
+    if(!host.isConnected)return;
+    if(change||Array.isArray(next?.accounts)){
+      mutation++; // discard any earlier status poll, which may still include the deleted row.
+      state=change?afterAccountRemoval(state,change):{...state,...next};
+      accountsUI.render(state);
+      if(state.accountsAvailable&&!accountsUI.card.isConnected)reportUI?.card.after(accountsUI.card);
+    }
+  });
   const seenLive=new Set();
   let liveStatusMount, reportUI, liveStatusSignature='', liveUpdate=0, liveRolling=false, terminalNotice='';
   const apiUrl=location.origin+'/api/metatrader/ingest';
@@ -231,7 +239,7 @@ export function bindMetaTrader(root,request){
     steps.append(step(1,'Add the script to MetaTrader',el('p','In MetaTrader choose File, Open Data Folder. Save the source in MQL5/Experts (MT5) or MQL4/Experts (MT4). Open it in MetaEditor and press F7 to compile.'),dl));
 
     const addr=el('div',undefined,'mt-actions');addr.append(el('code',origin,'mt-code'),copyButton('Copy site address',origin));
-    steps.append(step(2,'Let MetaTrader reach Ledgerline',el('p','Open Tools, Options, Expert Advisors. Tick Allow WebRequest for listed URL and add this address. MetaTrader blocks the connection until you do.'),addr));
+    steps.append(step(2,'Let MetaTrader reach Ledgerline',el('p','Go to Tools → Options → Expert Advisors. Turn on Allow WebRequest for listed URL, add this site address, and select OK. Leave the global trading settings as they are.'),addr));
 
     const name=el('input');name.className='n-in';name.placeholder='Name, like My MT5';name.maxLength=40;name.setAttribute('aria-label','Connection name');
     const kind=el('select');kind.className='n-in';kind.setAttribute('aria-label','Platform');for(const [v,t] of [['mt5','MetaTrader 5'],['mt4','MetaTrader 4']]){const o=el('option',t);o.value=v;kind.append(o);}
@@ -245,7 +253,7 @@ export function bindMetaTrader(root,request){
     });
     const row=el('div',undefined,'mt-actions');row.append(name,kind,make);
     const endpoint=el('div',undefined,'mt-actions');endpoint.append(el('code',apiUrl,'mt-code'),copyButton('Copy bridge URL',apiUrl));
-    const three=[el('p','Create a connection and select the matching platform. Attach the compiled Expert Advisor to a chart. In Inputs, paste the token into Token and confirm LedgerlineUrl matches this full sync URL. If you see Waiting, check MT5’s Experts tab for the error.'),endpoint];
+    const three=[el('p','Create a connection and select the matching platform. Attach the compiled Expert Advisor to a chart. In Common, leave trading, Signals modification, and DLL imports off for this bridge if shown. In Inputs, paste the token into Token, check LedgerlineUrl matches this full sync URL, then select OK. If you see Waiting, check MT5’s Experts tab for the error.'),endpoint];
     if(secret){
       const box=el('div',undefined,'mt-token');
       box.append(el('p','Copy this token now. It is shown once and Ledgerline keeps only a fingerprint.'),el('code',secret),copyButton('Copy token',secret));three.push(box);

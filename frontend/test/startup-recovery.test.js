@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const boot = html.match(/<script>\s*([\s\S]*?showStartupRecovery[\s\S]*?)<\/script>/)?.[1];
+
+function load(page, { statusExists = true } = {}) {
+  const attributes = new Set(['data-page-loading']);
+  const root = {
+    classList: { toggle() {} },
+    setAttribute: name => attributes.add(name),
+    removeAttribute: name => attributes.delete(name),
+    hasAttribute: name => attributes.has(name),
+  };
+  const status = { hidden: true }, retry = { href: '' };
+  const listens = new Map(), timers = [];
+  const document = {
+    documentElement: root,
+    readyState: statusExists ? 'complete' : 'loading',
+    querySelector: () => null,
+    getElementById: id => !statusExists ? null : id === 'startup-status' ? status : retry,
+    addEventListener: (type, cb) => listens.set('document:' + type, cb),
+  };
+  runInNewContext(boot, {
+    URL,
+    Date: { now: () => 1234 },
+    location: new URL(page),
+    document,
+    window: { addEventListener: (type, cb) => listens.set('window:' + type, cb) },
+    localStorage: { getItem: () => null },
+    setTimeout: (cb, duration) => timers.push({ cb, duration }),
+  });
+  return { root, status, retry, listens, timers, ready: () => {
+    statusExists = true;
+    document.readyState = 'complete';
+    listens.get('document:DOMContentLoaded')?.();
+  } };
+}
+
+test('stalled auth offers a native navigation with a fresh document URL and preserved continuation', () => {
+  assert.match(html, /<a[^>]*id="startup-retry"[^>]*href=""/);
+  const p = load('https://ledgerline.test/auth?next=%2Fclubs&mode=signup&_ll_reload=9#invite=ABC');
+  assert.equal(p.status.hidden, true);
+  assert.equal(p.timers[0].duration, 8000);
+  p.timers[0].cb();
+  assert.equal(p.status.hidden, false);
+  assert.equal(p.root.hasAttribute('data-startup-failed'), true);
+  const url = new URL(p.retry.href);
+  assert.equal(url.pathname, '/auth');
+  assert.equal(url.searchParams.get('next'), '/clubs');
+  assert.equal(url.searchParams.get('mode'), 'signup');
+  assert.deepEqual(url.searchParams.getAll('_ll_reload'), ['1234']);
+  assert.equal(url.hash, '#invite=ABC');
+  assert.equal(p.listens.has('document:click'), false);
+});
+
+test('an early module error waits for recovery markup rather than losing the first signal', () => {
+  const p = load('https://ledgerline.test/auth', { statusExists: false });
+  p.listens.get('window:error')({ target: { matches: () => true } });
+  assert.equal(p.status.hidden, true);
+  p.ready();
+  assert.equal(p.status.hidden, false);
+});
+
+test('the watchdog never shows recovery when startup completed or the public home is visible', () => {
+  const ready = load('https://ledgerline.test/auth');
+  ready.root.removeAttribute('data-page-loading');
+  ready.timers[0].cb();
+  assert.equal(ready.status.hidden, true);
+  const home = load('https://ledgerline.test/');
+  home.timers[0].cb();
+  assert.equal(home.status.hidden, true);
+});
+
+test('the recovery panel includes hard-refresh shortcuts and a mobile fallback', () => {
+  const panel = html.match(/id="startup-status"[\s\S]*?<\/div>/)?.[0];
+  assert.match(panel, /<kbd>Ctrl\+Shift\+R<\/kbd>/);
+  assert.match(panel, /<kbd>Cmd\+Shift\+R<\/kbd>/);
+  assert.match(panel, /On a phone or tablet, close this tab/);
+});

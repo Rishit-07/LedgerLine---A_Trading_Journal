@@ -5,6 +5,14 @@ const btn = (text, cls, onclick) => { const b = el('button', text, 'btn ' + cls)
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const KINDS = [['unknown', 'Not set'], ['live', 'Live'], ['demo', 'Demo'], ['prop', 'Prop firm']];
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// Update only the confirmed deletion, preserving every other broker and batch.
+export function afterAccountRemoval(state,{kind,id,login}){
+  if(kind==='account')return {...state,
+    accounts:(state.accounts??[]).filter(a=>String(a.id)!==String(id)),
+    batches:(state.batches??[]).filter(b=>login==null||b.accountLogin!==login)};
+  if(kind==='batch')return {...state,batches:(state.batches??[]).filter(b=>String(b.id)!==String(id))};
+  return state;
+}
 const removes = (p) => plural(p.trades, 'trade') + (p.withNotes ? ' (' + plural(p.withNotes, 'journal note') + ' will go with them)' : '');
 
 export function createAccountsCard(request, onChange) {
@@ -16,9 +24,13 @@ export function createAccountsCard(request, onChange) {
     row.querySelector('.mt-confirm-inline')?.remove();
     const box = el('div', undefined, 'mt-confirm-inline'); box.append(el('p', text));
     let input;
-    if (typed) { input = el('input'); input.className = 'n-in'; input.placeholder = typed; input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('aria-label', 'Type ' + typed + ' to confirm'); box.append(input); }
+    if (typed) {
+      input = el('input'); input.className = 'n-in'; input.autocomplete = 'off'; input.spellcheck = false;
+      const prompt = el('label', 'Type “' + typed + '” to confirm.');
+      prompt.append(input); box.append(prompt);
+    }
     const go = btn(label, 'btn-danger', async () => {
-      if (typed && input.value.trim() !== typed) { status.textContent = 'Type ' + typed + ' exactly to confirm.'; input.focus(); return; }
+      if (typed && input.value.trim() !== typed) { status.textContent = 'Type “' + typed + '” exactly to confirm.'; input.focus(); return; }
       go.disabled = true;
       try { await run(input?.value.trim()); } catch (e) { status.textContent = e.message || 'Could not delete. Try again.'; go.disabled = false; }
     });
@@ -50,7 +62,7 @@ export function createAccountsCard(request, onChange) {
           const p = await post({ action: 'account_delete_preview', id: a.id });
           confirmBox(li, 'This removes the broker account and ' + removes(p) + '. It cannot be undone.', { typed: p.confirmationPhrase ?? p.confirmName, label: 'Delete account and trades',
             run: async (typed) => { const r = await post({ action: 'account_delete', id: a.id,
-              ...(p.confirmationPhrase ? { confirmation: typed } : { confirmName: typed }) }); status.textContent = 'Removed ' + plural(r.removed, 'trade') + '.'; onChange(); } });
+              ...(p.confirmationPhrase ? { confirmation: typed } : { confirmName: typed }) }); status.textContent = r.removed ? 'Broker account deleted with ' + plural(r.removed, 'trade') + '.' : 'Broker account deleted.'; onChange(null,{kind:'account',id:a.id,login:a.login}); } });
         } catch (e) { status.textContent = e.message; }
       });
       const actions = el('span', undefined, 'mt-row-actions'); actions.append(kind, rename, archive, del);
@@ -68,9 +80,9 @@ export function createAccountsCard(request, onChange) {
         const del = btn('Delete this import', 'btn-secondary', async () => {
           try {
             const p = await post({ action: 'batch_delete_preview', id: b.id });
-            if (!p.trades) { await post({ action: 'batch_delete', id: b.id }); onChange(); return; }
+            if (!p.trades) { await post({ action: 'batch_delete', id: b.id }); status.textContent = 'Import deleted.'; onChange(null,{kind:'batch',id:b.id}); return; }
             confirmBox(li, 'This removes ' + removes(p) + ' from this import only. It cannot be undone.', { label: 'Delete import',
-              run: async () => { const r = await post({ action: 'batch_delete', id: b.id }); status.textContent = 'Removed ' + plural(r.removed, 'trade') + '.'; onChange(); } });
+              run: async () => { const r = await post({ action: 'batch_delete', id: b.id }); status.textContent = 'Import deleted. Removed ' + plural(r.removed, 'trade') + '.'; onChange(null,{kind:'batch',id:b.id}); } });
           } catch (e) { status.textContent = e.message; }
         });
         li.append(text, del); bl.append(li);

@@ -196,4 +196,5 @@
 [data-mt] .mt-row-actions select { width:auto; }
 [data-mt] .mt-confirm-inline { grid-column:1 / -1; display:grid; gap:8px; padding-top:6px; }
 [data-mt] .mt-confirm-inline p { margin:0; }
+[data-mt] .mt-confirm-inline label { display:grid; gap:6px; }
 @media (max-width:640px) { [data-mt] .mt-row { grid-template-columns:minmax(0,1fr); } [data-mt] .mt-row-actions { justify-content:flex-start; } [data-mt] .mt-facts { grid-template-columns:minmax(0,1fr); } }

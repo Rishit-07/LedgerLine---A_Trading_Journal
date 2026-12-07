@@ -42,8 +42,18 @@
       } catch {}
       function showStartupRecovery() {
         var root = document.documentElement;
+        if (!root.hasAttribute('data-page-loading')) return;
         var status = document.getElementById('startup-status');
-        if (!status || !root.hasAttribute('data-page-loading')) return;
+        if (!status) {
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showStartupRecovery, { once: true });
+          return;
+        }
+        if (!status.hidden) return;
+        // Refresh the document URL instead of reusing a potentially stale app
+        // shell. Keep the original sign-in destination and any invite fragment.
+        var retryUrl = new URL(location.href);
+        retryUrl.searchParams.set('_ll_reload', String(Date.now()));
+        document.getElementById('startup-retry').href = retryUrl.href;
         root.setAttribute('data-startup-failed', '');
         status.hidden = false;
       }
@@ -51,9 +61,6 @@
       window.addEventListener('error', function (event) {
         if (event.target?.matches?.('script[type="module"][src]')) showStartupRecovery();
       }, true);
-      document.addEventListener('click', function (event) {
-        if (event.target.closest?.('#startup-retry')) location.reload();
-      });
     </script>
     <script type="module" src="/src/main.js"></script>
   </head>
@@ -80,8 +87,10 @@
       <span class="sr-only">Loading…</span>
     </div>
     <div class="startup-message" id="startup-status" hidden>
-      <p role="status">Ledgerline didn’t finish loading. Try refreshing the page.</p>
-      <button class="btn btn-primary" id="startup-retry" type="button">Try again</button>
+      <p role="status">Ledgerline didn’t finish loading. Try opening a fresh copy of this page.</p>
+      <a class="btn btn-primary" id="startup-retry" href="">Try again</a>
+      <a class="btn btn-secondary" href="/">Back to home</a>
+      <p>Still stuck? Press <kbd>Ctrl+Shift+R</kbd> (Windows/Linux) or <kbd>Cmd+Shift+R</kbd> (Mac) to hard refresh. On a phone or tablet, close this tab and open Ledgerline again.</p>
     </div>
     <noscript><p class="startup-message">Enable JavaScript to open Ledgerline.</p></noscript>
     <div class="n-root" id="landing"

@@ -41,7 +41,7 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   download.download = 'LedgerlineMT5.mq5';
   const install = numberedStep(1, 'Install the bridge',
     node('p', 'In MT5 desktop, go to File → Open Data Folder. Save the download in MQL5/Experts.'),
-    node('p', 'Open the file in MetaEditor and press F7 to compile. Back in MT5, attach LedgerlineMT5 to any chart from Navigator → Expert Advisors.'),
+    node('p', 'In MetaEditor, open LedgerlineMT5.mq5 and press F7 to compile. Back in MT5, open Navigator → Expert Advisors. If LedgerlineMT5 isn’t listed, right-click Expert Advisors and choose Refresh.'),
     download);
 
   const address = node('code', bridgeOrigin, 'mt-code');
@@ -54,7 +54,8 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   const addressRow = node('div', '', 'mt-actions');
   addressRow.append(address, copy, copyResult);
   const allow = numberedStep(2, 'Allow LedgerLine once',
-    node('p', 'In MT5, go to Tools → Options → Expert Advisors. Tick Allow WebRequest for listed URL and add this address. MT5 requires you to approve it yourself.'),
+    node('p', 'In MT5, go to Tools → Options → Expert Advisors. Turn on “Allow WebRequest for listed URL,” add only this address for LedgerLine, then select OK.'),
+    node('p', 'You can leave the global Algo Trading and other permission settings as they are for your other Expert Advisors.'),
     addressRow);
 
   const code = node('code', '', 'mt-pair-code');
@@ -85,15 +86,17 @@ export function createMt5Wizard({ requestCode, checkNow }) {
     'Keep MT5 desktop open and signed in. Confirm LedgerlineMT5 is attached to a chart and check the Experts tab at the bottom of MT5.',
     'Reopen Tools → Options → Expert Advisors. Check that Allow WebRequest for listed URL is ticked and the LedgerLine address is listed.',
     'In the bridge’s Inputs tab, check PairingCode. If it expired or was already used, generate a new one.',
-    'Look at the Experts tab for a connection message. You do not need to grant the bridge permission to place trades.',
+    'Look at the Experts tab for a connection message. Keep the bridge’s individual trading permission off; you do not have to change the global Algo Trading button.',
     'The first sync reads your whole account history for fully closed positions, so older trades come in too. A missing stop does not block import.',
   ]) checksList.append(node('li', hint));
   troubleshoot.append(node('summary', 'Not connecting?'), checksList);
-  const pair = numberedStep(3, 'Pair this terminal', codeRow, instruction, error, checks, check, troubleshoot);
+  const permissions = node('p', 'In the LedgerlineMT5 setup window, open Common. Leave “Allow Algo Trading,” “Allow modification of Signals settings,” and “Allow DLL imports” off for this bridge if shown. If a checkbox isn’t shown, skip it. This is a read-only bridge.');
+  const verify = node('p', 'After selecting OK, leave the chart and MT5 open. Come back here and select Check now. “Terminal connected” confirms pairing; “First trade imported” appears separately when an eligible closed position syncs.');
+  const pair = numberedStep(3, 'Pair this terminal', codeRow, instruction, permissions, verify, error, checks, check, troubleshoot);
   steps.append(install, allow, pair);
   const unavailable = node('p', 'MT5 pairing is not available yet. Report import and existing connections still work.', 'mt-note');
   unavailable.hidden = true;
-  section.append(headline, node('p', 'Pro and Mentor only. Keep MT5 desktop open and signed in. The mobile app is not supported. Read-only: no orders or broker password.'), unavailable, steps);
+  section.append(headline, node('p', 'Live sync is for Pro and Mentor. Use MT5 desktop where MetaEditor is available, and keep MT5 signed in. Mobile and web MT5 cannot run this bridge; use report import instead. The bridge reads closed trades and never needs your broker password.'), unavailable, steps);
 
   function text(el, value) { if (el.textContent !== value) el.textContent = value; }
   const matched = () => pairing && links.find(link => link.id === pairing.pairingId);
