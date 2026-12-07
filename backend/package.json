@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1",
+    "fflate": "^0.8.3",
     "firebase-admin": "14.5.1",
     "nodemailer": "10.6.1",
     "pdfkit": "^0.21.0",

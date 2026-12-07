@@ -337,14 +337,21 @@ export async function authenticatedRequest(user, path, method, body) {
   if (body) headers['Content-Type'] = 'application/json';
   const boundedReview = method==='POST' && (path==='/api/ai/report' ||
     path==='/api/workspace?page=replay' && body?.action==='ai-review');
+  const backupDownload = method === 'GET' && path === '/api/account/export?format=zip';
   const response = await fetch(path, {
     method, headers,
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(boundedReview ? 22000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 45000),
+    signal: AbortSignal.timeout(backupDownload ? 180000 : boundedReview ? 22000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 45000),
   }).catch(error => {
     if (navigator.onLine === false) throw offlineError({ attemptedWrite: method !== 'GET' });
     throw error;
   });
+  if (backupDownload && response.ok) {
+    if (response.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/zip') {
+      throw new Error('Screenshot backups aren’t available from the server yet. Nothing was cleared.');
+    }
+    return response.blob();
+  }
   const data = await response.json().catch(error => {
     if (navigator.onLine === false) throw offlineError({ attemptedWrite: method !== 'GET' });
     return {};

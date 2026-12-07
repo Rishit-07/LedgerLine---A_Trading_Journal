@@ -1,6 +1,9 @@
 /* Data rights: export everything held about the signed-in account, and delete it.
    Both discover tables from the database catalogue, so a table added later is covered without editing this file. */
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { Zip, ZipPassThrough } from 'fflate';
 import { readJson, send } from './http.js';
 import { decryptField } from './field-crypto.js';
 
@@ -29,6 +32,73 @@ export async function exportAccount(db, uid) {
     if (rows.length) out.tables[table] = [...(out.tables[table] ?? []), ...rows.map(({row}) => exportRow(table, row))];
   }
   return out;
+}
+
+const SCREENSHOT_BATCH = 8;
+const BACKUP_MAX_BYTES = 2 * 1024 ** 3; // ZIP32; leave headroom for headers and directory.
+const screenshotPath = (id, stage) => `screenshots/trade-${id}-${stage}.jpg`;
+
+async function* zipChunks(db, uid, records) {
+  const chunks = [];
+  const zip = new Zip((error, bytes) => {
+    if (error) throw error;
+    if (bytes.length) chunks.push(bytes);
+  });
+  function add(path, bytes) {
+    const file = new ZipPassThrough(path);
+    zip.add(file);
+    file.push(bytes, true);
+    return chunks.splice(0);
+  }
+  yield* add('ledgerline-export.json', records);
+
+  let cursor = ['0', ''];
+  for (;;) {
+    const { rows } = await db.query(
+      `SELECT trade_id::text, stage, image FROM public.trade_screenshots
+        WHERE user_id=$1 AND (trade_id, stage) > ($2::bigint, $3::text)
+        ORDER BY trade_screenshots.trade_id, stage LIMIT $4`,
+      [uid, ...cursor, SCREENSHOT_BATCH]);
+    if (!rows.length) break;
+    for (const { trade_id, stage, image } of rows) {
+      yield* add(screenshotPath(trade_id, stage), image);
+      cursor = [trade_id, stage];
+    }
+  }
+  zip.end();
+  yield* chunks;
+}
+
+async function sendBackup(pool, uid, response) {
+  const db = await pool.connect();
+  try {
+    // Keep the account records and any screenshots from the same point in time.
+    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    await db.query("SET LOCAL statement_timeout = '30s'");
+    const { rows: [stats] } = await db.query(
+      'SELECT count(*)::int AS count, coalesce(sum(octet_length(image)),0) AS bytes FROM public.trade_screenshots WHERE user_id=$1',
+      [uid]);
+    if (stats.count > 60_000 || Number(stats.bytes) > BACKUP_MAX_BYTES) {
+      return send(response, 413, { error: 'Your screenshots exceed the single-backup size limit. Nothing was cleared.' });
+    }
+    const data = await exportAccount(db, uid);
+    data.note = 'Trade screenshots are included as JPEG files. Profile pictures and other binary attachments are not included. This archive is for your records; it cannot be re-imported as a whole.';
+    data.screenshots = { directory: 'screenshots/', filename: 'trade-<trade_id>-<before|after>.jpg', count: stats.count };
+    const records = Buffer.from(JSON.stringify(data));
+    if (records.length + Number(stats.bytes) > BACKUP_MAX_BYTES) {
+      return send(response, 413, { error: 'Your data exceeds the single-backup size limit. Nothing was cleared.' });
+    }
+    response.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="ledgerline-backup.zip"',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    await pipeline(Readable.from(zipChunks(db, uid, records)), response);
+  } finally {
+    await db.query('ROLLBACK').catch(() => {});
+    db.release();
+  }
 }
 
 function exportRow(table, row) {
@@ -118,10 +188,15 @@ export function createAccountDataApi(pool, authenticate, firebaseAuth) {
       const claims = await authenticate(request, response);
       if (!claims) return;
       try {
+        if (new URL(request.url ?? '/', 'http://localhost').searchParams.get('format') === 'zip') {
+          await sendBackup(pool, claims.uid, response);
+          return;
+        }
         const data = await exportAccount(pool, claims.uid);
         response.setHeader?.('Content-Disposition', 'attachment; filename="ledgerline-export.json"');
         send(response, 200, data);
       } catch {
+        if (response.headersSent || response.destroyed) return;
         console.error('Could not export an account.');
         send(response, 503, { error: 'Your data export is unavailable. Try again in a moment.' });
       }
