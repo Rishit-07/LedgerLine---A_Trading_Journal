@@ -50,3 +50,5 @@ A free host that sleeps (for example Render free) pauses the 5-minute maintenanc
 ## Messages (chat)
 
 Messages are stored in the same Neon database (migration 058). Files and voice notes are kept as small database rows (3 MB per file, 1.5 MB per voice note, 30 MB per person) and are deleted after 30 days, so no separate file storage is needed for now. No environment variables are needed. The page asks for new messages every few seconds; it is not instant, and messages are not end-to-end encrypted. Reports appear through `GET /api/chat-admin` (the admin console view is still to be added).
+
+Migration 089 enables monthly quest awards. If the API uses a restricted database role, grant it SELECT and INSERT on `streak_monthly_badges`. Progress can display before migration 089; new badges are recorded after it is applied. The rollback hides the catalog badge without deleting earned monthly records.

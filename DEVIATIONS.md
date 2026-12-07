@@ -327,3 +327,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Shared visual system
 - The design pass uses a 4px spacing scale, matching inset corners, and three levels of surface depth. Neutral surfaces now do most of the work; blue is reserved for emphasis. Public landing sections and animations, page structure, workflows and trade calculations are unchanged.
+
+## Monthly Friends quests
+- Monthly quest cards use LedgerLine's own colors and controls: complete any three of four measurable goals to unlock the calendar month's badge. The Friends goal is optional; saved journal reviews and rule checks drive the solo goals. Prior monthly badges remain earned when a month resets.

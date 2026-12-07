@@ -2,6 +2,7 @@ import { countedTrade } from './trade-count-scope.js';
 import { readJson, send } from './http.js';
 import { localDay } from './streak-logic.js';
 import { pairStats } from './streak-social.js';
+import { monthlyQuest } from './monthly-quest.js';
 import { preferredExchanges, StreakError } from './streak-store.js';
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -158,15 +159,12 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
       const { rows: nudges } = await pool.query('SELECT to_user FROM streak_nudges WHERE from_user=$1 AND day=$2', [uid, today]);
       const nudged = new Set(nudges.map((n) => n.to_user));
       const by = (id) => days.filter((d) => d.user_id === id);
-      const mineMonth = by(uid).filter((d) => d.kind === 'trade' || d.kind === 'review').filter((d) => d.day.startsWith(today.slice(0, 7)) && d.day <= today).length;
-      let monthTotal = 0;
       const friends = rows.map(({ other, ...row }) => {
         if (row.status !== 'active') return row;
         const stats = pairStats(by(uid), by(other), today);
-        monthTotal += stats.month.theirs;
         return { ...row, ...stats, nudged: nudged.has(other) };
       });
-      return { friends, me: { name: me?.name ?? 'You', avatar: me?.avatar ?? null }, month: { total: monthTotal + mineMonth, target: 40, label: today.slice(0, 7) } };
+      return { friends, me: { name: me?.name ?? 'You', avatar: me?.avatar ?? null }, month: await monthlyQuest(pool, uid, today, me?.timezone ?? 'UTC') };
     }),
     nudge: endpoint(async ({ uid }, { id }) => {
       const { rows: [pair] } = await pool.query(`
@@ -279,6 +277,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
     }),
     badgeShelf: endpoint(async ({uid}) => {
       const {streak} = await recomputeStreak(uid);
+      const month = await monthlyQuest(pool, uid, streak.today, streak.timezone);
       const { rows: items } = await pool.query(`
         SELECT c.key,c.category,c.name,c.description,c.steps,c.target,c.unit,c.icon_path AS "iconPath",
           e.earned_at AS "earnedAt",coalesce(e.portfolio_visible,false) AS shared,
@@ -286,6 +285,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
             WHEN 'streak-7' THEN s.best WHEN 'streak-14' THEN s.best WHEN 'streak-30' THEN s.best
             WHEN 'streak-60' THEN s.best WHEN 'streak-100' THEN s.best
             WHEN 'nine-clean-days' THEN $2::int WHEN 'process-cup' THEN $2::int
+            WHEN 'monthly-quest' THEN CASE WHEN e.earned_at IS NULL THEN $3::int ELSE c.target END
             ELSE NULL
           END AS progress
         FROM badge_catalog c JOIN streak_state s ON s.user_id=$1
@@ -295,7 +295,7 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
           OR EXISTS(SELECT 1 FROM space_members WHERE user_id=$1)
           OR EXISTS(SELECT 1 FROM streak_friends WHERE $1 IN(user_id,friend_user_id) AND status='active')
         ORDER BY c.position
-      `,[uid,streak.perfectBest]);
+      `,[uid,streak.perfectBest,month.completed]);
       return {items};
     }),
     badgeVisibility: endpoint(async ({uid},{key,shared}) => {

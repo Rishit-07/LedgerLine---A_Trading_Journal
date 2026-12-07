@@ -3,7 +3,6 @@
 import { node, button } from '../../pages/workspace-ui.js';
 import { communityAvatar } from '../../pages/profile-picture.js';
 import { parseStreakInvite, streakInvitePath } from '../../streak-invite.js';
-import { mountInline } from '../ledger-bot/index.js';
 import { gsap } from 'gsap';
 import { nextBattleMoment, rememberBattleResult } from './battle-moments.js';
 import './friends.css';
@@ -159,8 +158,15 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     inviteCard.replaceChildren(node('h2', 'Invite friends'), node('p', 'Start a streak together, or challenge a friend to a battle. They join with their own account.', 'fr-muted'));
     const tiles = node('div', '', 'fr-tiles');
     for (const [key, title, text, d] of [['streak', 'Friend streak', 'Keep your rules on the same days. A day counts only when you both keep them.', FLAME], ['battle', 'Battle', '3, 7 or 14 days. The most clean days wins. Results never count.', 'M14 3l7 7-4 4-7-7z M3 21l6-6 M10 14l-4 4']]) {
-      const t = node('button', '', 'n-out fr-tile'); t.type = 'button'; t.setAttribute('aria-pressed', String(panel === key));
-      const ic = node('span', '', 'n-out fr-tile-ic'); ic.append(icon(d, 20)); t.append(ic, node('b', title), node('span', text, 'fr-muted')); t.addEventListener('click', () => openPanel(key)); tiles.append(t);
+      const selected = panel === key;
+      const t = node('button', '', 'n-out fr-tile'); t.type = 'button'; t.dataset.inviteOption = key;
+      t.setAttribute('aria-expanded', String(selected)); t.setAttribute('aria-controls', 'fr-invite-' + key);
+      const ic = node('span', '', 'n-out fr-tile-ic'); ic.append(icon(d, 20));
+      const action = node('span', selected ? 'Hide setup' : (key === 'streak' ? 'Invite a friend' : 'Set up a battle'), 'fr-tile-action');
+      action.append(icon(selected ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6', 16));
+      t.append(ic, node('b', title), node('span', text, 'fr-muted'), action);
+      t.addEventListener('click', () => { openPanel(key); inviteCard.querySelector('[data-invite-option="' + key + '"]')?.focus({ preventScroll: true }); });
+      tiles.append(t);
     }
     inviteCard.append(tiles);
     const field = node('div', '', 'n-in fr-link'); field.append(node('span', link ? link.replace(/^https?:\/\//, '') : 'Your invite link is not ready yet.'));
@@ -194,7 +200,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
       const incoming = params.get('invite'); if (incoming && parseStreakInvite(incoming)) input.value = incoming;
       const send = node('button', 'Send invite', 'btn btn-primary'); form.append(input, send);
       form.addEventListener('submit', async (e) => { e.preventDefault(); const code = parseStreakInvite(input.value); if (!code) return say('Enter a Ledgerline invite link or a friend’s code.'); if (code.toLowerCase() === String(state.inviteCode).toLowerCase()) return say('That is your own invite link. Share it with a friend instead.'); send.disabled = true; try { await request('/api/streak/friends/invite', 'POST', { code }); input.value = ''; say('Invite sent.'); panel = null; await load(); } catch (er) { say(er.message); } finally { send.disabled = false; } });
-      box.append(form); inviteCard.append(box);
+      box.id = 'fr-invite-streak'; box.append(form); tiles.after(box);
     }
     if (panel === 'battle') {
       const busy = new Set(battles.filter((x) => x.status === 'pending' || x.status === 'active').map((x) => x.name));
@@ -203,11 +209,26 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
       if (!choices.length) box.append(node('p', active.length ? 'You already have a battle with each friend.' : 'Add a friend first, then you can challenge them.', 'fr-muted'));
       else {
         let pick = choices[0].id, len = 7;
-        const chips = (label, items, current, set) => { const g = node('div', '', 'fr-chips'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label); const rebuild = () => { g.replaceChildren(...items.map(([v, t]) => { const c = node('button', t, 'btn fr-chip'); c.type = 'button'; c.setAttribute('aria-pressed', String(current() === v)); c.addEventListener('click', () => { set(v); rebuild(); }); return c; })); }; rebuild(); return g; };
+        const chips = (label, items, current, set) => {
+          const g = node('div', '', 'fr-chips'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label);
+          for (const [value, text] of items) {
+            const chip = node('button', text, 'btn btn-secondary fr-chip'); chip.type = 'button';
+            chip.setAttribute('aria-pressed', String(current() === value));
+            chip.addEventListener('click', () => {
+              set(value);
+              for (const option of g.children) option.setAttribute('aria-pressed', String(option === chip));
+            });
+            g.append(chip);
+          }
+          return g;
+        };
         box.append(chips('Friend', choices.map((x) => [x.id, name(x)]), () => pick, (v) => { pick = v; }), chips('Length', [3, 7, 14].map((n) => [n, n + ' days']), () => len, (v) => { len = v; }));
         const go = button('Send challenge', run(() => request('/api/streak/battles', 'POST', { friendId: pick, lengthDays: len }), 'Challenge sent. They can accept it on this page.')); pri(go); box.append(go);
       }
-      inviteCard.append(box);
+      box.id = 'fr-invite-battle'; tiles.after(box);
+    }
+    for (const key of ['streak', 'battle']) if (panel !== key) {
+      const closed = node('div'); closed.id = 'fr-invite-' + key; closed.hidden = true; tiles.after(closed);
     }
     const waiting = [...outgoing.map((x) => ({ n: name(x), k: 'Friend streak invite', cancel: () => request('/api/streak/friends/end', 'POST', { id: x.id }) })), ...battles.filter((x) => x.status === 'pending' && x.outgoing).map((x) => ({ n: name(x), k: x.lengthDays + '-day battle challenge', cancel: () => request('/api/streak/battles/cancel', 'POST', { id: x.id }) }))];
     if (waiting.length) {
@@ -287,12 +308,52 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
       const wrap = node('div', '', 'fr-quest'); const l = node('div', '', 'fr-quest-l'), r = node('div', '', 'fr-quest-r'); l.append(scene, bar); r.append(node('p', 'Keep your rules on 8 days together this week. Both of you count toward the same bar.', 'fr-muted fr-quest-copy'), legend, acts); wrap.append(l, r);
       questCard.append(head, wrap);
     }
-    const m = data.month, total = Math.min(m.total, m.target), label = new Date(m.label + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long' });
-    monthCard.replaceChildren();
-    const mq = node('div', '', 'fr-mq'); const left = node('div'); left.append(node('b', label + ' quest'), node('div', '', 'fr-big')); left.lastChild.append(node('u', String(total)), ' / ' + m.target);
-    const plate = node('div', '', 'n-in fr-plate'); const bot = node('span', '', 'fr-bot'); mountInline(bot, { state: total >= m.target ? 'cheer' : 'calm', size: 56, interactive: false }); plate.append(bot); mq.append(left, plate);
-    const pills = node('div', '', 'fr-pills'); pills.setAttribute('role', 'img'); pills.setAttribute('aria-label', total + ' of ' + m.target + ' clean days'); for (let i = 0; i < m.target; i++) pills.append(node('i', '', i < total ? 'on' : ''));
-    monthCard.append(mq, node('p', 'Clean days across you and your friends this month.' + (total < m.target ? ' ' + (m.target - total) + ' to go.' : ' Done.'), 'fr-muted'), pills);
+    const m = data.month;
+    const monthName = (month, year) => new Intl.DateTimeFormat('en-GB', { month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(month + '-01'));
+    const label = monthName(m.label);
+    const badgeIcon = 'M5 6h14v14H5z M5 10h14 M8 3v5 M16 3v5 M9 15l2 2 4-4';
+    const badge = node('span', '', 'n-in fr-month-badge'); badge.append(icon(badgeIcon, 34));
+    badge.classList.toggle('is-earned', m.badgeEarned === true);
+    const mq = node('div', '', 'fr-mq'), header = node('div');
+    header.append(node('p', 'Monthly goals', 'fr-fine'), node('h2', label + ' quest'));
+    if (m.badgeAvailable) header.append(node('p', label + ' badge · ' + (m.badgeEarned ? 'Earned' : 'Not earned yet'), 'fr-muted'));
+    mq.append(header, badge); monthCard.replaceChildren(mq);
+    const meter = (label, current, target) => {
+      const bar = node('progress', '', 'fr-goal-meter'); bar.max = target; bar.value = Math.min(current, target);
+      bar.setAttribute('aria-label', label); return bar;
+    };
+    const goals = m.goals ?? [{ key: 'friends', current: m.total, target: m.target, complete: m.total >= m.target }];
+    const goalNames = {
+      days: ['Review on separate days', 'Review at least one trade on each of ' + (goals.find(g => g.key === 'days')?.target ?? 0) + ' different days.', 'M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5'],
+      reviews: ['Review closed trades', 'Open a closed trade and mark it reviewed.', 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4'],
+      ruleChecks: ['Record your rule checks', 'Log which rules you kept or broke on trades you review.', 'M5 7l2 2 4-4 M13 7h6 M5 15l2 2 4-4 M13 15h6'],
+      friends: ['Friends quest', 'Each active friend and you earn a point per reviewed day. Rest days and freezes don’t count.', 'M8 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M16 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3 20v-2a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v2 M15 14h2a4 4 0 0 1 4 4v2'],
+    };
+    if (m.goals) {
+      const lead = node('div', '', 'n-in fr-month-lead');
+      const completed = m.badgeEarned ? m.required : Math.min(m.completed, m.required);
+      lead.append(node('b', m.badgeEarned ? 'Monthly goal complete' : 'Complete any ' + m.required + ' quests'),
+        meter('Monthly quests completed', completed, m.required),
+        node('p', completed + ' / ' + m.required + ' complete · Friends optional', 'fr-muted'));
+      monthCard.append(lead);
+    }
+    const list = node('ul', '', 'fr-goal-list');
+    for (const goal of goals) {
+      const [title, hint, path] = goalNames[goal.key];
+      const row = node('li', '', 'fr-goal-row'), glyph = node('span', '', 'n-in fr-goal-icon'), body = node('div', '', 'fr-goal-body');
+      glyph.append(icon(path)); row.classList.toggle('is-complete', goal.complete);
+      const headline = node('div', '', 'fr-head');
+      headline.append(node('b', title), node('span', Math.min(goal.current, goal.target) + ' / ' + goal.target, 'fr-status'));
+      body.append(headline, node('p', hint, 'fr-muted'), meter(title, goal.current, goal.target));
+      if (goal.key === 'friends' && Number.isInteger(m.mine)) body.append(node('p', 'You: ' + m.mine + ' · Friends: ' + m.friends, 'fr-fine'));
+      row.append(glyph, body); list.append(row);
+    }
+    monthCard.append(list);
+    if (m.earnedMonths?.length) {
+      const details = node('details', '', 'fr-earned-months');
+      details.append(node('summary', 'Earned monthly badges'), node('p', m.earnedMonths.map(month => monthName(month, true)).join(' · '), 'fr-muted'));
+      const badges = node('a', 'Open badge shelf', 'btn btn-secondary'); badges.href = '/badges'; details.append(badges); monthCard.append(details);
+    }
   }
 
   async function load() {
@@ -302,7 +363,9 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     data = f; battles = b.battles;
     const count = f.friends.filter((x) => x.status === 'pending' && !x.outgoing).length + battles.filter((x) => x.status === 'pending' && !x.outgoing).length;
     pin.textContent = count ? String(count) : ''; pin.hidden = !count;
-    paintShared(f, battles); paintInvite(); paintBattles(); paintQuests();
+    paintShared(f, battles);
+    if (!panel || !inviteCard.querySelector('.fr-panel')?.contains(document.activeElement)) paintInvite();
+    paintBattles(); paintQuests();
     const day = state.today;
     if (root.hidden || momentOpen) return;   // full-screen moments wait until the Friends tab is open
     let shownMoment = false;   // one full-screen moment at a time; the next one appears on the next refresh

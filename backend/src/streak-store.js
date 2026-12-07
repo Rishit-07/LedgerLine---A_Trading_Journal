@@ -7,6 +7,7 @@ export const badgeTitles = Object.fromEntries([
   ['process-cup', 'Process Cup'],
   ['streak-7','First week'],
   ['nine-clean-days','Nine clean days'],
+  ['monthly-quest','Monthly Quest'],
 ]);
 
 export class StreakError extends Error {
