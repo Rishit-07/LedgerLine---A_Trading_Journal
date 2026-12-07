@@ -20,6 +20,7 @@ import { createAccountDataApi } from './account-data.js';
 import { acceptsSignup, createNewAccount, hasAccount } from './signup.js';
 import { LIMITS, clientAddress, createRateLimiter, createSharedLimiter, limitClassFor, safely } from './guard.js';
 import { createDashboardHandler, createTradeHandler } from './dashboard.js';
+import { createBrokerCsvHandler } from './broker-csv.js';
 import { createLayoutApi } from './dashboard-layout.js';
 import { createClockApi } from './clock-prefs.js';
 import { createDashboardTourHandler } from './dashboard-tour.js';
@@ -279,6 +280,7 @@ const routes = new Map([
   ['/api/ledger-bot', { methods: ['GET', 'PUT'], handler: createLedgerBotApi(pool, { authenticate: authenticateRequest }) }],
   ['/api/opening', { methods: ['GET'], handler: openingApi.opening }],
   ['/api/not-found', { methods: ['POST'], handler: openingApi.notFound }],
+  ['/api/broker-csv', { methods: ['POST'], handler: createBrokerCsvHandler(pool,authenticateRequest) }],
   ['/api/metatrader', { methods: ['GET', 'POST'], handler: metatrader.handler }],
   ['/api/metatrader/ingest', { methods: ['POST'], handler: metatrader.ingest }],
   ['/api/metatrader/pair', { methods: ['POST'], handler: metatrader.pair }],

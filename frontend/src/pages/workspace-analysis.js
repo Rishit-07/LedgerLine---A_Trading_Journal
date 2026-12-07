@@ -3,6 +3,7 @@ import {fileCard,fileAction,startedDownload,downloadFile} from '../components/fi
 import { paginate } from './pagination.js';
 import { node, select, button, stat, metric, message, number, formatDate, signedR, tradeResultLabel, rate, markets, fillTradeOptions, submit, closedSummary, drawLine } from './workspace-ui.js';
 import { readTradeCsv } from './trade-csv.js';
+import { bindBrokerCsv } from '../features/metatrader/broker-csv.js';
 import { tradeChart } from './history-chart.js';
 import { tradeScreenshots } from '../components/trade-screenshots.js';
 import { openCloseTrade } from './close-trade.js';
@@ -61,9 +62,10 @@ export const history = {
   </section>
   <dialog class="n-out dash-dialog" data-import-dialog aria-labelledby="ws-import-title">
     <div class="dash-dialog-header"><h2 id="ws-import-title">Import CSV</h2><form method="dialog"><button class="btn btn-secondary" aria-label="Close import">×</button></form></div>
-    <p class="dash-muted">Import up to 100 trades from the last 48 hours using the Ledgerline export columns. A blank Result R keeps a position open.</p>
+    <div class="ws-actions" aria-label="CSV format"><button type="button" class="btn btn-secondary" aria-pressed="true" data-native-csv>LedgerLine CSV</button><button type="button" class="btn btn-secondary" aria-pressed="false" data-broker-csv>Broker or prop-firm CSV</button></div>
+    <section data-native-csv-panel><p class="dash-muted">Import up to 100 trades from the last 48 hours using the Ledgerline export columns. A blank Result R keeps a position open.</p>
     <form class="ws-form" data-import-form><label>Trade CSV<input name="file" type="file" accept=".csv,text/csv" required></label>
-      <button class="btn btn-primary">Import trades</button></form><p role="status" data-import-status></p>
+      <button class="btn btn-primary">Import trades</button></form><p role="status" data-import-status></p></section><section data-broker-csv-panel hidden></section>
   </dialog>`,
   bind(page,{data,request,reload}) {
     const market = select(page,'[data-history-market]');
@@ -264,9 +266,19 @@ export const history = {
     const importDialog=select(page,'[data-import-dialog]');
     const importForm=select(page,'[data-import-form]');
     const importProgress=fileCard(importForm,{label:'Upload trade history',maxBytes:120000});
+    const nativeButton=select(page,'[data-native-csv]'),brokerButton=select(page,'[data-broker-csv]');
+    const nativePanel=select(page,'[data-native-csv-panel]'),brokerPanel=select(page,'[data-broker-csv-panel]');
+    bindBrokerCsv(brokerPanel,{request,onSaved:async()=>{Object.assign(data,await reload());position=0;paint();}});
+    for(const [button,isBroker] of [[nativeButton,false],[brokerButton,true]])button.addEventListener('click',()=>{
+      nativeButton.setAttribute('aria-pressed',String(!isBroker));brokerButton.setAttribute('aria-pressed',String(isBroker));
+      nativePanel.hidden=isBroker;brokerPanel.hidden=!isBroker;
+    });
     fileAction(exportButton);
     select(page,'[data-trades-import]').addEventListener('click',()=>importDialog.showModal());
-    if(location.hash==='#import') importDialog.showModal();
+    if(location.hash==='#import'){
+      if(new URLSearchParams(location.search).get('csv')==='broker')brokerButton.click();
+      importDialog.showModal();
+    }
     importForm.addEventListener('submit',(event)=>submit(event,select(page,'[data-import-status]'),async({file})=>{
       const records=await readTradeCsv(file);
       let done=0;

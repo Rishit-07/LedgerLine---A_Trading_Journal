@@ -11,6 +11,7 @@ import { bindDashboardTour } from './dashboard-tour.js';
 import { bindDashboardTicker } from './dashboard-ticker.js';
 import { paintDashboardHeadline } from './dashboard-report-net.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
+import { refreshDashboardMt5Shortcut } from './dashboard-mt5-shortcut.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu, bindWorkspaceSearch } from './workspace-shell.js';
 import pageMarkup from './dashboard.html?raw';
@@ -242,6 +243,7 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   if (invite) { location.replace('/streak?invite=' + encodeURIComponent(invite)); return; }
   if (location.hash === '#streak') { location.replace('/streak'); return; }
   if (request) {
+    void refreshDashboardMt5Shortcut(page, request, signal);
     bindSocialPin(page, request, signal);
     void request('/api/streak', 'GET').then((initialStreak) => {
       if (!streak && page.isConnected) applyStreak(initialStreak);

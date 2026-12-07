@@ -11,7 +11,7 @@ import { createAccountsCard } from './accounts.js';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,cls,onclick)=>{const b=el('button',text,'btn '+cls);b.type='button';b.onclick=onclick;return b;};
 
-export const metatraderMarkup='<p>Sync closed trades automatically or import a saved MetaTrader report.</p><div data-mt></div>';
+export const metatraderMarkup='<p>Sync closed trades automatically or import a saved MetaTrader report. For a CSV from another platform, <a href="/history?csv=broker#import">open broker CSV import</a>.</p><div data-mt></div>';
 
 export function bindMetaTrader(root,request){
   const host=root.querySelector('[data-mt]');
