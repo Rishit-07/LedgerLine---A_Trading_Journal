@@ -24,6 +24,7 @@ test('chat history and replies are scoped to the conversation and safe before mi
       INSERT INTO ledgerline_accounts VALUES ('owner'),('member'),('pending'),('outsider');
       INSERT INTO user_profile(user_id,display_name) VALUES ('owner','Owner'),('member','Member');`);
     await db.query(base);
+    for(const name of ['025_admin_audit_log','027_support_tickets','028_notifications','066_grievance_topic','091_chat_moderation','092_personal_chat_clear']) await db.query(await readFile(new URL('../../database/migrations/'+name+'.sql',import.meta.url),'utf8'));
     const room = randomUUID(), other = randomUUID();
     await db.query("INSERT INTO chat_conversations(id,kind,title,created_by) VALUES ($1,'group','Trade club','owner'),($2,'group','Other club','owner')",[room,other]);
     await db.query("INSERT INTO chat_members(conversation_id,user_id,status) VALUES ($1,'owner','active'),($1,'member','active'),($1,'pending','request'),($2,'owner','active')",[room,other]);

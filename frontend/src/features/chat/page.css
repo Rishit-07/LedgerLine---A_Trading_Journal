@@ -115,7 +115,7 @@
 .ch-time{color:var(--sub);opacity:1;font:500 .7rem var(--font-mono)}
 .ch-continuation .ch-time{font-size:.66rem}
 .ch-body{margin:0;font-size:.9rem;white-space:pre-wrap}
-.ch-foot{justify-content:flex-start;gap:.55rem}
+.ch-foot{justify-content:flex-start;flex-wrap:wrap;gap:.55rem}
 .ch-msg-action{display:inline-flex;align-items:center;gap:.25rem;min-height:27px;padding:0 .3rem;background:none;border:0;border-radius:6px;color:var(--sub);font:600 .71rem var(--font-sans);cursor:pointer}
 .ch-msg-action:hover,.ch-msg-action:focus-visible{background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--acc)}
 .ch-compose{display:grid;padding:.5rem .6rem}

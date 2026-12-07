@@ -50,7 +50,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
  bind(page,{data,request}){
   const root=page.querySelector('[data-chat]');
   let chats=data.chats,current=null,threadSig='',polling=null,recording=null,filter='all',query='',infoOpen=false;
-  const drafts=new Map(), replies=new Map(), sends=new Set();
+  const drafts=new Map(), replies=new Map(), sends=new Set(), exports=new Set();
   let display=null, historyView=null, searchOpen=false, readSeq=0, listSeq=0;
   const msg=node('p','','ch-msg');msg.setAttribute('role','status');
   const shell=node('div','','n-out ws-card ch-shell');
@@ -187,8 +187,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    });
   }
   function openReport(c,messageId){
-   dialog('Report this chat',(body,status)=>{
-    body.append(node('p','The last messages in this chat are sent to the Ledgerline team for review. The other person is not told.'));
+   dialog(messageId?'Report this message':'Report this chat',(body,status)=>{
+    body.append(node('p',messageId?'Only this message and any note you add are shared with the moderation team. The sender is not notified when you submit.':'The last messages in this chat are sent to the LedgerLine team for review. Other participants are not notified when you submit.'));
     const reason=node('select','','n-out');reason.setAttribute('aria-label','Reason');for(const [v,l] of [['spam','Spam'],['harassment','Harassment'],['broker-promotion','Promoting a broker or signals'],['profit-claims','Profit claims'],['other','Something else']])reason.append(new Option(l,v));
     const note=node('textarea','','n-out');note.maxLength=500;note.rows=3;note.placeholder='Anything we should know (optional)';note.setAttribute('aria-label','Note');
     const go=node('button','Send report','btn btn-primary');go.type='button';
@@ -217,7 +217,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    await paintThread(true);
    if(current!==id||!page.isConnected)return;
    if(changed&&matchMedia('(max-width:760px)').matches) main.querySelector('[data-chat-control=back]')?.focus({preventScroll:true});
-   clearInterval(polling);polling=setInterval(()=>{if(!page.isConnected){clearInterval(polling);return;}if(!document.hidden){if(!historyView&&!searchOpen)void paintThread(false);void refreshList();}},4000);
+   clearInterval(polling);polling=setInterval(()=>{if(!page.isConnected){clearInterval(polling);return;}if(!document.hidden){expireUnsend();if(historyView||searchOpen)void refreshViewedMessages();else void paintThread(false);void refreshList();}},4000);
   }
   async function act(action,extra={},done){
    const id=current;
@@ -225,6 +225,37 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    try{await request('/api/chat','POST',{action,id,...extra});if(done)say(done);await refreshList();if(id===current)await paintThread(true);return true;}catch(e){fail(e);return false;}
   }
   const fetchHistory=(id,mode,value)=>request('/api/chat?id='+encodeURIComponent(id)+'&'+mode+'='+encodeURIComponent(value),'GET');
+  let checkingViewed=false;
+  async function refreshViewedMessages(){
+   if(checkingViewed||recording||!current)return;
+   const id=current, view=historyView, search=[...main.querySelectorAll('[data-chat-result]')];
+   const ids=[...new Set([...(view?.messages??[]).flatMap(m=>[m.id,...(m.reply&&!m.reply.deleted?[m.reply.id]:[])]),...search.map(e=>e.dataset.chatResult)])];
+   if(!ids.length)return;
+   checkingViewed=true;
+   try{
+    const states=new Map();
+    for(let i=0;i<ids.length;i+=120){
+     const res=await fetchHistory(id,'status',ids.slice(i,i+120).join(','));
+     if(current!==id||historyView!==view||!page.isConnected)return;
+     for(const m of res.messages)states.set(m.id,m);
+    }
+    for(const el of search)if(states.get(el.dataset.chatResult)?.deleted!==false)el.remove();
+    if(!view||searchOpen)return;
+    let changed=false;
+    const messages=view.messages.flatMap(m=>{
+     const state=states.get(m.id);
+     if(!state){changed=true;return [];}
+     if(!m.deleted&&state.deleted){changed=true;return [{...m,deleted:true,body:null,file_ready:false,reply:null}];}
+     if(m.reply&&!m.reply.deleted&&states.get(m.reply.id)?.deleted!==false){changed=true;return [{...m,reply:{id:m.reply.id,deleted:true}}];}
+     return [m];
+    });
+    if(changed){historyView={...view,messages};renderThread(display);}
+    else expireUnsend();
+   }catch{}finally{checkingViewed=false;}
+  }
+  function expireUnsend(){
+   for(const button of main.querySelectorAll('[data-unsend-until]'))if(Date.now()>=Number(button.dataset.unsendUntil))button.remove();
+  }
   const excerpt=m=>m.body?.trim().slice(0,160)||(m.kind==='voice'?'Voice message':m.kind==='file'?'Attachment':'Message');
   async function jumpTo(id,t){
    if(current!==t.id||recording)return;
@@ -255,12 +286,55 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     try{const res=await fetchHistory(t.id,'search',term);if(!wrap.isConnected||version!==run)return;
      status.textContent=res.results.length?(res.more?'30 most recent matches. Narrow your search for older matches.':res.results.length+' matching message'+(res.results.length===1?'':'s')+'.'):'No matching messages.';
      for(const m of res.results){
-      const b=iconBtn('','', '',()=>void jumpTo(m.id,t),'ch-result');b.append(node('strong',m.sender),node('small',dayLabel(m.created_at)),node('span',excerpt(m)));results.append(b);
+      const b=iconBtn('','', '',()=>void jumpTo(m.id,t),'ch-result');b.dataset.chatResult=m.id;b.append(node('strong',m.sender),node('small',dayLabel(m.created_at)+' · '+clock(m.created_at)),node('span',excerpt(m)));results.append(b);
      }
     }catch(err){if(wrap.isConnected&&version===run)status.textContent=err.message||'Search is unavailable.';}
     finally{if(version===run)go.disabled=false;}
    });
    return wrap;
+  }
+  async function exportChat(id,status){
+   if(exports.has(id)||current!==id)return;
+   const progress=(text,isError=false)=>status?status.textContent=text:say(text,isError);
+   exports.add(id);progress('Preparing this conversation’s ZIP…');
+   try{
+    const blob=await request('/api/chat?id='+encodeURIComponent(id)+'&export=zip','GET');
+    if(current!==id||!page.isConnected)return;
+    if(!blob||blob.size<22||typeof blob.slice!=='function')throw new Error('Chat export did not finish. Try again.');
+    const footer=new DataView(await blob.slice(-22).arrayBuffer());
+    if(footer.getUint32(0,true)!==0x06054b50||footer.getUint16(20,true)!==0
+     ||footer.getUint16(10,true)<2||footer.getUint32(12,true)+footer.getUint32(16,true)!==blob.size-22)
+      throw new Error('Chat export did not finish. Try again.');
+    if(current!==id||!page.isConnected)return;
+    const url=URL.createObjectURL(blob);
+    const a=node('a');a.href=url;a.download='ledgerline-chat.zip';document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30_000);
+    progress('Chat download started.');
+   }catch(err){if(current===id)progress(err.message,true);}
+   finally{exports.delete(id);}
+  }
+
+  function confirmClear(id){
+   if(current!==id||recording)return;
+   dialog('Clear chat for you?',(body,status,close)=>{
+    const description=node('p','This permanently hides the messages and attachments already in this chat from your account only. Other people keep their copies. New messages will still arrive.');
+    const download=iconBtn('','Export chat first','',async()=>{
+     if(exports.has(id))return;download.disabled=true;clear.disabled=true;
+     try{await exportChat(id,status);}finally{download.disabled=false;clear.disabled=false;}
+    },'btn btn-secondary');
+    const clear=iconBtn('','Clear chat for me','',async()=>{
+     if(current!==id)return close();
+     clear.disabled=true;download.disabled=true;status.textContent='Clearing your view…';
+     try{
+      await request('/api/chat','POST',{action:'clear_chat',id});
+      close();
+      if(current!==id)return;
+      historyView=null;searchOpen=false;replies.delete(id);threadSig='';
+      await paintThread(true);await refreshList();say('Chat cleared for you only.');
+     }catch(err){status.textContent=err.message;clear.disabled=false;download.disabled=false;}
+    },'btn btn-danger');
+    body.append(description,download,clear);
+   });
   }
   function paintInfo(t,mine,other){
    infoPane.hidden=!infoOpen;
@@ -284,6 +358,10 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    if(t.kind==='group'&&t.role==='owner'){
     settings.append(iconBtn('edit','Rename group','',()=>{const n=prompt('Group name',t.title);if(n)act('rename',{title:n});},'ch-act-row'));
     settings.append(iconBtn('group','Add member','',addPerson(t),'ch-act-row'));
+   }
+   if(t.status==='active'){
+    settings.append(iconBtn('','Export chat','',()=>void exportChat(t.id),'ch-act-row'));
+    settings.append(iconBtn('','Clear chat for me','',()=>confirmClear(t.id),'ch-act-row is-danger'));
    }
    settings.append(iconBtn('flag','Report chat','',()=>openReport({id:current}),'ch-act-row'));
    if(other)settings.append(iconBtn('block','Block '+other.name,'',()=>{if(confirm('Block '+other.name+'? You will not be able to message each other.'))act('block',{uid:other.uid},'Blocked.').then(ok=>{if(ok&&current===t.id)backToInbox();});},'ch-act-row is-danger'));
@@ -312,11 +390,12 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     const error=node('div','','ch-empty ch-error');error.append(node('p',e.message),retry,back);main.replaceChildren(error);return;
    }
    if(current!==chatId||op!==readSeq||!page.isConnected||(!force&&(historyView||searchOpen||recording||sends.has(chatId))))return;
-   const sig=JSON.stringify([t.status,t.title,t.members.map(m=>[m.uid,m.status,m.active]),t.repliesEnabled,t.messages.map(m=>[m.id,m.deleted,m.file_ready,m.reply?.deleted])]);
+   const sig=JSON.stringify([t.status,t.title,t.members.map(m=>[m.uid,m.status,m.active]),t.repliesEnabled,t.seenThrough,t.messages.map(m=>[m.id,m.deleted,m.file_ready,m.reply?.deleted,canDelete(m)])]);
    if(!force&&sig===threadSig)return;
    if(t.status!=='active'){historyView=null;searchOpen=false;}
    threadSig=sig;display=t;renderThread(t);
   }
+  const canDelete=m=>!m.deleted&&Date.now()<Date.parse(m.created_at)+15*60_000;
   function renderThread(t){
    const stick=main.querySelector('.ch-log')?main.querySelector('.ch-log').scrollHeight-main.querySelector('.ch-log').scrollTop-main.querySelector('.ch-log').clientHeight<80:true;
    const active=document.activeElement;
@@ -390,6 +469,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
    let lastDay='',lastSender='';
    const myUid=t.members.find(x=>x.you)?.uid;
+   const seenId=t.kind==='direct'&&!historyView&&/^\d+$/.test(t.seenThrough??'')
+    ? currentView.messages.findLast(m=>m.sender_id===myUid&&!m.deleted&&BigInt(m.id)<=BigInt(t.seenThrough))?.id:null;
    for(const m of currentView.messages){
     const d=dayLabel(m.created_at);if(d!==lastDay){log.append(node('div',d,'ch-day'));lastDay=d;lastSender='';}
     if(m.kind==='system'){log.append(node('div',m.body,'ch-system'));lastSender='';continue;}
@@ -404,11 +485,11 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     lastSender=sender;
     const byline=node('div','','ch-from');
     if(fresh)byline.append(node('strong',mineMsg?'You':m.sender));
-    const when=node('time',clock(m.created_at),'ch-time');when.dateTime=m.created_at;byline.append(when);card.append(byline);
+    const when=node('time',clock(m.created_at),'ch-time');when.dateTime=m.created_at;when.title=new Date(m.created_at).toLocaleString('en-IN',{dateStyle:'long',timeStyle:'short'});when.setAttribute('aria-label','Sent '+when.title);byline.append(when);card.append(byline);
     if(m.deleted)card.append(node('em','This message was deleted.','ch-deleted'));
     else{
      if(m.reply){
-      const quote=m.reply.deleted?node('p','Original message was deleted','ch-quote'):
+      const quote=m.reply.deleted?node('p','Original message is no longer available','ch-quote'):
        iconBtn('','',(m.reply.sender||'Member')+': '+excerpt(m.reply)+'. Jump to original message',()=>void jumpTo(m.reply.id,t),'ch-quote');
       if(!m.reply.deleted)quote.append(node('strong',m.reply.sender||'Member'),node('span',excerpt(m.reply)));
       card.append(quote);
@@ -423,10 +504,24 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      if(t.status==='active'&&t.repliesEnabled&&!recording)foot.append(iconBtn('reply','Reply','Reply to '+(mineMsg?'your message':m.sender),()=>{
       replies.set(t.id,m);renderThread(t);main.querySelector('.ch-input')?.focus();
      },'ch-msg-action'));
-     if(mineMsg)foot.append(iconBtn('','Delete','',()=>act('delete_message',{message:m.id}).then(ok=>{
-      if(ok&&historyView&&current===t.id)void jumpToHistoryRefresh(t.id,m.id);
-     }),'ch-msg-action'));
-     else foot.append(iconBtn('','Report','',()=>openReport({id:t.id},m.id),'ch-msg-action'));
+     if(mineMsg&&canDelete(m)){
+      const undo=iconBtn('','Unsend','Unsend for everyone',()=>{
+       if(!canDelete(m)){expireUnsend();return say('The 15-minute unsend window has ended.',true);}
+       if(!confirm('Unsend this message for everyone? This can’t be undone.'))return;
+       void act('delete_message',{message:m.id},'Message unsent for everyone.').then(ok=>{
+        if(ok&&historyView&&current===t.id)void jumpToHistoryRefresh(t.id,m.id);
+       });
+      },'ch-msg-action');
+      undo.dataset.unsendUntil=String(Date.parse(m.created_at)+15*60_000);foot.append(undo);
+     }
+     foot.append(iconBtn('','Delete for me','',()=>{
+      if(!confirm('Hide this message for you? Other people will still see it.'))return;
+      void act('hide_message',{message:m.id},'Message deleted for you.').then(ok=>{
+       if(ok&&historyView&&current===t.id)void jumpToHistoryRefresh(t.id,m.id,true);
+      });
+     },'ch-msg-action'));
+     if(!mineMsg)foot.append(iconBtn('','Report','Report this message',()=>openReport({id:t.id},m.id),'ch-msg-action'));
+     if(m.id===seenId)foot.append(node('small','Seen','ch-time'));
      card.append(foot);
     }
     bubble.append(card);log.append(bubble);
@@ -437,9 +532,9 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    log.scrollTop=!historyView&&stick?log.scrollHeight:oldScroll;
    if(selection){const input=main.querySelector('.ch-input');input?.focus({preventScroll:true});input?.setSelectionRange(...selection);}
   }
-  async function jumpToHistoryRefresh(id,messageId){
+  async function jumpToHistoryRefresh(id,messageId,hide=false){
    if(current!==id||!display||!historyView)return;
-   historyView={...historyView,messages:historyView.messages.map(m=>m.id===messageId?{...m,body:null,deleted:true}:m.reply?.id===messageId?{...m,reply:{id:messageId,deleted:true}}:m)};
+   historyView={...historyView,messages:historyView.messages.filter(m=>!hide||m.id!==messageId).map(m=>m.id===messageId?{...m,body:null,deleted:true}:m.reply?.id===messageId?{...m,reply:{id:messageId,deleted:true}}:m)};
    renderThread(display);
   }
   const addPerson=t=>async()=>{

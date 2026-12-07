@@ -33,7 +33,7 @@ export async function actorsOf(pool, ids) {
   return Object.fromEntries(rows.map((r) => [r.id, { name: r.name, avatar: r.avatar }]));
 }
 
-export async function notify(pool, userId, kind, { title, body = '', target = '/dashboard', dedupe = null, actor = null }) {
+export async function notify(pool, userId, kind, { title, body = '', target = '/dashboard', dedupe = null, actor = null, inAppOnly = false }) {
   const meta = KINDS[kind];
   if (!meta) throw new Error('Unknown notification kind.');
   const cleanTitle = clip(title, 140);
@@ -50,7 +50,7 @@ export async function notify(pool, userId, kind, { title, body = '', target = '/
     [userId, kind, meta.category, cleanTitle, cleanBody, safeTarget(target), dedupe ? clip(dedupe, 120) : null, actor ? clip(actor, 128) : null]);
   if (!row) return null;
   bus.emit(userId, row.actor_id ? { ...row, actor: (await actorsOf(pool, [row.actor_id]).catch(() => ({})))[row.actor_id] ?? null } : row);
-  await deliver(pool, userId, { ...row, kind }).catch(() => {});
+  if (!inAppOnly) await deliver(pool, userId, { ...row, kind }).catch(() => {});
   return row;
 }
 

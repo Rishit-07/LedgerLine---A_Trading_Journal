@@ -338,17 +338,18 @@ export async function authenticatedRequest(user, path, method, body) {
   const boundedReview = method==='POST' && (path==='/api/ai/report' ||
     path==='/api/workspace?page=replay' && body?.action==='ai-review');
   const backupDownload = method === 'GET' && path === '/api/account/export?format=zip';
+  const chatDownload = method === 'GET' && /^\/api\/chat\?id=[0-9a-f-]{36}&export=zip$/i.test(path);
   const response = await fetch(path, {
     method, headers,
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(backupDownload ? 180000 : boundedReview ? 22000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 45000),
+    signal: AbortSignal.timeout(backupDownload || chatDownload ? 180000 : boundedReview ? 22000 : method === 'POST' && path === '/api/workspace?page=coach' ? 40000 : 45000),
   }).catch(error => {
     if (navigator.onLine === false) throw offlineError({ attemptedWrite: method !== 'GET' });
     throw error;
   });
-  if (backupDownload && response.ok) {
+  if ((backupDownload || chatDownload) && response.ok) {
     if (response.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/zip') {
-      throw new Error('Screenshot backups aren’t available from the server yet. Nothing was cleared.');
+      throw new Error(chatDownload ? 'Chat export is not available from the server yet.' : 'Screenshot backups aren’t available from the server yet. Nothing was cleared.');
     }
     return response.blob();
   }

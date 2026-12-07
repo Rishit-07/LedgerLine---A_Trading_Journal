@@ -173,11 +173,13 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
     const id = idFrom(data.id);
     const body = text(data.body);
     if (!id || !body || body.length > 1200) return send(response, 400, { error: 'Write a message under 1,200 characters.' });
+    let inAppOnly = false;
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
-      const { rows: [row] } = await db.query('SELECT id FROM support_tickets WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, claims.uid]);
+      const { rows: [row] } = await db.query('SELECT id,email FROM support_tickets WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, claims.uid]);
       if (!row) { await db.query('ROLLBACK'); return send(response, 404, { error: 'Ticket not found.' }); }
+      inAppOnly = !row.email;
       const { rows: [count] } = await db.query('SELECT count(*)::int AS n FROM support_ticket_messages WHERE ticket_id=$1', [id]);
       if (count.n >= 60) { await db.query('ROLLBACK'); return send(response, 429, { error: 'This conversation is long. Email ' + inbox + ' and quote ' + reference(id) + '.' }); }
       await db.query('INSERT INTO support_ticket_messages(ticket_id,author,body) VALUES($1,$2,$3)', [id, 'user', body]);
@@ -189,7 +191,7 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
     } finally {
       db.release();
     }
-    await mail({ to: inbox, replyTo: { address: claims.email }, subject: `[Ledgerline Support] ${reference(id)}: new reply`, text: `${reference(id)} from ${claims.email}:\n\n${body}` });
+    if (!inAppOnly) await mail({ to: inbox, replyTo: { address: claims.email }, subject: `[Ledgerline Support] ${reference(id)}: new reply`, text: `${reference(id)} from ${claims.email}:\n\n${body}` });
     send(response, 200, { saved: true });
   });
 
@@ -247,11 +249,11 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
     if (ticket.user_id && (action === 'reply' || ticket.next === 'resolved')) {
       await notify(ticket.user_id, 'account', {
         title: ticket.next === 'resolved' ? `${reference(id)} was marked resolved` : `Support replied to ${reference(id)}`,
-        body: ticket.subject, target: '/tickets', dedupe: `ticket:${id}:${Date.now()}`,
+        body: ticket.subject, target: '/tickets?ticket='+id, dedupe: `ticket:${id}:${Date.now()}`, inAppOnly: !ticket.email,
       });
     }
     let emailed = null;
-    if (action === 'reply' || (data.status === 'resolved' && ticket.status !== 'resolved')) {
+    if (ticket.email && (action === 'reply' || (data.status === 'resolved' && ticket.status !== 'resolved'))) {
       const ref = reference(id);
       emailed = await mail({
         to: ticket.email, replyTo: { address: inbox },

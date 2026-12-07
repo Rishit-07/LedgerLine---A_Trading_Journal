@@ -28,7 +28,7 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    }
    const items=data.items.filter(t=>priority==='urgent'?t.status!=='resolved'&&t.priority==='Urgent':priority==='routine'?t.priority!=='Urgent':true);
    if(!items.length)root.append(node('p','No tickets match these filters.'));
-   root.append(queueGrid(items,t=>{const card=queueCard(t.subject,`${labels[t.status]} · ${t.priority}`,`${t.ref} · ${t.topic} · ${t.email}${t.member?'':' (visitor)'} · ${when(t.updated_at??t.created_at)}`,()=>open(t.id).catch(e=>{msg.textContent=e.message;}));card.id='admin-ticket-'+t.id;return card;}));
+   root.append(queueGrid(items,t=>{const card=queueCard(t.subject,`${labels[t.status]} · ${t.priority}`,`${t.ref} · ${t.topic} · ${t.email||'In-app only'}${t.member?'':' (visitor)'} · ${when(t.updated_at??t.created_at)}`,()=>open(t.id).catch(e=>{msg.textContent=e.message;}));card.id='admin-ticket-'+t.id;return card;}));
    root.append(msg);
    msg.textContent=`${items.length} tickets shown.`;
    restoreListFocus(root,active);
@@ -38,13 +38,13 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    const {ticket:t,messages,files}=await request(path+'?id='+encodeURIComponent(id),'GET');
    if(run!==generation)return;
    root.replaceChildren(button('Back to queue',()=>queue().then(()=>{const previous=document.getElementById('admin-ticket-'+id);if(previous)previous.focus();else focusHeading(root);}).catch(e=>{msg.textContent=e.message;})),node('h2',`${t.ref} · ${t.subject}`),
-    node('p',`${t.email}${t.member?'':' (visitor, no account)'} · ${t.topic} · ${t.priority} priority · ${labels[t.status]} · opened ${when(t.created_at)}`));
+    node('p',`${t.email||'In-app only'}${t.member?'':' (visitor, no account)'} · ${t.topic} · ${t.priority} priority · ${labels[t.status]} · opened ${when(t.created_at)}`));
    for(const m of messages){const item=node('div','','n-in ws-stat');item.append(node('strong',m.author==='admin'?'Support':'Customer'),node('small',when(m.created_at)),node('p',m.body));root.append(item);}
    const details=node('details'),entries=Object.entries(t.diagnostics??{});details.append(node('summary','System details ('+entries.length+')'));
    if(!entries.length)details.append(node('p','The customer did not share technical details.'));
    for(const [k,v] of entries)details.append(node('p',k+': '+(Array.isArray(v)?(v.join(' | ')||'none'):v)));
    root.append(details,fileList(files,request,{admin:'Support',user:'Customer'}));
-   const picker=filePicker(request,pending),box=node('textarea','','n-in');box.maxLength=2000;box.placeholder='Reply to the customer (they receive it by email and under My tickets)';box.setAttribute('aria-label','Reply');
+   const picker=filePicker(request,pending),box=node('textarea','','n-in');box.maxLength=2000;box.placeholder=t.email?'Reply by email and in My tickets':'Reply privately in My tickets';box.setAttribute('aria-label','Reply');
    const actions=node('div','','btn-row');root.append(box,picker.el,actions,msg);
    box.value=replyDraft;
    let busy=false,unconfirmed=false;
@@ -80,5 +80,7 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    if(t.status==='resolved')actions.append(button('Reopen',()=>act({action:'status',status:'open'})));
    else{actions.append(button('Mark resolved',()=>{if(confirm('Resolve '+t.ref+' without a reply?'))act({action:'status',status:'resolved'});}));if(t.status==='open')actions.append(button('Mark in progress',()=>act({action:'status',status:'in_progress'})));}
   }
-  queue().catch(e=>{msg.textContent=e.message;root.append(msg);});
+  const ticket=params.get('ticket');
+  const initial=/^\d{1,15}$/.test(ticket??'')?open(ticket):queue();
+  initial.catch(e=>{msg.textContent=e.message;root.append(msg);});
  }};

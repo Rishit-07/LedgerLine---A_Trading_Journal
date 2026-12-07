@@ -121,4 +121,6 @@ export const ticketsPage={title:'My tickets',description:'Follow your support re
    focusHeading(root);
   }
   list(data.items);
+  const followUp=new URLSearchParams(location.search).get('ticket');
+  if(/^\d{1,15}$/.test(followUp??''))void thread(followUp).catch(e=>{msg.textContent=e.message;});
  }};
