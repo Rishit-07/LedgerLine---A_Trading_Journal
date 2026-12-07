@@ -139,7 +139,7 @@ int Post(const string path, const string body, const string bearer, char &result
    string headers = "Content-Type: application/json\r\n", responseHeaders;
    if(bearer != "") headers += "Authorization: Bearer " + bearer + "\r\n";
    ResetLastError();
-   return WebRequest("POST", Origin + path, headers, 8000, data, result, responseHeaders);
+   return WebRequest("POST", Origin + path, headers, 30000, data, result, responseHeaders);
 }
 
 bool PairTerminal()
@@ -397,7 +397,7 @@ void Send()
             + ",\"sl\":" + Num(sl) + ",\"tp\":" + Num(tp) + ",\"close_time\":" + (string)(long)closeTime + ",\"close_price\":" + Num(sumOut / volOut)
             + ",\"commission\":" + Num(fees) + ",\"profit\":" + Num(profit)
             + ",\"swap\":" + Num(swap) + ",\"fee\":" + Num(fee) + "}";
-      if(++count == 75)
+      if(++count == 25)
       {
          if(!Ingest("[" + items + "]", count)) return;
          posted = true;

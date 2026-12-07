@@ -157,7 +157,7 @@ void Send()
             + ",\"sl\":" + Num(sl) + ",\"tp\":" + Num(tp) + ",\"close_time\":" + (string)(long)closeTime + ",\"close_price\":" + Num(sumOut / volOut)
             + ",\"commission\":" + Num(fees) + ",\"profit\":" + Num(profit)
             + ",\"swap\":" + Num(swap) + ",\"fee\":" + Num(fee) + "}";
-      if(++count == 75)
+      if(++count == 25)
       {
          if(!Ingest("[" + items + "]", count)) return;
          posted = true;
@@ -187,7 +187,7 @@ bool Ingest(const string items, const int count)
    int n = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
    if(n < 2 || ArrayResize(post, n - 1) != n - 1) return false;
    ResetLastError();
-   int code = WebRequest("POST", LedgerlineUrl, headers, 8000, post, result, rh);
+   int code = WebRequest("POST", LedgerlineUrl, headers, 30000, post, result, rh);
    if(code == 200 && ReportSyncResult(CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8), count)) return true;
    if(code == -1) Print("LedgerLine: WebRequest failed (MT5 error ", GetLastError(), "). Check the network and allowed URL.");
    else if(code == 401) Print("LedgerLine: token invalid or revoked. Check Linked terminals in Settings.");
