@@ -229,8 +229,11 @@
   justify-content: safe center;
   overflow-y: auto;
 }
-.auth-page .welcome-mark { flex: none; width: clamp(136px, 22vw, 220px); }
-.auth-page .welcome-mark img { animation: welcome-logo-in .8s ease-out both; }
+/* The sign-in page does not load the shared brand-reveal styles, so without these the still icon renders at full size
+   and the animated canvas drops below it as a second, smaller logo. One tile: still icon underneath, animation on top. */
+.auth-page .welcome-mark { flex: none; position: relative; display: grid; place-items: center; width: clamp(136px, 22vw, 220px); aspect-ratio: 1; }
+.auth-page .welcome-mark img { width: 54%; border-radius: 24%; box-shadow: var(--surface-raised); animation: welcome-logo-in .8s ease-out both; }
+.auth-page .welcome-mark canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .auth-page .in2-prog { animation-delay:.35s; }
 .auth-page .in-bar i { animation-delay:.4s; animation-duration:1.5s; }
 .auth-page .in2-g span { animation-delay:calc(.24s + var(--i) * .12s); }
