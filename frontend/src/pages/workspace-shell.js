@@ -8,6 +8,8 @@ import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
 import './workspace.css';
 import './nav.css';
+import './nav-dock.css';
+import { DOCKED_SIDEBAR, DOCK_QUERY, bindDock } from './nav-dock.js';
 
 export function prepareTradingShell(template) {
   const toolbar = template.content.querySelector('.dash-toolbar');
@@ -118,7 +120,13 @@ export function bindWorkspaceMenu(page, signal) {
   };
   const parts = [...sidebar.children].filter((el) => el !== header);
   /* Closed, the drawer (or the pill's card) must not be reachable with the keyboard. */
+  const dock = matchMedia(DOCK_QUERY);
   const sync = (open) => {
+    if (DOCKED_SIDEBAR && dock.matches) {
+      for (const el of parts) el.inert = false;
+      sidebar.inert = false; header.inert = false;
+      return;
+    }
     const hidden = !open;
     for (const el of parts) el.inert = hidden && phone.matches;
     if (!phone.matches) { sidebar.inert = hidden; header.inert = false; } else sidebar.inert = false;
@@ -134,6 +142,8 @@ export function bindWorkspaceMenu(page, signal) {
     else if (restore) (phone.matches ? menu : trigger).focus({ preventScroll: true });
   };
   phone.addEventListener('change', () => changeMenu(false), { signal });
+  dock.addEventListener('change', () => changeMenu(false), { signal });
+  bindDock(nav, signal);
   if (typeof ResizeObserver === 'function') {
     const drawerObserver = new ResizeObserver(() => {
       if (page.hasAttribute('data-menu-open')) positionDrawer();
