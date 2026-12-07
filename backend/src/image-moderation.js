@@ -6,12 +6,14 @@ const policyDenied=()=>Object.assign(new Error('This image couldn’t be publish
 const busy=()=>Object.assign(new Error('Too many image uploads. Wait a moment and try again.'),{status:429,reason:'image_screening_rate_limited'});
 
 export function createImageModerator({env=process.env,fetcher=(...args)=>globalThis.fetch(...args),now=Date.now}={}){
- const active=()=>Boolean(env.SHARED_IMAGE_MODERATION);
+ const mode=()=>env.SHARED_IMAGE_MODERATION?.trim() ||
+  (env.NODE_ENV==='production'&&env.OPENAI_MODERATION_API_KEY?.trim()?'openai':'off');
+ const active=()=>mode()!=='off';
  let inflight=0;
  const counts=new Map();
  const verify=async(bytes,uid)=>{
   if(!active())return;
-  if(env.SHARED_IMAGE_MODERATION!=='openai'||!env.OPENAI_MODERATION_API_KEY?.trim())throw unavailable();
+  if(mode()!=='openai'||!env.OPENAI_MODERATION_API_KEY?.trim())throw unavailable();
   if(inflight>=4)throw busy();
   const time=now();
   if(counts.size>=5000)for(const [id,entry] of counts)if(time-entry.start>=60_000)counts.delete(id);
@@ -45,7 +47,33 @@ export function createImageModerator({env=process.env,fetcher=(...args)=>globalT
  return {active,verify};
 }
 
+// One startup check with generated artwork only. The health route reads the
+// cached outcome and never triggers provider requests.
+export function createImageScreeningProbe(moderation) {
+ let outcome='not_checked', running;
+ return {
+  status:()=>moderation.active()?outcome:'off',
+  check(){
+   if(!moderation.active())return Promise.resolve('off');
+   if(running)return running;
+   outcome='checking';
+   running=(async()=>{
+    try {
+     const sample=await sharp({create:{width:32,height:32,channels:3,background:'#487eb0'}}).jpeg().toBuffer();
+     await moderation.verify(sample,'ledgerline-startup-fixture');
+     outcome='ready';
+    } catch {
+     outcome='unavailable';
+    }
+    return outcome;
+   })();
+   return running;
+  },
+ };
+}
+
 const moderator=createImageModerator();
+export const imageScreeningProbe=createImageScreeningProbe(moderator);
 export const checkSharedImage=(bytes,uid)=>moderator.verify(bytes,uid);
 
 export function createChatImagePreparation({moderation=moderator}={}){

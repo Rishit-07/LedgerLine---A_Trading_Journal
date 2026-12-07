@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
-import {createChatImagePreparation,createImageModerator} from '../src/image-moderation.js';
+import {createChatImagePreparation,createImageModerator,createImageScreeningProbe} from '../src/image-moderation.js';
 
 const color={r:60,g:120,b:220};
 const makeImage=()=>sharp({create:{width:12,height:10,channels:3,background:color}}).png().toBuffer();
@@ -99,4 +99,34 @@ test('profile, club and chat gates do not write rejected uploads',async()=>{
    if(value===undefined)delete process.env[key];else process.env[key]=value;
   }
  }
+});
+
+
+test('production requires a dedicated key for default activation and explicit off overrides it',async()=>{
+ const config={NODE_ENV:'production',OPENAI_MODERATION_API_KEY:'fake-test-key'};
+ const guard=createImageModerator({env:config,fetcher:api(verdict(false))});
+ assert.equal(guard.active(),true);
+ assert.equal(createImageModerator({env:{NODE_ENV:'production',OPENAI_API_KEY:'coach-key'}}).active(),false);
+ assert.equal(createImageModerator({env:{...config,NODE_ENV:'development'}}).active(),false);
+ config.SHARED_IMAGE_MODERATION='off';
+ assert.equal(await createImageScreeningProbe(guard).check(),'off');
+});
+
+test('startup probe uses only a generated JPEG, once, and health reads the cached state',async()=>{
+ let calls=0;
+ const guard=createImageModerator({env:{NODE_ENV:'production',OPENAI_MODERATION_API_KEY:'test'},fetcher:async(_url,req)=>{
+  calls++;
+  const [{image_url}]=JSON.parse(req.body).input;
+  const result=await sharp(Buffer.from(image_url.url.split(',')[1],'base64')).metadata();
+  assert.equal(result.width,32);
+  assert.equal(result.format,'jpeg');
+  return api(verdict(false))();
+ }});
+ const check=createImageScreeningProbe(guard);
+ assert.equal(check.status(),'not_checked');
+ assert.deepEqual(await Promise.all([check.check(),check.check()]),['ready','ready']);
+ assert.equal(check.status(),'ready');
+ assert.equal(calls,1);
+ const unavailable=createImageScreeningProbe(createImageModerator({env,fetcher:async()=>({ok:false})}));
+ assert.equal(await unavailable.check(),'unavailable');
 });

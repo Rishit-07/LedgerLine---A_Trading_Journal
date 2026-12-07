@@ -44,6 +44,7 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { createTicketApi } from './support-tickets.js';
 import { createDeviceSessions } from './device-sessions.js';
 import { createChat } from './chat.js';
+import { imageScreeningProbe } from './image-moderation.js';
 import { createStreakStore } from './streak-store.js';
 import { createStreakApi } from './streak-api.js';
 import { runStreakMaintenance } from './streak-maintenance.js';
@@ -360,7 +361,7 @@ async function health(request, response) {
   try {
     await pool.query('SELECT 1');
     analyticsHealth = { database: 'ok', checkedAt: new Date().toISOString() };
-    send(response, 200, { status: 'ok' });
+    send(response, 200, { status: 'ok', sharedImageScreening: imageScreeningProbe.status() });
   } catch {
     analyticsHealth = { database: 'unavailable', checkedAt: new Date().toISOString() };
     send(response, 503, { status: 'database unavailable' });
@@ -410,6 +411,7 @@ server.keepAliveTimeout = 5_000;
 const port = Number(process.env.PORT ?? 8787);
 server.listen(port, process.env.HOST ?? '127.0.0.1', () => {
   console.log('Ledgerline account API listening on port ' + port);
+  void imageScreeningProbe.check();
 });
 
 if (process.env.STREAK_NEON_SCHEDULE !== 'true') {
