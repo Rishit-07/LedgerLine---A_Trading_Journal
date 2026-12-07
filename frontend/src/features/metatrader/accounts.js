@@ -16,11 +16,11 @@ export function createAccountsCard(request, onChange) {
     row.querySelector('.mt-confirm-inline')?.remove();
     const box = el('div', undefined, 'mt-confirm-inline'); box.append(el('p', text));
     let input;
-    if (typed) { input = el('input'); input.className = 'n-in'; input.placeholder = typed; input.setAttribute('aria-label', 'Type ' + typed + ' to confirm'); box.append(input); }
+    if (typed) { input = el('input'); input.className = 'n-in'; input.placeholder = typed; input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('aria-label', 'Type ' + typed + ' to confirm'); box.append(input); }
     const go = btn(label, 'btn-danger', async () => {
-      if (typed && input.value.trim() !== typed) { status.textContent = 'Type the account name exactly to confirm.'; input.focus(); return; }
+      if (typed && input.value.trim() !== typed) { status.textContent = 'Type ' + typed + ' exactly to confirm.'; input.focus(); return; }
       go.disabled = true;
-      try { await run(input?.value); } catch (e) { status.textContent = e.message || 'Could not delete. Try again.'; go.disabled = false; }
+      try { await run(input?.value.trim()); } catch (e) { status.textContent = e.message || 'Could not delete. Try again.'; go.disabled = false; }
     });
     const keep = btn('Keep it', 'btn-secondary', () => box.remove());
     const bar = el('div', undefined, 'mt-actions'); bar.append(go, keep); box.append(bar); row.append(box); (input ?? keep).focus();
@@ -48,8 +48,9 @@ export function createAccountsCard(request, onChange) {
       const del = btn('Delete…', 'btn-danger', async () => {
         try {
           const p = await post({ action: 'account_delete_preview', id: a.id });
-          confirmBox(li, 'This removes the account and ' + removes(p) + '. It cannot be undone.', { typed: p.confirmName, label: 'Delete account and trades',
-            run: async (typed) => { const r = await post({ action: 'account_delete', id: a.id, confirmName: typed }); status.textContent = 'Removed ' + plural(r.removed, 'trade') + '.'; onChange(); } });
+          confirmBox(li, 'This removes the broker account and ' + removes(p) + '. It cannot be undone.', { typed: p.confirmationPhrase ?? p.confirmName, label: 'Delete account and trades',
+            run: async (typed) => { const r = await post({ action: 'account_delete', id: a.id,
+              ...(p.confirmationPhrase ? { confirmation: typed } : { confirmName: typed }) }); status.textContent = 'Removed ' + plural(r.removed, 'trade') + '.'; onChange(); } });
         } catch (e) { status.textContent = e.message; }
       });
       const actions = el('span', undefined, 'mt-row-actions'); actions.append(kind, rename, archive, del);

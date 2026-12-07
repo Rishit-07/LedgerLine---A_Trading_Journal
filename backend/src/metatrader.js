@@ -167,7 +167,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
           AND attname='mt_statement_net' AND NOT attisdropped
         ) AS ready`);
         if (schema?.ready) {
-          const saved = reportSnapshot ? {...reportSnapshot, importedAt:now().toISOString()} : null;
+          const saved = reportSnapshot ? {...reportSnapshot, importedAt:now().toISOString(), accountLogins:[...tally.keys()]} : null;
           const result = await db.query('UPDATE user_profile SET mt_statement_net=$2 WHERE user_id=$1', [uid,saved]);
           statementSaved = Boolean(saved && result.rowCount);
         }

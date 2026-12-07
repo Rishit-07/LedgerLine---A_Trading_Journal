@@ -220,7 +220,7 @@ test('MT5 pairing, migration and rollback on real Postgres', { skip: !databaseUr
     assert.equal(replay.body.duplicates,1);
     assert.equal(replay.body.statementSaved,true);
     const latest=async id=>(await pool.query('SELECT mt_statement_net FROM user_profile WHERE user_id=$1',[id])).rows[0].mt_statement_net;
-    assert.deepEqual(await latest(uid),{currency:'USD',netProfit:110.34,importedAt:clock.toISOString()});
+    assert.deepEqual(await latest(uid),{currency:'USD',netProfit:110.34,importedAt:clock.toISOString(),accountLogins:['unknown']});
     assert.equal(await latest(other),null);
     await assert.rejects(pool.query(rollback), /statement data would be lost/);
     const partial=header+row+'\n'+row.replace('11:00','unreadable')+'\nResults\nTotal Net Profit:,999.00';

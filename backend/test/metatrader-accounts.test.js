@@ -39,6 +39,7 @@ test('accounts, batches, ownership check and undo on real Postgres', { skip: !da
     CREATE TABLE journal_entries(id bigserial,user_id text,trade_id bigint,date date,note text,FOREIGN KEY (user_id,trade_id) REFERENCES trades(user_id,id) ON DELETE CASCADE);`);
   await pool.query(await migration('migrations/051_metatrader.sql'));
   await pool.query(await migration('migrations/086_broker_accounts_batches.sql'));
+  await pool.query(await migration('migrations/085_metatrader_statement_net.sql'));
   const api = createMetaTraderApi(pool, { authenticate: async r => ({ uid: r.uid }), now: () => new Date('2026-12-05T12:00:00Z') });
   const uid = randomUUID();
   await pool.query('INSERT INTO ledgerline_accounts VALUES($1)', [uid]);
@@ -96,16 +97,40 @@ test('accounts, batches, ownership check and undo on real Postgres', { skip: !da
     assert.equal((await h({ action: 'import', text: report('541479343', [['9001', '02']]), confirmOwnership: true })).body.imported, 1);
   });
 
-  await t.test('deleting an account needs its exact name and removes only its trades', async () => {
+  await t.test('deleting an account uses a fixed phrase and clears only its associated trades and statement', async () => {
     const acct = (await h(undefined, { method: 'GET' })).body.accounts.find(a => a.login === '12345678');
     await h({ action: 'account_update', id: acct.id, label: 'My live', kind: 'live' });
     assert.equal((await h({ action: 'account_delete', id: acct.id, confirmName: 'wrong' })).status, 400);
     const preview = (await h({ action: 'account_delete_preview', id: acct.id })).body;
-    assert.equal(preview.confirmName, 'My live'); assert.equal(preview.trades, 1);
-    assert.equal((await h({ action: 'account_delete', id: acct.id, confirmName: 'My live' })).body.removed, 1);
+    assert.equal(preview.confirmationPhrase,'DELETE ACCOUNT'); assert.equal(preview.trades,1);
+    const legacy={currency:'USD',netProfit:-3896.52};
+    await pool.query('UPDATE user_profile SET mt_statement_net=$2 WHERE user_id=$1',[uid,legacy]);
+    assert.equal((await h({action:'account_delete',id:acct.id,confirmation:'DELETE'})).status,400);
+    assert.deepEqual((await pool.query('SELECT mt_statement_net FROM user_profile WHERE user_id=$1',[uid])).rows[0].mt_statement_net,legacy);
+    const outsider=randomUUID();await pool.query('INSERT INTO ledgerline_accounts VALUES($1)',[outsider]);
+    await pool.query('INSERT INTO user_profile(user_id,mt_statement_net) VALUES($1,$2)',[outsider,legacy]);
+    assert.equal((await h({action:'account_delete',id:acct.id,confirmation:'DELETE ACCOUNT'},{uid:outsider})).status,404);
+    assert.equal((await h({action:'account_delete',id:acct.id,confirmation:'DELETE ACCOUNT'})).body.removed,1);
+    assert.equal((await pool.query('SELECT mt_statement_net FROM user_profile WHERE user_id=$1',[uid])).rows[0].mt_statement_net,null);
+    assert.deepEqual((await pool.query('SELECT mt_statement_net FROM user_profile WHERE user_id=$1',[outsider])).rows[0].mt_statement_net,legacy);
     assert.equal(await count(`SELECT count(*) n FROM trades WHERE user_id=$1 AND symbol='GBPUSD'`), 1);   // manual trade untouched
     assert.equal(await count('SELECT count(*) n FROM broker_accounts WHERE user_id=$1'), 1);
     assert.equal((await h({ action: 'account_update', id: acct.id, kind: 'prop' })).status, 404);
+  });
+
+  await t.test('undoing a batch clears its scoped statement but preserves another account’s value',async()=>{
+    const text=report('12345678',[['7002','05']]);
+    await h({action:'import',text,filename:'undo-test',confirmOwnership:true});
+    const get=async()=>(await pool.query('SELECT mt_statement_net FROM user_profile WHERE user_id=$1',[uid])).rows[0].mt_statement_net;
+    const keep={currency:'USD',netProfit:32,accountLogins:['541479343']};
+    await pool.query('UPDATE user_profile SET mt_statement_net=$2 WHERE user_id=$1',[uid,keep]);
+    const batch=(await h(undefined,{method:'GET'})).body.batches.find(b=>b.filename==='undo-test');
+    assert.equal((await h({action:'batch_delete',id:batch.id})).body.removed,1);
+    assert.deepEqual(await get(),keep);
+    const own=(await h(undefined,{method:'GET'})).body.batches.find(b=>b.accountLogin==='541479343');
+    assert.equal((await h({action:'batch_delete',id:own.id})).body.removed,1);
+    assert.equal(await get(),null);
+    assert.equal((await h({action:'import',text:report('541479343',[['9001','02']]),confirmOwnership:true})).body.imported,1);
   });
 
   await t.test('a live connection is tied to its first account, and disconnect can remove only its trades', async () => {
@@ -168,7 +193,7 @@ test('migration 086 files existing imported trades under their own account and c
   await pool.query(await migration('migrations/086_broker_accounts_batches.sql'));
   const filed = (await pool.query(`SELECT a.login FROM trades t JOIN broker_accounts a ON a.id=t.broker_account_id ORDER BY t.id`)).rows.map(r => r.login);
   assert.deepEqual(filed, ['541479343', '12345678', 'unknown']);
-  await pool.query(await migration('migrations/086_broker_accounts_batches.sql'));            // safe to run twice
+  await pool.query(await migration('migrations/086_broker_accounts_batches.sql'));
   assert.equal((await pool.query('SELECT count(*)::int n FROM broker_accounts')).rows[0].n, 3);
   await pool.query(await migration('rollback/086_broker_accounts_batches.sql'));
   assert.equal((await pool.query('SELECT count(*)::int n FROM trades')).rows[0].n, 3);        // trades survive the rollback

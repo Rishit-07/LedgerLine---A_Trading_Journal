@@ -1,6 +1,7 @@
 /* Broker accounts and import batches for MetaTrader trades. Every imported trade belongs to one account and one batch,
    so the user can see whose trades they are, filter by account, and undo a single import. Deleting a trade also deletes its
    journal notes and rule checks (ON DELETE CASCADE), so the user is always told how many notes a delete will remove. */
+const DELETE_BROKER_CONFIRMATION = 'DELETE ACCOUNT';
 const fail = (status, error) => { throw Object.assign(new Error(error), { status }); };
 export const KINDS = ['live', 'demo', 'prop', 'unknown'];
 export const loginOf = (ref) => { const a = String(ref ?? '').split(':')[1]; return /^\d{1,16}$/.test(a ?? '') ? a : 'unknown'; };
@@ -58,6 +59,18 @@ export function createAccountsApi(pool) {
     await db.query('DELETE FROM trades WHERE user_id=$1 AND id = ANY($2)', [uid, ids]);
   }
 
+  // A saved report total is a separate cached display value, not the sum of journal rows.
+  async function clearStatementFor(db,uid,login){
+    const {rows:[schema]}=await db.query(`SELECT EXISTS (
+      SELECT 1 FROM pg_attribute WHERE attrelid='user_profile'::regclass
+        AND attname='mt_statement_net' AND NOT attisdropped
+    ) AS ready`);
+    if(!schema?.ready)return;
+    await db.query(`UPDATE user_profile SET mt_statement_net=NULL WHERE user_id=$1 AND mt_statement_net IS NOT NULL
+      AND (jsonb_typeof(mt_statement_net->'accountLogins') IS DISTINCT FROM 'array'
+        OR mt_statement_net->'accountLogins' ? $2 OR $2 IS NULL)`, [uid,login]);
+  }
+
   async function inTx(fn) {
     const db = await pool.connect();
     try { await db.query('BEGIN'); await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,51))', [fn.uid]); const r = await fn(db); await db.query('COMMIT'); return r; }
@@ -79,17 +92,20 @@ export function createAccountsApi(pool) {
       const a = (await q('SELECT id, login, account_label FROM broker_accounts WHERE user_id=$1 AND id::text=$2', [uid, String(d.id)]))[0];
       if (!a) fail(404, 'That account was not found.');
       const { trades, withNotes } = await impact(uid, 'account', a.id);
-      return { trades, withNotes, confirmName: a.account_label || a.login };
+      return { trades, withNotes, confirmationPhrase: DELETE_BROKER_CONFIRMATION, confirmName: a.account_label || a.login };
     },
     async account_delete(uid, d) {
       return inTx(Object.assign(async (db) => {
         const a = (await q('SELECT id, login, account_label FROM broker_accounts WHERE user_id=$1 AND id::text=$2', [uid, String(d.id)], db))[0];
         if (!a) fail(404, 'That account was not found.');
-        if (String(d.confirmName ?? '').trim() !== (a.account_label || a.login)) fail(400, 'Type the account name exactly to confirm.');
+        const confirmed = d.confirmation !== undefined ? d.confirmation === DELETE_BROKER_CONFIRMATION
+          : String(d.confirmName ?? '').trim() === (a.account_label || a.login);
+        if (!confirmed) fail(400, 'Type ' + DELETE_BROKER_CONFIRMATION + ' to confirm.');
         const { ids, trades } = await impact(uid, 'account', a.id, db);
         await removeTrades(db, uid, ids);
         await db.query('DELETE FROM import_batches WHERE user_id=$1 AND broker_account_id=$2', [uid, a.id]);
-        await db.query('DELETE FROM broker_accounts WHERE id=$1', [a.id]);
+        await db.query('DELETE FROM broker_accounts WHERE user_id=$1 AND id=$2', [uid,a.id]);
+        await clearStatementFor(db,uid,a.login);
         return { removed: trades };
       }, { uid }));
     },
@@ -101,11 +117,12 @@ export function createAccountsApi(pool) {
     },
     async batch_delete(uid, d) {
       return inTx(Object.assign(async (db) => {
-        const b = (await q('SELECT id FROM import_batches WHERE user_id=$1 AND id::text=$2 AND undone_at IS NULL', [uid, String(d.id)], db))[0];
+        const b = (await q('SELECT b.id,b.source,a.login FROM import_batches b LEFT JOIN broker_accounts a ON a.id=b.broker_account_id AND a.user_id=b.user_id WHERE b.user_id=$1 AND b.id::text=$2 AND b.undone_at IS NULL', [uid, String(d.id)], db))[0];
         if (!b) fail(404, 'That import was not found.');
         const { ids, trades } = await impact(uid, 'batch', b.id, db);
         await removeTrades(db, uid, ids);
         await db.query('UPDATE import_batches SET undone_at=now() WHERE id=$1', [b.id]);
+        if (b.source==='report') await clearStatementFor(db,uid,b.login);
         return { removed: trades };
       }, { uid }));
     },
