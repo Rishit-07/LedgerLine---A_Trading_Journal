@@ -11,6 +11,7 @@ import './editorial-flow.css';
 import './editorial-chapter-content.css';
 import './editorial-reading.css';
 import './notebook-hero-classic.css';
+import { bentoHeroMarkup } from './bento-hero.js';
 import { mountLandingSampleTrade } from './landing-sample-trade.js';
 import { chapterHandoff } from './editorial-flow.js';
 import { workflowArcProgress, workflowCardPose, workflowScrollProgress } from './editorial-arc.js';
@@ -409,12 +410,12 @@ function paintNotebook(sheet, progress) {
 
 // Swap only the hero; the existing navigation, chapter nodes, and footer
 // remain the same elements used by the classic page.
-export function mountNotebookHero(landing, { classicChapters = false } = {}) {
+export function mountNotebookHero(landing, { classicChapters = false, bento = false } = {}) {
   const original = landing.querySelector('#lp-hero.lp-hero');
   const nav = landing.querySelector('.lp-top');
   if (!original || !nav) return;
   const template = document.createElement('template');
-  template.innerHTML = notebookHero;
+  template.innerHTML = bento ? bentoHeroMarkup() : notebookHero;
   const hero = template.content.firstElementChild;
   hero.classList.add('ed-hero--classic');
   const sample = hero.querySelector('[data-open-book]');
@@ -423,6 +424,7 @@ export function mountNotebookHero(landing, { classicChapters = false } = {}) {
   else if (mountLandingSampleTrade(landing)) sample.firstChild.nodeValue = 'See a sample trade ';
   original.replaceWith(hero);
   if (!classicChapters) landing.classList.add('ll-notebook-home');
+  if (bento) return;
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const sheet = hero.querySelector('.ed-hero-sheet');

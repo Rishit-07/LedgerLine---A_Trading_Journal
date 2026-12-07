@@ -28,7 +28,7 @@ import { transitionTheme } from './theme-transition.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
-import { resolveLandingVariant } from './pages/landing-variant.js';
+import { resolveLandingVariant, useBentoHero } from './pages/landing-variant.js';
 import { mountEditorialLanding, mountNotebookHero } from './pages/editorial-landing.js';
 import { mountPendulumHero } from './pages/pendulum-hero.js';
 
@@ -98,7 +98,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   const editorial = variant === 'editorial' && mountEditorialLanding(landing);
   const landingParams = new URLSearchParams(location.search);
   const usePendulumOpening = variant === 'notebook' && landingParams.get('hero') !== 'notebook';
-  if (variant === 'notebook') mountNotebookHero(landing, { classicChapters: usePendulumOpening });
+  if (variant === 'notebook') mountNotebookHero(landing, { classicChapters: usePendulumOpening, bento: useBentoHero(location.search) });
   const pendulumHero = usePendulumOpening && mountPendulumHero(landing, (book) => {
     if (smoothScroll && !matchMedia('(prefers-reduced-motion: reduce)').matches) smoothScroll.scrollTo(book);
     else book.scrollIntoView({ behavior: 'instant', block: 'start' });
