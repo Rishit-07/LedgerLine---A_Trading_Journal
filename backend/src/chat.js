@@ -10,6 +10,7 @@ import { readJson, send } from './http.js';
 import { reviewer } from './mentor-verification.js';
 import { sniff } from './support-tickets.js';
 import { sendChatExport } from './chat-export.js';
+import { prepareScreenedChatImage } from './image-moderation.js';
 
 export const MAX_BODY = 2000, MAX_FILE = 3 * 1024 * 1024, MAX_VOICE = 1.5 * 1024 * 1024, MAX_VOICE_SECONDS = 120;
 export const MAX_GROUP = 20, FILE_DAYS = 30, STORAGE_CAP = 30 * 1024 * 1024, REQUEST_TEXT_LIMIT = 3;
@@ -318,12 +319,20 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
         if (!body) fail(400, 'Write a message first.');
       } else {
         if (typeof data.data !== 'string') fail(400, 'Choose a file.');
-        const bytes = Buffer.from(data.data, 'base64');
-        const name = clean(String(data.name ?? '').split(/[\\/]/).pop(), 120).replace(/[<>:"|?*]/g, '_') || (kind === 'voice' ? 'voice-message' : 'file');
+        let bytes = Buffer.from(data.data, 'base64');
+        let name = clean(String(data.name ?? '').split(/[\\/]/).pop(), 120).replace(/[<>:"|?*]/g, '_') || (kind === 'voice' ? 'voice-message' : 'file');
         if (!bytes.length) fail(400, 'That file is empty.');
         if (bytes.length > (kind === 'voice' ? MAX_VOICE : MAX_FILE)) fail(413, kind === 'voice' ? 'Voice messages can be up to 1.5 MB.' : 'Files can be up to 3 MB each.');
-        const mime = sniffChat(bytes, name, kind === 'voice');
+        let mime = sniffChat(bytes, name, kind === 'voice');
         if (!mime) fail(415, kind === 'voice' ? 'That is not a supported voice recording.' : 'Send an image, a PDF, a Word, Excel or PowerPoint file, or a .txt or .csv file.');
+        if(mime.startsWith('image/')){
+          // Do not send any image to a screening provider for an unauthorised conversation.
+          const room=await membership(pool,id,uid);
+          if(room.status!=='active')fail(403,'Accept the chat request before sharing an image.');
+          if(room.kind==='direct')await activeChatAccess(pool,id,uid);
+          const screened=await prepareScreenedChatImage(bytes,uid);
+          if(screened){bytes=screened;mime='image/jpeg';name=(name.replace(/\.[^.]+$/,'').slice(0,115)||'photo')+'.jpg';}
+        }
         const seconds = kind === 'voice' ? Math.min(MAX_VOICE_SECONDS, Math.max(1, Math.round(Number(data.seconds) || 1))) : null;
         const { rows: [used] } = await pool.query(`SELECT coalesce(sum(f.size),0)::bigint AS n FROM chat_files f JOIN chat_messages g ON g.id=f.message_id WHERE g.sender_id=$1 AND f.data IS NOT NULL`, [uid]);
         if (Number(used.n) + bytes.length > STORAGE_CAP) fail(413, 'You have used your file space for the last ' + FILE_DAYS + ' days. Files are removed automatically after that.');

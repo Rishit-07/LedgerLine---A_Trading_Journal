@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import {checkSharedImage} from './image-moderation.js';
 import {readJson,send} from './http.js';
 
 export function createProfilePictureHandler(pool,authenticate) {
@@ -20,6 +21,7 @@ export function createProfilePictureHandler(pool,authenticate) {
         if(image.length>24576)return invalid();
       }catch{return invalid();}
     }
+    if(image)try{await checkSharedImage(image,user.uid);}catch(error){return send(res,error.status,{error:error.message,reason:error.reason});}
     try{
       const result=await pool.query('UPDATE user_profile SET profile_picture=$2 WHERE user_id=$1 AND onboarded_at IS NOT NULL',[user.uid,image]);
       if(!result.rowCount)return send(res,404,{error:'Profile unavailable.'});

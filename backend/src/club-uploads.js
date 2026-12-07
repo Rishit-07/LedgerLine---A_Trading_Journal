@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import {checkSharedImage} from './image-moderation.js';
 
 const MiB = 1024 * 1024;
 export const clubJsonLimit = 4 * MiB + 24_000;
@@ -15,7 +16,7 @@ function decode(base64, limit) {
   return bytes;
 }
 
-async function normalizedImage(base64, variant) {
+async function normalizedImage(base64, variant, uid) {
   const limit=variant==='clubImage'?MiB/2:2*MiB;
   const bytes=decode(base64,limit);
   try {
@@ -27,6 +28,7 @@ async function normalizedImage(base64, variant) {
     else image.resize(1280,1280,{fit:'inside',withoutEnlargement:true});
     const output=await image.flatten({background:'#f3f2ec'}).jpeg({quality:84}).toBuffer();
     if(output.length>limit)invalid('Choose a smaller image.',413);
+    await checkSharedImage(output,uid);
     return {type:'image/jpeg',bytes:output};
   } catch(error) {
     if(error.status)throw error;
@@ -100,22 +102,22 @@ export function cleanFileName(value) {
 }
 
 // The server never serves the original image bytes, and only serves videos as allow-listed MIME over authenticated JSON.
-export async function prepareClubUploads(input) {
+export async function prepareClubUploads(input,uid) {
   const {action,format,banner,media}=input;
   if(action==='club_image'||(action==='create'&&input.clubImage!==undefined)){
     if(action==='club_image'&&input.clubImage===undefined)invalid('Choose a club image or remove the current one.');
-    input={...input,clubImage:input.clubImage===null?null:await normalizedImage(input.clubImage,'clubImage')};
+    input={...input,clubImage:input.clubImage===null?null:await normalizedImage(input.clubImage,'clubImage',uid)};
   }
   if(action==='banner'||(action==='create'&&banner!==undefined)){
     if(action==='banner'&&banner===undefined)invalid('Choose a banner image or remove the current one.');
-    return {...input,banner:banner===null?null:await normalizedImage(banner,'banner')};
+    return {...input,banner:banner===null?null:await normalizedImage(banner,'banner',uid)};
   }
   if(action==='reply'&&media!=null){
     if(!['photo','document'].includes(input.mediaKind))invalid('Choose an image or a PDF.');
-    const prepared=await prepareClubUploads({action:'discussion',format:input.mediaKind,media});
+    const prepared=await prepareClubUploads({action:'discussion',format:input.mediaKind,media},uid);
     return {...input,media:prepared.media,fileName:input.mediaKind==='document'?cleanFileName(input.fileName):null};
   }
-  if(action==='discussion'&&format==='photo')return {...input,media:await normalizedImage(media,false)};
+  if(action==='discussion'&&format==='photo')return {...input,media:await normalizedImage(media,false,uid)};
   if(action==='discussion'&&format==='document'){
     const bytes=decode(media,3*MiB);
     if(!pdf(bytes))invalid('Choose a valid PDF without scripts or embedded files.');

@@ -199,7 +199,7 @@ export function communityFeedStore(query) {
       if (hasMedia) {
         requireField(state.mediaEnabled, 'Community media is not available yet.', 409);
         requireField(kind !== 'question' && (input.mediaKind === 'photo' || (kind === 'post' && ['video', 'document'].includes(input.mediaKind) && (input.mediaKind === 'video' || state.socialEnabled))), 'Choose a supported attachment for this post.');
-        ({ media: file } = await prepareClubUploads({ action: 'discussion', format: input.mediaKind, media: input.media }));
+        ({ media: file } = await prepareClubUploads({ action: 'discussion', format: input.mediaKind, media: input.media },uid));
         if (input.mediaKind === 'document') file.name = cleanFileName(input.fileName);
       } else requireField(input.mediaKind == null, 'Choose an attachment, or remove its format.');
       await query("SELECT pg_advisory_xact_lock(hashtextextended('community-feed-publish:'||$1,0))", [uid]);
@@ -302,7 +302,7 @@ export function communityFeedStore(query) {
       if (input.media !== null && input.media !== undefined) {
         requireField(state.socialEnabled && state.mediaEnabled, 'Reply attachments are not available yet.', 409);
         requireField(['photo', 'document'].includes(input.mediaKind), 'Choose an image or a PDF.');
-        ({ media: file } = await prepareClubUploads({ action: 'discussion', format: input.mediaKind, media: input.media }));
+        ({ media: file } = await prepareClubUploads({ action: 'discussion', format: input.mediaKind, media: input.media },uid));
         if (input.mediaKind === 'document') file.name = cleanFileName(input.fileName);
         const [used] = await query(usedBytes(true), [uid]);
         requireField(Number(used.bytes) + file.bytes.length <= clubMediaQuota, 'Your Community media limit is 30 MB. Remove an older attachment by deleting its post or reply.', 413);

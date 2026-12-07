@@ -1,0 +1,14 @@
+# Shared image screening
+
+The optional server-side gate checks new still images in chats, community posts and replies, club posts and replies and branding, account profile pictures, and mentor card photos. It runs before saving the image or sending any chat notification. The request to OpenAI contains the normalized image and no account ID, filename, chat text or caption. Chat publishes only the normalized still JPEG that was screened. The gate rejects an image when the image-supported sexual-content category is flagged. If the service is unavailable, returns an unusable response, or times out, the upload does not publish.
+
+This does **not** rescan older content, scan videos, PDFs or text, or send private mentor verification documents, support ticket files, coach uploads or journal screenshots. Animated chat images are rejected while screening is enabled. Automated classification isn't perfect. This is not a dedicated child-safety classifier.
+
+## Setup
+
+1. Deploy the code with screening off; review the factual screening disclosure in the Privacy Policy. Use a dedicated OpenAI project key with only the moderation access needed. OpenAI lists the moderation model as free and supports its API free tier, subject to the documented limits.
+2. Store `OPENAI_MODERATION_API_KEY` in the **backend** secret settings, never the frontend, source control or a chat. The key used for optional AI features does not automatically enable this gate.
+3. In a staging backend, set `SHARED_IMAGE_MODERATION=openai`. Test an ordinary synthetic profile photo and chat image, a mocked blocked verdict, and provider failure. Keep the production switch off until those checks pass. In production, verify with harmless fixtures or mock results, not users' real photos.
+4. Once approved for production, set the same mode there. Monitor rate limits and false positives. In an outage, leave the gate on to fail closed if the screening policy must continue; turning it off restores the old behavior for new uploads.
+
+[OpenAI Moderation guide](https://developers.openai.com/api/docs/guides/moderation) · [Model and rate limits](https://developers.openai.com/api/docs/models/omni-moderation-latest) · [Render environment variables](https://render.com/docs/configure-environment-variables)

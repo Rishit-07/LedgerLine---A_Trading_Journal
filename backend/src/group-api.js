@@ -35,7 +35,7 @@ export function groupHandler(pool,authenticate,kind) {
         input={action:'create',...data};
         if(kind==='club'&&(input.banner!=null||input.media!=null||input.clubImage!=null)&&!uploadLimit(claims.uid).allowed)
           return send(response,429,{error:'Too many uploads. Wait a minute and try again.'});
-        if(kind==='club')input=await prepareClubUploads(input);
+        if(kind==='club')input=await prepareClubUploads(input,claims.uid);
       }
       db=await pool.connect();
       await db.query('BEGIN');

@@ -3,6 +3,7 @@ import {createHmac} from 'node:crypto';
 import {fields,sectionError,termsVersion} from '../../src/config/mentor-form.js';
 import {readJson,send} from './http.js';
 import {notify} from './notifications.js';
+import {checkSharedImage} from './image-moderation.js';
 import {prepareScreenshot,imageRequestLimit} from './trade-screenshots.js';
 import {encryptField,decryptField} from './field-crypto.js';
 
@@ -108,7 +109,7 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
      const changed=section.map((k,i)=>k+'=$'+(i+2)).join(',');
      await db.query('UPDATE mentor_verifications SET '+changed+' WHERE user_id=$1',[user.uid,...section.map(k=>next[k])]);
      if(data.step===0&&data.photo!==undefined){
-      let photo=null;if(data.photo!==null){try{photo=await prepareScreenshot(data.photo);}catch{reject('Choose a valid photo under 1 MB.');}}
+      let photo=null;if(data.photo!==null){try{photo=await prepareScreenshot(data.photo);}catch{reject('Choose a valid photo under 1 MB.');}await checkSharedImage(photo,user.uid);}
       await db.query('UPDATE mentor_verifications SET photo=$2 WHERE user_id=$1',[user.uid,photo]);
      }
      if(data.action==='submit'){
