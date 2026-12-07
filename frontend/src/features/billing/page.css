@@ -104,3 +104,14 @@
 .bill-board .bill-plan > .btn[data-bill-choice=pro]:focus-visible {
   outline-color: var(--bill-pro-ink);
 }
+
+.bill-payment { overscroll-behavior-y: contain; }
+.bill-payment-grip { display: none; }
+@media (max-width: 760px) {
+  .bill-payment { padding-bottom: calc(clamp(16px, 4vw, 28px) + env(safe-area-inset-bottom, 0px)); }
+  .bill-payment-grip { display: grid; place-items: center; min-height: 24px; margin-top: -8px; touch-action: none; }
+  .bill-payment-grip::before {
+    content: ''; width: 36px; height: 4px; border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 32%, transparent);
+  }
+}

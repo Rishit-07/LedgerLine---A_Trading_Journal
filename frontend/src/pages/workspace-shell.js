@@ -4,6 +4,7 @@ import dashboardMarkup from './dashboard.html?raw';
 import { mountPage } from './shared.js';
 import { bindWorkspaceSearch } from './workspace-search.js';
 import { bindAccountMenu } from './account-menu.js';
+import { bindMobileSheetDismiss } from './mobile-sheet.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import './dashboard.css';
 import './workspace.css';
@@ -101,6 +102,10 @@ export function bindWorkspaceMenu(page, signal) {
   [...nav.querySelectorAll('a')].forEach((link, i) => link.style.setProperty('--i', i));
 
   const phone = matchMedia('(max-width: 760px)');
+  const grip = document.createElement('span');
+  grip.className = 'nav-sheet-grip';
+  grip.setAttribute('aria-hidden', 'true');
+  sidebar.prepend(grip);
   const positionDrawer = () => {
     if (phone.matches) return;
     const bounds = trigger.getBoundingClientRect();
@@ -141,6 +146,10 @@ export function bindWorkspaceMenu(page, signal) {
     if (open) (nav.querySelector('a[aria-current="page"]') || nav.querySelector('a'))?.focus({ preventScroll: true });
     else if (restore) (phone.matches ? menu : trigger).focus({ preventScroll: true });
   };
+  bindMobileSheetDismiss(grip, {
+    isOpen: () => phone.matches && page.hasAttribute('data-menu-open'),
+    dismiss: () => changeMenu(false, true), signal,
+  });
   phone.addEventListener('change', () => changeMenu(false), { signal });
   dock.addEventListener('change', () => changeMenu(false), { signal });
   bindDock(nav, signal);
@@ -157,7 +166,18 @@ export function bindWorkspaceMenu(page, signal) {
   menu.addEventListener('click', () => changeMenu(!page.hasAttribute('data-menu-open'), true));
   trigger.addEventListener('click', () => changeMenu(true));
   scrim.addEventListener('click', () => changeMenu(false, true));
-  nav.addEventListener('click', (event) => { if (event.target.closest('a')) changeMenu(false); });
+  nav.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a');
+    if (!link || !page.hasAttribute('data-menu-open')) return;
+    if (phone.matches && link.href === location.href) {
+      event.preventDefault();
+      changeMenu(false, true);
+      window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      return;
+    }
+    changeMenu(false);
+  });
   sidebar.querySelector('.dash-sidebar-log')?.addEventListener('click', () => changeMenu(false));
   page.addEventListener('keydown', (event) => {
     if (!page.hasAttribute('data-menu-open') || page.querySelector('dialog[open]')) return;

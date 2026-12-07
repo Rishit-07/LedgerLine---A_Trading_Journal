@@ -390,3 +390,11 @@ input[type="checkbox"][aria-invalid="true"], [data-invalid="true"] input[type="c
 .mfa-hint { font-size: 12px; opacity: .8; margin: 0; }
 .mfa-codes { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; font-family: ui-monospace, monospace; font-weight: 700; }
 .mfa-codes li { border: 1.5px solid var(--field-border); border-radius: 10px; padding: 8px 10px; text-align: center; user-select: all; }
+
+/* Keep editable controls readable and avoid automated focus zoom on touch phones.
+   Leave specialized widgets and browser zoom settings alone. */
+@media (max-width: 760px) and (pointer: coarse) {
+  html:root body :is(.field, .field__box, .ws-form, dialog) :is(
+    input:not([type]), input:is([type="text"], [type="email"], [type="password"], [type="search"], [type="url"], [type="tel"], [type="number"]), textarea, select
+  ) { font-size: max(16px, 1em); }
+}

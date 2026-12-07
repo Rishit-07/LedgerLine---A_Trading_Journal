@@ -334,3 +334,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 ## Trade review and AI report availability
 - Reviews share a bounded provider budget. When the provider is unavailable, Trade History shows a labeled journal checklist and Reports shows a labeled evidence summary, without debiting review credits or saving a substitute AI report.
 - Report coverage includes canonical closed trades from manual entry, CSV and MT5, by close date in the journal time zone. Unrecorded rule checks are not scored as kept or broken.
+
+## Touch interaction polish
+- The workspace menu and mobile checkout sheet can be swiped closed from their handles; their contents still scroll and Close remains available. Closing checkout does not cancel payment. Re-selecting the exact current workspace page from the phone menu scrolls back to the top without reloading. Common mobile form controls use a readable minimum font size without disabling user zoom.
