@@ -1,3 +1,4 @@
+import { slideContent } from '../microinteractions.js';
 import {aiPanel} from './ai-panel.js';
 import {fileCard,fileAction,startedDownload,downloadFile} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
@@ -46,7 +47,7 @@ export const history = {
   <section class="n-out ws-card history-filter-bar" aria-label="Filter trades">
     <div class="ws-filter-grid"><label>Search<input data-history-search type="search" placeholder="Symbol or setup"></label>
       <label>Market<select data-history-market><option value="">All markets</option>${tradeOptions}</select></label></div>
-    <div class="ws-actions ws-history-filters" aria-label="Trade result">
+    <div class="ws-actions ws-history-filters" data-motion-tabs aria-label="Trade result">
       <button class="btn btn-secondary" type="button" data-history-result="all">All</button>
       <button class="btn btn-secondary" type="button" data-history-result="wins">Wins</button>
       <button class="btn btn-secondary" type="button" data-history-result="losses">Losses</button>
@@ -180,7 +181,7 @@ export const history = {
       }));
       rail.append(links);detail.replaceChildren(chartColumn,rail);
     }
-    function paint() {
+    function paint(direction = 0) {
       const term = search.value.toLowerCase().trim();
       current = data.trades.filter((trade) => (!market.value || (market.value==='preferred' ? selectedMarkets.includes(trade.market) : trade.market===market.value)) &&
         (!term || (trade.symbol+' '+(trade.setup??'')).toLowerCase().includes(term)) &&
@@ -218,11 +219,12 @@ export const history = {
         open.dataset.reviewId=trade.id;open.setAttribute('aria-pressed',String(trade.id===selectedId));
         action.append(open);row.append(action);return row;
       }));
+      if (direction) slideContent(body, direction);
       const nextSelection=current.find((trade)=>trade.id===selectedId)??(preservedSelection?.id===selectedId?preservedSelection:null)??current[0];
       if (selected!==nextSelection || !detail.childElementCount) review(nextSelection);
       const total=Math.ceil(current.length/10);
-      const previous=button('Previous',() => {position--;paint();}); previous.disabled=position===0;
-      const next=button('Next',() => {position++;paint();}); next.disabled=position>=total-1;
+      const previous=button('Previous',() => {position--;paint(-1);}); previous.disabled=position===0;
+      const next=button('Next',() => {position++;paint(1);}); next.disabled=position>=total-1;
       pager.replaceChildren(previous,node('span',`Page ${position+1} of ${total}`),next); pager.hidden=total<2;
       const closed = current.filter(({result}) => result!==null).sort((a,b) => a.closedAt.localeCompare(b.closedAt));
       const {sum,winRate,average}=closedSummary(current);

@@ -1,3 +1,5 @@
+import { countMetric } from '../microinteractions.js';
+
 export const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const day = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
 export const formatDate = (value) => value ? day.format(new Date(value)) : '—';
@@ -35,7 +37,7 @@ export const button = (text, callback) => {
 };
 export const stat = (label, value, detail = '') => {
   const item = node('div','','n-in ws-stat');
-  item.append(node('span',label),node('strong',value),node('small',detail));
+  item.append(node('span',label),countMetric(node('strong'),value),node('small',detail));
   return item;
 };
 export const message = (value) => node('p',value,'ws-empty');
@@ -104,6 +106,7 @@ export function drawLine(canvas, points, { dark = false } = {}) {
 export function metric(label, value, detail = '', state = '') {
   const tile=stat(label,value,detail);
   tile.className='n-out ws-stat ws-metric';
+  tile.dataset.motionSpotlight = '';
   if(state)tile.querySelector('strong').className=state;
   return tile;
 }

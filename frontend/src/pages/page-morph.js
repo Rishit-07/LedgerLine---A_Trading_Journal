@@ -19,15 +19,28 @@ const folded = {
 };
 const folding = { ...folded, transform: 'translateY(-10px) scale(.97)' };
 
-export function playWorkspaceMorph(surface, incoming) {
+const activeMorphs = new WeakMap();
+
+export function playWorkspaceMorph(surface, incoming, direction = 0) {
   if (!surface || matchMedia('(prefers-reduced-motion: reduce)').matches || typeof surface.animate !== 'function') return null;
   surface.dataset.surfaceMorph = '';
-  const animation = surface.animate(incoming ? [folded, open] : [open, folding], {
+  const prior = activeMorphs.get(surface);
+  const style = prior ? getComputedStyle(surface) : null;
+  const start = style ? { clipPath: style.clipPath, transform: style.transform, translate: style.translate } :
+    incoming ? { ...folded, translate: direction * 13 + 'px 0' } : { ...open, translate: '0px 0px' };
+  const end = incoming ? { ...open, translate: '0px 0px' } : { ...folding, translate: direction * -13 + 'px 0' };
+  const animation = surface.animate([start, end], {
     duration: incoming ? 390 : 210,
     easing: incoming ? 'cubic-bezier(.16,.83,.25,1)' : 'cubic-bezier(.45,0,.7,.5)',
     fill: incoming ? 'none' : 'forwards',
   });
-  const clear = () => { delete surface.dataset.surfaceMorph; };
+  activeMorphs.set(surface, animation);
+  prior?.cancel();
+  const clear = () => {
+    if (activeMorphs.get(surface) !== animation) return;
+    activeMorphs.delete(surface);
+    delete surface.dataset.surfaceMorph;
+  };
   void animation.finished.then(clear, clear);
   return animation;
 }

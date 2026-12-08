@@ -1,6 +1,7 @@
 // Operator home: what needs attention now (most urgent first), a few numbers, and every admin tool. Reviewer only.
 import { node } from '../../pages/workspace-ui.js';
 import './page.css';
+import { countMetric, slideContent } from '../../microinteractions.js';
 
 const number = new Intl.NumberFormat('en-IN');
 const levelLabel = { urgent: 'Urgent', normal: 'To do', info: 'For your information' };
@@ -10,19 +11,20 @@ function cardList(items, render, size = 6) {
   const grid = node('div', '', 'ad-list');
   const controls = node('div', '', 'ad-pager');
   let current = 0;
-  function draw() {
+  function draw(direction = 0) {
     grid.replaceChildren(...items.slice(current * size, (current + 1) * size).map(render));
+    if (direction) slideContent(grid, direction);
     const active = controls.contains(document.activeElement) ? document.activeElement.dataset.direction : undefined;
     controls.replaceChildren();
     if (items.length <= size) return;
     const previous = node('button', 'Previous', 'btn btn-secondary');
     previous.dataset.direction = 'previous';
     previous.type = 'button'; previous.disabled = current === 0;
-    previous.addEventListener('click', () => { current--; draw(); });
+    previous.addEventListener('click', () => { current--; draw(-1); });
     const next = node('button', 'Next', 'btn btn-secondary');
     next.dataset.direction = 'next';
     next.type = 'button'; next.disabled = (current + 1) * size >= items.length;
-    next.addEventListener('click', () => { current++; draw(); });
+    next.addEventListener('click', () => { current++; draw(1); });
     const count = node('span', `${current * size + 1}–${Math.min((current + 1) * size, items.length)} of ${items.length}`);
     count.setAttribute('aria-live', 'polite');
     controls.append(previous, count, next);
@@ -81,7 +83,7 @@ export const adminPage = {
       ['Newsletter', s.subscribers, 'Confirmed subscribers'],
     ]) {
       const cell = node('div', '', 'n-in ws-stat');
-      cell.append(node('span', label), node('strong', number.format(value)), node('small', detail));
+      cell.append(node('span', label), countMetric(node('strong'), number.format(value)), node('small', detail));
       grid.append(cell);
     }
     root.append(platformTitle, grid);

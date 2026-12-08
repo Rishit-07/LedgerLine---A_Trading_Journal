@@ -1,3 +1,4 @@
+import { captureMotionLayout } from '../../microinteractions.js';
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
 import { memberAvatar, memberName } from './member-identity.js';
 import { appendFormattedText } from '../community/formatted-text.js';
@@ -76,7 +77,11 @@ export function clubDiscussions({request,update,render,say,isCurrent}){
         const label=node('label','Sort by','general-sort');
         const select=node('select');select.setAttribute('aria-label','Sort club replies');
         for(const [key,title] of [['old','Oldest'],['new','Newest']])select.add(new Option(title,key,false,(sort.get(id)??'old')===key));
-        select.onchange=()=>{sort.set(id,select.value);paintReplies();replyRegion.querySelector('select')?.focus();};
+        select.onchange=()=>{
+          const animate=captureMotionLayout(replyRegion,'[data-motion-reply]',item=>item.dataset.motionReply);
+          sort.set(id,select.value);paintReplies();animate();
+          replyRegion.querySelector('select')?.focus({preventScroll:true});
+        };
         label.append(select);head.append(label);
       }
       replyRegion.replaceChildren(head);
@@ -98,6 +103,7 @@ export function clubDiscussions({request,update,render,say,isCurrent}){
         seen.add(key);
         const li=node('li','','general-reply-row');li.dataset.level=String(Math.min(depth,3));
         const item=node('article','','n-out general-reply');
+        item.dataset.motionReply=key;
         const header=node('header','','general-byline');
         const details=node('div','','general-author-box');
         const identity=node('div','','club-byline-identity');identity.append(memberName(reply.author,reply.portfolioSlug));

@@ -29,7 +29,7 @@ export const communityComposerStrip=`<section class="n-out ws-card gc-strip" dat
   <p class="gc-audience" data-gc-strip-note>Visible to signed-in LedgerLine members.</p>
 </section>`;
 
-export const communityComposerDialog=`<dialog class="gc-dialog n-out" data-gc-dialog aria-labelledby="gc-dialog-title" aria-describedby="gc-dialog-description">
+export const communityComposerDialog=`<dialog class="gc-dialog n-out" data-gc-dialog data-motion-grow aria-labelledby="gc-dialog-title" aria-describedby="gc-dialog-description">
   <header class="gc-dialog-head"><span class="gc-dialog-emblem" data-gc-emblem>${icon('post')}</span><div><h2 id="gc-dialog-title">Create a post</h2><p id="gc-dialog-description">${descriptions.post}</p></div><button type="button" class="btn btn-secondary" data-gc-close>Close</button></header>
   <div class="gc-tabs" role="tablist" aria-label="Community post format">${tabsMarkup}</div>
   <div class="gc-author"><span data-gc-avatar></span><div><strong data-gc-author-name>LedgerLine member</strong><p class="gc-audience">Posting to the LedgerLine community, not to a club.</p></div></div>

@@ -1,3 +1,5 @@
+import { motionIcon } from './microinteractions.js';
+
 /* Small icons on common buttons, chosen from the label. A button that already has an icon, or is only an icon, is left alone.
    The icons are decoration: the label still says everything, so they are hidden from screen readers. */
 const ICONS = {
@@ -81,6 +83,7 @@ const CLUB_RULES = [
   [/^retry loading countries$/i, 'refresh'],
 ];
 const BACK_LABEL = /^(?:back|go back|previous|(?:back|return) (?:to|from) .+)$/i;
+const lastGlyph = new WeakMap();
 const NS = 'http://www.w3.org/2000/svg';
 
 function decorate(button) {
@@ -110,6 +113,9 @@ function decorate(button) {
   path.setAttribute('d', ICONS[icon]);
   svg.append(path);
   button.prepend(svg);
+  const previous = lastGlyph.get(button);
+  lastGlyph.set(button, icon);
+  if (previous && icon !== previous) motionIcon(svg, ICONS[previous]);
 }
 
 export function initButtonIcons() {

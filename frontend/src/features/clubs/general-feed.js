@@ -1,3 +1,4 @@
+import { captureMotionLayout } from '../../microinteractions.js';
 import { appendFormattedText, formattedParts, normalizeHashtag } from '../community/formatted-text.js';
 import { memberAvatar, memberName } from './member-identity.js';
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
@@ -404,7 +405,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
       if(seen.has(id))return null;
       seen.add(id);
       const li=node('li','','general-reply-row');li.dataset.generalId=id;li.dataset.level=String(Math.min(depth,3));
-      const card=node('article','','n-out general-reply');
+      const card=node('article','','n-out general-reply');card.dataset.motionReply=id;
       card.append(identity(reply));
       if(depth||reply.parentId)card.append(node('small',depth?'Reply to a member':'Reply to an earlier comment','general-reply-context'));
       const folded=collapsed.has(id);
@@ -460,7 +461,11 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     if(social&&replies.length>1){
       const label=node('label','Sort by ','general-sort');const choose=node('select');choose.setAttribute('aria-label','Sort replies');
       for(const [key,text] of sorts)choose.append(new Option(text,key,false,key===replySort));
-      choose.onchange=()=>{replySort=choose.value;renderThread();};
+      choose.onchange=()=>{
+        const animate=captureMotionLayout(body,'[data-motion-reply]',item=>item.dataset.motionReply);
+        replySort=choose.value;renderThread();animate();
+        body.querySelector('.general-sort select')?.focus({preventScroll:true});
+      };
       label.append(choose);head.append(label);
     }
     section.append(head);

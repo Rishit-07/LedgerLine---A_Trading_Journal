@@ -1,3 +1,4 @@
+import { acknowledgeUndo } from '../microinteractions.js';
 import { paginate } from './pagination.js';
 import { sequenceState, validSequence } from './sequence.js';
 import { select, node, stat, metric, rate, button, message, submit, formatDate, number } from './workspace-ui.js';
@@ -48,7 +49,7 @@ function bindTradePlan(host){
     const loss=button('Stop loss (SL)',()=>{run.history.push('L');keep();paint();});loss.classList.add('is-loss');
     win.dataset.sequenceAction='tp';loss.dataset.sequenceAction='sl';
     win.disabled=loss.disabled=risk<=0;
-    const undo=button('Undo last',()=>{run.history.pop();keep();paint();});undo.disabled=!run.history.length;
+    const undo=button('Undo last',()=>{run.history.pop();keep();paint();acknowledgeUndo(board.querySelector('.sz-plan-grid'));});undo.disabled=!run.history.length;
     undo.dataset.sequenceAction='undo';
     acts.append(win,loss,undo);
     const heading=node('h2','Sequence');heading.tabIndex=-1;
