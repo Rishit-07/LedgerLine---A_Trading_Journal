@@ -4,6 +4,7 @@ import { paginate } from './pagination.js';
 import { node, select, button, stat, metric, message, number, formatDate, signedR, tradeResultLabel, rate, markets, fillTradeOptions, submit, closedSummary, drawLine } from './workspace-ui.js';
 import { readTradeCsv } from './trade-csv.js';
 import { bindBrokerCsv } from '../features/metatrader/broker-csv.js';
+import { createImportMotion } from '../features/metatrader/import-motion.js';
 import { tradeChart } from './history-chart.js';
 import { tradeScreenshots } from '../components/trade-screenshots.js';
 import { openCloseTrade } from './close-trade.js';
@@ -268,6 +269,10 @@ export const history = {
     const importProgress=fileCard(importForm,{label:'Upload trade history',maxBytes:120000});
     const nativeButton=select(page,'[data-native-csv]'),brokerButton=select(page,'[data-broker-csv]');
     const nativePanel=select(page,'[data-native-csv-panel]'),brokerPanel=select(page,'[data-broker-csv-panel]');
+    const nativeMotion=createImportMotion({announce:false});
+    importForm.after(nativeMotion.element);
+    importForm.addEventListener('change',()=>{if(!importForm.hasAttribute('aria-busy'))nativeMotion.reset();});
+    importDialog.addEventListener('close',()=>nativeMotion.reset());
     bindBrokerCsv(brokerPanel,{request,onSaved:async()=>{Object.assign(data,await reload());position=0;paint();}});
     for(const [button,isBroker] of [[nativeButton,false],[brokerButton,true]])button.addEventListener('click',()=>{
       nativeButton.setAttribute('aria-pressed',String(!isBroker));brokerButton.setAttribute('aria-pressed',String(isBroker));
@@ -279,19 +284,39 @@ export const history = {
       if(new URLSearchParams(location.search).get('csv')==='broker')brokerButton.click();
       importDialog.showModal();
     }
-    importForm.addEventListener('submit',(event)=>submit(event,select(page,'[data-import-status]'),async({file})=>{
-      const records=await readTradeCsv(file);
-      let done=0;
-      try{
-        importProgress(0,records.length);
-        for(const trade of records){await request('/api/trades','POST',trade);importProgress(++done,records.length);}
-      }catch(error){
-        if(done){Object.assign(data,await reload());position=0;paint();}
-        throw new Error(`${done} of ${records.length} trades imported. ${error.message} You can retry the same file.`);
-      }
-      Object.assign(data,await reload());position=0;paint();importForm.reset();
-      return `${done} ${done===1?'trade':'trades'} imported.`;
-    }));
+    importForm.addEventListener('submit',(event)=>{
+      const trigger=event.submitter;
+      return submit(event,select(page,'[data-import-status]'),async({file})=>{
+        nativeMotion.reset();
+        const records=await readTradeCsv(file);
+        const motion=nativeMotion.begin({rows:records,trigger});
+        let done=0, added=0, repeats=0, unknown=0;
+        const progress=()=>{importProgress(done,records.length);motion.update(done,records.length);};
+        async function refreshHistory(){Object.assign(data,await reload());position=0;paint();}
+        progress();
+        try {
+          for(const trade of records){
+            const row=await request('/api/trades','POST',{...trade,importReceipt:true});
+            if(row?.saved!==true)throw new Error('The server did not confirm this row.');
+            if(row.created===true) added++;
+            else if(row?.created===false) repeats++;
+            else unknown++;
+            done++;progress();
+          }
+        } catch(error) {
+          motion.stop();
+          if(done)await refreshHistory().catch(()=>{});
+          throw new Error(`${done} of ${records.length} rows confirmed. ${error.message} You can retry the same file.`);
+        }
+        if(!unknown&&added)motion.success({count:added,detail:repeats ? repeats+' already in your journal' : 'Added to your journal'});
+        else if(unknown)motion.success({title:'CSV import confirmed',detail:'The journal accepted these rows',count:done,unit:done===1?'ROW':'ROWS'});
+        else motion.stop();
+        importForm.reset();
+        let refreshNote='';
+        try{await refreshHistory();}catch{refreshNote=' Reopen Trade history if it hasn’t refreshed.';}
+        return (unknown ? done + ' rows confirmed.' : added + ' added. ' + repeats + ' already in your journal.') + refreshNote;
+      });
+    });
     exportButton.addEventListener('click',() => {
       const escape=(value) => {
         const raw=String(value??'');

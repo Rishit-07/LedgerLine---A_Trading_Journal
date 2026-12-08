@@ -197,3 +197,45 @@ test('report-only action returns the statement balance and exact rows without to
   const conflicting=texts.replace('<td>Results</td>','<td>Balance:</td><td>10 000.00</td></tr><tr><td>Results</td>');
   assert.equal(parseReport(conflicting,0,{includeStatement:true}).statement.balance,undefined);
 });
+
+test('import check returns an opt-in sample of the selected report, bounded and stripped of account metadata', async () => {
+  const calls = [];
+  const pool = { query: async (sql, args) => {
+    calls.push({ sql, args });
+    return { rows: sql.includes('count(*)') ? [{ n: 0 }] : [] };
+  } };
+  const api = createMetaTraderApi(pool, { authenticate: async () => ({ uid:'preview-owner' }) });
+  const response = await call(api, { action:'import_check', text:mt5, includeSample:true });
+  assert.equal(response.status,200);
+  assert.deepEqual(response.body.sampleTrades.map(({symbol,side})=>[symbol,side]),[
+    ['EURUSD','long'],['XAUUSD','short'],['GBPUSD','short'],
+  ]);
+  for(const row of response.body.sampleTrades){
+    assert.deepEqual(Object.keys(row).sort(),['closedAt','side','symbol']);
+    assert.ok(Number.isFinite(Date.parse(row.closedAt)));
+  }
+  assert.ok(calls.some(({sql,args})=>sql.includes('FROM mt_imported WHERE user_id=$1')&&args[0]==='preview-owner'));
+  const regular=await call(api,{action:'import_check',text:mt5});
+  assert.ok(!Object.hasOwn(regular.body,'sampleTrades'));
+});
+
+test('legacy connection creation returns the exact new link ID without claiming a check-in', async () => {
+  const tx = {
+    query:async(sql,args)=>{
+      if(sql.includes('INSERT INTO mt_links')) {
+        assert.match(sql,/RETURNING id::text AS id/);
+        assert.deepEqual(args.slice(0,3),['link-owner','Desktop','mt4']);
+        return {rows:[{id:'new-link'}]};
+      }
+      return {rows:sql.includes('count(*)')?[{n:1}]:[]};
+    },
+    release(){},
+  };
+  const pool = { connect:async()=>tx, query:async sql=>({rows:sql.includes('count(*)')?[{n:0}]:[]}) };
+  const api=createMetaTraderApi(pool,{authenticate:async()=>({uid:'link-owner'}), plans:{hasPlan:async()=>true,activePlan:async()=>({plan:'pro'})}});
+  const response=await call(api,{action:'link',label:'Desktop',platform:'mt4'});
+  assert.equal(response.status,200);
+  assert.equal(response.body.linkId,'new-link');
+  assert.equal(typeof response.body.token,'string');
+  assert.ok(!Object.hasOwn(response.body,'lastSeenAt'));
+});

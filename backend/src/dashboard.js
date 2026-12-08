@@ -187,12 +187,12 @@ export function createTradeHandler(streaks, authenticate) {
     try {
       const cash=manualCashValue(data.manualCash);
       const before = data.beforeScreenshot == null ? null : await prepareScreenshot(data.beforeScreenshot);
-      const { result: openedAt, streak } = await streaks.recomputeStreak(claims.uid, async (db, profile, now) => {
+      const { result: receipt, streak } = await streaks.recomputeStreak(claims.uid, async (db, profile, now) => {
         const { rows: [existing] } = await db.query(
           'SELECT opened_at AS "openedAt" FROM trades WHERE user_id=$1 AND client_request_id=$2',
           [claims.uid, data.requestId],
         );
-        if (existing) return existing.openedAt;
+        if (existing) return { openedAt: existing.openedAt, created: false };
         let occurredAt, closedAt;
         try {
           occurredAt=normalizeTradeTime(data.occurredAt,now);
@@ -223,9 +223,9 @@ export function createTradeHandler(streaks, authenticate) {
           )
           SELECT opened_at AS "openedAt" FROM saved
         `, [claims.uid, symbol, data.market, data.side, data.result, data.stop, data.target, setup || null, data.requestId, data.kept, mood, occurredAt, data.entry ?? null,before,closedAt??null,...(cash?[cash]:[])]);
-        return row.openedAt;
+        return { openedAt: row.openedAt, created: true };
       });
-      send(response, 200, { saved: true, openedAt, streak });
+      send(response, 200, { saved: true, openedAt: receipt.openedAt, streak, ...(data.importReceipt === true ? { created: receipt.created } : {}) });
     } catch (error) {
       if (error instanceof StreakError || error.status === 400) return send(response, error.status, { error: error.message });
       console.error('Could not save the trade (' + (error.code ?? 'unknown error') + ').');

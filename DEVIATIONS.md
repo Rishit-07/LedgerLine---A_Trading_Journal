@@ -35,6 +35,8 @@ Things built differently from the design boards, or not built. Each needs your d
 - Still open: the onboarding broker step and the `broker_links` table still store the old broker names (no code reads them to sync anything).
 - AI trade review (on a trade's chart) and AI habit insight (Mistake lab) are new at your request. Limits and token tiers are my choice, set in `billing-config.js`.
 
+- The explicit trade-import moment uses the approved dark paper statement, prismatic disintegration and perforated receipt. Color is scoped to the artwork; standard controls stay on theme. Pairing waits for a terminal check-in, and reduced-motion users get the same text and results without the animation.
+
 ## Loading screen, 404 page and hosting
 - The Loading board's "Broker trades" row is shown as "MetaTrader trades" and only appears once the account has imported trades. "Mentor notes" only appears when the account has any. Rows use real counts from `/api/opening`; none are invented.
 - GSAP is loaded from the npm package (dynamic import) instead of cdnjs, so the CSP needs no extra host. It still loads only on these two screens and not at all with reduced motion.
