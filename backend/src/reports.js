@@ -72,14 +72,33 @@ export function validateReport(raw,facts){
  return report;
 }
 
+// The model only writes sentences. Metrics, values and citation aliases come from the recorded facts, so the checks that
+// protect the reader (no numbers in prose, values exactly as recorded) are unchanged but far less likely to trip.
+// A note that breaks the prose rules is left out rather than failing the whole review. Full observations are still accepted.
+const proseOk=s=>typeof s==='string'&&s.length>0&&s.length<=3500&&!/[\d%₹$@<>]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|twice|half|double|buy|sell|hold|predict|guarantee)\b/i.test(s);
+function assemble(json,facts){
+ let report;try{report=JSON.parse(json);}catch{return json;}
+ if(!report||typeof report!=='object'||Array.isArray(report.observations)||!Array.isArray(report.notes))return json;
+ const observations=facts.flatMap((f,i)=>proseOk(report.notes[i])?[{text:report.notes[i],metric:f.metric,value:f.value,trade_ids:f.ids.length?['e'+i]:[]}]:[]);
+ return JSON.stringify({summary:report.summary,observations,focus:report.focus});
+}
+
+const PRIMARY_SLICE_MS=6000;
 export async function generateReport({kind,facts,topic},config,ask=completeReview,fetcher=fetch){
  const signal=AbortSignal.timeout(REVIEW_BUDGET_MS);
- const instructions='Write a private trading process review in English. Imported and synced trades are included in closed-trade coverage. Missing rule checks, notes and risk fields are not evidence of good or bad discipline. Only explain supplied facts. Never give buy/sell/hold advice, market predictions, or praise or blame returns. Output JSON only, exactly {summary,observations:[{text,metric,value,trade_ids}],focus}. Copy metric, numeric value and trade_ids exactly from evidence. Do not use digits, numbers written as words, percentages, or quantities in prose. Use each relevant metric once. For full, write substantial paragraphs on discipline, omissions, comparison and an experiment. For plan check use questions. For summary keep it short. For experiments propose a concrete journal habit. For patterns discuss sample limitations. For ask answer only the requested metric.';
+ const instructions='Write a private trading process review in English. Imported and synced trades are included in closed-trade coverage. Missing rule checks, notes and risk fields are not evidence of good or bad discipline. Only explain supplied facts. Never give buy/sell/hold advice, market predictions, or praise or blame returns. Output JSON only, exactly {summary,notes,focus}, where notes is an array of short sentences, one for each evidence item in the same order, and an empty string when an item needs no comment. Do not copy metrics, values or ids; they are added for you. Do not use digits, numbers written as words, percentages, or quantities in prose. For full, write substantial paragraphs on discipline, omissions, comparison and an experiment. For plan check use questions. For summary keep it short. For experiments propose a concrete journal habit. For patterns discuss sample limitations. For ask answer only the requested metric.';
  const prompt={kind,topic,evidence:facts.map((f,i)=>({metric:f.metric,description:f.description,value:f.value,trade_ids:f.ids.length?['e'+i]:[]}))};
  for(let attempt=0;attempt<2;attempt++){
-   const raw=await ask(config,instructions,[{role:'user',content:JSON.stringify(prompt)}],fetcher,kind==='full'?3600:2400,undefined,{signal});
+   let raw;
+   try{
+     // With a backup provider, give the first one a short slice of the time, then move on rather than waiting it out.
+     raw=await ask(config,instructions,[{role:'user',content:JSON.stringify(prompt)}],fetcher,kind==='full'?3600:2400,undefined,{signal:config?.fallback?AbortSignal.any([signal,AbortSignal.timeout(PRIMARY_SLICE_MS)]):signal});
+   }catch(e){
+     if(!config?.fallback||!isReviewUnavailable(e)||signal.aborted)throw e;
+     config=config.fallback;attempt--;continue;
+   }
    const json=raw.trim().match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1]??raw;
-   try{return validateReport(json,facts);}catch{prompt.correction='Fix the JSON and copy evidence values and citation tokens exactly. No numbers in prose.';}
+   try{return validateReport(assemble(json,facts),facts);}catch{prompt.correction='Fix the JSON and copy evidence values and citation tokens exactly. No numbers in prose.';}
  }
  throw Object.assign(error(502,'The review did not match your journal. No review credit was used.'),{code:'ai_report_invalid'});
 }

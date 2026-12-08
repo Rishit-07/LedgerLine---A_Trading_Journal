@@ -74,6 +74,9 @@ export function configuredCoach(env) {
     provider: 'OpenRouter',
     key: env.OPENROUTER_API_KEY,
     model: env.OPENROUTER_COACH_MODEL || 'openrouter/free',
+    // OpenRouter's shared free router can be slow or busy. When Groq is also set up, reviews switch to it quickly
+    // instead of waiting out the whole time limit.
+    ...(env.GROQ_API_KEY ? { fallback: { provider:'Groq', key:env.GROQ_API_KEY, model:env.GROQ_COACH_MODEL || 'openai/gpt-oss-120b' } } : {}),
   };
   if (env.GROQ_API_KEY) return { provider:'Groq', key:env.GROQ_API_KEY, model:env.GROQ_COACH_MODEL || 'openai/gpt-oss-120b' };
   if (env.OPENAI_API_KEY && env.LEDGERLINE_COACH_MODEL) return { provider:'OpenAI',key:env.OPENAI_API_KEY,model:env.LEDGERLINE_COACH_MODEL };

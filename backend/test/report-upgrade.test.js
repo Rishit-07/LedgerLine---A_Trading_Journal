@@ -18,7 +18,7 @@ test('an active Pro plan unlocks a cited report; cached reads are idempotent',{s
  try{
    await pool.query('INSERT INTO ledgerline_accounts(firebase_uid) VALUES($1)',[uid]);
    await pool.query("INSERT INTO user_profile(user_id,timezone,max_trades_per_day) VALUES($1,'UTC',5)",[uid]);
-   await pool.query("INSERT INTO trades(user_id,opened_at,market,symbol,side) SELECT $1,now(),'stocks','QA','long' FROM generate_series(1,10)",[uid]);
+   await pool.query("INSERT INTO trades(user_id,opened_at,closed_at,market,symbol,side,r_multiple) SELECT $1,now()-(g%3)*interval '1 day',now()-(g%3)*interval '1 day','stocks','QA','long',1 FROM generate_series(1,10) g",[uid]);
    await pool.query("INSERT INTO streak_days(user_id,day,kind) SELECT $1,current_date-i,'trade' FROM generate_series(0,2)i",[uid]);
    const body={kind:'full',period:'month'};
    assert.equal((await call(api,'/api/ai/report','POST',body)).status,403);

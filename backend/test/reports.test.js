@@ -96,3 +96,21 @@ test('all report attempts share a deadline, including retries for invalid JSON',
  assert.equal(signals[0],signals[1]);
  assert.deepEqual(report.observations[0].trade_ids,['517']);
 });
+
+test('the model only writes sentences; metrics, values and citations are filled in from the recorded facts',async()=>{
+ const two=[{metric:'process_score',value:72,ids:['517']},{metric:'journal_days',value:3,ids:[]}];
+ const report=await generateReport({kind:'full',facts:two},{},async()=>JSON.stringify({summary:'Your process held steady.',notes:['Look at how consistent the checklist was.','A note with 5 digits is dropped.'],focus:'Revisit your written rules.'}));
+ assert.deepEqual(report.observations.map(o=>[o.metric,o.value,o.trade_ids]),[['process_score',72,['517']]]);
+ await assert.rejects(generateReport({kind:'full',facts:two},{},async()=>JSON.stringify({summary:'Fine.',notes:['','Has 3 numbers.'],focus:'Keep going.'})),{status:502});
+});
+
+test('a slow or busy first provider hands the review to the backup provider',async()=>{
+ const used=[];
+ const report=await generateReport({kind:'full',facts},{provider:'OpenRouter',model:'slow',fallback:{provider:'Groq',model:'fast'}},async(config)=>{
+  used.push(config.model);
+  if(config.model==='slow')throw Object.assign(new Error('busy'),{status:429,code:'ai_rate_limit'});
+  return JSON.stringify(output());
+ });
+ assert.deepEqual(used,['slow','fast']);
+ assert.deepEqual(report.observations[0].trade_ids,['517']);
+});

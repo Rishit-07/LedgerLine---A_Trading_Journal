@@ -51,7 +51,7 @@ test('reports count canonical CSV and MT5 closes by local execution day without 
     const week = await read('week');
     assert.equal(week.start_day,'2026-12-07');
     assert.deepEqual(week.numbers,{
-      trades:10,tradeDays:3,score:null,adherence:null,checks:0,kept:0,checkedTrades:0,journaledTrades:0,days:0,
+      trades:10,tradeDays:3,score:null,adherence:null,checks:0,kept:0,checkedTrades:0,journaledTrades:0,overLimitDays:0,days:0,
     });
     assert.deepEqual(week.ids,[csv,live,...additional,manual]);
     assert.deepEqual(week.checked_ids,[]);
