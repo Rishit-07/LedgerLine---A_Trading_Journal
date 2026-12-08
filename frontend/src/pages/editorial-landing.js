@@ -56,7 +56,7 @@ function panel(chapter) {
 
 const notebookHero = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-headline">
   <div class="ed-hero-sheet">
-  <div class="ed-hero-top"><span>LEDGERLINE / THE TRADER’S NOTEBOOK</span><span>VOL. 01 / PROCESS</span></div>
+  <div class="ed-hero-top" aria-hidden="true"></div>
   <div class="ed-hero-composition">
     <div class="ed-hero-copy">
       <h1 id="ed-headline"><span>Trade.</span> <span>Review.</span></h1>
@@ -84,9 +84,9 @@ const notebookHero = `<section class="ed-hero" id="lp-hero" aria-labelledby="ed-
   </div>
   </div>
   <div class="ed-hero-ledger" aria-label="What goes in your notebook">
-    <div><span>01 / BEFORE</span><strong>Write the plan</strong><p>Record the setup, the risk, and when you’ll walk away.</p></div>
-    <div><span>02 / AFTER</span><strong>Keep the record</strong><p>Log what happened and tag it so you can find the setup again.</p></div>
-    <div><span>03 / REVIEW</span><strong>See what repeats</strong><p>Compare decisions across trades, not just wins and losses.</p></div>
+    <div><strong>Write the plan</strong><p>Record the setup, the risk, and when you’ll walk away.</p></div>
+    <div><strong>Keep the record</strong><p>Log what happened and tag it so you can find the setup again.</p></div>
+    <div><strong>See what repeats</strong><p>Compare decisions across trades, not just wins and losses.</p></div>
   </div>
   <div class="ed-turn-edge" aria-hidden="true"></div>
   </div>
@@ -423,6 +423,7 @@ export function mountNotebookHero(landing, { classicChapters = false, bento = fa
   if (classicChapters) sample.firstChild.nodeValue = 'See the workflow ';
   else if (mountLandingSampleTrade(landing)) sample.firstChild.nodeValue = 'See a sample trade ';
   original.replaceWith(hero);
+  revealHeroWhenReady(hero);
   if (!classicChapters) landing.classList.add('ll-notebook-home');
   if (bento) return;
 
@@ -466,4 +467,18 @@ function bindFooterLetterFall(wordmark, motion) {
     observer.disconnect();
   }, { threshold:.22 });
   observer.observe(wordmark);
+}
+
+// Text reveal: the headline, line, buttons and book rise in once the wordmark intro has gone. Nothing is hidden when the
+// visitor prefers reduced motion, and a timer reveals everything even if the intro never reports that it has finished.
+function revealHeroWhenReady(hero) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  hero.classList.add('has-reveal');
+  const show = () => hero.classList.add('is-revealed');
+  // The intro wraps the hero a moment after it is mounted, so look once that has happened.
+  setTimeout(() => {
+    if (!hero.closest('.letter-stage')) { requestAnimationFrame(show); return; }
+    const watch = setInterval(() => { if (!hero.closest('.letter-stage')) { clearInterval(watch); show(); } }, 120);
+    setTimeout(() => { clearInterval(watch); show(); }, 30000);
+  }, 60);
 }
