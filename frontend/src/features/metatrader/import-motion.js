@@ -10,6 +10,15 @@ const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric'
 const palette = ['#ffd29c','#ed93a4','#dca1e8','#afa6ff','#93d6ff','#9de2cc','#e9eba9'];
 const clamp = x => Math.max(0, Math.min(1, x));
 const ease = x => 1 - (1 - clamp(x)) ** 2;
+const liftEnd = 365, tearStart = 420, streamEnd = 2010;
+
+export function statementFrame(ms) {
+  const lift = ease(ms/liftEnd);
+  const tear = clamp((ms-tearStart)/780);
+  const pull = tear ** 1.26;
+  return { rise: 21-29*lift+30*pull, roll: -5+3*lift+9*pull,
+    yaw: -10+12*pull, scale: .94+.06*lift-.11*pull, tear };
+}
 
 // Keep the preview small and private to this import. No IDs, account numbers, notes or tokens.
 export function statementRows(rows = []) {
@@ -55,22 +64,29 @@ function playStream(canvas, paper, element) {
   const render = now => {
     if (stopped || !element.isConnected || element.hidden || document.hidden) return;
     const time = now - start;
-    const tear = clamp((time - 145) / 780);
-    paper.style.setProperty('--ti-left', (108 - tear * 117) + '%');
+    const frameState = statementFrame(time);
+    paper.style.setProperty('--ti-left', (108 - frameState.tear * 117) + '%');
+    paper.style.setProperty('--ti-rise', frameState.rise + 'px');
+    paper.style.setProperty('--ti-roll', frameState.roll + 'deg');
+    paper.style.setProperty('--ti-yaw', frameState.yaw + 'deg');
+    paper.style.setProperty('--ti-scale', String(frameState.scale));
     const paperHeight=Math.min(213,paper.offsetHeight*h/208);
     ctx.clearRect(0, 0, w, h);
     ctx.lineCap = 'round';
     for (let i = 0; i < 240; i++) {
       const seed = noise(i), row = noise(i + 772);
-      const delay = 145 + (1-row)*780 + 30*noise(i+90);
+      const delay = tearStart + (1-row)*780 + 30*noise(i+90);
       const q = (time-delay)/(350 + 390*noise(i+321));
       if (q <= 0 || q >= 1) continue;
       const trail = .17 + .36*noise(i+423);
-      const position = u => {
-        const sx = (seed-.5)*189;
-        return [165 + sx*(1-u)**1.22 + Math.sin(u*6.1+seed*17)*Math.sin(u*Math.PI)*12,
-          26 + row*paperHeight + (224-row*paperHeight)*u**1.2];
-      };
+      // Each strand leaves the card at its pose when that part breaks off.
+      const origin = statementFrame(delay);
+      const sx = (seed-.5)*189*origin.scale - (row-.5)*paperHeight*Math.sin(origin.roll*Math.PI/180);
+      const sy = 17 + (origin.rise+8)*h/208 + row*paperHeight*origin.scale;
+      const position = u => [
+        165 + sx*(1-u)**1.22 + Math.sin(u*6.1+seed*17)*Math.sin(u*Math.PI)*12,
+        sy + (250-sy)*u**1.2,
+      ];
       const fade = Math.min(1,q*12) * clamp((1-q)*6) * (.23+noise(i+67)*.71);
       ctx.strokeStyle = palette[Math.floor(noise(i+259)*palette.length)];
       ctx.lineWidth = i % 7 ? .62 : 1.2;
@@ -81,14 +97,14 @@ function playStream(canvas, paper, element) {
       }
     }
     ctx.globalAlpha = 1;
-    if (time < 1710) frame = requestAnimationFrame(render);
+    if (time < streamEnd) frame = requestAnimationFrame(render);
     else ctx.clearRect(0, 0, w, h);
   };
   frame = requestAnimationFrame(render);
   return () => {
     stopped = true; cancelAnimationFrame(frame);
     ctx.clearRect(0, 0, w, h);
-    paper.style.removeProperty('--ti-left');
+    for(const key of ['--ti-left','--ti-rise','--ti-roll','--ti-yaw','--ti-scale'])paper.style.removeProperty(key);
   };
 }
 
@@ -198,13 +214,13 @@ export function createImportMotion({ announce = true } = {}) {
         element.dataset.phase = 'done';
       }
       // Completion is known now. The flourish is visual only and never blocks the controls.
-      let remaining = stream && dispose && !reduced() && !document.hidden ? 1715 - (performance.now()-started) : 0;
+      let remaining = stream && dispose && !reduced() && !document.hidden ? streamEnd - (performance.now()-started) : 0;
       if(!stream && !reduced() && !document.hidden && !element.closest('[hidden]') && !element.closest('details:not([open])')){
         delete element.dataset.mode;
         element.dataset.flow = 'true';
         labelNode.textContent=title;
         try { dispose = playStream(canvas,paper,element); } catch { /* visual fallback */ }
-        if(dispose)remaining=1715;
+        if(dispose)remaining=streamEnd;
       }
       if (remaining > 0) timer = setTimeout(settle,remaining);
       else settle();

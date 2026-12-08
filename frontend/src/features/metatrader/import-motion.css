@@ -11,8 +11,8 @@
 .ti-strands { position: absolute; pointer-events: none; top: 0; left: 50%; translate: -50% 0; width: 330px; height: 208px; }
 .ti-slot { position: absolute; bottom: 49px; width: 98px; height: 3px; border-radius: 8px; background: #8d929b; opacity: .46; }
 .ti-glow { position: absolute; bottom: 45px; width: min(172px, 70%); height: 12px; opacity: 0; background: linear-gradient(96deg, #d67dab, #a698f4, #8bd8ec, #abe7a7, #ded49a); filter: blur(7px); }
-.ti-motion[data-flow] .ti-paper { clip-path: polygon(0 0,100% 0,100% calc(var(--ti-left) - 9%),89% calc(var(--ti-left) - 7%),77% calc(var(--ti-left) - 4%),61% calc(var(--ti-left) - 8%),47% calc(var(--ti-left) - 4%),27% var(--ti-left),14% calc(var(--ti-left) - 3%),0 calc(var(--ti-left) - 5%)); }
-.ti-motion[data-flow] .ti-glow { animation: ti-colors 1.77s linear both; }
+.ti-motion[data-flow] .ti-paper { transform: translateY(var(--ti-rise, 21px)) perspective(440px) rotateY(var(--ti-yaw, -10deg)) rotate(var(--ti-roll, -5deg)) scale(var(--ti-scale, .94)); clip-path: polygon(0 0,100% 0,100% calc(var(--ti-left) - 9%),89% calc(var(--ti-left) - 7%),77% calc(var(--ti-left) - 4%),61% calc(var(--ti-left) - 8%),47% calc(var(--ti-left) - 4%),27% var(--ti-left),14% calc(var(--ti-left) - 3%),0 calc(var(--ti-left) - 5%)); }
+.ti-motion[data-flow] .ti-glow { animation: ti-colors 2.02s linear both; }
 @keyframes ti-colors { 0%,22%,100% {opacity:0} 48%,72% {opacity:.84} }
 .ti-pill { position: absolute; bottom: 12px; display: flex; align-items: center; gap: 7px; background: #38383c; border: 1px solid #626268; border-radius: 999px; padding: 5px 12px; font-size: 12px; color: #faf9f7; }
 .ti-counter { font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; }
@@ -42,7 +42,7 @@
 .ti-tap-anchor { position:relative; }
 .ti-tap { top:50%; left:66%; translate:-50% -50%; pointer-events:none; position:absolute; z-index:2; width:44px; height:44px; border-radius:50%; border:2px solid currentColor; }
 @media (prefers-reduced-motion: reduce) {
-  .ti-motion[data-flow] .ti-paper { clip-path: none; transform:none; }
+  .ti-motion[data-flow] .ti-paper { transform: translateY(var(--ti-rise, 21px)) perspective(440px) rotateY(var(--ti-yaw, -10deg)) rotate(var(--ti-roll, -5deg)) scale(var(--ti-scale, .94)); clip-path: none; transform:none; }
   .ti-motion .ti-glow,.ti-motion .ti-strands { display:none; }
   .ti-motion[data-phase=done] .ti-receipt { animation:none; }
   .ti-motion[data-phase=done] .ti-stage:has(.ti-doc-rows) { padding-block:14px; gap:14px; }
