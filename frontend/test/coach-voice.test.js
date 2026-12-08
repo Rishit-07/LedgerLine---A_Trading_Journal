@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendDictation, chooseLocalVoice, createCoachVoice } from '../src/pages/coach-voice.js';
+import { appendDictation, chooseLocalVoice, createCoachVoice, resolveCoachSpeechLocale, coachSpeechChunks } from '../src/pages/coach-voice.js';
 
-function fixture({ supported = true, voices = [] } = {}) {
+function fixture({ supported = true, voices = [], browserLanguage = 'en-IN' } = {}) {
   const env = new EventTarget();
   env.document = new EventTarget();
   env.document.visibilityState = 'visible';
-  env.navigator = {};
+  env.document.documentElement = { lang: 'en' };
+  env.navigator = { language: browserLanguage };
   env.setTimeout = setTimeout;
   env.clearTimeout = clearTimeout;
   let recognition;
@@ -14,10 +15,11 @@ function fixture({ supported = true, voices = [] } = {}) {
   let cancelled = 0;
   let aborted = 0;
   let stopped = 0;
+  let started = 0;
   if (supported) {
     env.SpeechRecognition = class {
       constructor() { recognition = this; }
-      start() {}
+      start() { started++; }
       stop() { stopped++; }
       abort() { aborted++; }
     };
@@ -41,24 +43,27 @@ function fixture({ supported = true, voices = [] } = {}) {
   const controller = new AbortController();
   const drafts = [];
   const status = [];
+  const previews = [];
   const playback = [];
   const states = [];
   const available = [];
   const coach = createCoachVoice({
-    glow, env, language: 'en-IN', signal: controller.signal,
+    glow, env, signal: controller.signal,
     onText: (text) => { drafts.push(text); },
+    onPreview: (text) => { previews.push(text); },
     onStatus: (message) => { status.push(message); },
     onDictation: (state) => { states.push(state); },
     onPlayback: (key) => { playback.push(key); },
     onVoices: (ready) => { available.push(ready); },
   });
   return {
-    env, controller, coach, log, drafts, status, playback, states, available,
+    env, controller, coach, log, drafts, previews, status, playback, states, available,
     get recognition() { return recognition; },
     get utterance() { return utterance; },
     get cancelled() { return cancelled; },
     get aborted() { return aborted; },
     get stopped() { return stopped; },
+    get started() { return started; },
   };
 }
 
@@ -70,6 +75,8 @@ test('edits and typed text are preserved when final dictation arrives, without s
   assert.equal(appendDictation('a', '🚀b', 4), 'a 🚀');
   assert.equal(appendDictation('a', '🚀b', 3), 'a');
   assert.equal(appendDictation('a', '\t\n'), 'a');
+  assert.equal(appendDictation('A word', '.'), 'A word.');
+  assert.equal(appendDictation('(', 'a word'), '(a word');
 });
 
 test('only explicitly local, language-matching speech synthesis voices qualify', () => {
@@ -82,59 +89,80 @@ test('only explicitly local, language-matching speech synthesis voices qualify',
   assert.equal(chooseLocalVoice([{ lang: 'en-IN' }], 'en-IN'), null);
 });
 
+test('prefers the device variant only when it speaks the app language', () => {
+  assert.equal(resolveCoachSpeechLocale('en', 'en-IN'), 'en-IN');
+  assert.equal(resolveCoachSpeechLocale('en-US', 'en-GB'), 'en-GB');
+  assert.equal(resolveCoachSpeechLocale('en', 'nl-NL'), 'en');
+  assert.equal(resolveCoachSpeechLocale('en', 'bad_locale'), 'en');
+  assert.equal(resolveCoachSpeechLocale('', 'en-AU'), 'en-AU');
+});
+
 test('microphone is off until explicitly started; only final speech is written, never auto-sent', () => {
   const f = fixture();
   assert.equal(f.recognition, undefined);
   assert.equal(f.coach.isDictating(), false);
   assert.equal(f.coach.startDictation(), true);
+  assert.equal(f.recognition.interimResults, true);
+  assert.equal(f.recognition.lang, 'en-IN');
   f.recognition.onstart();
   f.recognition.onresult({ resultIndex: 0, results: [result('interim', false)] });
-  f.recognition.onresult({ resultIndex: 0, results: [result('First phrase')] });
+  assert.equal(f.previews.at(-1), 'interim');
+  assert.deepEqual(f.drafts, []);
+  f.recognition.onresult({ resultIndex: 0, results: [result('First phrase'), result('adjustable words', false)] });
+  assert.equal(f.previews.at(-1), 'adjustable words');
   f.recognition.onresult({ resultIndex: 0, results: [result('First phrase'), result('Second phrase')] });
   assert.deepEqual(f.drafts, ['First phrase', 'Second phrase']);
   assert.equal(f.coach.isDictating(), true);
   f.coach.stopDictation();
   assert.equal(f.stopped, 1);
+  f.recognition.onresult({ resultIndex: 2, results: [result('First phrase'), result('Second phrase'), result('Final while finishing')] });
   f.recognition.onend();
+  assert.deepEqual(f.drafts, ['First phrase', 'Second phrase', 'Final while finishing']);
+  assert.equal(f.previews.at(-1), '');
   assert.equal(f.coach.isDictating(), false);
   assert.deepEqual(f.states, ['starting', 'listening', 'stopping', 'idle']);
   assert.equal(f.status.at(-1), 'Review your dictated text, then send it.');
   f.controller.abort();
 });
 
-test('navigation aborts recognition and releases a media stream even if permission resolves late', async () => {
+test('stop during permission aborts immediately and safely ignores late start/results', () => {
   const f = fixture();
-  let resolve;
-  let trackStops = 0;
-  f.env.navigator.mediaDevices = { getUserMedia: () => new Promise((r) => { resolve = r; }) };
   f.coach.startDictation();
-  f.recognition.onstart();
-  await Promise.resolve();
-  f.controller.abort();
-  resolve({ getTracks: () => [{ stop: () => { trackStops++; } }] });
-  await new Promise(setImmediate);
+  const old = f.recognition;
+  f.coach.stopDictation();
+  assert.equal(f.coach.isDictating(), false);
   assert.equal(f.aborted, 1);
-  assert.equal(trackStops, 1);
-  assert.ok(f.log.includes('disposed'));
-  f.recognition.onresult({ resultIndex: 0, results: [result('Stale speech')] });
+  assert.equal(f.stopped, 0);
+  assert.match(f.status.at(-1), /cancelled/);
+  f.coach.startDictation();
+  old.onstart();
+  old.onresult({ resultIndex: 0, results: [result('Stale speech')] });
+  old.onend();
+  assert.equal(f.aborted, 2);
   assert.deepEqual(f.drafts, []);
+  assert.equal(f.coach.isDictating(), true);
+  f.controller.abort();
 });
 
-test('stopping or hiding the page releases an attached analyser and never queues recognition again', async () => {
+test('hiding or leaving releases the single recognizer and discards its interim words', () => {
   const f = fixture();
-  let trackStops = 0;
-  const stream = { getTracks: () => [{ stop: () => { trackStops++; } }] };
-  f.env.navigator.mediaDevices = { getUserMedia: async () => stream };
+  let extraCaptures = 0;
+  f.env.navigator.mediaDevices = { getUserMedia() { extraCaptures++; } };
   f.coach.startDictation();
   f.recognition.onstart();
-  await new Promise(setImmediate);
-  assert.ok(f.log.includes(stream));
+  f.recognition.onspeechstart();
+  f.recognition.onresult({ resultIndex: 0, results: [result('Partial', false)] });
+  assert.equal(f.previews.at(-1), 'Partial');
+  assert.ok(f.log.includes(.5));
   f.env.document.visibilityState = 'hidden';
   f.env.document.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(trackStops, 1);
+  assert.equal(f.previews.at(-1), '');
   assert.equal(f.aborted, 1);
+  assert.equal(f.started, 1);
+  assert.equal(extraCaptures, 0);
   assert.equal(f.coach.isDictating(), false);
   f.controller.abort();
+  assert.ok(f.log.includes('disposed'));
 });
 
 test('denied microphone and unavailable speech do not gate text usage', () => {
@@ -173,5 +201,27 @@ test('local Read aloud starts only on demand, drives the glow and owns its cance
   assert.equal(f.log.at(-1), 'thinking');
   finish();
   assert.equal(f.log.at(-1), 'reset');
+  f.controller.abort();
+});
+
+test('long local playback continues in chunks with the same voice and stops before another chunk', () => {
+  const local = { localService: true, lang: 'en-IN' };
+  const f = fixture({ voices: [local] });
+  const answer = 'Keep the same size when evaluating your process. '.repeat(20);
+  const chunks = coachSpeechChunks(answer);
+  assert.ok(chunks.length > 2);
+  assert.equal(chunks.join(' '), answer.trim());
+  f.coach.play(answer, 'turn');
+  const first = f.utterance;
+  first.onstart();
+  assert.equal(first.text, chunks[0]);
+  first.onend();
+  const second = f.utterance;
+  assert.equal(second.text, chunks[1]);
+  assert.equal(second.voice, local);
+  f.coach.stopPlayback();
+  second.onend();
+  assert.equal(f.utterance, second);
+  assert.deepEqual(f.playback, ['turn', null]);
   f.controller.abort();
 });

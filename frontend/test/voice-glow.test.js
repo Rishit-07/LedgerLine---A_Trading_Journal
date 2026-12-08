@@ -10,11 +10,13 @@ test('voice intensity follows actual amplitude and leaves room noise dark',()=>{
   assert.ok(quiet>0 && quiet<.5);
   assert.ok(voiceLevel(new Float32Array([.12,-.10,.11,.08]))>quiet);
   assert.equal(voiceLevel([NaN]),0);
+  assert.ok(voiceLevel([.22,-.22])>voiceLevel([.14,-.14]));
+  assert.ok(voiceLevel([.31,-.31])<1);
   assert.equal(voiceLevel([1,-1]),1);
 });
 test('the playback fallback measures the loaded sound locally in time order',()=>{
   const input=new Float32Array(1200), rate=16000;
   input.fill(.13,400,800);
-  assert.deepEqual([...voiceEnvelope(input,rate)].map(n=>Math.round(n*10)),[0,9,0]);
+  assert.deepEqual([...voiceEnvelope(input,rate)].map(n=>Math.round(n*10)),[0,5,0]);
   assert.deepEqual([...voiceEnvelope(input,0)],[]);
 });

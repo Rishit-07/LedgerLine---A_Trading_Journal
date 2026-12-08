@@ -37,6 +37,7 @@ export const coach = {
           <button type="button" class="btn btn-ghost coach-mic-btn" data-coach-mic data-no-icon aria-label="Dictate a message" aria-describedby="coach-dictation-note" aria-pressed="false" title="Dictate a message" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg></button>
           <button type="submit" class="btn btn-primary" aria-label="Send message" title="Send message">↑</button>
         </div>
+        <div class="coach-voice-preview" data-coach-voice-preview hidden><strong>Speech preview</strong><span data-coach-voice-preview-text></span></div>
         <div class="coach-composer-meta"><small>Enter to send · Shift+Enter for a new line <span data-coach-usage-summary></span></small><div class="coach-usage" data-coach-usage><button type="button" class="btn btn-ghost coach-usage-trigger" aria-expanded="false" aria-controls="coach-usage-card">Usage</button><div id="coach-usage-card" class="n-out coach-usage-card" role="dialog" aria-label="AI usage limits" hidden></div></div></div>
         <small id="coach-dictation-note" class="coach-voice-note" data-coach-dictation-note hidden>Your browser’s speech service may process your audio. LedgerLine does not record it and only receives dictated text when you send the draft.</small>
         <small class="coach-voice-status" data-coach-voice-status role="status"></small>
@@ -71,6 +72,8 @@ export const coach = {
     const editor = get('[data-edit]');
     const mic = get('[data-coach-mic]');
     const voiceStatus = get('[data-coach-voice-status]');
+    const voicePreview = get('[data-coach-voice-preview]');
+    const voicePreviewText = get('[data-coach-voice-preview-text]');
     const glow = createVoiceGlow();
     composerBox.append(glow.element);
     let dictationState = 'idle';
@@ -97,6 +100,10 @@ export const coach = {
         updateSend();
         return true;
       },
+      onPreview(text) {
+        if (voicePreviewText.textContent !== text) voicePreviewText.textContent = text;
+        voicePreview.hidden = !text;
+      },
       onStatus(message) { voiceStatus.textContent = message; },
       onDictation(state) {
         dictationState = state;
@@ -111,7 +118,9 @@ export const coach = {
       onVoices() { updatePlaybackButtons(); },
     });
     mic.hidden = !voice.canDictate;
-    get('[data-coach-dictation-note]').hidden = !voice.canDictate;
+    const dictationNote = get('[data-coach-dictation-note]');
+    dictationNote.hidden = false;
+    if (!voice.canDictate) dictationNote.textContent = 'Dictation isn’t available in this browser. You can still type a message.';
     mic.addEventListener('click', () => {
       if (voice.isDictating()) voice.stopDictation();
       else if (!mic.disabled) voice.startDictation();

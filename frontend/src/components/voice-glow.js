@@ -28,13 +28,17 @@ function closeUnusedGraph() {
   }, 1000);
 }
 
+// Drop background noise, but leave headroom for normal speech. A linear boost
+// pinned every louder syllable to the same height before the sentence ended.
+const meterLevel = rms => Number.isFinite(rms) ? clamp(Math.log1p(12*Math.max(0,rms-.012))/Math.log1p(12*.36)) : 0;
+
 // PCM stays in local memory and is never recorded, uploaded or connected to speakers here.
 export function voiceLevel(samples) {
   if (!samples?.length) return 0;
   let energy = 0;
   for (const x of samples) energy += x*x;
   const rms = Math.sqrt(energy/samples.length);
-  return Number.isFinite(rms) ? clamp((rms-.012)*7.8) : 0;
+  return meterLevel(rms);
 }
 // A small local playback envelope for browsers without media-element capture.
 export function voiceEnvelope(samples, sampleRate) {
@@ -44,7 +48,7 @@ export function voiceEnvelope(samples, sampleRate) {
     const end=Math.min(samples.length,(i+1)*step);
     let sum=0,n=0;
     for(let j=i*step;j<end;j+=2){sum+=samples[j]*samples[j];n++;}
-    values[i]=clamp((Math.sqrt(sum/n)-.012)*7.8);
+    values[i]=meterLevel(Math.sqrt(sum/n));
   }
   return values;
 }
@@ -145,7 +149,7 @@ export function createVoiceGlow() {
     const audioActive = playback?.levels?.length && !playback.audio.paused && !playback.audio.ended;
     const dt=last ? Math.min(75,ms-last) : 16;
     last=ms;
-    amp=mix(amp,volume,1-Math.exp(-dt/(volume>amp ? 44 : 175)));
+    amp=mix(amp,volume,1-Math.exp(-dt/(volume>amp ? 29 : 133)));
     if (state==='thinking' || measured || audioActive || amp>.014 || (incident && ms-eventAt < 780)) {
       element.dataset.measured = '';
       paint(ctx,w,h,ms-began,amp,state);

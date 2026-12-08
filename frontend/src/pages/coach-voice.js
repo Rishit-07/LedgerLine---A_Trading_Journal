@@ -2,7 +2,7 @@
 export function appendDictation(value, transcript, limit = 600) {
   const words = transcript.trim();
   if (!words || value.length >= limit) return value;
-  const separator = value && !/\s$/u.test(value) ? ' ' : '';
+  const separator = value && !/[\s([{]$/u.test(value) && !/^[.,!?;:%…)}\]]/u.test(words) ? ' ' : '';
   const available = limit - value.length - separator.length;
   if (available < 1) return value;
   let suffix = '';
@@ -11,6 +11,17 @@ export function appendDictation(value, transcript, limit = 600) {
     suffix += letter;
   }
   return suffix ? value + separator + suffix : value;
+}
+
+/** Use the device's regional speech model when it matches the app's language. */
+export function resolveCoachSpeechLocale(appLanguage, browserLanguage) {
+  const normalize = (value) => {
+    try { return Intl.getCanonicalLocales(value || '')[0] || ''; }
+    catch { return ''; }
+  };
+  const app = normalize(appLanguage);
+  const browser = normalize(browserLanguage);
+  return browser && (!app || browser.split('-')[0] === app.split('-')[0]) ? browser : app || 'en';
 }
 
 /** Never select a remote voice, even if it is marked as the browser default. */
@@ -30,6 +41,24 @@ const speechText = (answer) => String(answer ?? '')
   .replace(/\s+/gu, ' ')
   .trim();
 
+// Some engines cut long utterances off early. Use sentence or word-sized local
+// requests and keep the same OS voice across all of them.
+export function coachSpeechChunks(value, limit = 180) {
+  const chunks = [];
+  let remaining = speechText(value);
+  while (remaining.length > limit) {
+    const points = Array.from(remaining);
+    const head = points.slice(0, limit).join('');
+    const punctuation = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+    const space = head.lastIndexOf(' ');
+    const cut = punctuation > limit / 2 ? punctuation + 1 : space > 0 ? space : head.length;
+    chunks.push(remaining.slice(0, cut));
+    remaining = remaining.slice(cut).trimStart();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
 const dictationErrors = {
   'not-allowed': 'Microphone access was denied. You can enable it in site settings or type instead.',
   'service-not-allowed': 'This browser did not allow dictation. You can type instead.',
@@ -41,8 +70,8 @@ const dictationErrors = {
 
 /** Voice features can only start from the mic or a reply's Read aloud button. */
 export function createCoachVoice({
-  glow, onText, onStatus, onDictation, onPlayback, onVoices, signal,
-  env = window, language = document.documentElement.lang || window.navigator.language,
+  glow, onText, onPreview = () => {}, onStatus, onDictation, onPlayback, onVoices, signal,
+  env = window, language = resolveCoachSpeechLocale(env.document?.documentElement?.lang, env.navigator?.language),
 }) {
   const Recognition = env.SpeechRecognition || env.webkitSpeechRecognition;
   const synth = env.speechSynthesis;
@@ -57,16 +86,18 @@ export function createCoachVoice({
   let thinking;
   let disposed = false;
   const canDictate = typeof Recognition === 'function';
-  const stopTracks = (stream) => stream?.getTracks().forEach((track) => track.stop());
+  const abortRecognizer = (recognition) => {
+    try { recognition.abort(); } catch { /* not yet started or already stopped */ }
+  };
+  const outcome = (session) => session.hasText ? 'Review your dictated text, then send it.'
+    : 'No words were added. Try again or type instead.';
 
   function finishDictation(session, message = '', abort = false) {
     if (dictation !== session) return;
     dictation = null;
     env.clearTimeout(session.timer);
-    stopTracks(session.stream);
-    if (abort) {
-      try { session.recognition.abort(); } catch { /* already stopped */ }
-    }
+    if (abort) abortRecognizer(session.recognition);
+    onPreview('');
     glow.reset();
     onDictation('idle');
     onStatus(message);
@@ -75,16 +106,18 @@ export function createCoachVoice({
   function stopDictation() {
     const session = dictation;
     if (!session || session.stopping) return;
+    if (!session.started) {
+      finishDictation(session, 'Dictation cancelled. Your draft is unchanged.', true);
+      return;
+    }
     session.stopping = true;
-    stopTracks(session.stream);
-    session.stream = null;
     env.clearTimeout(session.timer);
     glow.reset();
     onDictation('stopping');
     onStatus('Finishing dictation…');
-    session.timer = env.setTimeout(() => finishDictation(session, session.hasText ? 'Review your dictated text, then send it.' : '', true), 1500);
+    session.timer = env.setTimeout(() => finishDictation(session, outcome(session), true), 2200);
     try { session.recognition.stop(); }
-    catch { finishDictation(session, session.hasText ? 'Review your dictated text, then send it.' : '', true); }
+    catch { finishDictation(session, outcome(session), true); }
   }
 
   function stopPlayback(message = '') {
@@ -112,46 +145,64 @@ export function createCoachVoice({
     let recognition;
     try { recognition = new Recognition(); }
     catch { onStatus('Dictation is unavailable here. You can type instead.'); return false; }
-    const session = { recognition, heard: new Set(), hasText: false };
+    const session = { recognition, heard: new Set(), hasText: false, started: false };
     dictation = session;
     recognition.lang = language;
     recognition.continuous = true;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.onstart = () => {
-      if (dictation !== session || session.stopping) return;
+      // A browser can resolve its permission dialog after this session was cancelled.
+      if (dictation !== session || session.stopping) { abortRecognizer(recognition); return; }
+      if (session.started) return;
+      session.started = true;
+      env.clearTimeout(session.timer);
+      session.timer = env.setTimeout(stopDictation, 60_000);
       onDictation('listening');
       onStatus('Listening… Tap the microphone again to stop.');
       glow.setState('listening');
-      const media = env.navigator?.mediaDevices;
-      if (!media?.getUserMedia || env.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-      // This stream only drives the glow. Dictation can work without an analyser stream.
-      void Promise.resolve().then(() => dictation === session && !session.stopping ? media.getUserMedia({ audio: true }) : null).then((stream) => {
-        if (!stream) return;
-        if (dictation !== session || session.stopping) { stopTracks(stream); return; }
-        session.stream = stream;
-        glow.setStream(stream);
-      }).catch(() => {});
+    };
+    // SpeechRecognition owns the single capture. On browsers that don't expose its
+    // audio stream, these events are an honest signal rather than a second mic open.
+    recognition.onsoundstart = () => {
+      if (dictation === session && !session.stopping) glow.pulse(.28);
     };
     recognition.onspeechstart = () => {
-      if (dictation === session && !session.stopping) glow.pulse(.4);
+      if (dictation === session && !session.stopping) glow.pulse(.5);
     };
     recognition.onresult = (event) => {
       if (dictation !== session) return;
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      const preview = [];
+      let changed = false;
+      const first = Number.isInteger(event.resultIndex) ? event.resultIndex : 0;
+      for (let i = 0; i < event.results.length; i++) {
         const result = event.results[i];
-        if (!result.isFinal || session.heard.has(i)) continue;
+        const words = result[0]?.transcript?.trim();
+        if (!result.isFinal) {
+          if (words) preview.push(words);
+          continue;
+        }
+        if (i < first || session.heard.has(i)) continue;
         session.heard.add(i);
-        if (result[0]?.transcript?.trim()) {
-          const added = onText(result[0].transcript);
+        if (words) {
+          const added = onText(words);
           session.hasText ||= added !== false;
+          changed = true;
         }
       }
+      const interim = preview.join(' ').slice(0, 600);
+      onPreview(interim);
+      if (!session.stopping && (changed || interim !== session.lastPreview && interim)) glow.pulse(changed ? .58 : .38);
+      session.lastPreview = interim;
     };
-    recognition.onend = () => finishDictation(session, session.hasText ? 'Review your dictated text, then send it.' : '');
-    recognition.onerror = (event) => finishDictation(session, event.error === 'aborted' ? ''
-      : dictationErrors[event.error] || 'Dictation stopped. You can try again or type instead.', true);
+    recognition.onnomatch = () => {
+      if (dictation === session && !session.stopping) onStatus('Couldn’t recognize that phrase. Try speaking again.');
+    };
+    recognition.onend = () => finishDictation(session, outcome(session));
+    recognition.onerror = (event) => finishDictation(session, event.error === 'aborted' ? '' :
+      dictationErrors[event.error] || 'Dictation stopped. You can try again or type instead.', true);
     try {
-      session.timer = env.setTimeout(stopDictation, 60_000);
+      session.timer = env.setTimeout(() => finishDictation(session,
+        'Microphone did not start. Check browser permission or type instead.', true), 15_000);
       onDictation('starting');
       onStatus('Starting microphone…');
       recognition.start();
@@ -166,24 +217,13 @@ export function createCoachVoice({
     if (disposed) return false;
     if (playback?.key === key) { stopPlayback(); return false; }
     const local = voice();
-    const text = speechText(answer);
-    if (!local || !text) return false;
+    const chunks = coachSpeechChunks(answer);
+    if (!local) { onStatus('A local read-aloud voice is not available on this device.'); return false; }
+    if (!chunks.length) return false;
     stopAll();
-    const session = { key };
+    const session = { key, utterance: null, started: false, index: 0 };
     playback = session;
-    const utterance = new Utterance(text);
-    utterance.voice = local;
-    utterance.lang = local.lang;
     onPlayback(key);
-    utterance.onstart = () => {
-      if (playback !== session) return;
-      glow.setState('speaking');
-      glow.pulse(.32);
-      onStatus('Reading aloud on this device…');
-    };
-    utterance.onboundary = () => {
-      if (playback === session) glow.pulse(.48);
-    };
     const finish = (message) => {
       if (playback !== session) return;
       playback = null;
@@ -191,11 +231,40 @@ export function createCoachVoice({
       onPlayback(null);
       onStatus(message);
     };
-    utterance.onend = () => finish('');
-    utterance.onerror = () => finish('Read aloud stopped. The reply is still available as text.');
-    try { synth.speak(utterance); }
-    catch { finish('Read aloud could not start. The reply is still available as text.'); return false; }
-    return true;
+    function speakNext() {
+      if (playback !== session) return false;
+      const chunk = chunks[session.index++];
+      if (!chunk) { finish(''); return false; }
+      try {
+        const utterance = new Utterance(chunk);
+        session.utterance = utterance;
+        utterance.voice = local;
+        utterance.lang = local.lang;
+        const current = () => playback === session && session.utterance === utterance;
+        utterance.onstart = () => {
+          if (!current()) return;
+          if (!session.started) {
+            session.started = true;
+            glow.setState('speaking');
+            onStatus('Reading aloud on this device…');
+          }
+          glow.pulse(.32);
+        };
+        utterance.onboundary = () => {
+          if (current()) glow.pulse(.48);
+        };
+        utterance.onend = () => { if (current()) speakNext(); };
+        utterance.onerror = () => {
+          if (current()) finish('Read aloud stopped. The reply is still available as text.');
+        };
+        synth.speak(utterance);
+        return true;
+      } catch {
+        finish('Read aloud could not start. The reply is still available as text.');
+        return false;
+      }
+    }
+    return speakNext();
   }
 
   function beginThinking() {

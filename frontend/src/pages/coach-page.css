@@ -155,3 +155,12 @@
   .coach-layout .coach-composer { gap: 4px; }
   .coach-layout .coach-composer textarea { padding-inline: 5px; }
 }
+
+.coach-voice-preview {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+  min-inline-size: 0; padding: 8px 12px; border: 1px solid var(--edge-inset);
+  border-radius: 12px; background: var(--inset-bg); color: var(--ink);
+  font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere;
+}
+.coach-voice-preview strong { color: var(--sub); font-size: .75rem; }
+.coach-voice-preview span { min-inline-size: 0; flex: 1 1 16ch; }

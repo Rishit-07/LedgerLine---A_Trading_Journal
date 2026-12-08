@@ -3,7 +3,7 @@ import {communityAvatar} from '../../pages/profile-picture.js';
 import {createVoiceGlow} from '../../components/voice-glow.js';
 import './page.css';
 
-const MAX_FILE=3*1024*1024,MAX_VOICE_SECONDS=120;
+const MAX_FILE=3*1024*1024,MAX_VOICE_BYTES=1.5*1024*1024,MAX_VOICE_SECONDS=120,MIN_VOICE_MS=650;
 const FILE_TYPES='.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,image/*,application/pdf,text/plain';
 const size=n=>n<1024*1024?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
 const clock=v=>new Date(v).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
@@ -52,14 +52,15 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   const root=page.querySelector('[data-chat]');
   let chats=data.chats,current=null,threadSig='',polling=null,recording=null,filter='all',query='',infoOpen=false;
   const drafts=new Map(), replies=new Map(), sends=new Set(), exports=new Set();
-  let composerGlow, activePlayback, loadingVoices=0, pageEnded=false;
-  const players=new Set();
-  const clearVoiceView=()=>{
-   recording?.cancel();
-   composerGlow?.dispose();composerGlow=null;
-   for(const dispose of players)dispose();
-   players.clear();activePlayback=null;
-  };
+  let composerGlow, activePlayback, pageEnded=false;
+  const players=new Map();
+  function clearVoiceView(keepComposer=false,messages=[]){
+   if(!keepComposer){recording?.cancel();composerGlow?.dispose();composerGlow=null;}
+   const visible=new Map(messages.filter(m=>m.kind==='voice'&&!m.deleted&&m.file_ready).map(m=>[String(m.id),m]));
+   for(const [id,player] of players)if(!player.carry()||!visible.has(id)||visible.get(id).file_id!==player.file){
+    player.dispose();players.delete(id);
+   }
+  }
   function endVoicePage(){
    pageEnded=true;clearVoiceView();
   }
@@ -246,7 +247,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   const fetchHistory=(id,mode,value)=>request('/api/chat?id='+encodeURIComponent(id)+'&'+mode+'='+encodeURIComponent(value),'GET');
   let checkingViewed=false;
   async function refreshViewedMessages(){
-   if(checkingViewed||recording||!current)return;
+   if(checkingViewed||!current)return;
    const id=current, view=historyView, search=[...main.querySelectorAll('[data-chat-result]')];
    const ids=[...new Set([...(view?.messages??[]).flatMap(m=>[m.id,...(m.reply&&!m.reply.deleted?[m.reply.id]:[])]),...search.map(e=>e.dataset.chatResult)])];
    if(!ids.length)return;
@@ -398,17 +399,17 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
   }
   async function paintThread(force){
-   const chatId=current;if(!chatId||pageEnded||recording)return;
-   if(!force&&(historyView||searchOpen||loadingVoices||sends.has(chatId)))return;
+   const chatId=current;if(!chatId||pageEnded)return;
+   if(!force&&(historyView||searchOpen||sends.has(chatId)))return;
    const op=++readSeq;
    let t;try{t=await request('/api/chat?id='+encodeURIComponent(chatId),'GET');}catch(e){
     if(current!==chatId||op!==readSeq)return;
-    if(display){fail(e);return;}
+    if(display){if(!recording&&!sends.has(chatId))fail(e);return;}
     const retry=iconBtn('','Try again','',()=>void paintThread(true),'ch-pill');
     const back=iconBtn('back','Inbox','Back to inbox',backToInbox,'ch-pill');
     const error=node('div','','ch-empty ch-error');error.append(node('p',e.message),retry,back);main.replaceChildren(error);return;
    }
-   if(current!==chatId||op!==readSeq||!page.isConnected||pageEnded||recording||(!force&&(historyView||searchOpen||loadingVoices||sends.has(chatId))))return;
+   if(current!==chatId||op!==readSeq||!page.isConnected||pageEnded||(!force&&(historyView||searchOpen||sends.has(chatId))))return;
    const sig=JSON.stringify([t.status,t.title,t.members.map(m=>[m.uid,m.status,m.active]),t.repliesEnabled,t.seenThrough,t.messages.map(m=>[m.id,m.deleted,m.file_ready,m.reply?.deleted,canDelete(m)])]);
    if(!force&&sig===threadSig)return;
    if(t.status!=='active'){historyView=null;searchOpen=false;}
@@ -416,7 +417,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   }
   const canDelete=m=>!m.deleted&&Date.now()<Date.parse(m.created_at)+15*60_000;
   function renderThread(t){
-   if(recording||pageEnded)return;
+   if(pageEnded)return;
    const stick=main.querySelector('.ch-log')?main.querySelector('.ch-log').scrollHeight-main.querySelector('.ch-log').scrollTop-main.querySelector('.ch-log').clientHeight<80:true;
    const active=document.activeElement;
    const focusWasInDetails=infoPane.contains(active);
@@ -425,9 +426,13 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const selection=active?.classList?.contains('ch-input')?[active.selectionStart,active.selectionEnd]:null;
    const oldScroll=main.querySelector('.ch-log')?.scrollTop??0;
    const draft=drafts.get(t.id)??'';
-   clearVoiceView();main.replaceChildren();
-   const head=node('div','','ch-head'),left=node('div','','ch-head-left'),info=node('div','','ch-head-text');
    const other=t.kind==='direct'?t.members.find(m=>!m.you):null;
+   const currentView=historyView??t;
+   const heldComposer=recording&&current===t.id&&t.status==='active'&&other?.status!=='request'
+    ? main.querySelector('.ch-compose') : null;
+   if(recording&&!heldComposer)recording.cancel('Recording stopped because this conversation can’t accept voice messages now.');
+   clearVoiceView(Boolean(heldComposer),currentView.messages);main.replaceChildren();
+   const head=node('div','','ch-head'),left=node('div','','ch-head-left'),info=node('div','','ch-head-text');
    const titleWrap=node('div','','ch-name-wrap');
    titleWrap.append(node('h2',t.title));
    if(other)titleWrap.append(statusDot(other.active));
@@ -471,7 +476,6 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     },'ch-pill'));main.append(banner);
    }
    const log=node('div','','ch-log');log.setAttribute('role','log');log.setAttribute('aria-label','Messages');
-   const currentView=historyView??t;
    if(t.status==='active'&&currentView.hasOlder&&currentView.messages.length){
     log.append(iconBtn('','Load older messages','',async e=>{
      const button=e.currentTarget;button.disabled=true;
@@ -548,9 +552,10 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
    if(!currentView.messages.length)log.append(node('p','No messages yet. Say hello.','ch-empty'));
    main.append(log);
-   if(t.status==='active')main.append(composer(t,draft,other));
+   if(t.status==='active')main.append(heldComposer??composer(t,draft,other));
    log.scrollTop=!historyView&&stick?log.scrollHeight:oldScroll;
    if(selection){const input=main.querySelector('.ch-input');input?.focus({preventScroll:true});input?.setSelectionRange(...selection);}
+   else if(active?.isConnected&&(heldComposer?.contains(active)||active===activePlayback))active.focus({preventScroll:true});
   }
   async function jumpToHistoryRefresh(id,messageId,hide=false){
    if(current!==id||!display||!historyView)return;
@@ -584,12 +589,13 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    box.append(a);return box;
   }
   function voiceCard(m){
+   const existing=players.get(String(m.id));if(existing)return existing.box;
    const box=node('div','','ch-file');box.classList.add('ll-voice-host','ch-voice-card');
    const label=node('strong','Voice message'),duration=node('small',(m.seconds||0)+' s');
    box.append(label,duration);
    if(!m.file_ready){box.append(node('small','Removed after 30 days','ch-deleted'));return box;}
    const glow=createVoiceGlow();
-   let audio,url,events,unwatch,disposed=false;
+   let audio,url,events,unwatch,loading=false,disposed=false;
    function resetPlayer(){
     events?.abort();events=null;unwatch?.();unwatch=null;
     if(audio){
@@ -602,10 +608,10 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    function dispose(){
     disposed=true;resetPlayer();glow.dispose();
    }
-   players.add(dispose);
+   players.set(String(m.id),{box,file:m.file_id,dispose,carry:()=>loading||Boolean(audio&&activePlayback===audio)});
    const play=iconBtn('','Play','Play voice message',async()=>{
     if(play.disabled||disposed)return;
-    play.disabled=true;loadingVoices++;
+    play.disabled=true;loading=true;
     try{
      const {blob}=await download(m);
      if(disposed||!box.isConnected)return;
@@ -629,7 +635,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      try {unwatch=glow.watchAudio(player,{blob});} catch { /* Native playback controls and the static glow still work. */ }
      void player.play().catch(()=>{if(audio===player)idle();});
     }catch(e){if(!disposed&&box.isConnected)fail(e);}
-    finally{loadingVoices--;if(!audio)play.disabled=false;}
+    finally{loading=false;if(!audio)play.disabled=false;}
    },'ch-pill');
    box.append(play,glow.element);
    return box;
@@ -640,11 +646,16 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const pendingDirect=t.kind==='direct'&&other?.status==='request';
    const form=node('form','','ch-compose ll-voice-host');
    const glow=composerGlow=createVoiceGlow();
+   const meter=node('div','','ch-voice-meter');
+   meter.hidden=true;
+   const duration=node('span','0:00','ch-voice-time');duration.setAttribute('role','timer');
+   duration.setAttribute('aria-label','Recording duration');duration.setAttribute('aria-live','off');
+   meter.append(node('span','Recording','ch-voice-label'),duration,node('span','/ 2:00','ch-voice-limit'));
    const text=node('textarea','','ch-input');text.rows=2;text.maxLength=2000;text.value=draft;text.placeholder='Type your message…';text.setAttribute('aria-label','Message');
    const file=node('input');file.type='file';file.accept=FILE_TYPES;file.hidden=true;
    const attach=iconBtn('attach','',pendingDirect?'Files can be sent once they accept':'Attach file (up to 3 MB)',()=>file.click(),'ch-ibtn');
    if(pendingDirect)attach.disabled=true;
-   const mic=navigator.mediaDevices&&window.MediaRecorder?iconBtn('mic','',pendingDirect?'Voice notes can be sent once they accept':'Record voice message',()=>toggleRecord(mic,send,t,glow),'ch-ibtn'):null;
+   const mic=navigator.mediaDevices&&window.MediaRecorder?iconBtn('mic','',pendingDirect?'Voice notes can be sent once they accept':'Record voice message',()=>toggleRecord(mic,send,t,glow,{meter,duration}),'ch-ibtn'):null;
    if(mic&&pendingDirect)mic.disabled=true;
    const send=node('button','','ch-send');send.type='submit';send.disabled=sends.has(t.id);text.readOnly=sends.has(t.id);send.title='Send message';send.setAttribute('aria-label','Send message');send.append(svg('send'));
    const tools=node('div','','ch-compose-tools');tools.append(attach);if(mic)tools.append(mic);tools.append(send);
@@ -655,7 +666,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     preview.append(quoted,iconBtn('','Cancel','Cancel reply',()=>{if(recording)return;replies.delete(t.id);renderThread(t);main.querySelector('.ch-input')?.focus();},'ch-pill'));
     form.append(preview);
    }
-   const row=node('div','','ch-compose-row');row.append(text,tools,file);form.append(row,glow.element);
+   const row=node('div','','ch-compose-row');row.append(text,tools,file);form.append(meter,row,glow.element);
    text.addEventListener('input',()=>{if(text.value)drafts.set(t.id,text.value);else drafts.delete(t.id);});
    text.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
    const sent=async(clearDraft=true)=>{
@@ -671,16 +682,21 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     try{say('Sending file…');await request('/api/chat','POST',{action:'send',id:t.id,kind:'file',name:f.name,data:await toBase64(f),body:text.value.trim(),...(reply?{replyTo:reply.id}:{})});await sent();}catch(err){if(current===t.id)fail(err);}finally{sends.delete(t.id);const activeForm=current===t.id?main.querySelector('.ch-compose'):null;const input=activeForm?.querySelector('.ch-input'),button=activeForm?.querySelector('.ch-send');if(input)input.readOnly=false;if(button)button.disabled=false;}});
    return form;
   }
-  async function toggleRecord(micButton,send,t,glow){
+  async function toggleRecord(micButton,send,t,glow,{meter,duration}){
    if(recording){recording.stop();return;}
    if(sends.has(t.id)||pageEnded)return;
-   let stream,rec,timer,removed,started=0,stopping=false;
+   let stream,rec,timer,tick,removed,started=0,elapsed=0,stopping=false;
    const mediaEvents=new AbortController();
    const chunks=[];
    const label=(value)=>{micButton.title=value;micButton.setAttribute('aria-label',value);};
    const active=()=>!pageEnded&&current===t.id&&page.isConnected&&micButton.isConnected;
+   const updateDuration=()=>{
+    const total=Math.min(MAX_VOICE_SECONDS,Math.floor((performance.now()-started)/1000));
+    const value=Math.floor(total/60)+':'+String(total%60).padStart(2,'0');
+    if(duration.textContent!==value)duration.textContent=value;
+   };
    const release=()=>{
-    clearTimeout(timer);removed?.disconnect();mediaEvents.abort();stopTracks(stream);stream=null;
+    clearTimeout(timer);clearInterval(tick);meter.hidden=true;removed?.disconnect();mediaEvents.abort();stopTracks(stream);stream=null;
     if(recording!==capture)return;
     recording=null;
     micButton.disabled=false;micButton.replaceChildren(svg('mic'));micButton.classList.remove('is-rec');
@@ -697,47 +713,62 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    };
    const capture={cancel,stop(){
     if(!rec||stopping||rec.state!=='recording')return;
-    stopping=true;micButton.disabled=true;clearTimeout(timer);
+    stopping=true;elapsed=performance.now()-started;micButton.disabled=true;clearTimeout(timer);clearInterval(tick);meter.hidden=true;
     glow.reset();glow.setState('thinking');
     try{rec.stop();}catch{cancel('Couldn’t finish the voice recording. Try again.');return;}
     mediaEvents.abort();stopTracks(stream);stream=null;
    }};
    recording=capture;micButton.disabled=true;send.disabled=true;
+   say('Waiting for microphone access…');
    if(typeof MutationObserver==='function'){
     removed=new MutationObserver(()=>{if(!page.isConnected||!micButton.isConnected)cancel();});
     removed.observe(document.body,{childList:true,subtree:true});
    }
    try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
-   catch{
-    if(recording===capture)cancel('Microphone access was blocked. Allow it in your browser to send voice messages.');
+   catch(error){
+    if(recording===capture)cancel(error?.name==='NotAllowedError'||error?.name==='SecurityError'
+     ? 'Microphone access wasn’t granted. Allow it in your browser and try again.'
+     : error?.name==='NotFoundError' ? 'No microphone was found. Connect one and try again.'
+     : error?.name==='NotReadableError' ? 'The microphone is unavailable. Close other apps using it and try again.'
+     : 'Couldn’t open the microphone. Check that it’s connected and try again.');
     return;
    }
    if(recording!==capture||!active()){stopTracks(stream);stream=null;if(recording===capture)cancel();return;}
    const reply=t.repliesEnabled?replies.get(t.id):null;
    try{
-    rec=new MediaRecorder(stream);
+    rec=new MediaRecorder(stream,{audioBitsPerSecond:48_000});
     rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
     rec.onerror=()=>cancel('Couldn’t record this voice message. Check your microphone and try again.');
     for(const track of stream.getTracks())track.addEventListener('ended',()=>cancel('Your microphone disconnected. Record the voice message again.'),{signal:mediaEvents.signal});
     rec.onstop=async()=>{
      if(recording!==capture)return;
      const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});
-     const seconds=Math.max(1,Math.min(MAX_VOICE_SECONDS,Math.round((Date.now()-started)/1000)));
+     const seconds=Math.max(1,Math.min(MAX_VOICE_SECONDS,Math.round(elapsed/1000)));
      if(!stopping||!active()||!blob.size){
-      cancel(active()?'No audio was recorded.':undefined);return;
+      cancel(active()?'No audio was recorded. Check your microphone and try again.':undefined);return;
      }
+     if(elapsed<MIN_VOICE_MS){cancel('That recording was too short to send. Record for at least a second and try again.');return;}
+     if(blob.size>MAX_VOICE_BYTES){cancel('That recording exceeds 1.5 MB. Try a shorter voice message.');return;}
      // Stop uploads only once, but never clear another conversation’s text draft.
      sends.add(t.id);release();micButton.disabled=true;
+     let attemptedSend=false;
      try{
       say('Sending voice message…');
       const encoded=await toBase64(blob);
       if(pageEnded||!page.isConnected)return;
+      attemptedSend=true;
       await request('/api/chat','POST',{action:'send',id:t.id,kind:'voice',name:'voice-message',
        seconds,data:encoded,...(reply?{replyTo:reply.id}:{})});
       if(reply&&replies.get(t.id)?.id===reply.id)replies.delete(t.id);
-      if(current===t.id&&!pageEnded){say('');historyView=null;searchOpen=false;await paintThread(true);}
+      if(current===t.id&&!pageEnded){say('Voice message sent.');historyView=null;searchOpen=false;await paintThread(true);}
       if(!pageEnded)void refreshList();
-     }catch(err){if(current===t.id&&!pageEnded&&page.isConnected)fail(err);}
+     }catch(err){
+      if(current===t.id&&!pageEnded&&page.isConnected){
+       if(attemptedSend&&(err?.attemptedWrite||err?.name==='TimeoutError'||err instanceof TypeError||err?.status>=500))
+        say('Couldn’t confirm the voice message was sent. Check this chat before recording it again.',true);
+       else fail(err);
+      }
+     }
      finally{
       sends.delete(t.id);glow.reset();
       if(current===t.id&&!pageEnded){
@@ -749,12 +780,13 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
       }
      }
     };
-    rec.start(250);started=Date.now();
+    rec.start(250);started=performance.now();
    }catch{cancel('Couldn’t start recording. Try again or check your microphone permissions.');return;}
    micButton.disabled=false;micButton.replaceChildren(svg('stop'));micButton.classList.add('is-rec');
    label('Stop recording and send');
    try{glow.setStream(stream);}catch{/* Recording works without a visual analyser. */}
-   glow.setState('listening');timer=setTimeout(capture.stop,MAX_VOICE_SECONDS*1000);
+   glow.setState('listening');meter.hidden=false;updateDuration();
+   tick=setInterval(updateDuration,200);timer=setTimeout(capture.stop,MAX_VOICE_SECONDS*1000);
    say('Recording… click stop to send (max 2 min).');
   }
 
