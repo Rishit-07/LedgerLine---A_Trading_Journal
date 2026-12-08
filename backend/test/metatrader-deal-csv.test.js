@@ -125,8 +125,9 @@ test('MT5 CSV through HTTP persists and deduplicates positions, and flows into H
     trades:[{ticket:'777',symbol:'EURUSD',type:'buy',volume:1,open_price:101,close_price:102.5,
       open_time:Date.parse('2026-11-30T19:00Z')/1000,close_time:Date.parse('2026-11-30T23:10Z')/1000,
       sl:97,tp:110,commission:-6,profit:120,swap:-3,fee:-1.5}]},uid,{authorization:'Bearer '+link.out.token});
-  assert.equal(live.status,200);
-  assert.deepEqual([live.out.imported,live.out.duplicates],[0,1]);
+  // A broker account stays in one import mode, even when the incoming trade is a duplicate.
+  assert.equal(live.status,409,JSON.stringify(live));
+  assert.equal(live.out.reason,'report_imported');
   const conflicting=await call(mtPath,{...upload,text:csv.replaceAll(';777;',';779;')});
   assert.equal(conflicting.status,409);
   const day=await call('/api/calendar/day?date=2026-11-30');
