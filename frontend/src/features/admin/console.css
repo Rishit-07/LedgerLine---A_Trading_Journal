@@ -1,4 +1,4 @@
-/* Admin console shell: a fixed sidebar on wide screens, a scrolling tab row on phones. */
+/* Desktop rail and tablet toggle. Phones use the shared workspace bottom menu. */
 .ad-shell { min-height: calc(100vh / var(--ui-zoom, 1)); display: grid; grid-template-columns: 248px minmax(0, 1fr); background: var(--bg); color: var(--ink); }
 .ad-side { position: sticky; top: 0; align-self: start; height: calc(100vh / var(--ui-zoom, 1)); display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-6) var(--space-4); border-right: 1px solid var(--edge); background: var(--inset-bg); }
 .ad-brand { display: grid; gap: 2px; color: var(--ink); text-decoration: none; font: 400 28px/1 'Instrument Serif', Georgia, serif; }
@@ -143,3 +143,15 @@
 .ad-analytics-panel .ad-table td:first-child { overflow-wrap: anywhere; }
 .ad-analytics, .ad-analytics-results, .ad-analytics-panel { grid-template-columns: minmax(0, 1fr); }
 .ad-analytics-endpoints { min-width: 0; }
+
+.ad-shell .ad-bottom-nav { display: none; }
+@media (max-width: 760px) {
+  .ad-shell .ad-side { display: none; }
+  .ad-shell[data-admin-shell] { grid-template-rows: minmax(0, 1fr); }
+  .ad-shell .ad-bottom-nav { display: flex; }
+  .ad-shell .ad-bottom-nav .dash-menu-toggle { display: inline-flex; }
+  .ad-main { padding-block-end: calc(108px + env(safe-area-inset-bottom, 0px)); }
+}
+@media print {
+  .ad-shell .ad-bottom-nav, .ad-shell .nav-scrim { display: none; }
+}
