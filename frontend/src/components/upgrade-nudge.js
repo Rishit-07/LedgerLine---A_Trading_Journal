@@ -2,7 +2,7 @@ import './upgrade-nudge.css';
 
 // The notification shown when a plan limit stops something. It is not a pop-up wall: it slides in, does not take focus
 // or block the page, and can be dismissed. The words come from the server, which knows the real limit and when it resets.
-// Mentor accounts get a notice only, because there is no higher plan to offer.
+// Pro and Mentor accounts get a notice only: Mentor is a plan for people who run classes and cohorts, not a bigger Pro.
 const shown = new Map();
 const COOLDOWN_MS = 5 * 60_000;
 
@@ -13,8 +13,7 @@ export function limitHeadline(reason, plan) {
 }
 
 export function upgradeTarget(plan) {
-  if (plan === 'mentor') return null;
-  return plan === 'pro' ? { label: 'See Mentor', href: '/subscriptions?from=limit&plan=mentor' } : { label: 'See Pro', href: '/subscriptions?from=limit' };
+  return plan === 'free' ? { label: 'See Pro', href: '/subscriptions?from=limit' } : null;
 }
 
 export function showUpgradeNudge({ reason, plan = 'free', message }) {
@@ -31,7 +30,7 @@ export function showUpgradeNudge({ reason, plan = 'free', message }) {
 
   const chip = document.createElement('span');
   chip.className = 'un-chip';
-  chip.textContent = plan === 'pro' ? 'Mentor' : 'Pro';
+  chip.textContent = plan === 'mentor' ? 'Mentor' : 'Pro';
   const title = document.createElement('h2');
   title.id = 'un-title';
   title.textContent = limitHeadline(reason, plan);

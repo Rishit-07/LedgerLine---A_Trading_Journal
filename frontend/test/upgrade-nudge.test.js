@@ -9,13 +9,13 @@ const {limitHeadline, upgradeTarget, showUpgradeNudge} = await import('../src/co
   return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 });
 
-test('the headline says what ran out, and Mentor accounts are not offered a higher plan', () => {
+test('the headline says what ran out, and only free accounts are offered a plan', () => {
   assert.equal(limitHeadline('tokens', 'free'), 'Your AI tokens are used up');
   assert.equal(limitHeadline('plan', 'free'), 'This is part of Pro');
   assert.equal(limitHeadline('limit', 'free'), 'You have used your free allowance');
   assert.equal(limitHeadline('limit', 'pro'), 'You have reached your plan limit');
   assert.equal(upgradeTarget('free').label, 'See Pro');
-  assert.equal(upgradeTarget('pro').label, 'See Mentor');
+  assert.equal(upgradeTarget('pro'), null);
   assert.equal(upgradeTarget('mentor'), null);
 });
 

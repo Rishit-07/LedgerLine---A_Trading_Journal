@@ -18,7 +18,10 @@ export function authorize(access,kind){
  if(!can(access.plan,'aiReview') && kind!=='summary')throw Object.assign(error(403,'This review requires Pro.'),{reason:'plan',plan:access.plan});
 }
 export function checkQuota(access){
- if(can(access.plan,'aiReview')?access.used>=plans[access.plan].monthlyReviews:access.weekly_used)throw Object.assign(error(429,'Your AI review allowance has been used. Past reviews are still available.'),{reason:'limit',plan:access.plan});
+ const paid=can(access.plan,'aiReview');
+ if(paid?access.used>=plans[access.plan].monthlyReviews:access.weekly_used)throw Object.assign(error(429,paid
+  ?'You have used all '+plans[access.plan].monthlyReviews+' AI reviews for this month. The count resets on the 1st. Past reviews are still available.'
+  :'You have used your free AI summary for this week. It resets on Monday. Past reviews are still available.'),{reason:'limit',plan:access.plan});
 }
 export const insufficient=n=>n.trades<10 || (n.tradeDays??n.days)<3;
 
