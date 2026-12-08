@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createContext, runInContext } from 'node:vm';
+
+const chat = readFileSync(new URL('../src/features/chat/page.js', import.meta.url), 'utf8');
+const view = chat.slice(chat.indexOf('  function voiceCard('),chat.indexOf('  /* ---------- composer ---------- */'));
+const compose = chat.slice(chat.indexOf('  function composer('),chat.indexOf('  async function toggleRecord('));
+const capture = chat.slice(chat.indexOf('  async function toggleRecord('));
+
+test('Messages mounts the shared glow last and starts native playback with the existing blob',()=>{
+  assert.match(compose,/ch-compose ll-voice-host/);
+  assert.match(compose,/form\.append\(row,glow\.element\)/);
+  assert.match(view,/ch-voice-card/);
+  const watch = view.indexOf('glow.watchAudio(player,{blob})');
+  assert.ok(watch > view.indexOf('box.replaceChildren(label,duration,player,glow.element)'));
+  assert.ok(watch < view.indexOf('player.play()'));
+  assert.match(view,/unwatch\?\.\(\)/);
+  assert.match(view,/URL\.revokeObjectURL\(url\)/);
+});
+
+test('Messages measures the real mic and cancels without dispatching if the record did not stop normally',()=>{
+  assert.match(capture,/getUserMedia\(\{audio:true\}\)/);
+  assert.match(capture,/glow\.setStream\(stream\)/);
+  assert.match(capture,/glow\.setState\('listening'\)/);
+  assert.match(capture,/glow\.setState\('thinking'\)/);
+  assert.match(capture,/if\(!stopping\|\|!active\(\)\|\|!blob\.size\)/);
+  assert.match(capture,/if\(pageEnded\|\|!page\.isConnected\)return;[\s\S]*?kind:'voice'/);
+  assert.doesNotMatch(capture,/drafts\.delete/);
+  assert.match(chat,/addEventListener\('pagehide',suspendVoicePage/);
+  assert.match(chat,/signal\?\.addEventListener\('abort',endVoicePage/);
+});
+
+function fakeVoiceSession(extra={}){
+  const log=[], submitted=[];
+  const track=new EventTarget();track.stop=()=>log.push('track stopped');
+  const stream={getTracks:()=>[track]};
+  class Recorder {
+    constructor(){this.state='inactive';this.mimeType='audio/webm';}
+    start(){this.state='recording';log.push('recording');}
+    stop(){
+      this.state='inactive';
+      queueMicrotask(()=>{
+        this.ondataavailable?.({data:new Blob(['speech'])});
+        this.onstop?.();
+      });
+    }
+  }
+  const control={isConnected:true,disabled:false,replaceChildren(){},classList:{add(){},remove(){}},setAttribute(){}};
+  const signal={...control};
+  const glow={setState:value=>log.push(value),setStream:value=>log.push(value),reset:()=>log.push('reset')};
+  const context=createContext({
+    log, submitted, current:'chat-a',pageEnded:false,page:{isConnected:true},recording:null,
+    navigator:{mediaDevices:{getUserMedia:async()=>stream}},MediaRecorder:Recorder,AbortController,Blob,
+    setTimeout,clearTimeout,stopTracks:s=>s?.getTracks().forEach(t=>t.stop()),sends:new Set(),
+    replies:new Map([['chat-a',{id:'reply-a'}]]),MAX_VOICE_SECONDS:120,historyView:null,searchOpen:false,
+    say:x=>log.push(x),svg:()=>null,fail:e=>log.push(e.message),main:{querySelector:()=>null},
+    paintThread:async()=>{},refreshList:async()=>{},toBase64:async()=> 'dm9pY2U=',
+    request:async(path,method,body)=>submitted.push({path,method,body}),...extra,
+  });
+  runInContext(capture.slice(0,capture.indexOf('\n  paintList();')), context);
+  return {context,control,signal,glow,log,submitted,track,stream, t:{id:'chat-a',repliesEnabled:true}};
+}
+
+test('normal Stop sends once to the original conversation and releases the mic before upload', async()=>{
+  const x=fakeVoiceSession();
+  await x.context.toggleRecord(x.control,x.signal,x.t,x.glow);
+  assert.equal(x.context.recording!==null,true);
+  assert.ok(x.log.includes(x.stream));
+  x.context.recording.stop();
+  x.context.recording.stop();
+  await new Promise(setImmediate);
+  assert.equal(x.submitted.length,1);
+  assert.equal(x.submitted[0].body.id,'chat-a');
+  assert.equal(x.submitted[0].body.replyTo,'reply-a');
+  assert.ok(x.log.indexOf('track stopped')<x.log.indexOf('Sending voice message…'));
+  assert.equal(x.context.recording,null);
+});
+
+test('disconnect stops capture without sending and late permissions are discarded after navigation',async()=>{
+  let resolvePermission;
+  const x=fakeVoiceSession({navigator:{mediaDevices:{getUserMedia:()=>new Promise(resolve=>{resolvePermission=resolve;})}}});
+  const waiting=x.context.toggleRecord(x.control,x.signal,x.t,x.glow);
+  x.context.recording.cancel();
+  x.context.page.isConnected=false;
+  resolvePermission(x.stream);
+  await waiting;
+  assert.ok(x.log.includes('track stopped'));
+  assert.equal(x.submitted.length,0);
+  const y=fakeVoiceSession();
+  await y.context.toggleRecord(y.control,y.signal,y.t,y.glow);
+  y.track.dispatchEvent(new Event('ended'));
+  await new Promise(setImmediate);
+  assert.ok(y.log.includes('track stopped'));
+  assert.equal(y.context.recording,null);
+  assert.equal(y.submitted.length,0);
+});

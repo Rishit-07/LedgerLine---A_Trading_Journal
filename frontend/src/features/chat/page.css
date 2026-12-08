@@ -155,3 +155,5 @@
 .ch-file .ch-head-acts{justify-content:flex-start}
 .ch-input{resize:none}
 @media(max-width:390px){.ch-head-left{gap:.25rem}.ch-head-acts{gap:.08rem}.ch-head{gap:.2rem}}
+.ch-compose.ll-voice-host{--ll-voice-radius:11px}
+.ch-voice-card.ll-voice-host{--ll-voice-height:36px;--ll-voice-radius:8px}

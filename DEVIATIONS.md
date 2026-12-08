@@ -35,6 +35,9 @@ Things built differently from the design boards, or not built. Each needs your d
 - Still open: the onboarding broker step and the `broker_links` table still store the old broker names (no code reads them to sync anything).
 - AI trade review (on a trade's chart) and AI habit insight (Mistake lab) are new at your request. Limits and token tiers are my choice, set in `billing-config.js`.
 
+## Voice feedback
+- The approved prismatic texture is scoped to active voice controls in Coach and Messages. Reduced-motion users get a static indicator; the rest of both screens stays on theme. Audio levels are measured in the browser without changing how messages are sent. Coach dictation uses the browser’s speech service, and Coach replies are read aloud only with a local voice.
+
 ## Loading screen, 404 page and hosting
 - The Loading board's "Broker trades" row is shown as "MetaTrader trades" and only appears once the account has imported trades. "Mentor notes" only appears when the account has any. Rows use real counts from `/api/opening`; none are invented.
 - GSAP is loaded from the npm package (dynamic import) instead of cdnjs, so the CSP needs no extra host. It still loads only on these two screens and not at all with reduced motion.

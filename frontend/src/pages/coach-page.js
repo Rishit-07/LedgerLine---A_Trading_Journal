@@ -1,5 +1,7 @@
 import { mountDeclared } from '../features/ledger-bot/index.js';
 import { node, formatDate, formatResetCountdown } from './workspace-ui.js';
+import { createVoiceGlow } from '../components/voice-glow.js';
+import { appendDictation, createCoachVoice } from './coach-voice.js';
 import './coach-page.css';
 
 export const coach = {
@@ -28,19 +30,22 @@ export const coach = {
       <form class="ws-form" data-coach-form>
         <label class="ws-visually-hidden" for="coach-question">Message Ledger</label>
         <div class="coach-attachments" data-coach-attachments hidden></div>
-        <div class="coach-composer">
+        <div class="coach-composer ll-voice-host">
           <input type="file" data-coach-files accept="image/png,image/jpeg,image/webp,.csv,.txt,.md,.json,.html,.htm" multiple hidden>
           <button type="button" class="btn btn-ghost coach-attach-btn" data-coach-attach aria-label="Attach files or images" title="Attach files or images"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
           <textarea id="coach-question" name="question" rows="2" maxlength="600" placeholder="Message Ledger or drop a chart / file…"></textarea>
+          <button type="button" class="btn btn-ghost coach-mic-btn" data-coach-mic data-no-icon aria-label="Dictate a message" aria-describedby="coach-dictation-note" aria-pressed="false" title="Dictate a message" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg></button>
           <button type="submit" class="btn btn-primary" aria-label="Send message" title="Send message">↑</button>
         </div>
         <div class="coach-composer-meta"><small>Enter to send · Shift+Enter for a new line <span data-coach-usage-summary></span></small><div class="coach-usage" data-coach-usage><button type="button" class="btn btn-ghost coach-usage-trigger" aria-expanded="false" aria-controls="coach-usage-card">Usage</button><div id="coach-usage-card" class="n-out coach-usage-card" role="dialog" aria-label="AI usage limits" hidden></div></div></div>
+        <small id="coach-dictation-note" class="coach-voice-note" data-coach-dictation-note hidden>Your browser’s speech service may process your audio. LedgerLine does not record it and only receives dictated text when you send the draft.</small>
+        <small class="coach-voice-status" data-coach-voice-status role="status"></small>
         <small data-coach-consent></small>
       </form>
       <p data-coach-status role="status"></p>
     </section>
   </div>`,
-  async bind(page, { data, save, request }) {
+  async bind(page, { data, save, request, signal }) {
     mountDeclared(page);
     const get = (selector) => page.querySelector(selector);
     const form = get('[data-coach-form]');
@@ -57,12 +62,60 @@ export const coach = {
     const chats = new Map(data.chats.map((chat) => [chat.id, chat]));
     const messages = new Map();
     const drafts = new Map();
+    const dictatedDrafts = new Set();
     let activeId;
     let pending;
     let loadVersion = 0;
     let managing = false;
     const options = get('[data-options]');
     const editor = get('[data-edit]');
+    const mic = get('[data-coach-mic]');
+    const voiceStatus = get('[data-coach-voice-status]');
+    const glow = createVoiceGlow();
+    composerBox.append(glow.element);
+    let dictationState = 'idle';
+    const readLabels = new WeakMap();
+    let playingTurn = null;
+
+    function updatePlaybackButtons(activeTurn = playingTurn) {
+      const ready = voice.canPlay();
+      for (const button of conversation.querySelectorAll('[data-coach-read-aloud]')) {
+        const isPlaying = activeTurn !== null && readLabels.get(button) === activeTurn;
+        const label = isPlaying ? 'Stop reading' : 'Read aloud';
+        button.hidden = !ready && !isPlaying;
+        button.setAttribute('aria-pressed', String(isPlaying));
+        if (button.textContent !== label) button.textContent = label;
+      }
+    }
+    const voice = createCoachVoice({
+      glow, signal,
+      onText(transcript) {
+        const result = appendDictation(input.value, transcript, input.maxLength);
+        if (result === input.value) return false;
+        input.value = result;
+        dictatedDrafts.add(activeId);
+        updateSend();
+        return true;
+      },
+      onStatus(message) { voiceStatus.textContent = message; },
+      onDictation(state) {
+        dictationState = state;
+        const active = state === 'starting' || state === 'listening';
+        const label = active ? 'Stop dictation' : state === 'stopping' ? 'Finishing dictation' : 'Dictate a message';
+        mic.setAttribute('aria-pressed', String(active));
+        mic.setAttribute('aria-label', label);
+        mic.title = label;
+        updateSend();
+      },
+      onPlayback(turn) { playingTurn = turn; updatePlaybackButtons(); },
+      onVoices() { updatePlaybackButtons(); },
+    });
+    mic.hidden = !voice.canDictate;
+    get('[data-coach-dictation-note]').hidden = !voice.canDictate;
+    mic.addEventListener('click', () => {
+      if (voice.isDictating()) voice.stopDictation();
+      else if (!mic.disabled) voice.startDictation();
+    });
 
     get('[data-chat-connection]').textContent = data.available
       ? 'Ledger helps you review your process.'
@@ -245,6 +298,17 @@ export const coach = {
           link.href = '/history?tradeId=' + encodeURIComponent(source.tradeId);
           reply.append(link);
         }
+        if (!turn.isError && turn.answer) {
+          const read = node('button', 'Read aloud', 'btn btn-ghost coach-read-aloud');
+          read.type = 'button';
+          read.dataset.coachReadAloud = '';
+          read.dataset.noIcon = '';
+          read.setAttribute('aria-pressed', 'false');
+          read.hidden = !voice.canPlay();
+          readLabels.set(read, turn);
+          read.addEventListener('click', () => voice.play(turn.answer, turn));
+          reply.append(read);
+        }
         conversation.append(node('p', turn.question, 'coach-question'), reply);
       }
       if (pending?.id === activeId) {
@@ -271,6 +335,7 @@ export const coach = {
       if (messages.has(activeId) && !conversation.childElementCount) {
         conversation.append(node('p', 'Send a message to start this chat.', 'ws-empty'));
       }
+      updatePlaybackButtons();
       conversation.scrollTop = conversation.scrollHeight;
     }
 
@@ -307,7 +372,9 @@ export const coach = {
     }
 
     function updateSend() {
-      send.disabled = !data.available || Boolean(pending) || managing || !messages.has(activeId) || (!input.value.trim() && !attachments.length);
+      const busy = !data.available || Boolean(pending) || managing || !messages.has(activeId);
+      send.disabled = busy || voice.isDictating() || (!input.value.trim() && !attachments.length);
+      mic.disabled = dictationState === 'stopping' || (!voice.isDictating() && (busy || input.value.length >= input.maxLength));
     }
 
     function renderAttachments() {
@@ -380,6 +447,7 @@ export const coach = {
     });
 
     async function open(id, focus = false) {
+      voice.stopAll();
       if (activeId) drafts.set(activeId, input.value);
       const version = ++loadVersion;
       activeId = id;
@@ -444,6 +512,7 @@ export const coach = {
           messages.delete(id);
           if (activeId === id) newChat();
           drafts.delete(id);
+          dictatedDrafts.delete(id);
         } else chats.set(id, changed);
         if (activeId === id) editor.hidden = true;
       } catch (error) {
@@ -462,7 +531,13 @@ export const coach = {
     editor.onsubmit = event => { event.preventDefault(); void changeChat(editor.dataset.action); };
 
     get('[data-new-chat]').addEventListener('click', newChat);
-    input.addEventListener('input', updateSend);
+    input.addEventListener('beforeinput', () => {
+      if (input.selectionStart === 0 && input.selectionEnd === input.value.length) dictatedDrafts.delete(activeId);
+    });
+    input.addEventListener('input', () => {
+      if (!input.value.trim()) dictatedDrafts.delete(activeId);
+      updateSend();
+    });
     input.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
@@ -476,6 +551,9 @@ export const coach = {
       const outgoingAttachments = attachments.slice();
       if (!typed && !outgoingAttachments.length) return;
       const question = typed || 'Analyze the attached file(s).';
+      const finishThinking = typed && dictatedDrafts.has(id) ? voice.beginThinking() : null;
+      if (!finishThinking) voice.stopPlayback();
+      dictatedDrafts.delete(id);
       const displayQuestion = typed + (outgoingAttachments.length ? `\n[Attached: ${outgoingAttachments.map((a) => a.name).join(', ')}]` : '');
       const newChat = !chats.has(id);
       pending = { id, question: displayQuestion, hasAttachments: outgoingAttachments.length > 0 };
@@ -507,6 +585,7 @@ export const coach = {
           status.textContent = fallbackText;
         }
       } finally {
+        finishThinking?.();
         pending = undefined;
         paintHistory();
         paintTurns(newReply);

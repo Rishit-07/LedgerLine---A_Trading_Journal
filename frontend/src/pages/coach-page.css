@@ -94,6 +94,7 @@
   box-shadow: 0 2px 8px #00000008;
 }
 .coach-layout .coach-composer {
+  --ll-voice-radius: 21px;
   border-radius: 22px;
   padding: 8px;
   background: var(--surface);
@@ -140,4 +141,17 @@
 @media (max-width: 760px) {
   .coach-layout { grid-template-columns: minmax(0, 1fr); }
   .coach-sidebar nav { max-height: 150px; }
+}
+
+/* The special-effects layer is decorative; leave existing composer geometry and hit targets intact. */
+.coach-mic-btn svg { flex: none; }
+.coach-mic-btn[aria-pressed="true"] { color: var(--acc); background: var(--glow); }
+.coach-layout .coach-composer button[data-coach-mic] { flex: none; }
+.coach-voice-note, .coach-voice-status { line-height: 1.4; }
+.coach-voice-status:empty { position: absolute; margin: 0; block-size: 0; }
+.coach-voice-status { overflow-wrap: anywhere; }
+.coach-read-aloud.btn { justify-self: start; width: fit-content; min-height: 38px; font-size: .8125rem; }
+@media (max-width: 400px) {
+  .coach-layout .coach-composer { gap: 4px; }
+  .coach-layout .coach-composer textarea { padding-inline: 5px; }
 }
