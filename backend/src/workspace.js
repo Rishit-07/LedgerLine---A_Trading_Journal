@@ -106,7 +106,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
     const resetText = feature === 'coach' ? 'It resets every 3 days.' : 'It resets on the 1st.';
     if (u.used >= u.limit) throw Object.assign(new Error(u.plan === 'free'
       ? `You have used your ${u.limit} free ${FEATURE_NAMES[feature]} uses (${period}). Pro raises it to ${limitFor('pro',feature)}.`
-      : `You have reached your ${FEATURE_NAMES[feature]} limit (${period}). ${resetText}`), { status: 403, reason: 'limit', feature: u.feature });
+      : `You have reached your ${FEATURE_NAMES[feature]} limit (${period}). ${resetText}`), { status: 403, reason: 'limit', feature: u.feature, plan: u.plan });
     return u;
   }
   const coaching = new Set();
@@ -119,7 +119,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
   /** One gate for every AI call: stops when the wallet is empty and says why (day, hour cooldown or month). */
   async function aiGate(uid) {
     const t = await tokenState(dbq, uid, await planOf(uid));
-    if (!t.remaining) throw Object.assign(fail(429, emptyMessage(t)), { reason: 'tokens' });
+    if (!t.remaining) throw Object.assign(fail(429, emptyMessage(t)), { reason: 'tokens', plan: await planOf(uid) });
   }
   /** After a successful AI answer: take the tokens from the daily wallet (Free) and write the ledger row (everyone). */
   async function chargeTokens(uid, tokens) {
@@ -528,7 +528,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
           ...await pageLoaders[page](claims.uid, params) });
       } catch (error) {
         if (error.code==='P4201') return send(response,429,{error:'Your AI tokens refill at midnight IST.'});
-        if (error.status) return send(response,error.status,{error:error.message,...(error.reason?{reason:error.reason}:{})});
+        if (error.status) return send(response,error.status,{error:error.message,...(error.reason?{reason:error.reason}:{}),...(error.plan?{plan:error.plan}:{}),...(error.feature?{feature:error.feature}:{})});
         console.error('Workspace request failed (' + (error.code ?? 'unknown') + ').');
         return send(response,503,{error:'This workspace is temporarily unavailable.'});
       }

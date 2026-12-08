@@ -15,10 +15,10 @@ const accessSQL=`SELECT coalesce((SELECT enabled FROM report_preferences WHERE u
  EXISTS(SELECT 1 FROM ai_review_usage WHERE user_id=$1 AND free AND created_at>=date_trunc('week',now() AT TIME ZONE p.timezone) AT TIME ZONE p.timezone) weekly_used FROM user_profile p WHERE user_id=$1`;
 export function authorize(access,kind){
  if(!access.enabled)throw error(403,'AI features are off. Enable AI reviews in Settings.');
- if(!can(access.plan,'aiReview') && kind!=='summary')throw error(403,'This review requires Pro.');
+ if(!can(access.plan,'aiReview') && kind!=='summary')throw Object.assign(error(403,'This review requires Pro.'),{reason:'plan',plan:access.plan});
 }
 export function checkQuota(access){
- if(can(access.plan,'aiReview')?access.used>=plans[access.plan].monthlyReviews:access.weekly_used)throw error(429,'Your AI review allowance has been used. Past reviews are still available.');
+ if(can(access.plan,'aiReview')?access.used>=plans[access.plan].monthlyReviews:access.weekly_used)throw Object.assign(error(429,'Your AI review allowance has been used. Past reviews are still available.'),{reason:'limit',plan:access.plan});
 }
 export const insufficient=n=>n.trades<10 || (n.tradeDays??n.days)<3;
 
@@ -195,7 +195,7 @@ export function reportApi(pool,authenticate,{provider=configuredCoach(process.en
     }
     await client.query('COMMIT');send(res,200,result);
    }catch(e){if(e.notYet){if(client){await client.query('ROLLBACK').catch(()=>{});client.release();client=null;}return send(res,200,{unavailable:true,message:e.message});}
-     if(client)await client.query('ROLLBACK').catch(()=>{});send(res,e.status??503,{error:e.status?e.message:'Reports are temporarily unavailable.'});}
+     if(client)await client.query('ROLLBACK').catch(()=>{});send(res,e.status??503,{error:e.status?e.message:'Reports are temporarily unavailable.',...(e.status&&e.reason?{reason:e.reason,plan:e.plan}:{})});}
    finally{client?.release();}
  };
 }

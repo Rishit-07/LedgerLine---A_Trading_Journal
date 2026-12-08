@@ -1,5 +1,6 @@
 import { authEmail, hasExistingAccount, passwordProblem } from './auth-input.js';
 import { offlineError } from './connectivity.js';
+import { showUpgradeNudge } from './components/upgrade-nudge.js';
 import { workspaceMorphPath } from './pages/workspace-soft-path.js';
 import { tourReplayDestination, tourRequestFor } from './tour-replay.js';
 import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
@@ -357,7 +358,12 @@ export async function authenticatedRequest(user, path, method, body) {
     if (navigator.onLine === false) throw offlineError({ attemptedWrite: method !== 'GET' });
     return {};
   });
-  if (!response.ok) throw Object.assign(new Error(data.error ?? 'Account unavailable'), { status: response.status, reason: data.reason });
+  if (!response.ok) {
+    const error = Object.assign(new Error(data.error ?? 'Account unavailable'), { status: response.status, reason: data.reason, plan: data.plan, feature: data.feature });
+    // A plan limit is the one error that deserves a notification of its own, in every screen that uses AI.
+    if (['limit', 'tokens', 'plan'].includes(data.reason)) showUpgradeNudge({ reason: data.reason, plan: data.plan ?? 'free', message: error.message });
+    throw error;
+  }
   return data;
 }
 
