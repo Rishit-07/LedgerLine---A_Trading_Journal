@@ -57,8 +57,8 @@
   .dashboard-page .dash-sidebar .dash-navigation a:is(:hover, :focus-visible) { transform: translateX(6px); color: var(--ink); }
   .dashboard-page .dash-sidebar .dash-navigation:has(a:is(:hover, :focus-visible)) a:not(:is(:hover, :focus-visible)) { opacity: .28; }
   .dashboard-page[data-menu-open] .dash-navigation a { animation: nav-rise .55s cubic-bezier(.22,.8,.2,1) backwards; animation-delay: calc(var(--i, 0) * 28ms + .12s); }
-  .dashboard-page .dash-content { padding-left: clamp(20px, 3vw, 44px); }
-  .dashboard-page.workspace-page > .dash-content { padding-inline: clamp(20px, 3vw, 44px); }
+  .dashboard-page .dash-pane { --dash-left: clamp(20px, 3vw, 44px); }
+  .dashboard-page.workspace-page .dash-pane { --dash-right: clamp(20px, 3vw, 44px); }
 }
 
 /* Phone: the bottom pill that opens into a card */
@@ -94,7 +94,7 @@
   .dashboard-page .dash-sidebar .dash-nav-collapsible a { padding: 8px 14px; border-radius: 999px; font: 600 14px/1 var(--font-sans, sans-serif); letter-spacing: 0; color: var(--sub); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
   .dashboard-page .dash-sidebar .dash-navigation a[aria-current] { color: var(--acc); }
   .dashboard-page .dash-sidebar .dash-navigation:has(a:is(:hover, :focus-visible)) a:not(:is(:hover, :focus-visible)) { opacity: .35; }
-  .dashboard-page .dash-content { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
+  .dashboard-page .dash-pane { --dash-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
 }
 
 @keyframes nav-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }

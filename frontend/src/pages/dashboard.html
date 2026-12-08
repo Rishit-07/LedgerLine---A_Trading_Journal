@@ -37,11 +37,12 @@
     </nav>
     <div class="n-out dash-side-limit"><p>Daily loss limit</p><progress data-loss-meter max="1" value="0" aria-label="Daily loss budget used"></progress><strong data-loss-budget>—</strong></div>
   </aside>
-  <main class="dash-content">
+  <div class="dash-pane">
     <header class="dash-toolbar">
       <button class="btn btn-secondary dash-jump" type="button" data-dash-jump><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search or jump to…</span><kbd class="n-out">Ctrl K</kbd></button>
       <div class="dash-actions"><div data-account-slot></div></div>
     </header>
+  <main class="dash-content" tabindex="0" aria-label="Page content">
     <p class="dash-status" role="status" data-dash-status></p>
     <div data-dashboard-tour></div>
     <section class="dash-hero" id="overview" aria-labelledby="dash-greeting">
@@ -134,6 +135,7 @@
     </div>
     <div data-w-hold hidden></div>
   </main>
+  </div>
   <dialog class="n-out dash-dialog" data-plan-dialog aria-labelledby="dash-plan-title">
     <div class="dash-dialog-header">
       <h2 id="dash-plan-title">Pre-market plan</h2>

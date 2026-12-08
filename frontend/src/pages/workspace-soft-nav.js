@@ -13,6 +13,8 @@ export async function startWorkspaceSoftNavigation(landing, options) {
   const tag = 'ledgerlineWorkspaceEntry';
   const session = String(performance.timeOrigin);
   const scrolls = new Map();
+  const scrollport = page => page.querySelector('.dash-pane > .dash-content') ?? window;
+  const scrollTo = (page, top) => scrollport(page).scrollTo({ top, behavior: 'instant' });
   let count = 0, revision = 0, effect, fallback, controller = new AbortController();
   let displayedPath = options.path;
   let entry = session + ':' + count;
@@ -35,7 +37,7 @@ export async function startWorkspaceSoftNavigation(landing, options) {
     const serial = ++revision;
     effect?.skipTransition();
     fallback?.cancel();
-    scrolls.set(entry, scrollY);
+    scrolls.set(entry, scrollport(page).scrollTop ?? window.scrollY);
     let prepare;
     try {
       prepare = await prepareWorkspaceRoute(path, options.request);
@@ -70,14 +72,14 @@ export async function startWorkspaceSoftNavigation(landing, options) {
       }
       page = fresh.page;
       options.onRoute?.(path, controller.signal);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      scrollTo(page, 0);
       if (restoredEntry === null) {
         const heading = page.querySelector('h1');
         if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
       }
       void fresh.ready.then(() => {
         if (nextController.signal.aborted || restoredEntry === null) return;
-        window.scrollTo({ top: scrolls.get(restoredEntry) ?? 0, behavior: 'instant' });
+        scrollTo(page, scrolls.get(restoredEntry) ?? 0);
       });
       // Snapshot the bound screen rather than its skeleton when data is already available.
       return Promise.race([fresh.ready, new Promise(resolve => setTimeout(resolve, 110))]);

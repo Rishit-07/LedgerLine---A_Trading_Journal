@@ -30,8 +30,8 @@
   html[data-nav-dock] .dashboard-page .dash-sidebar .dash-navigation a[aria-current] { color: var(--acc); font-style: normal; }
   html[data-nav-dock] .dashboard-page .dash-sidebar .dash-nav-collapsible { display: grid; grid-template-columns: 1fr; column-gap: 0; }
   html[data-nav-dock] .dashboard-page .dash-sidebar .dash-nav-collapsible a { font-size: 14px; line-height: 1.2; padding-block: 6px; }
-  html[data-nav-dock] .dashboard-page .dash-content { padding-left: clamp(20px, 2.4vw, 40px); }
-  html[data-nav-dock] .dashboard-page.workspace-page > .dash-content { padding-inline: clamp(20px, 2.4vw, 40px); }
+  html[data-nav-dock] .dashboard-page .dash-pane { --dash-left: clamp(20px, 2.4vw, 40px); }
+  html[data-nav-dock] .dashboard-page.workspace-page .dash-pane { --dash-right: clamp(20px, 2.4vw, 40px); }
 
   /* The gliding highlight */
   html[data-nav-dock] .nav-ind {

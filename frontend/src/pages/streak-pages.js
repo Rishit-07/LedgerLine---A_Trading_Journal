@@ -144,8 +144,9 @@ export function beginStreakPage(landing, { path, request, uid, name, email, plan
   const page = mountPage(landing, `
     <div class="n-root dashboard-page streak-page workspace-page" data-workspace-mode="${mode}">
       ${sidebar.outerHTML}
-      <main class="dash-content">
+      <div class="dash-pane">
         ${toolbar.outerHTML}
+      <main class="dash-content" tabindex="0" aria-label="Page content">
         <header class="streak-heading streak-page-header">
           <div><h1>${captions[mode]}</h1>${mode === 'journal' ? '' : '<p class="account-deck">' + ({profile:'How you trade and what others can see. Results show as percent and R, never currency.',settings:'Account, brokers, rules and privacy.',badges:'Earned for the way you trade, never for how much you made.'})[mode] + '</p>'}</div>
         </header>
@@ -153,6 +154,7 @@ export function beginStreakPage(landing, { path, request, uid, name, email, plan
         <p class="streak-message" role="status" data-streak-page-status>Loading…</p>
         ${mode === 'journal' ? journal : mode === 'settings' ? settingsMarkup(settings) : mode === 'badges' ? badgesMarkup : profileMarkup}
       </main>
+      </div>
       ${tradeDialogs}${badgeMarkup}${shell.content.querySelector('[data-search-dialog]').outerHTML}
     </div>`, { animate: !morph });
   bindWorkspaceSearch(page, signal);

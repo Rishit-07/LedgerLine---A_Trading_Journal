@@ -192,7 +192,7 @@ export function bindWorkspaceMenu(page, signal) {
     if (phone.matches && link.href === location.href) {
       event.preventDefault();
       changeMenu(false, true);
-      window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      page.querySelector('.dash-content')?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       return;
     }
     changeMenu(false);
@@ -252,12 +252,14 @@ export function mountWorkspace(landing, { mode, title, description, content, act
   document.title = title + ' — Ledgerline';
   const page = mountPage(landing, `<div class="n-root dashboard-page workspace-page" data-workspace-mode="${mode}">
     ${sidebar.outerHTML}
-    <main class="dash-content workspace-content">
+    <div class="dash-pane dash-pane-workspace">
       ${toolbar.outerHTML}
+    <main class="dash-content workspace-content" tabindex="0" aria-label="Page content">
       <header class="workspace-heading"><div><h1>${title}</h1><p>${description}</p></div>${action}</header>
       <p class="dash-status" data-workspace-status role="status"></p>
       ${content}
-    </main>${searchDialog.outerHTML}
+    </main>
+    </div>${searchDialog.outerHTML}
   </div>`, { animate: !morph });
   bindWorkspaceAccount(page, { name, email, plan, photoUrl, signOut, status: page.querySelector('[data-workspace-status]'), signal });
   bindWorkspaceMenu(page, signal);

@@ -37,7 +37,8 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
   page.classList.toggle('learn-page',['coach','mistake','reports','sizing','forecast'].includes(mode));
   bindSocialPin(page,request,signal);
   const status=page.querySelector('[data-workspace-status]');
-  const content=[...page.querySelector('.workspace-content').children].slice(3);
+  const content=[];
+  for(let sibling=status.nextElementSibling;sibling;sibling=sibling.nextElementSibling)content.push(sibling);
   const pendingActions=[...page.querySelectorAll('.workspace-heading button:not([inert])')];
   content.forEach((element)=>{element.hidden=true;});
   pendingActions.forEach((element)=>{element.inert=true;});
