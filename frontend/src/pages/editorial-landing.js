@@ -12,6 +12,7 @@ import './editorial-chapter-content.css';
 import './editorial-reading.css';
 import './notebook-hero-classic.css';
 import { bentoHeroMarkup } from './bento-hero.js';
+import { mountHeroFlow } from './hero-flow.js';
 import { mountLandingSampleTrade } from './landing-sample-trade.js';
 import { chapterHandoff } from './editorial-flow.js';
 import { workflowArcProgress, workflowCardPose, workflowScrollProgress } from './editorial-arc.js';
@@ -424,6 +425,7 @@ export function mountNotebookHero(landing, { classicChapters = false, bento = fa
   else if (mountLandingSampleTrade(landing)) sample.firstChild.nodeValue = 'See a sample trade ';
   original.replaceWith(hero);
   revealHeroWhenReady(hero);
+  mountHeroFlow(hero);
   if (!classicChapters) landing.classList.add('ll-notebook-home');
   if (bento) return;
 
