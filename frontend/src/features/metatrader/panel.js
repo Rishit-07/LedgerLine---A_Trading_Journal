@@ -1,7 +1,7 @@
 import { copyText } from '../../components/button-feedback.js';
 import './panel.css';
 import { createFileUpload } from '../../components/file-upload.js';
-import { createTradeProgress } from './progress.js';
+import { createImportMotion } from './import-motion.js';
 import { createMt5Wizard } from './mt5-wizard.js';
 import { createReportOnlyView } from './report-only.js';
 import { readMetaTraderReport } from './report-file.js';
@@ -17,7 +17,7 @@ export const metatraderMarkup='<p>Sync closed trades automatically or import a s
 export function bindMetaTrader(root,request){
   const host=root.querySelector('[data-mt]');
   let state=null,secret='', mutation=0, saving=0, reportBusy=false;
-  const reportMotion=createTradeProgress({announce:false}), liveMotion=createTradeProgress();
+  const reportMotion=createImportMotion({screen:true}), liveMotion=createImportMotion(), legacyMotion=createImportMotion();
   const accountsUI=createAccountsCard(request,(next,change)=>{
     if(!host.isConnected)return;
     if(change||Array.isArray(next?.accounts)){
@@ -28,7 +28,7 @@ export function bindMetaTrader(root,request){
     }
   });
   const seenLive=new Set();
-  let liveStatusMount, reportUI, liveStatusSignature='', liveUpdate=0, liveRolling=false, terminalNotice='';
+  let liveStatusMount, reportUI, liveStatusSignature='', terminalNotice='', pendingLegacy;
   const apiUrl=location.origin+'/api/metatrader/ingest';
   const wizard=createMt5Wizard({
     async requestCode() {
@@ -103,6 +103,7 @@ export function bindMetaTrader(root,request){
       maxSize:MAX_REPORT_BYTES,maxFiles:MAX_REPORT_FILES,multiple:true,
       onFilesChange(files){
         selected=files;preview.clear();
+        if(!reportBusy)reportMotion.reset();
         checkSelectedReports();
       },
     });
@@ -118,7 +119,7 @@ export function bindMetaTrader(root,request){
       go.classList.add('is-loading');go.disabled=true;view.disabled=true;uploader.root.inert=true;
       note(out,'');details.replaceChildren();
       mutation++;saving++;reportBusy=true;
-      reportMotion.reset();
+      const motion=reportMotion.begin({rows:review.sampleRows(),trigger:go});
       try{
         const results=await importMetaTraderReports(files,null,async (body,file)=>{
           const result=await request('/api/metatrader','POST',review.payload(body,file));
@@ -128,7 +129,7 @@ export function bindMetaTrader(root,request){
         },(current,total)=>{
           const message='Importing report '+current+' of '+total+'…';
           note(out,message);
-          reportMotion.setStatus(message,'busy');
+          motion.update(current-1,total,message);
         });
         const totals={imported:0,duplicates:0,skippedCount:0,limited:0,failed:0,enriched:0};
         const recent=[],list=el('ul',undefined,'mt-import-results');
@@ -167,16 +168,15 @@ export function bindMetaTrader(root,request){
         }
         if(totals.limited)details.append(upgrade('Your free limit is reached. Pro removes it.'));
         uploader.removeFiles(completed);
-        const finalPhase=totals.imported||totals.enriched?'done':'idle';
-        // The result and controls are usable immediately, even if motion stalls. The orb keeps moving while the
-        // trades arrive one by one, then settles on the result.
-        if(recent.length&&host.isConnected){
-          reportMotion.setStatus('Adding your trades…','busy');
-          void reportMotion.addRows(recent).catch(()=>{}).finally(()=>{if(host.isConnected)reportMotion.setStatus(summary.status,finalPhase);});
-        }else if(host.isConnected)reportMotion.setStatus(summary.status,finalPhase);
+        motion.update(results.length,files.length,'Reports checked');
+        if(recent.length)motion.setRows(recent);
+        if(totals.imported)motion.success({ title: totals.failed||totals.limited||totals.skippedCount ? 'Trades saved. Review results' : 'Trades imported',
+          count:totals.imported, detail:totals.failed||totals.limited||totals.skippedCount ? 'Some rows need attention below' : 'Added to your journal' });
+        else if(totals.enriched)motion.success({title:'Broker details updated',count:totals.enriched,unit:'UPDATED',detail:'No new trades added'});
+        else motion.stop(summary.message);
       }catch{
         note(out,'Could not show the complete result. Check your journal before retrying.');
-        reportMotion.setStatus('Check the import result','idle');
+        motion.stop('Could not show the complete result. Check your journal before retrying.');
       }finally{
         saving--;reportBusy=false;review.root.inert=false;uploader.root.inert=false;recheck.disabled=false;syncActions();
         go.classList.remove('is-loading');
@@ -189,7 +189,7 @@ export function bindMetaTrader(root,request){
     const hint=el('p','To view a report without saving trades, select one file.','mt-note');
     hint.id='mt-view-report-help';view.setAttribute('aria-describedby',hint.id);
     syncActions();
-    card.append(uploader.root,review.root,actions,hint,out,details,preview.element,reportMotion.element);
+    card.append(uploader.root,review.root,actions,hint,reportMotion.element,out,details,preview.element);
     return {card,meter,bar,fill};
   }
   function renderImportUsage(){
@@ -246,10 +246,18 @@ export function bindMetaTrader(root,request){
     const kind=el('select');kind.className='n-in';kind.setAttribute('aria-label','Platform');for(const [v,t] of [['mt5','MetaTrader 5'],['mt4','MetaTrader 4']]){const o=el('option',t);o.value=v;kind.append(o);}
     const out=el('p',undefined,'mt-result');out.setAttribute('role','status');
     const make=btn('Create connection','btn-primary',async()=>{
+      const platform=kind.value==='mt4'?'MetaTrader 4':'MetaTrader 5';
+      const motion=legacyMotion.begin({label:'Awaiting terminal',title:platform,trigger:make,stream:false});
       make.classList.add('is-loading');make.disabled=true;
       mutation++;saving++;
-      try{const r=await request('/api/metatrader','POST',{action:'link',label:name.value,platform:kind.value});secret=r.token;state=r;polls=0;paint();host.querySelector('.mt-manual').open=true;}
-      catch(e){note(out,e.message);make.classList.remove('is-loading');make.disabled=false;}
+      try{
+        const r=await request('/api/metatrader','POST',{action:'link',label:name.value,platform:kind.value});
+        if(!host.isConnected)return;
+        pendingLegacy=r.linkId ? {id:r.linkId,motion,platform} : undefined;
+        if(!pendingLegacy)motion.stop();
+        secret=r.token;state=r;polls=0;paint();host.querySelector('.mt-manual').open=true;
+      }
+      catch(e){motion.stop();note(out,e.message);make.classList.remove('is-loading');make.disabled=false;}
       finally{saving--;poll();}
     });
     const row=el('div',undefined,'mt-actions');row.append(name,kind,make);
@@ -259,7 +267,7 @@ export function bindMetaTrader(root,request){
       const box=el('div',undefined,'mt-token');
       box.append(el('p','Copy this token now. It is shown once and Ledgerline keeps only a fingerprint.'),el('code',secret),copyButton('Copy token',secret));three.push(box);
     }
-    three.push(row,out);steps.append(step(3,'Create your connection',...three));
+    three.push(row,out,legacyMotion.element);steps.append(step(3,'Create your connection',...three));
 
     manual.append(steps);
     liveStatusMount=el('div');
@@ -289,7 +297,7 @@ export function bindMetaTrader(root,request){
       const disconnect=btn('Disconnect','btn-danger',async()=>{
         const alsoDelete=l.trades>0&&confirm('Disconnect “'+l.label+'”.\n\nPress OK to also delete the '+l.trades+' trades this connection brought in (their journal notes go too). Press Cancel to disconnect and keep them.');
         mutation++;saving++;disconnect.disabled=true;
-        try{state=await request('/api/metatrader','POST',{action:'revoke',id:l.id,...(alsoDelete?{deleteTrades:true}:{})});terminalNotice='Terminal disconnected. Saved trades are still in your journal.';secret='';wizard.disconnected(l.id);liveUpdate++;liveRolling=false;liveMotion.reset();paint();}
+        try{state=await request('/api/metatrader','POST',{action:'revoke',id:l.id,...(alsoDelete?{deleteTrades:true}:{})});terminalNotice='Terminal disconnected. Saved trades are still in your journal.';secret='';wizard.disconnected(l.id);if(String(pendingLegacy?.id)===String(l.id)){pendingLegacy?.motion.stop();pendingLegacy=undefined;}liveMotion.reset();paint();}
         catch(e){note(status,e.message);disconnect.disabled=false;}
         finally{saving--;poll();}
       });
@@ -306,16 +314,20 @@ export function bindMetaTrader(root,request){
     for(const t of next.recentLiveTrades||[])seenLive.add(t.id);
     // Keep a bounded history, even with an unusually busy terminal.
     while(seenLive.size>80)seenLive.delete(seenLive.values().next().value);
+    if(pendingLegacy){
+      const link=next.links.find(link=>String(link.id)===String(pendingLegacy.id));
+      if(link&&connected(link)){
+        const {motion,platform}=pendingLegacy;pendingLegacy=undefined;
+        motion.success({title:platform+' connected',detail:'Your terminal checked in with LedgerLine.',label:'CONNECTION RECEIPT'});
+      }else if(!link){pendingLegacy.motion.stop();pendingLegacy=undefined;}
+    }
     if(rows.length){
-      const update=++liveUpdate;liveRolling=true;
-      liveMotion.setStatus('Syncing closed trades', 'busy');
-      void liveMotion.addRows(rows).then(()=>{
-        if(update===liveUpdate){liveRolling=false;if(host.isConnected)liveMotion.setStatus('Closed trades synced', 'done');}
-      });
-    }else if(!liveRolling&&manual&&!wizard.waiting()){
-      if(connectedLinks(next.links))liveMotion.setStatus('MetaTrader is connected', 'done');
-      else if(next.links.length)liveMotion.setStatus('No terminal check-in yet. Keep MetaTrader open with the bridge attached to a chart.','idle');
-      else liveMotion.setStatus('No terminal connected yet','idle');
+      const motion=liveMotion.begin({rows,title:'Synced trades',label:'Closed trades received'});
+      motion.success({title:'Closed trades synced',detail:rows.length===1 ? '1 recent trade received' : rows.length+' recent trades received'});
+    }else if(manual&&!wizard.waiting()){
+      const motion=liveMotion.begin({label:'Checking connections',stream:false});
+      motion.stop(connectedLinks(next.links)?'MetaTrader is connected':next.links.length
+        ? 'No terminal check-in yet. Keep MetaTrader open with the bridge attached to a chart.' : 'No terminal connected yet');
     }
   }
   async function refresh(manual=false,fromWizard=false){
@@ -325,7 +337,7 @@ export function bindMetaTrader(root,request){
     try{
       const next=await request('/api/metatrader','GET');
       if(version!==mutation||!host.isConnected)return;
-      if(next.live!==state.live){state=next;liveUpdate++;liveRolling=false;liveMotion.reset();paint();return;}
+      if(next.live!==state.live){state=next;liveMotion.reset();legacyMotion.reset();pendingLegacy=undefined;paint();return;}
       state=next;
       wizard.update(next.links,next.pairingAvailable===true);
       renderTerminals();applyLiveProgress(next,manual&&!fromWizard);
@@ -333,7 +345,7 @@ export function bindMetaTrader(root,request){
     }catch(e){
       if(manual&&version===mutation&&host.isConnected){
         if(fromWizard)throw e;
-        liveMotion.setStatus(e.message||'Could not check MetaTrader. Try again.', 'idle');
+        liveMotion.begin({stream:false}).stop(e.message||'Could not check MetaTrader. Try again.');
       }
     }finally{refreshing=false;}
   }

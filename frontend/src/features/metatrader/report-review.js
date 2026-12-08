@@ -69,5 +69,6 @@ export function makeReportReview({ el, changed }) {
     const ready = files();
     return tick.checked && !!ready.length;
   };
-  return { root, reset, show, files, canSubmit, payload: (body, file) => reportImportPayload(body, file, null, tick.checked) };
+  const sampleRows = () => results.filter(item => !item.error).flatMap(item => item.check?.sampleTrades ?? []).slice(0, 5);
+  return { root, reset, show, files, canSubmit, sampleRows, payload: (body, file) => reportImportPayload(body, file, null, tick.checked) };
 }

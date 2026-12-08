@@ -61,7 +61,7 @@ export async function reviewMetaTraderReports(files, request, current = () => tr
     try {
       if (!file.size || file.size > MAX_REPORT_BYTES) throw new Error('Choose a report under 1.5 MB that is not empty.');
       const text = await readMetaTraderReport(file);
-      const check = await request({ action: 'import_check', text });
+      const check = await request({ action: 'import_check', text, includeSample: true });
       if (!current()) break;
       const time = await request({ action: 'preview', text, summaryOnly: true });
       results.push({ file, check, time });

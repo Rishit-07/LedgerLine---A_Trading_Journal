@@ -1,0 +1,34 @@
+/* One decorative edge treatment. It never overlays text or captures pointer events. */
+.ll-voice-host { position: relative; isolation: isolate; }
+/* The composers blank their placeholder while voice is active. Keep the
+   field's size and draft; only remove its inner chrome until the hint returns. */
+.ll-voice-host textarea:is(#coach-question, .ch-input)[placeholder=""] {
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
+  transition: none;
+}
+.ch-compose.ll-voice-host:has(.ch-input[placeholder=""]:focus-visible) {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.ll-voice-glow {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: auto var(--ll-voice-edge, 1px) var(--ll-voice-edge, 1px);
+  block-size: var(--ll-voice-height, 53px);
+  max-block-size: 78%;
+  overflow: hidden;
+  border-radius: 0 0 var(--ll-voice-radius, 16px) var(--ll-voice-radius, 16px);
+  background:
+    radial-gradient(ellipse 26% 24% at 43% 100%, #42d9f699 4%, transparent 92%),
+    radial-gradient(ellipse 26% 24% at 57% 100%, #ff65c780 4%, #ffae553d 46%, transparent 94%);
+}
+.ll-voice-glow canvas { width:100%;height:100%;display:block; }
+.ll-voice-glow[data-measured] { background: none; }
+.ll-voice-glow[hidden] { display:none!important; }
+@media (prefers-reduced-motion: reduce) {
+  .ll-voice-glow canvas { display:none; }
+}

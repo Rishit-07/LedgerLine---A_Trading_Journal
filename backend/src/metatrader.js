@@ -264,6 +264,9 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       symbols: [...new Set(parsed.trades.map(t => t.symbol))].slice(0, 12),
       firstTradeAt: parsed.trades.length ? new Date(Math.min(...parsed.trades.map(t => t.openedAt.getTime()))).toISOString() : null,
       lastTradeAt: parsed.trades.length ? new Date(Math.max(...parsed.trades.map(t => t.closedAt.getTime()))).toISOString() : null,
+      ...(data.includeSample === true && !ways.liveConnected ? {
+        sampleTrades: parsed.trades.slice(0, 5).map(({symbol,side,closedAt}) => ({symbol,side,closedAt:closedAt.toISOString()})),
+      } : {}),
       timeModel: parsed.timeModel };
   }
 
@@ -294,16 +297,16 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
     const label = terminalName(data.label);
     if (!label) fail(400, 'Give this terminal a name, like "My MT5".');
     const platform = data.platform === 'mt4' ? 'mt4' : 'mt5';
-    const token = await linkTransaction(pool, uid, async db => {
+    const { token, linkId } = await linkTransaction(pool, uid, async db => {
       const time = now();
       if (!await plans.hasPlan(db, uid, 'pro', time)) fail(403, 'Live sync is part of Pro.', 'needs_plan');
       const pending = await hasPairingSchema(db) && await findPending(db, uid, time);
       await requireLinkRoom(db, uid, pending ? 1 : 0);
       const value = newBridgeToken();
-      await db.query('INSERT INTO mt_links(user_id,label,platform,token_hash) VALUES($1,$2,$3,$4)', [uid, label, platform, hash(value)]);
-      return value;
+      const { rows: [link] } = await db.query('INSERT INTO mt_links(user_id,label,platform,token_hash) VALUES($1,$2,$3,$4) RETURNING id::text AS id', [uid, label, platform, hash(value)]);
+      return { token: value, linkId: link.id };
     });
-    return { token, ...await status(uid) };      // the only time the token is ever shown
+    return { token, linkId, ...await status(uid) };      // the only time the token is ever shown
   }
 
   async function revoke(uid, data) {

@@ -1,5 +1,6 @@
 import { copyText } from '../../components/button-feedback.js';
 import { node, button } from '../../pages/workspace-ui.js';
+import { createImportMotion } from './import-motion.js';
 
 // Public allowlist origin baked into LedgerlineMT5.mq5. This is not a credential.
 const bridgeOrigin = 'https://ledgerline.ledgerline-team.workers.dev';
@@ -22,7 +23,13 @@ function numberedStep(number, title, ...body) {
 
 export function createMt5Wizard({ requestCode, checkNow }) {
   let pairing, links = [], available = true, busy = false, expiryTimer, hintTimer, opened = false;
-  let message = '';
+  let message = '', motionRun;
+  const motion = createImportMotion();
+  function stopMotion(message) {
+    const run = motionRun;
+    motionRun = undefined;
+    run?.stop(message);
+  }
   const heading = node('h3', 'Set up a new MT5 terminal');
   const section = node('section', '', 'n-out mt-broker-card mt-wizard');
   const steps = node('ol', '', 'mt-broker-steps');
@@ -92,7 +99,7 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   troubleshoot.append(node('summary', 'Not connecting?'), checksList);
   const permissions = node('p', 'In the LedgerlineMT5 setup window, open Common. Leave “Allow Algo Trading,” “Allow modification of Signals settings,” and “Allow DLL imports” off for this bridge if shown. If a checkbox isn’t shown, skip it. This is a read-only bridge.');
   const verify = node('p', 'After selecting OK, leave the chart and MT5 open. Come back here and select Check now. “Terminal connected” confirms pairing; “First trade imported” appears separately when an eligible closed position syncs.');
-  const pair = numberedStep(3, 'Pair this terminal', codeRow, instruction, permissions, verify, error, checks, check, troubleshoot);
+  const pair = numberedStep(3, 'Pair this terminal', codeRow, motion.element, instruction, permissions, verify, error, checks, check, troubleshoot);
   steps.append(install, allow, pair);
   const unavailable = node('p', 'MT5 pairing is not available yet. Report import and existing connections still work.', 'mt-note');
   unavailable.hidden = true;
@@ -129,6 +136,13 @@ export function createMt5Wizard({ requestCode, checkNow }) {
     text(error, message);
     checks.hidden = !pairing;
     const recentlySeen = link?.lastSeenAt && Date.now() - Date.parse(link.lastSeenAt) < 600_000;
+    if (recentlySeen && motionRun) {
+      // Redeeming a code creates the matched link; lastSeenAt is written only after ingested terminal check-in.
+      const run = motionRun;
+      motionRun = undefined;
+      clearTimeout(expiryTimer);
+      run.success({ title:'MT5 connected', detail:'Your terminal checked in with LedgerLine.', label:'CONNECTION RECEIPT' });
+    } else if (expired) stopMotion('Pairing code expired.');
     text(connected, recentlySeen ? 'Terminal connected'
       : link?.lastSeenAt ? 'Terminal not seen recently'
       : link ? 'Paired. Waiting for terminal check-in'
@@ -144,10 +158,11 @@ export function createMt5Wizard({ requestCode, checkNow }) {
     if (busy || !available || waiting() || matched()) return;
     busy = true;
     message = '';
+    motionRun = motion.begin({ label:'Awaiting terminal', title:'MetaTrader 5', trigger:regenerate, stream:false });
     render();
     try {
       const next = await requestCode();
-      if (!available || !section.isConnected) return;
+      if (!available || !section.isConnected) { stopMotion(); return; }
       if (!next?.code || !next?.pairingId || !(Date.parse(next.expiresAt) > Date.now())) {
         throw new Error('Could not get a valid pairing code.');
       }
@@ -161,6 +176,7 @@ export function createMt5Wizard({ requestCode, checkNow }) {
       expiryTimer = setTimeout(render, Date.parse(next.expiresAt) - Date.now() + 50);
     } catch (err) {
       message = Object.hasOwn(pairFields, err?.reason) ? pairFields[err.reason] : err?.message ?? 'Could not get a code. Try again.';
+      stopMotion();
     } finally {
       busy = false;
       render();
@@ -172,6 +188,7 @@ export function createMt5Wizard({ requestCode, checkNow }) {
     waiting,
     update(nextLinks, enabled) {
       if (!enabled) {
+        stopMotion();
         pairing = undefined;
         opened = false;
         clearTimeout(expiryTimer);
@@ -183,6 +200,7 @@ export function createMt5Wizard({ requestCode, checkNow }) {
     },
     disconnected(id) {
       if (pairing?.pairingId === id) {
+        stopMotion('Terminal disconnected.');
         pairing = undefined;
         clearTimeout(expiryTimer);
         clearTimeout(hintTimer);
