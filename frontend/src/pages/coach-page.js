@@ -90,6 +90,19 @@ export const coach = {
         if (button.textContent !== label) button.textContent = label;
       }
     }
+    function revealVoiceControl(control) {
+      if (!matchMedia('(max-width: 760px)').matches) return;
+      requestAnimationFrame(() => {
+        if (signal?.aborted || !control.isConnected || control.hidden) return;
+        const nav = page.querySelector('.dash-sidebar')?.getBoundingClientRect();
+        const edge = nav?.height > 0 ? Math.min(innerHeight, nav.top) : innerHeight;
+        const obstruction = control.getBoundingClientRect().bottom - edge + 12;
+        if (obstruction <= 0) return;
+        const pane = control.closest('.dash-content');
+        if (pane) pane.scrollBy({ top: obstruction, behavior:'instant' });
+        else control.scrollIntoView({ block:'nearest', inline:'nearest' });
+      });
+    }
     const voice = createCoachVoice({
       glow, signal,
       onText(transcript) {
@@ -101,8 +114,10 @@ export const coach = {
         return true;
       },
       onPreview(text) {
+        const firstPreview = voicePreview.hidden && Boolean(text);
         if (voicePreviewText.textContent !== text) voicePreviewText.textContent = text;
         voicePreview.hidden = !text;
+        if (firstPreview) revealVoiceControl(voicePreview);
       },
       onStatus(message) { voiceStatus.textContent = message; },
       onDictation(state) {
@@ -114,7 +129,10 @@ export const coach = {
         mic.title = label;
         updateSend();
       },
-      onPlayback(turn) { playingTurn = turn; updatePlaybackButtons(); },
+      onPlayback(turn) {
+        playingTurn = turn; updatePlaybackButtons();
+        if (turn) revealVoiceControl(composerBox);
+      },
       onVoices() { updatePlaybackButtons(); },
     });
     mic.hidden = !voice.canDictate;

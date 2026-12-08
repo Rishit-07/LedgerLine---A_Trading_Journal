@@ -164,3 +164,7 @@
 }
 .coach-voice-preview strong { color: var(--sub); font-size: .75rem; }
 .coach-voice-preview span { min-inline-size: 0; flex: 1 1 16ch; }
+
+@media (max-width:760px) {
+  .coach-composer, .coach-voice-preview { scroll-margin-block-end: calc(108px + env(safe-area-inset-bottom, 0px)); }
+}
