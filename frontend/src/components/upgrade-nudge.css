@@ -1,14 +1,11 @@
-.upgrade-nudge { position: fixed; z-index: 9000; right: 20px; bottom: 20px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px 16px 14px; border-radius: 14px; background: #101012; color: #f4efe4; box-shadow: 0 24px 60px #00000066, 0 2px 0 #ffffff14 inset, 0 0 0 1px #f1e3bf26; opacity: 0; transform: translateY(18px) scale(.97); transition: opacity .28s ease, transform .5s cubic-bezier(.34,1.4,.64,1); overflow: hidden; }
-.upgrade-nudge::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, #f1e3bf88, transparent); }
-.upgrade-nudge.is-in { opacity: 1; transform: none; }
-.un-head { display: flex; align-items: center; gap: 10px; }
-.un-head strong { flex: 1; font-size: .98rem; font-weight: 600; letter-spacing: -.01em; }
-.un-chip { flex: none; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; color: #1b160a; background: linear-gradient(100deg, #c4ad7e, #f6ecd2 55%, #d9c79b); font-weight: 650; }
-.un-close { flex: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: #bdb6a6; cursor: pointer; position: relative; }
-.un-close::before, .un-close::after { content: ''; position: absolute; left: 6px; top: 11px; width: 12px; height: 1.5px; background: currentColor; transform: rotate(45deg); }
-.un-close::after { transform: rotate(-45deg); }
-.un-close:hover { color: #fff; background: #ffffff14; }
-.upgrade-nudge p { margin: 10px 0 0; font-size: .9rem; line-height: 1.45; color: #cfc8b8; }
-.un-actions { display: flex; gap: 8px; margin-top: 14px; }
-@media (max-width: 560px) { .upgrade-nudge { left: 16px; right: 16px; bottom: 16px; width: auto; } }
-@media (prefers-reduced-motion: reduce) { .upgrade-nudge { transition: opacity .15s ease; transform: none; } }
+dialog.upgrade-nudge { width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 26px 24px 22px; border: 0; border-radius: 22px; background: #151517; color: #f4efe4; text-align: left; box-shadow: 0 30px 80px #000000aa, 0 0 0 1px #f1e3bf26, 0 1px 0 #ffffff14 inset; animation: un-in .42s cubic-bezier(.34,1.35,.64,1); }
+dialog.upgrade-nudge::backdrop { background: #05050699; backdrop-filter: blur(3px); animation: un-fade .25s ease; }
+.un-chip { display: inline-block; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; color: #1b160a; background: linear-gradient(100deg, #c4ad7e, #f6ecd2 55%, #d9c79b); font-weight: 650; }
+dialog.upgrade-nudge h2 { margin: 14px 0 0; font-size: 1.55rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+dialog.upgrade-nudge p { margin: 10px 0 0; font-size: 1rem; line-height: 1.5; color: #cfc8b8; }
+.un-actions { display: flex; gap: 10px; margin-top: 22px; }
+.un-actions .btn { flex: 1; justify-content: center; text-align: center; }
+@keyframes un-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes un-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { dialog.upgrade-nudge, dialog.upgrade-nudge::backdrop { animation: none; } }
+dialog.upgrade-nudge:focus { outline: none; }

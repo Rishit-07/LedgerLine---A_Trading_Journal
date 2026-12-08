@@ -22,53 +22,42 @@ export function showUpgradeNudge({ reason, plan = 'free', message }) {
   const key = reason + ':' + plan;
   if (Date.now() - (shown.get(key) ?? 0) < COOLDOWN_MS) return null;
   shown.set(key, Date.now());
-  document.querySelector('.upgrade-nudge')?.remove();
+  document.querySelector('dialog.upgrade-nudge')?.remove();
 
-  const card = document.createElement('aside');
+  // A real dialog: centred over a dimmed page, focus stays inside it, Escape closes it.
+  const card = document.createElement('dialog');
   card.className = 'upgrade-nudge';
-  card.setAttribute('role', 'status');
-  card.setAttribute('aria-live', 'polite');
+  card.setAttribute('aria-labelledby', 'un-title');
 
   const chip = document.createElement('span');
   chip.className = 'un-chip';
   chip.textContent = plan === 'pro' ? 'Mentor' : 'Pro';
-  const title = document.createElement('strong');
+  const title = document.createElement('h2');
+  title.id = 'un-title';
   title.textContent = limitHeadline(reason, plan);
-  const close = document.createElement('button');
-  close.type = 'button'; close.className = 'un-close'; close.setAttribute('aria-label', 'Dismiss');
-  const head = document.createElement('div');
-  head.className = 'un-head';
-  head.append(chip, title, close);
-
   const body = document.createElement('p');
   body.textContent = message;
 
   const actions = document.createElement('div');
   actions.className = 'un-actions';
   const target = upgradeTarget(plan);
+  const later = document.createElement('button');
+  later.type = 'button'; later.className = 'btn btn-secondary';
+  later.textContent = target ? 'Cancel' : 'Got it';
+  actions.append(later);
   if (target) {
     const go = document.createElement('a');
     go.className = 'btn btn-primary'; go.href = target.href; go.textContent = target.label;
     actions.append(go);
   }
-  const later = document.createElement('button');
-  later.type = 'button'; later.className = 'btn btn-secondary';
-  later.textContent = target ? 'Not now' : 'Got it';
-  actions.append(later);
 
-  card.append(head, body, actions);
+  card.append(chip, title, body, actions);
   document.body.append(card);
-  requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('is-in')));
-
-  const dismiss = () => {
-    clearTimeout(timer);
-    document.removeEventListener('keydown', onKey);
-    card.classList.remove('is-in');
-    setTimeout(() => card.remove(), 260);
-  };
-  const onKey = event => { if (event.key === 'Escape') dismiss(); };
-  close.onclick = later.onclick = dismiss;
-  document.addEventListener('keydown', onKey);
-  const timer = setTimeout(dismiss, 30_000);
+  later.onclick = () => card.close();
+  card.addEventListener('click', event => { if (event.target === card) card.close(); });
+  card.addEventListener('close', () => card.remove(), { once: true });
+  card.tabIndex = -1;
+  card.showModal();
+  card.focus({ preventScroll: true });
   return card;
 }
