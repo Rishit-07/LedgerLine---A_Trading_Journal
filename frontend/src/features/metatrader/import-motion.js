@@ -11,6 +11,7 @@ const palette = ['#ffd29c','#ed93a4','#dca1e8','#afa6ff','#93d6ff','#9de2cc','#e
 const clamp = x => Math.max(0, Math.min(1, x));
 const ease = x => 1 - (1 - clamp(x)) ** 2;
 const liftEnd = 365, tearStart = 420, streamEnd = 2010;
+export const importScreenTempo = 1.95;
 
 export function statementFrame(ms) {
   const lift = ease(ms/liftEnd);
@@ -53,24 +54,27 @@ function tap(button) {
 }
 
 const noise = n => { const k = Math.sin(n * 113.71 + 2.41) * 43758.54; return k - Math.floor(k); };
-function playStream(canvas, paper, element) {
+function playStream(canvas, paper, element, tempo) {
   const ctx = canvas.getContext?.('2d');
   if (!ctx) return;
-  const w = 330, h = 270;
-  canvas.width = w * 2; canvas.height = h * 2;
-  ctx.scale(2, 2);
+  const stage = paper.parentElement;
+  const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+  const scale = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  ctx.scale(canvas.width / w, canvas.height / h);
+  const center = w / 2, slotY = h - 51;
   let frame, stopped = false;
   const start = performance.now();
   const render = now => {
     if (stopped || !element.isConnected || element.hidden || document.hidden) return;
-    const time = now - start;
+    const time = (now - start) / tempo;
     const frameState = statementFrame(time);
     paper.style.setProperty('--ti-left', (108 - frameState.tear * 117) + '%');
     paper.style.setProperty('--ti-rise', frameState.rise + 'px');
     paper.style.setProperty('--ti-roll', frameState.roll + 'deg');
     paper.style.setProperty('--ti-yaw', frameState.yaw + 'deg');
     paper.style.setProperty('--ti-scale', String(frameState.scale));
-    const paperHeight=Math.min(213,paper.offsetHeight*h/208);
+    const paperHeight=paper.offsetHeight, paperWidth=paper.offsetWidth, paperTop=paper.offsetTop;
     ctx.clearRect(0, 0, w, h);
     ctx.lineCap = 'round';
     for (let i = 0; i < 240; i++) {
@@ -81,11 +85,11 @@ function playStream(canvas, paper, element) {
       const trail = .17 + .36*noise(i+423);
       // Each strand leaves the card at its pose when that part breaks off.
       const origin = statementFrame(delay);
-      const sx = (seed-.5)*189*origin.scale - (row-.5)*paperHeight*Math.sin(origin.roll*Math.PI/180);
-      const sy = 17 + (origin.rise+8)*h/208 + row*paperHeight*origin.scale;
+      const sx = (seed-.5)*paperWidth*origin.scale - (row-.5)*paperHeight*Math.sin(origin.roll*Math.PI/180);
+      const sy = paperTop + origin.rise + row*paperHeight*origin.scale;
       const position = u => [
-        165 + sx*(1-u)**1.22 + Math.sin(u*6.1+seed*17)*Math.sin(u*Math.PI)*12,
-        sy + (250-sy)*u**1.2,
+        center + sx*(1-u)**1.22 + Math.sin(u*6.1+seed*17)*Math.sin(u*Math.PI)*12,
+        sy + (slotY-sy)*u**1.2,
       ];
       const fade = Math.min(1,q*12) * clamp((1-q)*6) * (.23+noise(i+67)*.71);
       ctx.strokeStyle = palette[Math.floor(noise(i+259)*palette.length)];
@@ -108,9 +112,29 @@ function playStream(canvas, paper, element) {
   };
 }
 
-export function createImportMotion({ announce = true } = {}) {
-  const element = make('div', 'ti-motion');
+export function createImportMotion({ announce = true, screen = false } = {}) {
+  const tempo = screen ? importScreenTempo : 1;
+  const element = make(screen ? 'dialog' : 'div', screen ? 'ti-motion ti-screen' : 'ti-motion');
   element.hidden = true;
+  let heading, close, focusBack;
+  if (screen) {
+    element.setAttribute('aria-label', 'Trade import');
+    const head = make('header', 'ti-screen-head');
+    const headerText = make('div');
+    headerText.append(make('small', 'ti-screen-kicker', 'LEDGERLINE'), heading = make('h2', '', 'Import trades'));
+    close = make('button', 'btn btn-secondary', 'Back to import');
+    close.type = 'button';
+    close.setAttribute('data-no-icon','');
+    close.addEventListener('click', () => element.close());
+    head.append(headerText, close);
+    element.append(head);
+    element.addEventListener('close', () => {
+      if (element.open || element.hidden) return;
+      const target = focusBack;
+      reset();
+      if (target?.isConnected && !target.disabled) target.focus({preventScroll:true});
+    });
+  }
   const stage = make('div', 'ti-stage');
   const paper = make('div', 'ti-paper');
   const canvas = make('canvas', 'ti-strands');
@@ -122,7 +146,7 @@ export function createImportMotion({ announce = true } = {}) {
   const statusCount = make('span','ti-counter');
   const ticket = make('div','ti-receipt');
   const status = make('p','ti-status');
-  if (announce) status.setAttribute('role','status');
+  if (announce || screen) status.setAttribute('role','status');
   else status.hidden = true;
   pill.setAttribute('aria-hidden','true');
   for (const n of [canvas,glow,slot]) n.setAttribute('aria-hidden','true');
@@ -137,6 +161,8 @@ export function createImportMotion({ announce = true } = {}) {
     dispose?.();
     dispose = undefined;
     element.hidden = true;
+    if (screen && element.open) element.close();
+    focusBack = undefined;
     delete element.dataset.phase;
     delete element.dataset.flow;
     delete element.dataset.mode;
@@ -146,11 +172,11 @@ export function createImportMotion({ announce = true } = {}) {
   }
   function begin({ label = 'Importing trades', title = 'Trade statement', rows, trigger, stream = true } = {}) {
     reset();
-    const token = revision, active = () => token === revision && element.isConnected;
+    const token = revision, active = () => token === revision && element.isConnected && (!screen || element.open);
     const current = () => token === revision;
     let settled = false;
     let reveal;
-    const started = performance.now();
+    let started = performance.now();
     function setRows(records) {
       if (!current() || settled) return;
       paper.replaceChildren(make('small','ti-wordmark','LEDGERLINE'),make('strong','ti-doc-title',title));
@@ -175,14 +201,25 @@ export function createImportMotion({ announce = true } = {}) {
     statusCount.textContent = '';
     ring.style.removeProperty('--ti-progress');
     status.textContent = label;
-    if (trigger && stream) {
+    if (trigger && stream && !screen) {
       reveal = setTimeout(() => {
         if (!active() || element.hidden || !element.getClientRects().length || document.hidden) return;
         element.scrollIntoView({block:'nearest',inline:'nearest',behavior:reduced()?'instant':'smooth'});
       }, reduced() ? 0 : 145);
     }
     if (!reduced() && !document.hidden) {
-      try { tap(trigger); if (stream) dispose = playStream(canvas,paper,element); } catch { /* visual fallback */ }
+      try { tap(trigger); } catch { /* visual fallback */ }
+    }
+    if (screen && element.isConnected) {
+      focusBack = trigger;
+      heading.textContent = 'Import trades';
+      close.textContent = 'Back to import';
+      // The dialog is separate even when launched from the CSV picker dialog.
+      element.showModal();
+    }
+    started = performance.now();
+    if (!reduced() && !document.hidden && stream && active()) {
+      try { dispose = playStream(canvas,paper,element,tempo); } catch { /* visual fallback */ }
     }
     function update(done,total,nextLabel = label) {
       if (!active() || settled) return;
@@ -206,20 +243,22 @@ export function createImportMotion({ announce = true } = {}) {
         stub.append(make('b','',new Intl.NumberFormat().format(count)), make('small','',unit));
       }
       ticket.replaceChildren(copy,stub);
-      if (announce) status.textContent = [title, Number.isSafeInteger(count) ? count + ' ' + unit.toLowerCase() : '', detail].filter(Boolean).join('. ');
+      if (screen) labelNode.textContent = 'Import complete';
+      if (announce || screen) status.textContent = [title, Number.isSafeInteger(count) ? count + ' ' + unit.toLowerCase() : '', detail].filter(Boolean).join('. ');
       function settle() {
         if (!active()) return;
         dispose?.();
         dispose = undefined;
         element.dataset.phase = 'done';
+        if (screen) { heading.textContent = title; close.textContent = 'Done'; }
       }
       // Completion is known now. The flourish is visual only and never blocks the controls.
-      let remaining = stream && dispose && !reduced() && !document.hidden ? streamEnd - (performance.now()-started) : 0;
+      let remaining = stream && dispose && !reduced() && !document.hidden ? streamEnd * tempo - (performance.now()-started) : 0;
       if(!stream && !reduced() && !document.hidden && !element.closest('[hidden]') && !element.closest('details:not([open])')){
         delete element.dataset.mode;
         element.dataset.flow = 'true';
         labelNode.textContent=title;
-        try { dispose = playStream(canvas,paper,element); } catch { /* visual fallback */ }
+        try { dispose = playStream(canvas,paper,element,tempo); } catch { /* visual fallback */ }
         if(dispose)remaining=streamEnd;
       }
       if (remaining > 0) timer = setTimeout(settle,remaining);
@@ -228,8 +267,19 @@ export function createImportMotion({ announce = true } = {}) {
     function stop(message) {
       if (!current()) return;
       clearTimeout(reveal);
+      if (screen && active()) {
+        settled = true;
+        clearTimeout(timer);
+        dispose?.(); dispose = undefined;
+        delete element.dataset.flow;
+        element.dataset.phase = 'note';
+        heading.textContent = 'Import result';
+        status.textContent = message || 'No new trades were added.';
+        close.textContent = 'Done';
+        return;
+      }
       reset();
-      if (!message || !element.isConnected) return;
+      if (!message || !element.isConnected || screen) return;
       element.hidden = false;
       element.dataset.phase = 'note';
       status.textContent = message;

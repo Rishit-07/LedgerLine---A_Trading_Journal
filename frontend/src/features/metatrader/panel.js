@@ -17,7 +17,7 @@ export const metatraderMarkup='<p>Sync closed trades automatically or import a s
 export function bindMetaTrader(root,request){
   const host=root.querySelector('[data-mt]');
   let state=null,secret='', mutation=0, saving=0, reportBusy=false;
-  const reportMotion=createImportMotion({announce:false}), liveMotion=createImportMotion(), legacyMotion=createImportMotion();
+  const reportMotion=createImportMotion({screen:true}), liveMotion=createImportMotion(), legacyMotion=createImportMotion();
   const accountsUI=createAccountsCard(request,(next,change)=>{
     if(!host.isConnected)return;
     if(change||Array.isArray(next?.accounts)){
@@ -173,10 +173,10 @@ export function bindMetaTrader(root,request){
         if(totals.imported)motion.success({ title: totals.failed||totals.limited||totals.skippedCount ? 'Trades saved. Review results' : 'Trades imported',
           count:totals.imported, detail:totals.failed||totals.limited||totals.skippedCount ? 'Some rows need attention below' : 'Added to your journal' });
         else if(totals.enriched)motion.success({title:'Broker details updated',count:totals.enriched,unit:'UPDATED',detail:'No new trades added'});
-        else motion.stop();
+        else motion.stop(summary.message);
       }catch{
         note(out,'Could not show the complete result. Check your journal before retrying.');
-        motion.stop();
+        motion.stop('Could not show the complete result. Check your journal before retrying.');
       }finally{
         saving--;reportBusy=false;review.root.inert=false;uploader.root.inert=false;recheck.disabled=false;syncActions();
         go.classList.remove('is-loading');

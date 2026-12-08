@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const source = await readFile(new URL('../src/features/metatrader/import-motion.js',import.meta.url),'utf8');
-const {statementRows,importProgress,statementFrame} = await import('data:text/javascript;base64,'+Buffer.from(source.replace(/^import .*;$/m,'')).toString('base64'));
+const {statementRows,importProgress,statementFrame,importScreenTempo} = await import('data:text/javascript;base64,'+Buffer.from(source.replace(/^import .*;$/m,'')).toString('base64'));
 
 test('the statement takes only a small, safe sample from the current data',()=>{
   const trades=Array.from({length:11},(_,i)=>({symbol:'EUR'+i,side:i%2?'short':'long',closedAt:'2026-12-08T09:35:00Z',accountId:'PRIVATE',notes:'PRIVATE'}));
@@ -32,4 +32,11 @@ test('the paper lifts and settles before any strand is released',()=>{
   assert.ok(tearing.roll>beforeTear.roll&&tearing.yaw>beforeTear.yaw);
   assert.ok(tearing.scale<beforeTear.scale);
   assert.equal(statementFrame(1250).tear,1);
+});
+
+
+test('explicit imports leave an extra beat before the statement breaks apart',()=>{
+  assert.equal(statementFrame(600/importScreenTempo).tear,0);
+  assert.ok(statementFrame(1000/importScreenTempo).tear>0);
+  assert.ok(statementFrame(1750/importScreenTempo).tear<1);
 });

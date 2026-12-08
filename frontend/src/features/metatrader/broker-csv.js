@@ -22,7 +22,7 @@ export function bindBrokerCsv(root,{request,onSaved}){
  chooser.append(field('CSV with one row per closed trade',file),field('Column separator',separator),open);
  fileCard(chooser,{label:'Upload a closed-trade CSV',maxBytes:BROKER_CSV_BYTES});
  const step=node('div','','ws-stack'),result=node('div','','ws-stack');
- const motion=createImportMotion({announce:false});
+ const motion=createImportMotion({screen:true});
  root.replaceChildren(node('p','Use a closed-trade export from any broker, prop firm, or terminal. Do not use order or fill history. If the same trades are already in your journal via MT5 or another source, don’t import them again.'),chooser,step,result,motion.element,status);
  let generation=0, saving=false;
  function reset(message=''){
@@ -121,9 +121,9 @@ export function bindBrokerCsv(root,{request,onSaved}){
     const saved=await request(endpoint,'POST',{...payload,action:'import',confirm:true});
     chooser.reset();reset(`${saved.saved} saved. ${saved.duplicates} already-imported rows skipped.`);
     if(saved.saved>0)motionRun.success({count:saved.saved,detail:saved.duplicates ? saved.duplicates + ' already in your journal' : 'Added to your journal'});
-    else motionRun.stop();
+    else motionRun.stop('No new trades were added. These rows are already in your journal.');
     try{await onSaved();}catch{status.textContent+=' Reopen Trade history if it hasn’t refreshed.';}
-   }catch(e){motionRun.stop();status.textContent=e.message;}
+   }catch(e){motionRun.stop(e.message||'Could not import this CSV. Try again.');status.textContent=e.message;}
    finally{saving=false;go.disabled=false;verify.disabled=false;locked.forEach((el,i)=>{el.disabled=states[i];});}
   });
  }

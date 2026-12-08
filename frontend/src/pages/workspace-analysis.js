@@ -269,7 +269,7 @@ export const history = {
     const importProgress=fileCard(importForm,{label:'Upload trade history',maxBytes:120000});
     const nativeButton=select(page,'[data-native-csv]'),brokerButton=select(page,'[data-broker-csv]');
     const nativePanel=select(page,'[data-native-csv-panel]'),brokerPanel=select(page,'[data-broker-csv-panel]');
-    const nativeMotion=createImportMotion({announce:false});
+    const nativeMotion=createImportMotion({screen:true});
     importForm.after(nativeMotion.element);
     importForm.addEventListener('change',()=>{if(!importForm.hasAttribute('aria-busy'))nativeMotion.reset();});
     importDialog.addEventListener('close',()=>nativeMotion.reset());
@@ -304,13 +304,14 @@ export const history = {
             done++;progress();
           }
         } catch(error) {
-          motion.stop();
+          const reason=`${done} of ${records.length} rows confirmed. ${error.message} You can retry the same file.`;
+          motion.stop(reason);
           if(done)await refreshHistory().catch(()=>{});
-          throw new Error(`${done} of ${records.length} rows confirmed. ${error.message} You can retry the same file.`);
+          throw new Error(reason);
         }
         if(!unknown&&added)motion.success({count:added,detail:repeats ? repeats+' already in your journal' : 'Added to your journal'});
         else if(unknown)motion.success({title:'CSV import confirmed',detail:'The journal accepted these rows',count:done,unit:done===1?'ROW':'ROWS'});
-        else motion.stop();
+        else motion.stop('No new trades were added. These rows are already in your journal.');
         importForm.reset();
         let refreshNote='';
         try{await refreshHistory();}catch{refreshNote=' Reopen Trade history if it hasn’t refreshed.';}
