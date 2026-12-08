@@ -1,5 +1,18 @@
 /* One decorative edge treatment. It never overlays text or captures pointer events. */
 .ll-voice-host { position: relative; isolation: isolate; }
+/* The composers blank their placeholder while voice is active. Keep the
+   field's size and draft; only remove its inner chrome until the hint returns. */
+.ll-voice-host textarea:is(#coach-question, .ch-input)[placeholder=""] {
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
+  transition: none;
+}
+.ch-compose.ll-voice-host:has(.ch-input[placeholder=""]:focus-visible) {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
 .ll-voice-glow {
   position: absolute;
   z-index: -1;
