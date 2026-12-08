@@ -1,4 +1,5 @@
 import { send } from './http.js';
+import { createPublicDataCache } from './public-data-cache.js';
 import { mergeEconomicSchedules, nyFedCalendarUrl, parseNyFedCalendar } from './us-economic-schedule.js';
 
 const minute = 60_000;
@@ -159,6 +160,9 @@ function selectedMarkets(query) {
 
 export function createCalendarHandlers(pool, authenticate, { now = () => new Date() } = {}) {
   const today = () => ist.format(now());
+  // The fallback is published exchange information, not any user's journal.
+  // Keep the day key canonical and leave the authenticated response uncached.
+  const published = createPublicDataCache({ ttl: 2 * minute, limit: 64, now: () => +now() });
   // A person's own trades follow the timezone in their profile (the market calendar below stays on India time).
   const tzOf = async (uid) => (await pool.query('SELECT timezone FROM user_profile WHERE user_id=$1', [uid])).rows[0]?.timezone ?? 'Asia/Kolkata';
   const dayIn = (tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(now());
@@ -348,7 +352,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
       ]);
       const first = shift(day, -34);
       const last = shift(day, 14);
-      const exchangeFeed = holidayFeed.status === 'live' ? holidayFeed : await publishedHolidays(pool, first, last)
+      const exchangeFeed = holidayFeed.status === 'live' ? holidayFeed : await published('holidays:' + first + ':' + last, () => publishedHolidays(pool, first, last))
         .then((records) => records.length ? { status: 'published', data: records.map((record) => ({
           date: record.date, kind: 'holiday', title: record.exchange + (record.closed ? ' trading holiday' : ' special session'),
           source: record.exchange + ' published calendar',
@@ -393,7 +397,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
         let data;
         if (market) {
           const brokerHours = await hours(day);
-          const marketHours = brokerHours.status === 'live' ? brokerHours : await publishedHours(pool, day) ?? brokerHours;
+          const marketHours = brokerHours.status === 'live' ? brokerHours : await published('hours:' + day, () => publishedHours(pool, day)) ?? brokerHours;
           data = { marketHours };
         } else data = await loadJournal(pool, claims.uid, day, selectedMarkets(query), timezone, selectedAccount(query));
         send(response, 200, data);

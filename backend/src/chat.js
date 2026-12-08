@@ -99,10 +99,26 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     return row;
   }
 
+  // Keep the badge independent of the inbox and its avatars/previews. A direct chat
+  // that would be removed by the inbox cleanup must not add to the badge meanwhile.
+  const unlinkedDirect = (chat, viewer) => `${chat}.kind='direct' AND EXISTS (
+    SELECT 1 FROM chat_members b WHERE b.conversation_id=${chat}.id AND b.user_id<>${viewer}
+      AND NOT ${CONNECTED(viewer, 'b.user_id')})`;
+  async function unread(uid) {
+    const { rows: [total] } = await pool.query(`
+      SELECT count(*)::int AS n
+      FROM chat_members m JOIN chat_conversations c ON c.id=m.conversation_id
+      JOIN chat_messages g ON g.conversation_id=c.id
+      WHERE m.user_id=$1 AND m.status='active' AND g.id>m.last_read_id
+        AND g.sender_id IS DISTINCT FROM $1 AND g.deleted_at IS NULL AND g.kind<>'system'
+        AND NOT (${unlinkedDirect('c', '$1')}) AND ${visibleTo('g','$1')}`, [uid]);
+    return total.n;
+  }
+
   async function list(uid) {
     // A direct chat ends when the connection behind it does.
-    await pool.query(`DELETE FROM chat_conversations c WHERE c.kind='direct' AND EXISTS (SELECT 1 FROM chat_members a JOIN chat_members b ON b.conversation_id=a.conversation_id AND b.user_id<>a.user_id
-      WHERE a.conversation_id=c.id AND a.user_id=$1 AND NOT ${CONNECTED('a.user_id', 'b.user_id')})`, [uid]);
+    await pool.query(`DELETE FROM chat_conversations c WHERE ${unlinkedDirect('c', '$1')}
+      AND EXISTS (SELECT 1 FROM chat_members a WHERE a.conversation_id=c.id AND a.user_id=$1)`, [uid]);
     const { rows } = await pool.query(`
       SELECT c.id::text, c.kind, m.status, m.role, m.muted, m.pinned_at, c.last_message_at,
         CASE WHEN c.kind='group' THEN c.title ELSE (SELECT ${nameOf('p')} FROM chat_members o LEFT JOIN user_profile p ON p.user_id=o.user_id WHERE o.conversation_id=c.id AND o.user_id<>$1 LIMIT 1) END AS title,
@@ -114,9 +130,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       FROM chat_members m JOIN chat_conversations c ON c.id=m.conversation_id
       WHERE m.user_id=$1
       ORDER BY (m.pinned_at IS NOT NULL) DESC, m.pinned_at DESC NULLS LAST, c.last_message_at DESC LIMIT 200`, [uid]);
-    const { rows: [total] } = await pool.query(`SELECT count(*)::int AS n FROM chat_messages g JOIN chat_members m ON m.conversation_id=g.conversation_id AND m.user_id=$1 AND m.status='active'
-      WHERE g.id>m.last_read_id AND g.sender_id IS DISTINCT FROM $1 AND g.deleted_at IS NULL AND g.kind<>'system' AND ${visibleTo('g','$1')}`, [uid]);
-    return { chats: rows.map((r) => ({ ...r, active: r.kind === 'direct' ? isOnline(r.other) : false })), unread: total.n };
+    return { chats: rows.map((r) => ({ ...r, active: r.kind === 'direct' ? isOnline(r.other) : false })), unread: await unread(uid) };
   }
 
   async function people(uid) {
@@ -251,9 +265,11 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     return { id: msg.id, recipients: others.filter((o) => !o.muted).map((o) => o.user_id) };
   }
 
-  const tell = async (uid, id, from) => {
+  const tell = async (recipients, id, from) => {
+    if (!recipients.length) return;
     const { rows: [p] } = await pool.query("SELECT coalesce(nullif(display_name,''),'Someone') AS n FROM user_profile WHERE user_id=$1", [from]).catch(() => ({ rows: [] }));
-    return notify(uid, 'community', { title: (p?.n ?? 'Someone') + ' sent you a message', body: 'Open Messages to read it.', target: '/messages', actor: from, dedupe: 'chat:' + id + ':' + new Date(now()).toISOString().slice(0, 13) });
+    const alert = { title: (p?.n ?? 'Someone') + ' sent you a message', body: 'Open Messages to read it.', target: '/messages', actor: from, dedupe: 'chat:' + id + ':' + new Date(now()).toISOString().slice(0, 13) };
+    await Promise.allSettled(recipients.map(async uid => notify(uid, 'community', alert)));
   };
 
   const transaction = async (work) => {
@@ -297,13 +313,19 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       if (title && rejectText(title)) fail(400, rejectText(title));
       if (!ids.length || ids.length > MAX_GROUP - 1) fail(400, 'Choose between 1 and ' + (MAX_GROUP - 1) + ' people.');
       if (limited(startLog, uid, 10, 86_400_000)) fail(429, 'You have started a lot of chats today. Try again tomorrow.');
-      for (const other of ids) {
-        if (!(await connected(pool, uid, other)) || await blockedBetween(pool, uid, other)) fail(403, 'You can only add people you are connected to.');
-      }
       const id = await transaction(async (db) => {
+        const { rows: [permission] } = await db.query(`
+          SELECT NOT EXISTS(
+            SELECT 1 FROM unnest($2::text[]) AS invitee(uid)
+            WHERE NOT ${CONNECTED('$1', 'invitee.uid')}
+              OR EXISTS (SELECT 1 FROM chat_blocks b WHERE
+                (b.blocker_id=$1 AND b.blocked_id=invitee.uid) OR (b.blocker_id=invitee.uid AND b.blocked_id=$1))
+          ) AS ok`, [uid, ids]);
+        if (!permission.ok) fail(403, 'You can only add people you are connected to.');
         const { rows: [c] } = await db.query(`INSERT INTO chat_conversations(kind,title,created_by) VALUES('group',$1,$2) RETURNING id::text`, [title, uid]);
-        await db.query(`INSERT INTO chat_members(conversation_id,user_id,role,status) VALUES($1,$2,'owner','active')`, [c.id, uid]);
-        for (const other of ids) await db.query(`INSERT INTO chat_members(conversation_id,user_id,role,status) VALUES($1,$2,'member','request')`, [c.id, other]);
+        await db.query(`INSERT INTO chat_members(conversation_id,user_id,role,status)
+          SELECT $1::uuid,$2::text,'owner','active'
+          UNION ALL SELECT $1::uuid,invitee.uid,'member','request' FROM unnest($3::text[]) AS invitee(uid)`, [c.id, uid, ids]);
         await db.query(`INSERT INTO chat_messages(conversation_id,kind,body) VALUES($1,'system','Group created')`, [c.id]);
         return c.id;
       });
@@ -345,7 +367,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
         if (!await canReply()) fail(409, 'Replies are not available yet. You can still send a regular message.');
       }
       const out = await transaction((db) => post(db, uid, id, { kind, body, file, replyTo }));
-      for (const other of out.recipients) tell(other, id, uid).catch(() => {});
+      void tell(out.recipients, id, uid).catch(() => {});
       return send(response, 201, { id: out.id });
     }
     if (action === 'accept') {
@@ -501,7 +523,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       if (request.method === 'GET') {
         if (url.searchParams.has('people')) return send(response, 200, await people(claims.uid));
         if (url.searchParams.has('blocked')) return send(response, 200, { blocked: (await pool.query(`SELECT b.blocked_id AS uid, ${nameOf('p')} AS name FROM chat_blocks b LEFT JOIN user_profile p ON p.user_id=b.blocked_id WHERE b.blocker_id=$1`, [claims.uid])).rows });
-        if (url.searchParams.has('unread')) return send(response, 200, { unread: (await list(claims.uid)).unread });
+        if (url.searchParams.has('unread')) return send(response, 200, { unread: await unread(claims.uid) });
         const file = url.searchParams.get('file');
         if (file !== null) {
           if (!NUM.test(file)) fail(404, 'File not found.');

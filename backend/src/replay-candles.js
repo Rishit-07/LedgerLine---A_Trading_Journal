@@ -1,8 +1,11 @@
+import { createPublicDataCache } from './public-data-cache.js';
+
 const dayInIndia = date => new Date(+new Date(date) + 330 * 60000).toISOString().slice(0,10);
 const unavailable = reason => ({candles:[], candleStatus:reason});
 
 export function createCandleLookup({token=process.env.UPSTOX_HISTORY_TOKEN, fetcher=fetch, now=Date.now}={}) {
   const cache=new Map();
+  const contracts=createPublicDataCache({ttl:10*60_000,limit:256,now});
   async function load({symbol,market,openedAt,closedAt}) {
     if(!token) return unavailable('Historical market data is not connected.');
     const prefix=/^(NSE|BSE):(.+)$/.exec(symbol);
@@ -23,10 +26,13 @@ export function createCandleLookup({token=process.env.UPSTOX_HISTORY_TOKEN, fetc
       return json.data;
     }
     const query=new URLSearchParams({query:ticker,exchanges:exchange,segments:market==='stocks'?'EQ':'FO',records:'30'});
-    const matches=(await get('v2/instruments/search?'+query)).filter(item=>item.exchange===exchange && item.trading_symbol===ticker &&
-      (market==='stocks' ? item.segment===exchange+'_EQ' : types[market].split(',').includes(item.instrument_type)));
-    if(matches.length!==1)return unavailable('No exact '+exchange+' contract matched this trade.');
-    const path=encodeURIComponent(matches[0].instrument_key)+'/minutes/'+minutes;
+    const instrument=await contracts(JSON.stringify([market,exchange,ticker]), async()=>{
+      const matches=(await get('v2/instruments/search?'+query)).filter(item=>item.exchange===exchange && item.trading_symbol===ticker &&
+        (market==='stocks' ? item.segment===exchange+'_EQ' : types[market].split(',').includes(item.instrument_type)));
+      return matches.length===1 && typeof matches[0].instrument_key==='string' && matches[0].instrument_key ? matches[0].instrument_key : null;
+    }, key=>key ? 10*60_000 : 0);
+    if(!instrument)return unavailable('No exact '+exchange+' contract matched this trade.');
+    const path=encodeURIComponent(instrument)+'/minutes/'+minutes;
     const today=dayInIndia(now()), first=dayInIndia(start),last=dayInIndia(end);
     const calls=[];
     if(first<today) calls.push(get('v3/historical-candle/'+path+'/'+(last===today?dayInIndia(now()-86400000):last)+'/'+first));

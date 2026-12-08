@@ -1,6 +1,7 @@
 import './trade-screenshots.css';
 import { node, button } from '../pages/workspace-ui.js';
 import { createFileUpload } from './file-upload.js';
+import { whenNearViewport } from './viewport-load.js';
 
 const types = ['image/png','image/jpeg','image/webp'];
 const caption = {before:'Before trade',after:'After trade'};
@@ -45,7 +46,9 @@ function enlarge(image,title) {
   dialog.setAttribute('aria-label',title);
   const header = node('header');
   header.append(node('strong',title),button('Close',() => dialog.close()));
-  dialog.append(header,image.cloneNode());
+  const full = image.cloneNode();
+  full.loading = 'eager';
+  dialog.append(header,full);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
@@ -54,7 +57,7 @@ function enlarge(image,title) {
 export function tradeScreenshots(trade,request) {
   const section = node('section','','trade-screenshots');
   const grid = node('div','','chart-shot-grid');
-  const status = node('p','Loading screenshots…');
+  const status = node('p');
   status.setAttribute('role','status');
   const endpoint = '/api/workspace?'+new URLSearchParams({page:'screenshots',tradeId:trade.id});
   section.append(node('h3','Chart screenshots'),grid,status);
@@ -64,8 +67,10 @@ export function tradeScreenshots(trade,request) {
     card.append(node('strong',label));
     if (saved) {
       const image = node('img');
-      image.src = 'data:image/jpeg;base64,'+saved;
+      image.decoding = 'async';
+      image.loading = 'lazy';
       image.alt = trade.symbol+' · '+label;
+      image.src = 'data:image/jpeg;base64,'+saved;
       const preview = button('',() => enlarge(image,image.alt));
       preview.className = 'chart-shot-preview';
       preview.setAttribute('aria-label','Enlarge '+label.toLowerCase()+' screenshot');
@@ -105,10 +110,11 @@ export function tradeScreenshots(trade,request) {
     status.textContent = 'Loading screenshots…';
     try {
       const images = await request(endpoint,'GET');
+      if (!section.isConnected) return;
       grid.replaceChildren(slot('before',images.before),slot('after',images.after));
       status.textContent = '';
     } catch (error) {status.replaceChildren(document.createTextNode(error.message+' '),button('Retry',load));}
   }
-  void load();
+  whenNearViewport(section, load);
   return section;
 }

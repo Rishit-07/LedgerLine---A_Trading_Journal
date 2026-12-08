@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Optimistic Community Feed fixture</title>
+<div id="feed"></div>
+<script type="module">
+  import { bindGeneralFeed } from '../../src/features/clubs/general-feed.js';
+  const base = {
+    id:'19', author:'Example Trader', title:'An example trade',
+    body:'An example post for the integration test.', kind:'note',
+    createdAt:'2025-03-15T15:05:00.000Z', liked:false, likes:3,
+    saved:false, myVote:0, score:10, reactions:{agree:2}, myReactions:[], replyCount:0,
+  };
+  const seed = isSocial => ({ available:true, socialEnabled:isSocial, posts:[structuredClone(base)] });
+  const model = seed(!location.search.includes('legacy'));
+  const calls = [], pending = [];
+  window.mockFeed = { calls, pending, model };
+  const feed = bindGeneralFeed({
+    host:document.querySelector('#feed'),
+    request: (url, method, body) => {
+      calls.push({url,method,body});
+      if(method==='GET')return Promise.resolve(structuredClone(model));
+      return new Promise((resolve,reject)=>pending.push({resolve,reject,body}));
+    },
+  });
+  window.fixtureFeed=feed;
+  void feed.render();
+</script>

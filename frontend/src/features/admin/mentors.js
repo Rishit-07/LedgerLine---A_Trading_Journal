@@ -44,8 +44,22 @@ export const mentorsPage = {
       const { record: r, events, reports } = await request(path + '?id=' + encodeURIComponent(id), 'GET');
       if (run !== generation) return;
       const proof = node('div', '', 'ad-proof');
-      const shot = (b64, caption) => { const f = node('figure'), im = node('img'); im.src = 'data:image/jpeg;base64,' + b64; im.alt = ''; const enlarge = button('', () => zoom(im.src)); enlarge.className = 'ad-proof-button'; enlarge.setAttribute('aria-label', 'Enlarge ' + caption); enlarge.append(im); f.append(enlarge, node('figcaption', caption)); proof.append(f); };
-      if (r.live_photo) shot(r.live_photo, 'Live camera photo' + (r.live_photo_at ? ' · taken ' + when(r.live_photo_at) : '')); else proof.append(node('p', 'No live camera photo was submitted.', 'ws-empty'));
+      const shot = (b64, caption, eager = false) => {
+        const f = node('figure'), im = node('img');
+        im.alt = '';
+        im.width = 320;
+        im.height = 240;
+        im.loading = eager ? 'eager' : 'lazy';
+        im.decoding = 'async';
+        im.src = 'data:image/jpeg;base64,' + b64;
+        const enlarge = button('', () => zoom(im.src));
+        enlarge.className = 'ad-proof-button';
+        enlarge.setAttribute('aria-label', 'Enlarge ' + caption);
+        enlarge.append(im);
+        f.append(enlarge, node('figcaption', caption));
+        proof.append(f);
+      };
+      if (r.live_photo) shot(r.live_photo, 'Live camera photo' + (r.live_photo_at ? ' · taken ' + when(r.live_photo_at) : ''), true); else proof.append(node('p', 'No live camera photo was submitted.', 'ws-empty'));
       if (r.photo) shot(r.photo, 'Profile photo (shown to students)');
       for (const d of r.documents ?? []) shot(d.image, `${kindLabel[d.kind] ?? 'Document'}${d.label ? ' · ' + d.label : ''} · ${when(d.created_at)}`);
       if (!(r.documents ?? []).length) proof.append(node('p', 'No documents were uploaded.', 'ws-empty'));

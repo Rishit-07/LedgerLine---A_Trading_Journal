@@ -53,6 +53,7 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   const collapsed=new Set();
   let returnFocus;
   const busy=new Set();
+  const pendingActions=new Map(), actionPainters=new Map();
   const root=node('section','','general-feed');
   root.setAttribute('aria-label','General community feed');
   const toolbar=node('div','','n-out general-filter-bar');
@@ -151,6 +152,84 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     }catch(error){if(!dead)announce(error?.message||'Couldn’t save that change. Try again.');}
     finally{busy.delete(task);trigger.disabled=false;}
   }
+  // Use explicit desired values, not a server-side toggle. Each vote group or
+  // toggle can have at most one request outstanding, including after a redraw.
+  const taskKey=(target,id,key)=>target+':'+postId(id)+':'+key;
+  function actionState(item,target,key){
+    return pendingActions.get(taskKey(target,item.id,key))?.apply(item)??item;
+  }
+  function watchAction(item,target,key,element,paint){
+    const task=taskKey(target,item.id,key);
+    if(pendingActions.has(task))actionPainters.set(task,{element,paint});
+    paint(pendingActions.has(task));
+  }
+  function currentItem(target,id){
+    if(target==='reply')return replies.find(reply=>postId(reply.id)===postId(id));
+    if(detail&&postId(detail.id)===postId(id))return detail;
+    return posts.find(post=>postId(post.id)===postId(id));
+  }
+  async function immediateAction(item,target,key,element,paint,operation){
+    const task=taskKey(target,item.id,key);
+    if(dead||pendingActions.has(task))return;
+    const origin=threadId;
+    pendingActions.set(task,operation);
+    actionPainters.set(task,{element,paint});
+    paint(true);
+    let ok=false;
+    try{
+      await request(endpoint,'POST',{target,id:item.id,...operation.body});
+      // If a read already includes this operation, applying it is idempotent.
+      Object.assign(item,operation.apply(item));
+      const latest=currentItem(target,item.id);
+      if(latest&&latest!==item)Object.assign(latest,operation.apply(latest));
+      ok=true;
+    }catch(error){if(!dead&&origin===threadId)announce(error?.message||'Couldn’t save that change. Try again.');}
+    finally{
+      pendingActions.delete(task);
+      const current=actionPainters.get(task);
+      actionPainters.delete(task);
+      if(current?.element.isConnected)current.paint(false);
+      if(!dead&&ok&&origin===threadId&&operation.message)announce(operation.message);
+      // Reconcile counts/ranking with one quiet read after this batch of clicks.
+      // An in-flight optimistic action must not be rolled back by another one's GET.
+      if(ok)needsActionRefresh=true;
+      if(!dead&&needsActionRefresh&&!pendingActions.size){
+        needsActionRefresh=false;
+        const focused=document.activeElement;
+        const key=focused?.dataset.generalOp;
+        const id=focused?.closest('[data-general-id]')?.dataset.generalId;
+        const activeThread=threadId;
+        void refresh({quiet:true}).then(()=>{
+          if(key&&id&&!focused.isConnected&&document.activeElement===document.body&&activeThread===threadId)restoreFocus(key,id);
+        });
+      }
+    }
+  }
+  let needsActionRefresh=false;
+  function togglePost(item,key,icon,describe){
+    const btn=control('',()=>{
+      const prop=key==='like'?'liked':'saved';
+      const enabled=!Boolean(item[prop]);
+      void immediateAction(item,'post',key,btn,paint,{
+        body:{action:key,enabled},
+        apply:base=>({...base,[prop]:enabled,...(key==='like'&&Boolean(base.liked)!==enabled
+          ?{liked:enabled,likes:Math.max(0,(Number(base.likes)||0)+(enabled?1:-1))}:{})}),
+        message:key==='like'?(enabled?'Post liked.':'Like removed.'):(enabled?'Post saved.':'Post removed from saved.'),
+      });
+    });
+    btn.dataset.generalOp=key;
+    function paint(busy){
+      const state=actionState(item,'post',key);
+      const [label, aria]=describe(state);
+      btn.replaceChildren(actionIcon(icon),label);
+      btn.setAttribute('aria-pressed',String(Boolean(key==='like'?state.liked:state.saved)));
+      btn.setAttribute('aria-label',aria);
+      // Keep focus on this button while a POST is in flight.
+      btn.setAttribute('aria-disabled',String(busy));
+    }
+    watchAction(item,'post',key,btn,paint);
+    return btn;
+  }
   function identity(item,authorActions=false){
     const header=node('header','','general-byline');
     const details=node('div','','general-author-box');
@@ -203,18 +282,52 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   }
   function votes(item,target){
     const box=node('div','','general-votes');box.setAttribute('role','group');box.setAttribute('aria-label','Vote on this '+target);
-    const cast=value=>async()=>{await request(endpoint,'POST',{action:'vote',target,id:item.id,value:item.myVote===value?0:value});return '';};
-    const up=operation(item,'up',cast(1),'up',item.myVote===1,'');up.setAttribute('aria-label','Upvote');
-    const down=operation(item,'down',cast(-1),'down',item.myVote===-1,'');down.setAttribute('aria-label','Downvote');
-    const score=node('strong',numeral.format(Number(item.score)||0),'general-score');score.setAttribute('aria-label','Score '+(Number(item.score)||0));
-    box.append(up,score,down);return box;
+    const cast=value=>()=>{
+      const next=Number(item.myVote)===value?0:value;
+      void immediateAction(item,target,'vote',box,paint,{
+        body:{action:'vote',value:next},
+        apply:base=>({...base,myVote:next,score:(Number(base.score)||0)+next-(Number(base.myVote)||0)}),
+      });
+    };
+    const up=control('',cast(1),'up');up.setAttribute('aria-label','Upvote');up.dataset.generalOp='up';
+    const down=control('',cast(-1),'down');down.setAttribute('aria-label','Downvote');down.dataset.generalOp='down';
+    const score=node('strong','','general-score');
+    function paint(busy){
+      const state=actionState(item,target,'vote'), value=Number(state.score)||0;
+      up.setAttribute('aria-pressed',String(state.myVote===1));
+      down.setAttribute('aria-pressed',String(state.myVote===-1));
+      for(const btn of [up,down])btn.setAttribute('aria-disabled',String(busy));
+      score.textContent=numeral.format(value);score.setAttribute('aria-label','Score '+value);
+    }
+    box.append(up,score,down);watchAction(item,target,'vote',box,paint);return box;
   }
   function reactionBar(item,target){
     const row=node('div','','general-reactions');row.setAttribute('role','group');row.setAttribute('aria-label','Reactions');
     for(const [key,label] of reactionSet){
-      const mine=(item.myReactions??[]).includes(key),count=Number(item.reactions?.[key])||0;
-      const chip=operation(item,'react-'+key,async()=>{await request(endpoint,'POST',{action:'react',target,id:item.id,reaction:key,enabled:!mine});return '';},key,mine,label+(count?' · '+count:''));
-      chip.classList.add('general-reaction');chip.setAttribute('aria-label',label+', '+tally(count,'person','people')+(mine?', selected':''));
+      const task='react-'+key;
+      const chip=control('',()=>{
+        const enabled=!(item.myReactions??[]).includes(key);
+        void immediateAction(item,target,task,chip,paint,{
+          body:{action:'react',reaction:key,enabled},
+          apply:base=>{
+            const mine=new Set(base.myReactions??[]);
+            if(mine.has(key)===enabled)return base;
+            if(enabled)mine.add(key);else mine.delete(key);
+            return {...base,myReactions:[...mine],reactions:{...base.reactions,
+              [key]:Math.max(0,(Number(base.reactions?.[key])||0)+(enabled?1:-1))}};
+          }
+        });
+      },key);
+      chip.dataset.generalOp=task;chip.classList.add('general-reaction');
+      function paint(busy){
+        const state=actionState(item,target,task);
+        const mine=(state.myReactions??[]).includes(key),count=Number(state.reactions?.[key])||0;
+        chip.replaceChildren(actionIcon(key),label+(count?' · '+count:''));
+        chip.setAttribute('aria-pressed',String(mine));
+        chip.setAttribute('aria-disabled',String(busy));
+        chip.setAttribute('aria-label',label+', '+tally(count,'person','people')+(mine?', selected':''));
+      }
+      watchAction(item,target,task,chip,paint);
       row.append(chip);
     }
     return row;
@@ -274,20 +387,14 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     }
     if(item.mediaType)article.append(media(item));
     const actions=node('div','','general-actions');
-    const like=operation(item,'like',async()=>{
-      await request(endpoint,'POST',{action:'like',id:item.id,enabled:!item.liked});
-      return item.liked?'Like removed.':'Post liked.';
-    },'like',item.liked,tally(item.likes,'like'));
-    like.setAttribute('aria-label',(item.liked?'Unlike post, ':'Like post, ')+tally(item.likes,'like'));
+    const like=togglePost(item,'like','like',state=>[
+      tally(state.likes,'like'),(state.liked?'Unlike post, ':'Like post, ')+tally(state.likes,'like')
+    ]);
     const target={post:item.id,parent:null};
     const reply=replyControl(target,participated?'Reply':'Join discussion');
     const discussion=full?null:control(tally(item.replyCount,'reply','replies'),()=>openThread(item.id,{trigger:discussion}));
     if(discussion){discussion.dataset.generalOp='discussion';discussion.setAttribute('aria-label','Open discussion, '+tally(item.replyCount,'reply','replies'));}
-    const save=operation(item,'save',async()=>{
-      await request(endpoint,'POST',{action:'save',id:item.id,enabled:!item.saved});
-      return item.saved?'Post removed from saved.':'Post saved.';
-    },'save',item.saved,item.saved?'Saved':'Save');
-    save.setAttribute('aria-label',item.saved?'Unsave post':'Save post');
+    const save=togglePost(item,'save','save',state=>[state.saved?'Saved':'Save',state.saved?'Unsave post':'Save post']);
     actions.append(social?votes(item,'post'):like,reply);
     if(discussion)actions.append(discussion);
     actions.append(save);
