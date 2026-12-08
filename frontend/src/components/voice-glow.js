@@ -1,8 +1,8 @@
 import './voice-glow.css';
 
 const colors = [
-  [224,124,149], [246,178,110], [111,211,174], [108,219,250],
-  [153,163,250], [240,122,207], [234,151,164],
+  [249,95,145], [255,177,79], [82,231,166], [56,221,255],
+  [132,148,255], [255,82,198], [255,129,158],
 ];
 const themes = { idle:0, thinking:1, listening:2, speaking:3 };
 const clamp = v => Math.min(1,Math.max(0,v));
@@ -82,13 +82,14 @@ function paint(ctx,w,h,ms,level,state) {
       const shimmer = .80+.20*Math.sin(t*8.1+jcol*.58+k*.60)**2;
       const opacity = gain*profile*shimmer*(.45+.52*(1-fromBottom/(span+1)));
       if (opacity<.016) continue;
-      const col = palette(shift,Math.max(0,opacity-.42)*.89);
+      const col = palette(shift,Math.max(0,opacity-.5)*.65);
+      const colorAlpha = clamp(opacity*1.23);
       const px = x+(k%2===0 ? -.27 : .78);
       const py = lastY-fromBottom+.30*Math.sin(jcol*1.56+k*.88);
       const r=.72+(.43*opacity+level*.10);
-      ctx.fillStyle = 'rgba('+soft.join(',')+','+(opacity*.15)+')';
+      ctx.fillStyle = 'rgba('+soft.join(',')+','+(colorAlpha*.20)+')';
       ctx.fillRect(px-r-1.2,py-r-1,2*r+2.4,2*r+2);
-      ctx.fillStyle = 'rgba('+col.join(',')+','+opacity+')';
+      ctx.fillStyle = 'rgba('+col.join(',')+','+colorAlpha+')';
       ctx.beginPath(); ctx.ellipse(px,py,r,r*.9,0,0,Math.PI*2); ctx.fill();
     }
   }

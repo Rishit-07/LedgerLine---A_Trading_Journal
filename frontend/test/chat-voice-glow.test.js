@@ -35,6 +35,7 @@ function fakeVoiceSession(extra={}){
   const log=[], submitted=[];
   let now=10_000, pulse;
   const meter={hidden:true},duration={textContent:'0:00'};
+  const text={placeholder:'Type your message…',value:'Keep this draft'};
   const track=new EventTarget();track.stop=()=>log.push('track stopped');
   const stream={getTracks:()=>[track]};
   class Recorder {
@@ -63,7 +64,7 @@ function fakeVoiceSession(extra={}){
     request:async(path,method,body)=>submitted.push({path,method,body}),...extra,
   });
   runInContext(capture.slice(0,capture.indexOf('\n  paintList();')), context);
-  return {context,control,signal,glow,ui:{meter,duration},advance(ms){now+=ms;pulse?.();},log,submitted,track,stream, t:{id:'chat-a',repliesEnabled:true}};
+  return {context,control,signal,glow,ui:{meter,duration,text},advance(ms){now+=ms;pulse?.();},log,submitted,track,stream, t:{id:'chat-a',repliesEnabled:true}};
 }
 
 test('normal Stop sends once to the original conversation and releases the mic before upload', async()=>{
@@ -72,6 +73,8 @@ test('normal Stop sends once to the original conversation and releases the mic b
   assert.equal(x.context.recording!==null,true);
   assert.ok(x.log.includes(x.stream));
   assert.equal(x.ui.meter.hidden,false);
+  assert.equal(x.ui.text.placeholder,'');
+  assert.equal(x.ui.text.value,'Keep this draft');
   x.advance(2260);
   assert.equal(x.ui.duration.textContent,'0:02');
   x.context.recording.stop();
@@ -82,6 +85,8 @@ test('normal Stop sends once to the original conversation and releases the mic b
   assert.equal(x.submitted[0].body.replyTo,'reply-a');
   assert.equal(x.submitted[0].body.seconds,2);
   assert.equal(x.ui.meter.hidden,true);
+  assert.equal(x.ui.text.placeholder,'Type your message…');
+  assert.equal(x.ui.text.value,'Keep this draft');
   assert.ok(x.log.includes('Voice message sent.'));
   assert.ok(x.log.indexOf('track stopped')<x.log.indexOf('Sending voice message…'));
   assert.equal(x.context.recording,null);
@@ -122,6 +127,7 @@ test('an accidental tap or denied mic does not post an empty voice note',async()
   assert.equal(denied.submitted.length,0);
   assert.match(denied.log.at(-1),/Allow it in your browser/);
   assert.equal(denied.control.disabled,false);
+  assert.equal(denied.ui.text.placeholder,'Type your message…');
 });
 
 test('thread updates reuse a visible playing card and leave periodic reads enabled',()=>{

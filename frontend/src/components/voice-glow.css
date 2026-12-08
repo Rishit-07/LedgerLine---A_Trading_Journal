@@ -9,12 +9,13 @@
   max-block-size: 78%;
   overflow: hidden;
   border-radius: 0 0 var(--ll-voice-radius, 16px) var(--ll-voice-radius, 16px);
-  background: radial-gradient(ellipse 33% 28% at 50% 100%, #9fdcef72 3%, #b281d33b 45%, transparent 90%);
+  background:
+    radial-gradient(ellipse 26% 24% at 43% 100%, #42d9f699 4%, transparent 92%),
+    radial-gradient(ellipse 26% 24% at 57% 100%, #ff65c780 4%, #ffae553d 46%, transparent 94%);
 }
 .ll-voice-glow canvas { width:100%;height:100%;display:block; }
 .ll-voice-glow[data-measured] { background: none; }
 .ll-voice-glow[hidden] { display:none!important; }
 @media (prefers-reduced-motion: reduce) {
-  .ll-voice-glow { background: radial-gradient(ellipse 32% 22% at 50% 100%, #90cbe278, #b480d53b 46%, transparent 90%); }
   .ll-voice-glow canvas { display:none; }
 }

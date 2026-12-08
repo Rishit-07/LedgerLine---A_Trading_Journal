@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { appendDictation, chooseLocalVoice, createCoachVoice, resolveCoachSpeechLocale, coachSpeechChunks } from '../src/pages/coach-voice.js';
 
 function fixture({ supported = true, voices = [], browserLanguage = 'en-IN' } = {}) {
@@ -224,4 +226,28 @@ test('long local playback continues in chunks with the same voice and stops befo
   assert.equal(f.utterance, second);
   assert.deepEqual(f.playback, ['turn', null]);
   f.controller.abort();
+});
+
+test('Coach hides only the placeholder during dictation and read-aloud', () => {
+  const page = readFileSync(new URL('../src/pages/coach-page.js', import.meta.url), 'utf8');
+  const helper = page.slice(page.indexOf('    function updateVoicePlaceholder()'), page.indexOf('    function updatePlaybackButtons'));
+  const callbacks = page.slice(page.indexOf('      onDictation(state)'), page.indexOf('      onVoices()'));
+  const input = { placeholder: 'Message Ledger', value: 'Keep my draft' };
+  const voice = runInNewContext(
+    "let dictationState = 'idle', playingTurn = null; const idlePlaceholder = input.placeholder; " +
+      helper + '({' + callbacks + '})',
+    { input, mic: { setAttribute() {} }, updateSend() {}, updatePlaybackButtons() {}, revealVoiceControl() {}, composerBox: {} },
+  );
+
+  for (const state of ['starting', 'listening', 'stopping']) {
+    voice.onDictation(state);
+    assert.equal(input.placeholder, '');
+  }
+  voice.onDictation('idle');
+  assert.equal(input.placeholder, 'Message Ledger');
+  voice.onPlayback('reply-42');
+  assert.equal(input.placeholder, '');
+  voice.onPlayback(null);
+  assert.equal(input.placeholder, 'Message Ledger');
+  assert.equal(input.value, 'Keep my draft');
 });

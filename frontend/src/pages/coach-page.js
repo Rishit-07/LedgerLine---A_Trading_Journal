@@ -51,6 +51,7 @@ export const coach = {
     const get = (selector) => page.querySelector(selector);
     const form = get('[data-coach-form]');
     const input = form.elements.question;
+    const idlePlaceholder = input.placeholder;
     const send = form.querySelector('button[type=submit]');
     const fileInput = form.querySelector('[data-coach-files]');
     const attachBtn = form.querySelector('[data-coach-attach]');
@@ -79,6 +80,9 @@ export const coach = {
     let dictationState = 'idle';
     const readLabels = new WeakMap();
     let playingTurn = null;
+    function updateVoicePlaceholder() {
+      input.placeholder = dictationState === 'idle' && playingTurn == null ? idlePlaceholder : '';
+    }
 
     function updatePlaybackButtons(activeTurn = playingTurn) {
       const ready = voice.canPlay();
@@ -122,6 +126,7 @@ export const coach = {
       onStatus(message) { voiceStatus.textContent = message; },
       onDictation(state) {
         dictationState = state;
+        updateVoicePlaceholder();
         const active = state === 'starting' || state === 'listening';
         const label = active ? 'Stop dictation' : state === 'stopping' ? 'Finishing dictation' : 'Dictate a message';
         mic.setAttribute('aria-pressed', String(active));
@@ -130,7 +135,9 @@ export const coach = {
         updateSend();
       },
       onPlayback(turn) {
-        playingTurn = turn; updatePlaybackButtons();
+        playingTurn = turn;
+        updateVoicePlaceholder();
+        updatePlaybackButtons();
         if (turn) revealVoiceControl(composerBox);
       },
       onVoices() { updatePlaybackButtons(); },

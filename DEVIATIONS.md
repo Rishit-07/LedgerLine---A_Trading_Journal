@@ -37,6 +37,7 @@ Things built differently from the design boards, or not built. Each needs your d
 
 ## Voice feedback
 - The approved prismatic texture is scoped to active voice controls in Coach and Messages. Reduced-motion users get a static indicator; the rest of both screens stays on theme. Messages measures audio in the browser and the recorder timer stops when the user taps Stop. Coach uses the browser’s speech service and its matching regional language where possible, shows a separate listening preview, and appends only finalized text to the draft. It doesn’t open a second microphone to draw the effect. Coach replies are read aloud only with a local voice.
+- Active Coach speech and Messages recording hide composer hints, not drafts. The brighter prismatic colors still stay inside the existing voice control.
 
 ## Loading screen, 404 page and hosting
 - The Loading board's "Broker trades" row is shown as "MetaTrader trades" and only appears once the account has imported trades. "Mentor notes" only appears when the account has any. Rows use real counts from `/api/opening`; none are invented.

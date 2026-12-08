@@ -655,7 +655,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const file=node('input');file.type='file';file.accept=FILE_TYPES;file.hidden=true;
    const attach=iconBtn('attach','',pendingDirect?'Files can be sent once they accept':'Attach file (up to 3 MB)',()=>file.click(),'ch-ibtn');
    if(pendingDirect)attach.disabled=true;
-   const mic=navigator.mediaDevices&&window.MediaRecorder?iconBtn('mic','',pendingDirect?'Voice notes can be sent once they accept':'Record voice message',()=>toggleRecord(mic,send,t,glow,{meter,duration}),'ch-ibtn'):null;
+   const mic=navigator.mediaDevices&&window.MediaRecorder?iconBtn('mic','',pendingDirect?'Voice notes can be sent once they accept':'Record voice message',()=>toggleRecord(mic,send,t,glow,{meter,duration,text}),'ch-ibtn'):null;
    if(mic&&pendingDirect)mic.disabled=true;
    const send=node('button','','ch-send');send.type='submit';send.disabled=sends.has(t.id);text.readOnly=sends.has(t.id);send.title='Send message';send.setAttribute('aria-label','Send message');send.append(svg('send'));
    const tools=node('div','','ch-compose-tools');tools.append(attach);if(mic)tools.append(mic);tools.append(send);
@@ -682,9 +682,10 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     try{say('Sending file…');await request('/api/chat','POST',{action:'send',id:t.id,kind:'file',name:f.name,data:await toBase64(f),body:text.value.trim(),...(reply?{replyTo:reply.id}:{})});await sent();}catch(err){if(current===t.id)fail(err);}finally{sends.delete(t.id);const activeForm=current===t.id?main.querySelector('.ch-compose'):null;const input=activeForm?.querySelector('.ch-input'),button=activeForm?.querySelector('.ch-send');if(input)input.readOnly=false;if(button)button.disabled=false;}});
    return form;
   }
-  async function toggleRecord(micButton,send,t,glow,{meter,duration}){
+  async function toggleRecord(micButton,send,t,glow,{meter,duration,text}){
    if(recording){recording.stop();return;}
    if(sends.has(t.id)||pageEnded)return;
+   const idlePlaceholder=text.placeholder;
    let stream,rec,timer,tick,removed,started=0,elapsed=0,stopping=false;
    const mediaEvents=new AbortController();
    const chunks=[];
@@ -699,6 +700,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     clearTimeout(timer);clearInterval(tick);meter.hidden=true;removed?.disconnect();mediaEvents.abort();stopTracks(stream);stream=null;
     if(recording!==capture)return;
     recording=null;
+    text.placeholder=idlePlaceholder;
     micButton.disabled=false;micButton.replaceChildren(svg('mic'));micButton.classList.remove('is-rec');
     label('Record voice message');send.disabled=sends.has(t.id);
    };
@@ -718,7 +720,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     try{rec.stop();}catch{cancel('Couldn’t finish the voice recording. Try again.');return;}
     mediaEvents.abort();stopTracks(stream);stream=null;
    }};
-   recording=capture;micButton.disabled=true;send.disabled=true;
+   recording=capture;micButton.disabled=true;send.disabled=true;text.placeholder='';
    say('Waiting for microphone access…');
    if(typeof MutationObserver==='function'){
     removed=new MutationObserver(()=>{if(!page.isConnected||!micButton.isConnected)cancel();});
