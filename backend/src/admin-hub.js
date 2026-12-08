@@ -60,6 +60,8 @@ export function createAdminHubApi(pool, { authenticate }) {
       const claims = await authenticate(request, response);
       if (!claims) return;
       if (!eligibleReviewer(claims)) return send(response, 403, { error: 'Reviewers only.' });
+      const view = new URL(request.url ?? '/api/admin', 'http://localhost').searchParams.get('view');
+      if (view === 'account') return send(response, 200, { twoStepRequired: process.env.REQUIRE_REVIEWER_MFA === 'true' });
       return send(response, 200, await summary());
     } catch {
       console.error('Admin hub failed.');

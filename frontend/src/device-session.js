@@ -18,8 +18,10 @@ export function installDeviceSession() {
   let registered = false;
 
   const call = async (init) => {
+    const signal = init.signal ?? AbortSignal.timeout(10000);
     const token = await auth.currentUser?.getIdToken();
-    const response = await base('/api/sessions' + (init.url ?? ''), { headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Device-Session': deviceId() }, signal: AbortSignal.timeout(10000), ...init });
+    signal.throwIfAborted();
+    const response = await base('/api/sessions' + (init.url ?? ''), { headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Device-Session': deviceId() }, ...init, signal });
     return { ok: response.ok, status: response.status, data: await response.json().catch(() => ({})) };
   };
   const register = async () => {
@@ -61,7 +63,14 @@ export function installDeviceSession() {
   // Signing out ends this device on the server first, so the list never shows a device that has left.
   const original = auth.signOut.bind(auth);
   auth.signOut = async () => {
-    try { if (auth.currentUser) await call({ method: 'POST', body: JSON.stringify({ action: 'revoke', id: deviceId() }), signal: AbortSignal.timeout(3000) }); } catch { /* sign out anyway */ }
+    try {
+      if (auth.currentUser) {
+        const signal = AbortSignal.timeout(3000);
+        const timeout = new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+        // Token refresh and an interrupted API request both count toward the deadline.
+        await Promise.race([timeout, call({ method: 'POST', body: JSON.stringify({ action: 'revoke', id: deviceId() }), signal })]);
+      }
+    } catch { /* Revoke remotely when possible; always sign out locally. */ }
     forgetDevice();
     return original();
   };

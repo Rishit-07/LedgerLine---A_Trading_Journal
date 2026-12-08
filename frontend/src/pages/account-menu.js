@@ -22,23 +22,25 @@ const items = [
   ['/badges','Badges','badges'], ['/rewards','Rewards','rewards'], ['/notifications','Notifications','alerts'],
   ['/tickets','My tickets','tickets'], ['/settings','Settings','settings'],
 ];
+const adminItems = [['/admin/profile','Admin profile','profile'], ['/admin/settings','Admin settings','settings']];
 const link = ([href,label,icon]) => '<a class="am-row" href="'+href+'">'+svg(icon)+'<span>'+label+'</span>'+
   (icon==='billing'?'<small class="am-plan" data-account-plan hidden></small>':'')+'</a>';
 const avatar = '<span class="dash-avatar am-avatar" aria-hidden="true"><span data-account-initials></span><img data-account-photo alt="" width="42" height="42" referrerpolicy="no-referrer" hidden></span>';
 
 // A disclosure rather than an ARIA application menu: linked pages and actions use their native semantics.
-export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, status, destination='/', compact=false, signal }) {
+export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, status, destination='/', compact=false, section='workspace', signal }) {
   const slot = page.querySelector('[data-account-slot]');
   if (!slot) return;
+  const links = section === 'admin' ? adminItems : items;
   slot.innerHTML = `<div class="am" data-dash-account>
     <button class="btn btn-secondary am-trigger workspace-profile" type="button" data-no-icon data-account-trigger
       aria-label="Account menu" aria-expanded="false" aria-controls="dash-account-links">${avatar}</button>
     <nav class="am-panel dash-account-popover" id="dash-account-links" aria-label="Account" hidden inert>
       <div class="am-identity">${avatar}<div><strong data-account-name></strong><small data-account-email></small></div></div>
       <div class="am-group">
-        ${compact?'':link(items[0])}
+        ${compact?'':link(links[0])}
         <button class="am-row" type="button" data-page-theme data-no-icon>${svg('moon')}${svg('sun')}<span data-theme-label>Dark mode</span></button>
-        ${compact?'':items.slice(1).map(link).join('')}
+        ${compact?'':links.slice(1).map(link).join('')}
       </div>
       <div class="am-group am-utilities">
         ${link(['/support','Help center','help'])}

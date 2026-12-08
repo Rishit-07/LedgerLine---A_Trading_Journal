@@ -39,6 +39,8 @@ export const adminPages = {
   '/admin/newsletter': 'Newsletter',
   '/admin/audit': 'Audit log',
   '/admin/analytics': 'Site analytics',
+  '/admin/profile': 'Admin profile',
+  '/admin/settings': 'Admin settings',
 };
 
 export const publicPages = ['/', '/about', '/support', '/terms', '/privacy', '/cookies', '/legal', '/auth', '/onboarding', '/streak/share', '/streak/invite'];

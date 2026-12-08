@@ -33,5 +33,7 @@ export const workspaceGuides = Object.freeze({
   '/admin/billing': ['Match payments to the right account', 'Open the payment or claim details and check the account, amount and status before taking an action.'],
   '/admin/newsletter': ['Review newsletter activity', 'Check the intended audience and preview the content before you use any send control.'],
   '/admin/audit': ['Trace an administrative change', 'Use the audit entries to check who acted, what changed, and when. Start with the action you’re investigating.'],
+  '/admin/profile': ['Check your admin identity', 'Confirm your verified sign-in email. Editing the display name does not change admin permissions.'],
+  '/admin/settings': ['Secure your admin sign-in', 'Check two-step sign-in and review your signed-in devices. Pin a queue if you visit it often.'],
   '/admin/analytics': ['Read activity and API health together', 'Choose the period you’re investigating. Compare most-used pages, request status and errors before drawing a conclusion.'],
 });

@@ -4,14 +4,18 @@ import { bindWorkspaceGuide } from '../../pages/workspace-guide.js';
 // Only the reviewer account gets in; anyone else sees the same "not found" page as any unknown address.
 import { mountPage } from '../../pages/shared.js';
 import { bindAccountMenu } from '../../pages/account-menu.js';
+import { paintAdminShortcut } from './account-preferences.js';
+import { signOutCleanly } from '../../mfa.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import '../../pages/workspace.css';
 import './console.css';
 import './page.css';
+import './account.css';
 
 export const NAV = [
   ['/admin', 'Home'], ['/admin/users', 'Users'], ['/admin/mentors', 'Mentor verification'],
   ['/admin/tickets', 'Support tickets'], ['/admin/chat', 'Message reports'], ['/admin/billing', 'Billing'], ['/admin/newsletter', 'Newsletter'], ['/admin/audit', 'Audit log'], ['/admin/analytics', 'Site analytics'],
+  ['/admin/profile', 'Admin profile'], ['/admin/settings', 'Admin settings'],
 ];
 
 const screens = {
@@ -24,6 +28,8 @@ const screens = {
   '/admin/newsletter': () => import('../newsletter/admin.js').then((m) => m.newsletterAdminPage),
   '/admin/audit': () => import('./audit.js').then((m) => m.auditPage),
   '/admin/analytics': () => import('./analytics.js').then((m) => m.analyticsPage),
+  '/admin/profile': () => import('./account.js').then((m) => m.adminProfilePage),
+  '/admin/settings': () => import('./account.js').then((m) => m.adminSettingsPage),
 };
 
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -78,7 +84,7 @@ export async function renderAdminConsole(path, landing) {
     failure = error.message || 'The admin console could not load.';
   }
   document.title = screen.title + ' — Ledgerline admin';
-  const groups = [['Workspace', NAV.slice(0, 3)], ['Operations', NAV.slice(3, 7)], ['Governance', NAV.slice(7)]];
+  const groups = [['Workspace', NAV.slice(0, 3)], ['Operations', NAV.slice(3, 7)], ['Governance', NAV.slice(7, 9)], ['Account', NAV.slice(9)]];
   const links = groups.map(([group, entries]) => `<div class="ad-nav-group"><strong>${group}</strong>${entries.map(([href, label]) => `<a href="${href}" class="ad-nav-link"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div>`).join('');
   const page = mountPage(landing, `<div class="n-root ad-shell" data-admin-shell>
     <aside class="ad-side">
@@ -87,7 +93,7 @@ export async function renderAdminConsole(path, landing) {
       <nav id="admin-navigation" class="ad-nav" aria-label="Admin">${links}</nav>
     </aside>
     <main class="ad-main">
-      <div class="ad-toolbar"><div class="ad-crumb"><a href="/admin">Console</a> / ${esc(screen.title)}</div><div class="ad-who" data-account-slot></div></div>
+      <div class="ad-toolbar"><div class="ad-crumb"><a href="/admin">Console</a> / ${esc(screen.title)}</div><div class="ad-toolbar-actions"><a class="btn btn-secondary btn-sm" data-admin-shortcut hidden></a><div class="ad-who" data-account-slot></div></div></div>
       <header class="ad-head"><h1>${esc(screen.title)}</h1><p>${esc(screen.description)}</p></header>
       <p class="ad-status" data-workspace-status role="status"></p>
       ${screen.content}
@@ -101,8 +107,10 @@ export async function renderAdminConsole(path, landing) {
     }
   });
   const status = page.querySelector('[data-workspace-status]');
-  bindAccountMenu(page,{ name:user.displayName, email:user.email, photoUrl:user.photoURL,
-    signOut:()=>auth.signOut(), destination:'/auth', status });
+  bindAccountMenu(page,{ name:user.displayName, email:user.email, photoUrl:user.photoURL, section:'admin',
+    signOut:()=>signOutCleanly(() => auth.signOut()), destination:'/auth', status });
+  // A restored admin page must check the session again after signing out.
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   if (!data) {
     status.textContent = failure;
     const retry = document.createElement('button');
@@ -115,7 +123,15 @@ export async function renderAdminConsole(path, landing) {
     return;
   }
   try {
-    await screen.bind(page, { data, request, save: (details) => request(endpoint, 'POST', details), reload: () => request(endpoint, 'GET'), uid: user.uid });
+    paintAdminShortcut(page, user.uid, path);
+    await screen.bind(page, {
+      data, request, save: (details) => request(endpoint, 'POST', details),
+      reload: () => request(endpoint, 'GET'), uid: user.uid,
+      identity: { name: user.displayName, email: user.email, photoUrl: user.photoURL },
+      saveDisplayName: async (name) => (await import('firebase/auth')).updateProfile(user, { displayName: name }),
+      readTwoStepStatus: async () => (await import('../../mfa.js')).twoStepStatus(),
+      enableTwoStep: async () => (await import('../../mfa.js')).enrolTotp(),
+    });
     bindWorkspaceGuide(page,path,tourRequestFor(user,request));
   } catch (error) {
     status.textContent = error.message || 'Something went wrong.';

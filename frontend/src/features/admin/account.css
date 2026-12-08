@@ -1,0 +1,19 @@
+.ad-account { display: grid; gap: var(--space-5); }
+.ad-account-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit,minmax(min(100%,330px),1fr)); align-items: start; }
+.ad-account-grid .ad-panel { border-radius: var(--radius-control); }
+.ad-account h2,.ad-account h3,.ad-account p { margin: 0; }
+.ad-account .ad-form > button { justify-self: start; }
+.ad-account .ad-form p:empty { display: none; }
+.ad-profile-head { display: flex; align-items: center; gap: var(--space-4); }
+.ad-profile-head h2 { margin-block-end: var(--space-2); overflow-wrap: anywhere; }
+.ad-profile-avatar { position: relative; display: grid; place-items: center; flex: 0 0 56px; aspect-ratio: 1; overflow: hidden; border-radius: 50%; color: var(--ink); background: var(--track); font-weight: 700; }
+.ad-profile-avatar img { position: absolute; inset: 0; object-fit: cover; width: 100%; height: 100%; }
+.ad-account [data-admin-name-form] { max-width: 32rem; }
+.ad-account .ad-kv { grid-template-columns: minmax(7rem,auto) minmax(0,1fr); }
+.ad-account .ad-kv dt { font-weight: 600; }
+.ad-toolbar-actions { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ad-toolbar-actions [data-admin-shortcut] { min-width: 0; max-width: 42vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 500px) {
+  .ad-toolbar-actions [data-admin-shortcut] { max-width: 33vw; }
+}
+.ad-account [hidden], .ad-toolbar-actions [data-admin-shortcut][hidden] { display: none; }

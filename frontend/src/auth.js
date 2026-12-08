@@ -28,6 +28,7 @@ import signInMarkup from './pages/sign-in.html?raw';
 import { clearSignup, pendingSignup, rememberSignup, signupAcceptance, signupDisclosure } from './pages/signup-disclosure.js';
 import { showWelcome } from './pages/welcome.js';
 import { roomPath } from './features/community/routes.js';
+import { adminPages } from './routes.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import './pages/sign-in-design.css';
@@ -470,7 +471,7 @@ export async function renderAccountPage(path, landing, appPages) {
     const invite = destination?.startsWith('/dashboard?') ? streakInviteCode(destination.slice('/dashboard'.length)) : '';
     const club = destination==='/clubs'?clubInvitePageHash(destination,location.hash):'';
     const [nextPath, nextQuery] = (destination ?? '').split('?', 2);
-    const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
+    const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||Object.hasOwn(adminPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
       ? destination : streakInvitePath('/dashboard',invite));
     if (user?.emailVerified === true && parameters.get('complete') === '1') await enterVerified(landing, user, next);
     else if (user?.emailVerified === true) location.replace(next);
