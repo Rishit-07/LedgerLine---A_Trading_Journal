@@ -1,3 +1,4 @@
+import { copyText } from '../components/button-feedback.js';
 import { profileInitials } from './profile-name.js';
 import {bindShareQrPreview, paintShareCardQr} from '../components/share-card-qr.js';
 import {avatarUrl} from './profile-picture.js';
@@ -33,8 +34,8 @@ export function openPortfolioShare(profile, stats, name) {
   const open=node('a','Open shared profile','btn btn-secondary');
   open.href=href+'?view=visitor';
   const copy=button('Copy link',async()=>{
-    try{await navigator.clipboard.writeText(href);status.textContent='Portfolio link copied.';}
-    catch{status.textContent=href;}
+    if(await copyText(href,copy))status.textContent='Portfolio link copied.';
+    else status.textContent=href;
   });
   const save=button('Save image',()=>{
     const download=document.createElement('a');

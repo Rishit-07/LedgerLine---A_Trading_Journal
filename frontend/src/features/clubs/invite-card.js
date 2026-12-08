@@ -1,3 +1,4 @@
+import { copyText } from '../../components/button-feedback.js';
 import { bindShareQrPreview, paintShareCardQr } from '../../components/share-card-qr.js';
 import { clubInviteHash } from './invite-route.js';
 import './invite-card.css';
@@ -121,8 +122,8 @@ export function bindClubInvite(page) {
   };
   find('[data-club-share-copy]').onclick=async()=>{
     if(!state)return;
-    try {await navigator.clipboard.writeText(state.link);status.textContent='Invite link copied.';}
-    catch {linkInput.focus();linkInput.select();status.textContent='The link is selected. Use your device’s copy command.';}
+    if(await copyText(state.link,find('[data-club-share-copy]')))status.textContent='Invite link copied.';
+    else {linkInput.focus();linkInput.select();status.textContent='The link is selected. Use your device’s copy command.';}
   };
   save.onclick=()=>{if(state?.file){download(state.file);status.textContent='Invite card downloaded.';}};
   share.onclick=async()=>{

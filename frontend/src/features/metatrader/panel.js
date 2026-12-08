@@ -1,3 +1,4 @@
+import { copyText } from '../../components/button-feedback.js';
 import './panel.css';
 import { createFileUpload } from '../../components/file-upload.js';
 import { createTradeProgress } from './progress.js';
@@ -215,7 +216,7 @@ export function bindMetaTrader(root,request){
 
   const SEEN_MS=10*60_000;
   const connected=(l)=>l.lastSeenAt&&Date.now()-new Date(l.lastSeenAt).getTime()<SEEN_MS;
-  const copyButton=(label,text)=>{const b=btn(label,'btn-secondary',async()=>{try{await navigator.clipboard.writeText(text);b.textContent='Copied';}catch{b.textContent='Select and copy it';}setTimeout(()=>{b.textContent=label;},2000);});return b;};
+  const copyButton=(label,text)=>{const b=btn(label,'btn-secondary',async()=>{if(!(await copyText(text,b))){b.textContent='Select and copy it';setTimeout(()=>{b.textContent=label;},2000);}});return b;};
   const step=(n,title,...body)=>{const li=el('li',undefined,'mt-broker-step');li.append(el('span',String(n),'mt-n n-in'));const box=el('div');box.append(el('h4',title),...body);li.append(box);return li;};
 
   function liveCard(){

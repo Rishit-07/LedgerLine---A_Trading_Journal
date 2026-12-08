@@ -1,5 +1,6 @@
 /* The Friends tab of the Streak page: shared streaks, nudges, invites (link, QR, scan), battles, quests.
    Friends and opponents only ever see whether you kept your rules on a day. Never trades, results or notes. */
+import { copyText } from '../../components/button-feedback.js';
 import { node, button } from '../../pages/workspace-ui.js';
 import { communityAvatar } from '../../pages/profile-picture.js';
 import { parseStreakInvite, streakInvitePath } from '../../streak-invite.js';
@@ -170,7 +171,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     }
     inviteCard.append(tiles);
     const field = node('div', '', 'n-in fr-link'); field.append(node('span', link ? link.replace(/^https?:\/\//, '') : 'Your invite link is not ready yet.'));
-    const copy = button('Copy', async () => { if (!link) return; try { await navigator.clipboard.writeText(link); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1800); } catch { say('Select the link and copy it.'); } }); pri(copy); field.append(copy);
+    const copy = button('Copy', async () => { if (!link) return; if (!(await copyText(link, copy))) say('Select the link and copy it.'); }); pri(copy); field.append(copy);
     inviteCard.append(field);
     const targets = node('div', '', 'fr-targets');
     const enc = encodeURIComponent(shareText + link);

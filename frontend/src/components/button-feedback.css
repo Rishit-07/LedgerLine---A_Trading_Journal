@@ -1,0 +1,8 @@
+.btn.is-flash { gap: 7px; }
+.btn-tick { flex: none; width: 10px; height: 6px; margin: -2px 1px 0 0; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg) scale(.4); opacity: 0; animation: btn-tick-in .28s cubic-bezier(.34,1.56,.64,1) forwards; }
+@keyframes btn-tick-in { to { transform: rotate(-45deg) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .btn.is-shake { animation: btn-shake .4s cubic-bezier(.36,.07,.19,.97); }
+  @keyframes btn-shake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+}
+@media (prefers-reduced-motion: reduce) { .btn-tick { animation: none; opacity: 1; transform: rotate(-45deg); } }

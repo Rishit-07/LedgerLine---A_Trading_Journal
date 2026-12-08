@@ -1,3 +1,4 @@
+import { copyText } from '../../components/button-feedback.js';
 import {clubDiscussions} from '../clubs/club-discussion.js';
 import {appendFormattedText} from './formatted-text.js';
 import {clubInviteCode} from '../clubs/invite-route.js';
@@ -218,8 +219,7 @@ export function bindRoom(page,{data,save,uid,request,signal},{label,plural,title
       const invite=node('div','','club-invite');
       const code=node('code',group.code);
       const copy=button('Copy invite code',async()=>{
-        try {await navigator.clipboard.writeText(group.code);status.textContent='Invite code copied.';}
-        catch {status.textContent='Select and copy the invite code shown in Club members.';}
+        status.textContent=(await copyText(group.code,copy))?'Invite code copied.':'Select and copy the invite code shown in Club members.';
       });
       invite.append(node('strong','Club invite code'),code,copy);
       if(clubUI?.shareInvite)invite.append(button('Share invite',()=>clubUI.shareInvite(group)));

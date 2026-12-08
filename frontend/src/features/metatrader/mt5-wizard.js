@@ -1,3 +1,4 @@
+import { copyText } from '../../components/button-feedback.js';
 import { node, button } from '../../pages/workspace-ui.js';
 
 // Public allowlist origin baked into LedgerlineMT5.mq5. This is not a credential.
@@ -48,8 +49,7 @@ export function createMt5Wizard({ requestCode, checkNow }) {
   const copyResult = node('span', '', 'mt-pair-feedback');
   copyResult.setAttribute('role', 'status');
   const copy = button('Copy address', async () => {
-    try { await navigator.clipboard.writeText(bridgeOrigin); copyResult.textContent = 'Address copied.'; }
-    catch { copyResult.textContent = 'Select and copy the address above.'; }
+    copyResult.textContent = (await copyText(bridgeOrigin, copy)) ? 'Address copied.' : 'Select and copy the address above.';
   });
   const addressRow = node('div', '', 'mt-actions');
   addressRow.append(address, copy, copyResult);
