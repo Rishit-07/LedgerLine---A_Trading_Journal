@@ -127,6 +127,7 @@
 .bill-payment::backdrop { background: #10102588; }
 .bill-payment header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .bill-payment h2 { margin: 0; }
+.bill-payment [data-close-payment] { padding: 0; inline-size: 44px; }
 .bill-payment-summary { display: grid; gap: 4px; margin: 16px 0 10px; padding: 14px; border-radius: 14px; }
 .bill-payment-summary strong { font: 600 1.36rem var(--font-mono); }
 .bill-payment-summary small { color: var(--sub); }
