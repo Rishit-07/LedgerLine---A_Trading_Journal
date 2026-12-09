@@ -150,7 +150,7 @@ export async function renderPublicPortfolio(landing, slug) {
   document.head.append(robots);
   const page = mountPage(landing,'<main class="n-root portfolio-page"><p class="portfolio-load" role="status">Loading portfolio…</p></main>');
   const status = page.firstChild;
-  const hideSkeleton = showSkeleton(status, 'chart');
+  const hideSkeleton = showSkeleton(status, 'publicPortfolio');
   try {
     const visitor = new URLSearchParams(location.search).get('view') === 'visitor';
     const [owner, publicResult] = await Promise.all([

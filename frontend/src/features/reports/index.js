@@ -4,13 +4,14 @@ import {fileAction} from '../../components/file-actions.js';
 import {showConfirmation} from '../../components/confirmation-motion.js';
 import {upgradeGate} from './upgrade.js';
 import './reports.css';
+import {createWorkspaceOverflow} from '../../components/workspace-overflow.js';
 
 const tabs={full:'Full report',patterns:'Patterns',plan:'Plan check',experiment:'Experiments',ask:'Ask your journal'};
 export const reports={
   title:'AI Reports',description:'Review your trading process.',endpoint:'/api/reports',
-  content:`<div class="ws-section-head"><div class="ws-actions" data-periods role="group" aria-label="Report period"></div><button class="btn btn-secondary" data-pdf>Export PDF</button></div>
+  content:`<div class="ws-section-head"><button class="btn btn-secondary" data-pdf>Export PDF</button><div class="workspace-overflow-summary" data-periods><span></span></div></div>
     <div class="report-metrics" data-numbers></div><div><section class="n-out ws-card"><h2>Score trend</h2><canvas class="ws-chart" width="800" height="240" data-trend aria-label="Daily process score"></canvas><p data-trend-note></p><h3>Top mistakes</h3><div data-mistakes></div></section></div>
-    <section class="n-out ws-card report-ai"><h2>AI review</h2><div class="ws-actions" data-ai-tabs role="group" aria-label="AI review type"></div><div class="ws-stack" data-review></div></section>
+    <section class="n-out ws-card report-ai"><div class="ws-section-head"><h2>AI review</h2><div class="workspace-overflow-summary" data-ai-tabs><span></span></div></div><div class="ws-stack" data-review></div></section>
     <section class="n-out ws-card"><h2>Past reviews</h2><div class="ws-stack" data-past></div></section>`,
   async bind(page,{data,request}){
     let period='week',tab='full',version=0,busy=false,visibleResult;
@@ -50,18 +51,34 @@ export const reports={
         if(result.id)void load().catch(()=>{});
       }catch(err){busy=false;paint();fail(err);}
     }
-    const periodButtons=['week','month'].map(key=>[key,button('This '+key,()=>load(key).catch(fail))]);
+    const periodMenu=createWorkspaceOverflow('Report period',{filter:true});
+    const reviewMenu=createWorkspaceOverflow('AI review type',{filter:true});
+    const periodValue=el('periods').querySelector('span'),reviewValue=el('ai-tabs').querySelector('span');
+    const periodButtons=['week','month'].map(key=>[key,button('This '+key,()=>{
+      periodMenu.close({restore:true});
+      if(key!==period)load(key).catch(fail);
+    })]);
     const reviewButtons=Object.entries(tabs).map(([key,label])=>{
-      const control=button(label,()=>{tab=key;paint();});
+      const control=button(label,()=>{reviewMenu.close({restore:true});tab=key;paint();});
       const lock=node('span','','report-lock');
       lock.setAttribute('aria-hidden','true');
       control.prepend(lock);
       return {key,label,control,lock};
     });
-    el('periods').append(...periodButtons.map(([,control])=>control));
-    el('ai-tabs').append(...reviewButtons.map(({control})=>control));
+    for(const [menu,host,controls] of [
+      [periodMenu,el('periods'),periodButtons.map(([,control])=>control)],
+      [reviewMenu,el('ai-tabs'),reviewButtons.map(({control})=>control)],
+    ]) {
+      for(const control of controls)control.classList.add('route-filter-option');
+      menu.panel.append(...controls);
+      host.append(menu.details);
+    }
 
     function paint(){
+      periodValue.textContent='This '+period;
+      reviewValue.textContent=tabs[tab];
+      periodMenu.setSelection(periodValue.textContent);
+      reviewMenu.setSelection(reviewValue.textContent);
       for(const [key,control] of periodButtons){
         control.disabled=busy;
         control.setAttribute('aria-pressed',String(key===period));

@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace overflow fixture</title>
+<section class="n-root dashboard-page workspace-page"><aside class="dash-sidebar"></aside><div class="dash-pane"><header class="dash-toolbar"></header><main class="dash-content workspace-content" id="fixture"></main></div></section>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/landing.css';
+import '../../src/styles/controls.css';
+import '../../src/pages/dashboard.css';
+import '../../src/pages/workspace.css';
+import '../../src/pages/nav.css';
+import '../../src/pages/community.css';
+import {history} from '../../src/pages/workspace-analysis.js';
+import {reports} from '../../src/features/reports/index.js';
+import {clubGovernancePanel} from '../../src/features/clubs/governance.js';
+const root=document.querySelector('#fixture');
+const route=new URLSearchParams(location.search).get('route');
+window.fixtureCalls=[];
+if(route==='history'){
+  root.innerHTML=history.content;
+  const base={market:'stocks',side:'long',setup:'Bounce',openedAt:'2025-03-15T15:05:00.000Z',closedAt:'2025-03-15T16:05:00.000Z',reviewed:true};
+  const data={account:{markets:['stocks'],timezone:'Asia/Kolkata'},trades:[{...base,id:'a',symbol:'WINNER',result:2}]};
+  history.bind(root,{data,request:async()=>({data:[]}),reload:async()=>data});
+}else if(route==='reports'){
+  root.innerHTML=reports.content;
+  const data={numbers:{score:5,checks:10,kept:7,adherence:70,days:4,trades:12,tradeDays:4},streak:4,trend:[],mistakes:[],past:[],pro:true,enabled:true,remaining:3};
+  await reports.bind(root,{data,request:async(url,method,payload)=>{
+    fixtureCalls.push([url,method,payload]);
+    return method==='POST' ? {output:{summary:'Review ready',observations:[],focus:'Journal before trading'}} : data;
+  }});
+}else{
+  const mode=new URLSearchParams(location.search).get('viewer');
+  const group={id:7,joined:true,owner:mode==='owner'};
+  root.append(clubGovernancePanel({
+    group,uid:'viewer', roster:[{name:'Owner',uid:'owner',host:true,priority:99},{name:'Trader',uid:'trader',priority:0},{name:'Moderator',uid:'viewer',priority:10}],
+    governance:{permissions:mode==='mod'?['remove']:[],roles:[{id:'helper',name:'Helper',priority:1}],viewerPriority:mode==='member'?0:10},
+    update:async(payload)=>fixtureCalls.push(payload),
+    followButton:member=>{const button=document.createElement('button');button.textContent='Follow '+member.name;return button;},
+  }));
+}
+document.documentElement.dataset.fixtureReady='';
+</script>

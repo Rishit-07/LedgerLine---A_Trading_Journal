@@ -1,5 +1,6 @@
 import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { paginate } from './pagination.js';
+import { showSkeleton } from '../skeleton.js';
 import './audit-workspace.css';
 import dashboardMarkup from './dashboard.html?raw';
 import { bindTradingCalendar } from './trading-calendar.js';
@@ -111,7 +112,7 @@ export const calendar = {
           const retry=node('button','Try again','btn btn-secondary');
           retry.onclick=()=>selectDay(activeDay);
           panel.append(retry);
-        }
+        } else showSkeleton(status,'calendarDay');
       }
       const journal=dayData??{trades:[],notes:[]};
       const closed=journal.trades.filter((trade)=>trade.closedOnDay ?? (trade.closedAt && istDate.format(new Date(trade.closedAt))===activeDay));

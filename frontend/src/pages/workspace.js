@@ -20,7 +20,7 @@ import {mentorshipPage,mentorJoinPage} from '../features/mentorship/page.js';
 import {notificationsPage} from '../features/notifications/page.js';
 import { calendar } from './workspace-calendar.js';
 import { button } from './workspace-ui.js';
-import { showSkeleton, workspaceSkeletonKind } from '../skeleton.js';
+import { showSkeleton, routeSkeleton } from '../skeleton.js';
 
 const pages = { subscriptions:billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
 
@@ -44,7 +44,7 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
   pendingActions.forEach((element)=>{element.inert=true;});
   page.dataset.workspacePending='';
   status.textContent='Loading ' + screen.title.toLowerCase() + '…';
-  const hideSkeleton=showSkeleton(status,workspaceSkeletonKind(mode));
+  const hideSkeleton=showSkeleton(status,routeSkeleton(path,location.search,location.hash).layout);
   const endLoading=()=>{
     hideSkeleton();
     delete page.dataset.workspacePending;

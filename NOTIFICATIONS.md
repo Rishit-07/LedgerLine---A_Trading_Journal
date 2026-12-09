@@ -32,10 +32,12 @@ Built: channel matrix (6 kinds by in-app, push, email), quiet hours, delivery (i
 3. Deploy with `public/firebase-messaging-sw.js` at the site root. The CSP now allows `fcmregistrations.googleapis.com` and `firebaseinstallations.googleapis.com`.
 Until the key is set, turning a push switch on shows "Push is not set up on this site yet." and the switch returns to off.
 
-## Not done / not tested
-- Push and email sending were tested with fake senders only (delivery rules, quiet hours, summary collapse, dead-token removal logic), not against real Firebase or a mail server.
-- Held rows are flushed by the existing 5-minute timer. If you run `STREAK_NEON_SCHEDULE=true`, that timer is off and held notifications are not sent; tell me and I will add the same call to that scheduler.
-- Run `npm run db:migrate` for migration 029.
+## Delivery behavior and rollout
+- The in-app, email, and push switches are independent. Events selected only for email/push do not enter the Inbox or unread total. Turning off an external channel also cancels that kind's held sends; turning it back on does not send the cancelled backlog.
+- Routine push and email in Daily mode use one fixed 8 pm cutoff in the user's profile timezone. New events after that cutoff are eligible the next evening; a restarted worker can catch up. Quiet hours defer external delivery, not Inbox items. Journal reminders and streak-risk alerts follow their scheduled times, still respect quiet hours, and never deliver the following day. A daily-streak warning is evaluated at 9:30 pm; the journal reminder respects the user's selected time and activity/market days.
+- Locked sign-in and billing alerts bypass quiet hours and daily mode. Dashboard checks the same recorded daily-risk metric as its meter and creates one locked approaching-limit alert per local day once it sees ≥75%; this is not a live broker or offline risk monitor. None of these alerts changes an account or a risk limit.
+- API capabilities indicate configured email/push senders, not successful provider delivery. Push still requires permission, a valid browser token, the frontend Web Push key, and valid Firebase service credentials. Email uses the authenticated verified address. Tests use a local PostgreSQL engine and fake senders only.
+- Apply migration 094 before the API code using it. The Node service runs notification reminders and the held-delivery sweep regardless of `STREAK_NEON_SCHEDULE`. If the legacy Neon maintenance Function is in use, replace it with the new compute-only Function (or remove the legacy trigger) so it cannot bypass the new switches. No live provider verification has been performed.
 
 ## Stage 3: Newsletter
 Double opt-in newsletter inside the Notifications page (Newsletter tab), plus public pages `/newsletter/confirm`, `/newsletter/manage`, `/newsletter/:slug` and an admin page `/newsletter-admin`. Consent is recorded per action with the exact wording and template version; the IP is stored only as a keyed hash.

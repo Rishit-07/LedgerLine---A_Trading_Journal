@@ -6,8 +6,10 @@
 .badge-columns header { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:22px; }
 .badge-columns header p,.badge-category small,.bd-tile small { font-size:13px; font-weight:600; color:var(--mut); }
 [data-badge-total] { color:var(--acc); }
-.badge-filters { display:flex; flex-wrap:wrap; gap:8px; }
-.badge-filters [aria-pressed=true] { color:var(--acc); box-shadow:inset 6px 6px 12px var(--sd),inset -6px -6px 12px var(--sl); }
+.badge-filters { display:flex; justify-content:flex-end; align-items:center; gap:8px; }
+.badge-filters .route-filter-panel { inline-size:min(17rem, calc(100vw - 80px)); }
+.badge-filters .route-filter-trigger:focus-visible { outline:3px solid var(--acc); outline-offset:2px; }
+.badge-columns > .account-panel:has(.badge-filters .route-filter[open]) { position:relative; z-index:25; }
 .badge-category { margin:26px 0; }
 .badge-category h3 { display:inline-block; font-size:17px; margin-right:12px; }
 .badge-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:12px; }
@@ -49,7 +51,7 @@
 .badge-shelf .account-summary .ws-stat { display:grid; gap:6px; padding:22px 24px; border-radius:24px; }
 .badge-shelf .account-summary .ws-stat:first-child strong { color:var(--acc); font-family:'IBM Plex Mono',monospace; font-size:clamp(20px,3vw,32px); }
 .badge-shelf .account-summary .ws-stat span,.badge-shelf .account-summary .ws-stat small { color:var(--mut); font-size:12px; font-weight:700; }
-.badge-filters .btn,[data-badge-closest] .btn { padding:9px 14px; }
+[data-badge-closest] .btn { padding:9px 14px; }
 @media(max-width:760px) {
   .badge-shelf .account-summary { grid-template-columns:minmax(0,1fr); gap:12px; }
   .badge-shelf .account-summary .ws-stat { padding:14px 18px; }

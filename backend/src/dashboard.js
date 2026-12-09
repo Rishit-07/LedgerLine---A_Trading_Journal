@@ -110,7 +110,7 @@ function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolka
   };
 }
 
-export function createDashboardHandler(pool, authenticate) {
+export function createDashboardHandler(pool, authenticate, { notifyLossLimit } = {}) {
   return async (request, response) => {
     const claims = await authenticate(request, response);
     if (!claims) return;
@@ -158,7 +158,12 @@ export function createDashboardHandler(pool, authenticate) {
       `, [claims.uid]);
       if (!data) return send(response, 409, { error: 'Finish onboarding to open Dashboard.' });
       const { trades, forecastBrier, ...profile } = data;
-      send(response, 200, { ...profile, ...metrics({ day: data.day, trades, maxTrades: data.maxTrades, forecastBrier, timezone: data.streakTimezone }) });
+      const summary = metrics({ day: data.day, trades, maxTrades: data.maxTrades, forecastBrier, timezone: data.streakTimezone });
+      send(response, 200, { ...profile, ...summary });
+      if (typeof notifyLossLimit === 'function' && Number.isFinite(data.dailyLossLimit) && data.dailyLossLimit > 0 &&
+          summary.dailyLoss >= data.dailyLossLimit * 0.75) {
+        void Promise.resolve().then(() => notifyLossLimit(claims.uid, data.day)).catch(() => {});
+      }
     } catch (error) {
       console.error('Could not load the dashboard (' + (error.code ?? 'unknown error') + ').');
       send(response, 503, { error: 'Dashboard is temporarily unavailable.' });

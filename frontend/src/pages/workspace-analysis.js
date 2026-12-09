@@ -16,6 +16,7 @@ import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { openManualTradeCash } from './manual-trade-cash.js';
 import { bindRouteFilter, routeFilterTrigger } from '../components/route-filters.js';
 import '../components/route-filters.css';
+import { bindWorkspaceOverflow, workspaceOverflowMarkup } from '../components/workspace-overflow.js';
 
 const sessionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',dateStyle:'short'});
 
@@ -69,7 +70,7 @@ export const history = {
     <article class="n-out ws-card"><h2>Trading activity</h2><p>Entries over 28 days, ending on the latest matching trade. Stronger color means more trades.</p><div data-history-heat></div></article>
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
-  <section class="n-out ws-card" id="export" tabindex="-1" aria-labelledby="history-trades-title"><div class="ws-section-head"><h2 id="history-trades-title">All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
+  <section class="n-out ws-card" id="export" tabindex="-1" aria-labelledby="history-trades-title"><div class="ws-section-head"><h2 id="history-trades-title">All trades</h2>${workspaceOverflowMarkup('<button class="btn btn-secondary route-filter-option" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary route-filter-option" type="button" data-trades-export>Export CSV</button>')}</div>
     <p class="dash-muted">R measures the original risk. Cash comes from recorded broker amounts or a net amount entered by you. Verified copies are not counted or exported here. Open a trade to see its source, prices, volume and charges.</p>
     <p class="ws-empty" data-trade-empty role="status"></p><p data-export-status role="status"></p>
     <div class="ws-table-wrap" role="region" aria-label="Trade history table" tabindex="0"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
@@ -100,6 +101,7 @@ export const history = {
     const reviewPanel = select(page,'[data-history-detail]');
     const detail = select(page,'[data-detail-trade]');
     const exportButton = select(page,'[data-trades-export]');
+    const csvActions = bindWorkspaceOverflow(exportButton.closest('details'), 'Trade CSV actions');
     const historyDate = new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:data.account.timezone??'Asia/Kolkata'});
     const selectedMarkets = data.account.markets;
     if (selectedMarkets.length > 1) market.add(new Option('My markets','preferred'));
@@ -307,7 +309,10 @@ export const history = {
       nativePanel.hidden=isBroker;brokerPanel.hidden=!isBroker;
     });
     fileAction(exportButton);
-    select(page,'[data-trades-import]').addEventListener('click',()=>importDialog.showModal());
+    select(page,'[data-trades-import]').addEventListener('click',()=>{
+      csvActions.close({restore:true});
+      importDialog.showModal();
+    });
     if(location.hash==='#import'){
       if(new URLSearchParams(location.search).get('csv')==='broker')brokerButton.click();
       importDialog.showModal();
@@ -347,6 +352,7 @@ export const history = {
       });
     });
     exportButton.addEventListener('click',() => {
+      csvActions.close({restore:true});
       const escape=(value) => {
         const raw=String(value??'');
         const protectedValue=typeof value==='string' && /^[=+\-@\t\r]/.test(raw) ? "'"+raw : raw;
@@ -377,7 +383,8 @@ export const history = {
       const section=select(page,'#export');
       requestAnimationFrame(()=>{
         if(!section.isConnected||location.hash!=='#export')return;
-        (exportButton.disabled?section:exportButton).focus({preventScroll:true});
+        if(!exportButton.disabled)csvActions.details.open=true;
+        (exportButton.disabled?csvActions.trigger:exportButton).focus({preventScroll:true});
         section.scrollIntoView({block:'start'});
       });
     }

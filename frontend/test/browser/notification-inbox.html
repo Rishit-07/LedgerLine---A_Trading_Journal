@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notification inbox</title></head>
+<body><main id="fixture"></main><script type="module">
+import '/src/styles/tokens.css';
+import '/src/styles/controls.css';
+import { notificationsPage } from '/src/features/notifications/page.js';
+
+const root = document.querySelector('#fixture');
+const now = new Date().toISOString();
+window.notificationRequests = [];
+let items = [
+  { id: 'community-1', title: 'Community activity', category: 2, read_at: null, created_at: now, target_url: '/clubs' },
+  { id: 'account-1', title: 'Account activity', category: 4, read_at: now, created_at: now, target_url: '/subscriptions' },
+];
+const matrix = Object.fromEntries(['journal_reminder','streak_risk','spaces','community','rewards','account'].map(key => [key, { in_app: true, push: false, email: false }]));
+const snapshot = (visible = items) => ({ items: visible.map(item => ({ ...item })), next: null, unread: items.filter(item => !item.read_at).length });
+const request = async (path, method, data) => {
+  window.notificationRequests.push({ path, method, data });
+  const { pathname, searchParams } = new URL(path, location.href);
+  if (pathname === '/api/notification-settings') return { matrix, quiet:'off', delivery:'instant', hasEmail: true, always:[] };
+  if (pathname === '/api/streak/preferences') return null;
+  if (method === 'POST') {
+    if (data.action === 'read_all') items = items.map(item => ({ ...item, read_at: now }));
+    if (data.action === 'clear_read') items = items.filter(item => !item.read_at);
+    return snapshot();
+  }
+  const filter = searchParams.get('filter') ?? 'all';
+  return snapshot(items.filter(item => filter === 'all' || (filter === 'unread' ? !item.read_at : String(item.category) === filter)));
+};
+root.innerHTML = notificationsPage.content;
+notificationsPage.bind(root, { request, data:snapshot(), signal:new AbortController().signal });
+</script></body></html>

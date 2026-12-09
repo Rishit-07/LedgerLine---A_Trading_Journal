@@ -1,7 +1,7 @@
 import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { bindWorkspaceGuide } from './workspace-guide.js';
 import { badgesMarkup, paintBadges } from './badge-shelf.js';
-import { showSkeleton } from '../skeleton.js';
+import { showSkeleton, routeSkeleton } from '../skeleton.js';
 import { profileMarkup, paintProfile } from './account-pages.js';
 import { settingsMarkup, bindAccountSettings } from './account-settings.js';
 import { paginate } from './pagination.js';
@@ -166,7 +166,12 @@ export function beginStreakPage(landing, { path, request, uid, name, email, plan
   if (mode !== 'journal') {
     page.querySelector('[data-log-trade]').addEventListener('click', () => location.assign('/journal#log'));
   }
-  const hideSkeleton = showSkeleton(pageStatus, 'cards');
+  const pendingContent = [];
+  for (let element = pageStatus.nextElementSibling; element; element = element.nextElementSibling) {
+    element.dataset.skelConcealed = '';
+    pendingContent.push(element);
+  }
+  const hideSkeleton = showSkeleton(pageStatus, routeSkeleton(path, location.search, location.hash).layout);
   const ready = (async () => {
     try {
       if (mode === 'journal') await bindJournal(page, request, showBadge, { signal, prepared, uid });
@@ -190,7 +195,10 @@ export function beginStreakPage(landing, { path, request, uid, name, email, plan
       pageStatus.textContent = '';
       bindWorkspaceGuide(page,path,request,signal);
     } catch (error) { pageStatus.textContent = error.message; }
-    finally { hideSkeleton(); }
+    finally {
+      hideSkeleton();
+      pendingContent.forEach(element => { delete element.dataset.skelConcealed; });
+    }
   })();
   return { page, ready };
 }
@@ -647,8 +655,15 @@ async function bindSettings(page, request, showBadge) {
   };
   toggle();
   form.elements.reminder.addEventListener('change', toggle);
-  page.querySelector('[data-reminder-info]').textContent = remindersAvailable
-    ? 'Reminders go to the verified email on your account.' : 'Email reminders are currently unavailable.';
+  const reminderInfo = page.querySelector('[data-reminder-info]');
+  if (remindersAvailable) {
+    const notificationLink = document.createElement('a');
+    notificationLink.href = '/notifications#settings';
+    notificationLink.textContent = 'Notification settings';
+    reminderInfo.replaceChildren('Reminders use the channels you choose in ', notificationLink, '.');
+  } else {
+    reminderInfo.textContent = 'Scheduled reminders are currently unavailable.';
+  }
   const status = page.querySelector('[data-settings-status]');
   bindSubmit(form, status, async (data) => {
     const updated = await request('/api/streak/preferences', 'PUT', {

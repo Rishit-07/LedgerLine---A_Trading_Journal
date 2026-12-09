@@ -14,16 +14,19 @@ export const DEFAULTS = {
   account: { in_app: true, push: false, email: false },
 };
 
-export function createNotificationSettingsApi(pool, authenticate) {
+export function createNotificationSettingsApi(pool, authenticate, { email: emailReady = false, push: pushReady = false } = {}) {
+  const capabilities = { email: Boolean(emailReady), push: Boolean(pushReady) };
   const read = async (uid) => {
     const { rows } = await pool.query('SELECT kind,in_app,push,email FROM notification_prefs WHERE user_id=$1', [uid]);
     const matrix = Object.fromEntries(SWITCHABLE.map((kind) => [kind, { ...DEFAULTS[kind] }]));
     for (const row of rows) if (matrix[row.kind]) matrix[row.kind] = { in_app: row.in_app, push: row.push, email: row.email };
-    const { rows: [s] } = await pool.query('SELECT email,quiet,delivery,tz FROM notification_settings WHERE user_id=$1', [uid]);
+    const { rows: [s] } = await pool.query(`SELECT s.email,s.quiet,s.delivery,coalesce(p.timezone,s.tz) AS tz
+      FROM ledgerline_accounts a LEFT JOIN notification_settings s ON s.user_id=a.firebase_uid
+      LEFT JOIN user_profile p ON p.user_id=a.firebase_uid WHERE a.firebase_uid=$1`, [uid]);
     const { rows: [t] } = await pool.query('SELECT count(*)::int AS n FROM push_tokens WHERE user_id=$1', [uid]);
     return {
       matrix, quiet: s?.quiet ?? '22-07', delivery: s?.delivery ?? 'instant', tz: s?.tz ?? 'Asia/Kolkata',
-      pushDevices: t.n, hasEmail: Boolean(s?.email),
+      pushDevices: t.n, hasEmail: Boolean(s?.email), capabilities,
       always: lockedKinds().map((kind) => KINDS[kind].label),
       labels: Object.fromEntries(SWITCHABLE.map((kind) => [kind, KINDS[kind].label])),
     };
@@ -32,22 +35,34 @@ export function createNotificationSettingsApi(pool, authenticate) {
   const main = async (request, response) => {
     const claims = await authenticate(request, response);
     if (!claims) return;
-    if (request.method === 'GET') return send(response, 200, await read(claims.uid));
-    const { error, data } = await readJson(request, 1024);
-    if (error || !data) return send(response, error ?? 400, { error: 'Enter a valid request.' });
     // Remember the verified email so email can be sent without a Firebase lookup.
     const email = claims.email_verified === true && claims.email ? String(claims.email).slice(0, 254) : null;
     const ensure = () => pool.query(
       `INSERT INTO notification_settings(user_id,email) VALUES($1,$2)
-       ON CONFLICT (user_id) DO UPDATE SET email=COALESCE($2, notification_settings.email), updated_at=now()`, [claims.uid, email]);
+       ON CONFLICT (user_id) DO UPDATE SET email=excluded.email, updated_at=now()
+       WHERE notification_settings.email IS DISTINCT FROM excluded.email`, [claims.uid, email]);
+    if (request.method === 'GET') {
+      if (email) await ensure();
+      return send(response, 200, await read(claims.uid));
+    }
+    const { error, data } = await readJson(request, 1024);
+    if (error || !data || typeof data !== 'object' || Array.isArray(data)) {
+      return send(response, error ?? 400, { error: 'Enter a valid request.' });
+    }
     if (data.kind !== undefined) {
       // Always-on kinds are not in the list, so any attempt to switch them off is ignored.
       if (!SWITCHABLE.includes(data.kind) || !CHANNELS.includes(data.channel) || typeof data.value !== 'boolean') {
         return send(response, 200, await read(claims.uid));
       }
+      if (data.value && data.channel !== 'in_app' && !capabilities[data.channel]) {
+        return send(response, 503, { error: data.channel === 'push' ? 'Push delivery is not configured.' : 'Email delivery is not configured.' });
+      }
       if (data.channel === 'email' && data.value && !email) {
-        const { rows: [s] } = await pool.query('SELECT email FROM notification_settings WHERE user_id=$1', [claims.uid]);
-        if (!s?.email) return send(response, 409, { error: 'Verify your email address to get email.' });
+        return send(response, 409, { error: 'Verify your email address to get email.' });
+      }
+      if (data.channel === 'push' && data.value) {
+        const { rowCount } = await pool.query('SELECT 1 FROM push_tokens WHERE user_id=$1 LIMIT 1', [claims.uid]);
+        if (!rowCount) return send(response, 409, { error: 'Enable push on this device first.' });
       }
       await ensure();
       // A first change starts from the defaults with this one switch applied; later changes touch only that switch.
@@ -56,6 +71,10 @@ export function createNotificationSettingsApi(pool, authenticate) {
         `INSERT INTO notification_prefs(user_id,kind,in_app,push,email) VALUES($1,$2,$3,$4,$5)
          ON CONFLICT (user_id,kind) DO UPDATE SET ${data.channel}=$6, updated_at=now()`,
         [claims.uid, data.kind, start.in_app, start.push, start.email, data.value]);
+      if (!data.value && data.channel !== 'in_app') {
+        await pool.query(`UPDATE notifications SET ${data.channel}_pending=false
+          WHERE user_id=$1 AND kind=$2 AND ${data.channel}_pending`, [claims.uid, data.kind]);
+      }
     } else if (data.quiet !== undefined || data.delivery !== undefined) {
       if ((data.quiet !== undefined && !['off', '22-07', '23-06'].includes(data.quiet)) || (data.delivery !== undefined && !['instant', 'daily'].includes(data.delivery))) {
         return send(response, 400, { error: 'Choose one of the options.' });
@@ -80,6 +99,7 @@ export function createNotificationSettingsApi(pool, authenticate) {
     if (request.method === 'DELETE') {
       await pool.query('DELETE FROM push_tokens WHERE user_id=$1 AND device_id=$2', [claims.uid, data.deviceId]);
     } else {
+      if (!capabilities.push) return send(response, 503, { error: 'Push delivery is not configured.' });
       if (typeof data.token !== 'string' || !data.token || data.token.length > 4096) return send(response, 400, { error: 'Enter a valid device token.' });
       const { rows: [c] } = await pool.query('SELECT count(*)::int AS n FROM push_tokens WHERE user_id=$1 AND device_id<>$2', [claims.uid, data.deviceId]);
       if (c.n >= 10) return send(response, 409, { error: 'Too many devices. Remove one first.' });

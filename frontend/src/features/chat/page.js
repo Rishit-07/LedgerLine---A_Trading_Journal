@@ -1,6 +1,7 @@
 import {node} from '../../pages/workspace-ui.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
 import {createVoiceGlow} from '../../components/voice-glow.js';
+import {skeleton} from '../../skeleton.js';
 import './page.css';
 
 const MAX_FILE=3*1024*1024,MAX_VOICE_BYTES=1.5*1024*1024,MAX_VOICE_SECONDS=120,MIN_VOICE_MS=650;
@@ -235,7 +236,12 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const changed=current!==id;
    if(changed){
     showDetails(false,{focus:false});display=null;historyView=null;searchOpen=false;
-    clearVoiceView();main.replaceChildren(node('p','Loading conversation…','ch-empty'));
+    clearVoiceView();
+    const loading=node('p','Loading conversation…','skel-sr-only');
+    loading.setAttribute('role','status');
+    const head=node('div','','ch-head');
+    head.append(iconBtn('back','','Back to inbox',backToInbox,'ch-ibtn ch-back'));
+    main.replaceChildren(head,loading,skeleton('messagePane'));
    }
    current=id;threadSig='';shell.classList.add('ch-reading');paintList();say('');
    history.replaceState(null,'','/messages?chat='+encodeURIComponent(id));

@@ -20,7 +20,7 @@ The verified user's streak is rebuilt from their trades, first review timestamps
 
 Run `node --test backend/test/streak*.test.js` for the unit and API authorization tests. Set `STREAK_TEST_DATABASE_URL` to the direct URL of a migrated development database to include the transactional API integration test. Its test records are rolled back.
 
-The `streakmaintenance` Neon Function and its five-minute UTC trigger are declared in `neon.ts`. It advances streaks after midnight in each user's timezone. It also sends at most one opt-in email reminder per local date when a sender is configured, and settles completed battles after the backfill window. The Node backend runs the same job while it is running unless `STREAK_NEON_SCHEDULE=true`. Set that flag when the hosted Function has the mail sender and public `APP_URL` configured. Provide those values through a private deployment environment passed to `neon deploy --env`.
+The `streakmaintenance` Neon Function and its five-minute UTC trigger are declared in `neon.ts`. It advances streaks after midnight in each user's timezone and settles completed battles after the backfill window. The Node backend runs this calculation unless `STREAK_NEON_SCHEDULE=true`. User-facing journal notifications and held email/push delivery now run on the Node backend regardless of that flag. If the old Neon Function was deployed, update or disable its legacy direct-email scheduler as part of this rollout.
 
 ## Email
 

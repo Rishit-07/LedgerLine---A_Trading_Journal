@@ -3,9 +3,34 @@ import { roomPath } from '../features/community/routes.js';
 import { prepareWorkspaceRoute } from './workspace-route-adapters.js';
 import { workspaceMorphPath } from './workspace-soft-path.js';
 import { playWorkspaceMorph, workspaceMorphSurface } from './page-morph.js';
+import { routeSkeleton, skeleton } from '../skeleton.js';
 import './workspace-soft-nav.css';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Only slow route preparation replaces the old page body. Keep its toolbar and sidebar in place. */
+function showRoutePreparation(page, path, url) {
+  const content = page.querySelector('.dash-pane > .dash-content');
+  if (!content) return () => {};
+  const route = routeSkeleton(path, url.search, url.hash);
+  const preview = document.createElement('main');
+  preview.className = 'dash-content skel-pending-route';
+  const status = document.createElement('p');
+  status.className = 'skel-sr-only';
+  status.setAttribute('role', 'status');
+  status.textContent = 'Loading ' + route.label + '…';
+  const scroll = content.scrollTop;
+  const focused = content.contains(document.activeElement) ? document.activeElement : null;
+  preview.append(status, skeleton(route.layout, { heading: true }));
+  content.dataset.skelConcealed = '';
+  content.before(preview);
+  return ({ restoreFocus = false } = {}) => {
+    preview.remove();
+    delete content.dataset.skelConcealed;
+    content.scrollTop = scroll;
+    if (restoreFocus && focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll:true });
+  };
+}
 
 /** One document for the supported workspace routes. Deep links and other routes keep normal navigation. */
 export async function startWorkspaceSoftNavigation(landing, options) {
@@ -15,7 +40,7 @@ export async function startWorkspaceSoftNavigation(landing, options) {
   const scrolls = new Map();
   const scrollport = page => page.querySelector('.dash-pane > .dash-content') ?? window;
   const scrollTo = (page, top) => scrollport(page).scrollTo({ top, behavior: 'instant' });
-  let count = 0, revision = 0, effect, fallback, controller = new AbortController();
+  let count = 0, revision = 0, effect, fallback, clearPreparation, controller = new AbortController();
   let displayedPath = options.path;
   let entry = session + ':' + count;
   history.replaceState({ ...history.state, [tag]: entry }, '');
@@ -40,23 +65,32 @@ export async function startWorkspaceSoftNavigation(landing, options) {
     const direction = (forward ? 1 : -1) * (getComputedStyle(root).direction === 'rtl' ? -1 : 1);
     effect?.skipTransition();
     fallback?.cancel();
+    clearPreparation?.({ restoreFocus:true });
+    clearPreparation = undefined;
     scrolls.set(entry, scrollport(page).scrollTop ?? window.scrollY);
     let prepare;
+    const timer = setTimeout(() => {
+      if (revision === serial) clearPreparation = showRoutePreparation(page, path, url);
+    }, 220);
     try {
       prepare = await prepareWorkspaceRoute(path, options.request);
     } catch {
       if (revision === serial) {
+        clearPreparation?.();
+        clearPreparation = undefined;
         if (restoredEntry === null) location.assign(url.href);
         else location.reload();
       }
       return;
-    }
+    } finally { clearTimeout(timer); }
     if (revision !== serial) return;
     let mounted = false;
     let fresh, nextController;
     function mount() {
       if (revision !== serial || mounted) return;
       mounted = true;
+      clearPreparation?.();
+      clearPreparation = undefined;
       page.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
       if (restoredEntry === null) {
         entry = session + ':' + ++count;

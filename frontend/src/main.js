@@ -14,7 +14,6 @@ import './styles/responsive.css';
 import './styles/controls.css';
 import './styles/microinteractions.css';
 import { initMicrointeractions } from './microinteractions.js';
-import './styles/skeleton.css';
 import { installConnectivityNotice, registerOfflinePage } from './connectivity.js';
 import { initControls } from './controls.js';
 import { initFilePickers } from './components/file-upload.js';

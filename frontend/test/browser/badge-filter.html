@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Badge shelf filter fixture</title>
+<section class="n-root dashboard-page workspace-page"><aside class="dash-sidebar"></aside><div class="dash-pane"><header class="dash-toolbar"></header><main class="dash-content workspace-content" id="fixture"></main></div></section>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/landing.css';
+import '../../src/styles/controls.css';
+import '../../src/pages/dashboard.css';
+import '../../src/pages/workspace.css';
+import '../../src/pages/nav.css';
+import '../../src/pages/account-pages.css';
+import {badgesMarkup,paintBadges} from '../../src/pages/badge-shelf.js';
+const root=document.querySelector('#fixture');
+root.innerHTML=badgesMarkup;
+const base={iconPath:'M2 2h5',progress:1,target:3,unit:'reviews',steps:['Log an entry'],description:'Tracks your progress.'};
+const items=['Process','Streaks','Review','Community'].map((category,index)=>({
+  ...base,category,name:category+' badge',key:'badge-'+index,earnedAt:index===0?'2026-01-01T12:00:00.000Z':null,
+}));
+if(location.search.includes('private'))items.pop();
+window.fixtureCalls=[];
+await paintBadges(root,async(...args)=>{fixtureCalls.push(args);return {items};});
+document.documentElement.dataset.fixtureReady='';
+</script>

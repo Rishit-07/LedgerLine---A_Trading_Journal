@@ -89,7 +89,7 @@ export function createDeviceSessions(pool, { authenticate, notify = async () => 
         await pool.query(`DELETE FROM device_sessions WHERE id IN (SELECT id FROM device_sessions WHERE user_id=$1 AND status IN ('revoked','denied') ORDER BY ended_at NULLS FIRST, last_seen_at LIMIT greatest(0,(SELECT count(*) FROM device_sessions WHERE user_id=$1)-$2))`, [uid, MAX_ROWS]).catch(() => {});
         forget(uid);
         if (others > 0) {
-          await notify(uid, 'account', { title: 'New sign-in to your account', body: describeDevice(ua) + (place ? ' near ' + place : '') + '. If this was not you, end it under Settings, Devices.', target: '/settings#devices', dedupe: 'device:' + target });
+          await notify(uid, 'security', { title: 'New sign-in to your account', body: describeDevice(ua) + (place ? ' near ' + place : '') + '. If this was not you, end it under Settings, Devices.', target: '/settings#devices', dedupe: 'device:' + target });
         }
         return send(response, 200, { status });
       }

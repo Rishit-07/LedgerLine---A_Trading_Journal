@@ -11,7 +11,8 @@
 .club-roster-person { min-width:0; }
 .club-roster-copy { display:grid; min-width:0; gap:.2rem; overflow-wrap:anywhere; }
 .club-role-badge { color:var(--acc); font-size:.76rem; font-weight:700; }
-.club-roster-actions { align-items:center; }
+.club-roster-actions { margin-inline-start:auto; }
+.club-roster-actions label { display:grid; gap:4px; }
 .club-roster-actions select { max-width:100%; min-width:0; }
 .club-rules-list { overflow-wrap:anywhere; padding-inline-start:1.3rem; }
 .club-rules-list li + li { margin-top:.4rem; }
@@ -31,7 +32,5 @@
 .club-governance-confirm h3 { margin-top:0; }
 .club-governance-confirm .ws-actions { margin-top:.8rem; }
 @media (max-width:720px) {
-  .club-roster-actions { width:100%; }
-  .club-roster-actions > select { flex:1 1 100%; }
   .club-role-permissions label { min-height:40px; }
 }

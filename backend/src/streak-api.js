@@ -8,7 +8,7 @@ import { preferredExchanges, StreakError } from './streak-store.js';
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const numericId = /^[1-9][0-9]{0,17}$/;
 
-export function createStreakApi(pool, authenticate, store, { remindersAvailable = false, notify = async () => null } = {}) {
+export function createStreakApi(pool, authenticate, store, { remindersAvailable = true, notify = async () => null } = {}) {
   const nameOf = async (uid) => (await pool.query("SELECT coalesce(nullif(display_name,''),'A Ledgerline member') AS n FROM user_profile WHERE user_id=$1", [uid])).rows[0]?.n ?? 'A Ledgerline member';
   const tell = (uid, title, body, key, actor = null) => notify(uid, 'community', { title, body, target: '/friends', dedupe: key, actor }).catch(() => null);
   const endpoint = (action, json = false) => async (request, response) => {
@@ -371,13 +371,13 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
       if (!row) throw new StreakError(409, 'Finish onboarding first.');
       return { timezone: row.timezone, exchanges: preferredExchanges(row), reminderTime: row.reminderTime, remindersAvailable };
     }),
-    savePreferences: endpoint(({ uid, email }, { timezone, exchanges, reminderTime }) => {
+    savePreferences: endpoint(({ uid, email, email_verified }, { timezone, exchanges, reminderTime }) => {
       if (typeof timezone !== 'string' || timezone.length > 80 || !Array.isArray(exchanges) ||
         exchanges.length > 2 || exchanges.some((name) => !['NSE', 'BSE'].includes(name)) ||
         !(reminderTime === null || (typeof reminderTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)))) {
         throw new StreakError(400, 'Check your timezone, exchanges, and reminder time.');
       }
-      if (reminderTime && (!remindersAvailable || !email)) throw new StreakError(409, 'Email reminders are unavailable.');
+      if (reminderTime && !remindersAvailable) throw new StreakError(409, 'Journal reminders are unavailable.');
       return mutate(uid, async (db, profile) => {
         const { rowCount } = await db.query('SELECT 1 FROM pg_timezone_names WHERE name=$1', [timezone]);
         try { localDay(new Date(), timezone); }
@@ -387,7 +387,11 @@ export function createStreakApi(pool, authenticate, store, { remindersAvailable 
         profile.exchanges = [...new Set(exchanges)];
         await db.query(`
           UPDATE user_profile SET timezone=$2, streak_exchanges=$3, streak_reminder_time=$4, streak_reminder_email=$5 WHERE user_id=$1
-        `, [uid, timezone, profile.exchanges, reminderTime, reminderTime ? email : null]);
+        `, [uid, timezone, profile.exchanges, reminderTime, reminderTime && email_verified === true ? email : null]);
+        if (reminderTime && email_verified === true && email) await db.query(
+          `INSERT INTO notification_settings(user_id,email) VALUES($1,$2)
+           ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,updated_at=now()
+           WHERE notification_settings.email IS DISTINCT FROM excluded.email`, [uid,String(email).slice(0,254)]);
       });
     }, true),
   };

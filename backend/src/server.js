@@ -48,6 +48,7 @@ import { imageScreeningProbe } from './image-moderation.js';
 import { createStreakStore } from './streak-store.js';
 import { createStreakApi } from './streak-api.js';
 import { runStreakMaintenance } from './streak-maintenance.js';
+import { runNotificationReminders } from './notification-reminders.js';
 import { prepareWelcome, readMailConfig, startWelcomeDelivery } from './welcome-email.js';
 import { createTurnstile } from './turnstile.js';
 import { createBillingAdminApi } from './billing-admin.js';
@@ -207,20 +208,24 @@ const identify = async (request) => {
 const chat = createChat(pool, { authenticate: authenticateRequest, auth, notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 const tickets = createTicketApi(pool, mailConfig, { authenticate: authenticateRequest, identify, auth, notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 const notifications = createNotificationApi(pool, authenticateRequest);
-const notificationSettings = createNotificationSettingsApi(pool, authenticateRequest);
+const notificationMessaging = hasAdminCreds ? getMessaging(firebaseApp) : null;
+const notificationSettings = createNotificationSettingsApi(pool, authenticateRequest, {
+  email: Boolean(mailConfig),
+  push: Boolean(notificationMessaging),
+});
 const billingApiHandlers = createBillingApi(pool, { authenticate: authenticateRequest });
 const mentorship = createMentorshipApi(pool, { authenticate: authenticateRequest, cancelMentorPlan: billingApiHandlers.cancelMentorPlan, planTerm: billingApiHandlers.planTerm });
 const mentorTools = createMentorToolsApi(pool, { authenticate: authenticateRequest });
 const metatrader = createMetaTraderApi(pool, { authenticate: authenticateRequest });
 const openingApi = createOpeningApi(pool, { authenticate: authenticateRequest });
 const newsletter = createNewsletterApi(pool, { authenticate: authenticateRequest, mail: mailConfig, auth });
-configureDelivery(createSenders({ pool, mail: mailConfig, messaging: getMessaging(firebaseApp) }));
+configureDelivery(createSenders({ pool, mail: mailConfig, messaging: notificationMessaging }));
 const accountData = createAccountDataApi(pool, authenticateRequest, auth);
 const twoStepRaw = createTwoStepApi(pool, authenticateRequest);
 const twoStep = Object.fromEntries(Object.entries(twoStepRaw).map(([name, handler]) => [name, async (request, response) => { await handler(request, response); twoStepCache.clear(); }]));
 const calendar = createCalendarHandlers(pool, authenticateRequest);
 const streaks = createStreakStore(pool);
-const streak = createStreakApi(pool, authenticateRequest, streaks, { remindersAvailable: Boolean(mailConfig), notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
+const streak = createStreakApi(pool, authenticateRequest, streaks, { notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 const saveTrade = createTradeHandler(streaks, authenticateRequest);
 const workspace = createWorkspaceApi(pool, authenticateRequest, { getMarketNews: calendar.getMarketNews });
 const reports=reportApi(pool,authenticateRequest);
@@ -307,7 +312,12 @@ const routes = new Map([
   ['/api/sessions', { methods: ['GET', 'POST'], handler: devices.handler }],
   ['/api/ticket-files', { methods: ['GET', 'POST'], handler: tickets.files }],
   ['/api/onboarding', { methods: ['GET', 'PUT'], handler: createOnboardingHandler(pool, authenticateRequest) }],
-  ['/api/dashboard', { methods: ['GET'], handler: createDashboardHandler(pool, authenticateRequest) }],
+  ['/api/dashboard', { methods: ['GET'], handler: createDashboardHandler(pool, authenticateRequest, {
+    notifyLossLimit: (uid, day) => notify(pool, uid, 'loss_limit', {
+      title: 'Check your daily loss limit', body: 'Your recorded activity is close to or at your daily limit. Review your risk settings.',
+      target: '/dashboard', dedupe: 'loss-warning:' + day,
+    }),
+  }) }],
   ['/api/dashboard-tour', { methods: ['POST'], handler: createDashboardTourHandler(pool, authenticateRequest) }],
   ['/api/workspace-tour', { methods: ['POST'], handler: createWorkspaceTourHandler(pool, authenticateRequest, eligibleReviewer) }],
   ['/api/clock', { methods: ['GET', 'PUT'], handler: createClockApi(pool, authenticateRequest) }],
@@ -424,9 +434,23 @@ if (process.env.STREAK_NEON_SCHEDULE !== 'true') {
     try { await rewards.sweep(); } catch { console.error('Rewards maintenance failed.'); }
     try { await mentorship.sweep(); } catch { console.error('Mentorship maintenance failed.'); }
     try { await newsletter.sendDueIssues(); } catch { console.error('Newsletter sending failed.'); }
-    try { await flushPending(pool); } catch { console.error('Held notifications could not be sent.'); }
-    try { await runStreakMaintenance(pool, mailConfig); }
+    try { await runStreakMaintenance(pool); }
     catch (error) { console.error('Streak maintenance failed (' + (error.code ?? 'unknown') + ').'); }
+    finally { running = false; }
+  }, 5 * 60_000).unref();
+}
+
+// Notification delivery uses the Node service's mail and push providers even when
+// Neon handles streak recomputation. The hosted streak Function never sends mail.
+{
+  let running = false;
+  setInterval(async () => {
+    if (running) return;
+    running = true;
+    try { await runNotificationReminders(pool); }
+    catch { console.error('Scheduled journal notifications failed.'); }
+    try { await flushPending(pool); }
+    catch { console.error('Held notifications could not be sent.'); }
     finally { running = false; }
   }, 5 * 60_000).unref();
 }

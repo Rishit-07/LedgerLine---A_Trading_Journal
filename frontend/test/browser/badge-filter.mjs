@@ -1,0 +1,61 @@
+/* Start Vite against frontend/, then run with Playwright and Chromium available. */
+import assert from 'node:assert/strict';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox']});
+const url=(process.env.LEDGERLINE_TEST_ORIGIN||'http://127.0.0.1:5187')+'/test/browser/badge-filter.html';
+try {
+  for(const width of [360,1280]){
+    const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500});
+    page.setDefaultTimeout(8000);
+    const active=async control=>assert.ok(await control.evaluate(element=>element===document.activeElement));
+    const tap=async control=>width<500?control.tap():control.click();
+    const errors=[];
+    page.on('pageerror',err=>errors.push(err.message));
+    await page.goto(url);
+    await page.waitForSelector('[data-fixture-ready]',{state:'attached'});
+    const trigger=page.locator('.badge-filters summary');
+    const disclosure=page.locator('.badge-filters details');
+    const selected=page.locator('.badge-filters .route-filter-selection');
+    const count=page.locator('[data-badge-total]');
+    const option=name=>page.getByRole('button',{name,exact:true});
+    assert.equal(await disclosure.getAttribute('open'),null);
+    assert.equal(await selected.innerText(),'All badges');
+    assert.equal(await count.innerText(),'1 of 4 earned');
+    assert.equal(await page.locator('.badge-category').count(),4);
+    assert.equal(await option('Community').isVisible(),false);
+    assert.equal(await trigger.getAttribute('aria-label'),'Filter badges, All badges');
+    const target=await trigger.evaluate(el=>parseFloat(getComputedStyle(el).inlineSize));
+    assert.ok(width<500?target>=44:target>=33.5);
+    await tap(trigger);
+    const panel=await page.locator('.badge-filters .route-filter-panel').boundingBox();
+    assert.ok(panel.x>=0&&panel.x+panel.width<=width,'panel stays in the viewport');
+    await tap(option('Review'));
+    await active(trigger);
+    assert.equal(await disclosure.getAttribute('open'),null);
+    assert.equal(await selected.innerText(),'Review');
+    assert.equal(await count.innerText(),'1 of 4 earned');
+    assert.equal(await page.locator('.badge-category').count(),1);
+    assert.equal(await trigger.getAttribute('aria-label'),'Filter badges, 1 active, Review');
+    await trigger.press('Enter');
+    assert.equal(await option('Review').getAttribute('aria-pressed'),'true');
+    await option('Process').focus();
+    await page.keyboard.press('Escape');
+    await active(trigger);
+    assert.equal(await disclosure.getAttribute('open'),null);
+    await page.locator('[data-badge-groups]').getByRole('button',{name:/^Review badge/}).click();
+    await page.getByRole('dialog',{name:'Badge detail'}).waitFor();
+    await option('Close').click();
+    await tap(trigger);
+    await tap(option('All'));
+    assert.equal(await selected.innerText(),'All badges');
+    assert.equal(await page.locator('.badge-category').count(),4);
+    assert.deepEqual(await page.evaluate(()=>fixtureCalls),[['/api/streak/badges','GET']]);
+    await page.goto(url+'?private');
+    await page.waitForSelector('[data-fixture-ready]',{state:'attached'});
+    await tap(trigger);
+    assert.equal(await option('Community').count(),0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+  console.log('PASS: Badge shelf filter, earned count and tile details at 360px and 1280px');
+} finally { await browser.close(); }

@@ -1,10 +1,12 @@
 import { node } from '../../pages/workspace-ui.js';
+import { createRouteFilter } from '../../components/route-filters.js';
+import '../../components/route-filters.css';
 import { communityAvatar } from '../../pages/profile-picture.js';
 import { onNotifications, setUnread } from './store.js';
 import { toast } from './toast.js';
 import { buildSettings } from './settings.js';
 import { buildNewsletter } from '../newsletter/tab.js';
-import { dotState, swapPanels, enterRows, flashText, pressFeel, removeRow, ringBell, slideInRow } from './motion.js';
+import { dotState, swapPanels, enterRows, pressFeel, removeRow, ringBell, slideInRow } from './motion.js';
 import './notifications.css';
 
 const path = '/api/notifications';
@@ -40,6 +42,10 @@ export const notificationsPage = {
     const show = (name) => {
       if (current !== name) {
         const other = current;
+        if (other === 'inbox') {
+          filters.close();
+          actions.close();
+        }
         current = name;
         for (const [key, button] of Object.entries(tabButtons)) { button.setAttribute('aria-selected', String(key === name)); button.tabIndex = key === name ? 0 : -1; }
         swapPanels(panels[other], panels[name]);
@@ -98,36 +104,52 @@ export const notificationsPage = {
     const head = html('div', 'notif-head');
     const titles = html('div');
     const title = html('h2', '', 'Inbox'); title.id = 'notif-title';
-    const sub = html('p', 'notif-sub');
-    titles.append(title, sub);
-    const filterBtn = html('button', 'notif-filter-btn'); filterBtn.type = 'button';
-    filterBtn.setAttribute('aria-label', 'Filter notifications'); filterBtn.setAttribute('aria-expanded', 'false'); filterBtn.setAttribute('aria-controls', 'notif-chips');
-    filterBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9 M17 7h3 M4 17h3 M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="notif-filter-on" hidden></span>';
-    head.append(titles, filterBtn);
-    const bar = html('div', 'notif-bar');
-    const allBtn = html('button', 'btn btn-secondary notif-all', 'Mark all read'); allBtn.type = 'button';
-    const clearBtn = html('button', 'btn btn-ghost notif-clear', 'Delete read'); clearBtn.type = 'button';
-    bar.append(allBtn, clearBtn);
+    const sub = html('p', 'notif-sub'); sub.setAttribute('role', 'status');
+    const selection = html('p', 'route-filter-selection notif-selection'); selection.hidden = true;
+    titles.append(title, sub, selection);
+    const utility = html('div', 'notif-utilities');
+    const filters = createRouteFilter('Filter notifications', { selectionNode: selection });
+    const actions = createRouteFilter('More inbox actions');
+    actions.details.classList.add('notif-inbox-actions');
+    actions.trigger.querySelector('svg').outerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>';
+    utility.append(filters.details, actions.details);
+    head.append(titles, utility);
+    const allBtn = html('button', 'btn btn-secondary route-filter-option', 'Mark all read'); allBtn.type = 'button';
+    const clearBtn = html('button', 'btn btn-ghost route-filter-option notif-clear', 'Delete read'); clearBtn.type = 'button';
+    actions.panel.append(allBtn, clearBtn);
     const offline = html('p', 'notif-offline', 'You are offline. Showing what was loaded.'); offline.setAttribute('role', 'status'); offline.hidden = navigator.onLine;
-    const chips = html('div', 'notif-chips'); chips.id = 'notif-chips'; chips.hidden = true; chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Filter notifications');
     const list = html('div', 'notif-list'); list.setAttribute('aria-live', 'polite');
     const empty = html('div', 'n-in notif-empty'); empty.hidden = true;
     empty.append('You are all caught up. Nothing new here.', html('small', '', 'Quiet days are normal. Log, review, rest.'));
     const sentinel = html('div', 'notif-sentinel'); sentinel.hidden = true;
     const loadStatus = html('p', 'notif-load'); loadStatus.setAttribute('role', 'status'); loadStatus.hidden = true;
     const retry = html('button', 'btn btn-secondary', 'Retry loading'); retry.type = 'button'; retry.hidden = true;
-    retry.addEventListener('click', () => { if (chips.hidden) filterBtn.focus(); else chips.querySelector('[aria-pressed=true]')?.focus(); void load(true); });
-    inbox.append(head, bar, offline, chips, loadStatus, retry, list, empty, sentinel);
+    retry.addEventListener('click', () => { filters.trigger.focus(); void load(true); });
+    inbox.append(head, offline, loadStatus, retry, list, empty, sentinel);
 
-    addEventListener('online', () => { offline.hidden = true; });
-    addEventListener('offline', () => { offline.hidden = false; });
-    filterBtn.addEventListener('click', () => { const open = chips.hidden; chips.hidden = !open; filterBtn.setAttribute('aria-expanded', String(open)); });
+    addEventListener('online', () => { offline.hidden = true; }, { signal });
+    addEventListener('offline', () => { offline.hidden = false; }, { signal });
+    for (const [disclosure, other] of [[filters, actions], [actions, filters]]) {
+      disclosure.trigger.addEventListener('click', () => other.close());
+      disclosure.details.addEventListener('focusout', (event) => {
+        if (event.relatedTarget && !disclosure.details.contains(event.relatedTarget)) disclosure.close();
+      });
+    }
+    document.addEventListener('pointerdown', (event) => {
+      for (const disclosure of [filters, actions]) {
+        if (!disclosure.details.contains(event.target)) disclosure.close();
+      }
+    }, { signal });
 
+    let unreadCount = 0;
+    let markingAll = false;
     const paintHead = (unread) => {
-      sub.replaceChildren(unread ? 'You have ' : 'Nothing unread.', ...(unread ? [html('b', '', String(unread)), ` unread notification${unread === 1 ? '' : 's'}.`] : []));
-      const label = unread ? 'Mark all read' : 'All read';
-      if (allBtn.textContent !== label) { allBtn.textContent = label; flashText(allBtn); }
-      allBtn.classList.toggle('is-done', !unread);
+      unreadCount = unread;
+      const status = unread ? `You have ${unread} unread notification${unread === 1 ? '' : 's'}.` : 'Nothing unread.';
+      if (sub.textContent !== status) {
+        sub.replaceChildren(unread ? 'You have ' : status, ...(unread ? [html('b', '', String(unread)), ` unread notification${unread === 1 ? '' : 's'}.`] : []));
+      }
+      allBtn.disabled = !unread || markingAll;
     };
     const fail = () => toast('Could not do that. Try again.');
     const act = (body) => request(path, 'POST', body).then((result) => { setUnread(result.unread); paintHead(result.unread); return result; });
@@ -230,7 +252,7 @@ export const notificationsPage = {
         const match = currentRows.find((row) => row.dataset.id === focusRow.dataset.id);
         const restore = match?.querySelectorAll(focusSelector)[focusIndex]
           ?? currentRows[Math.min(prior.indexOf(focusRow), currentRows.length - 1)]?.querySelector('.notif-open')
-          ?? filterBtn;
+          ?? filters.trigger;
         restore.focus({ preventScroll: true });
       }
     }
@@ -268,32 +290,39 @@ export const notificationsPage = {
       }
     }
 
-    const dotOn = filterBtn.querySelector('.notif-filter-on');
+    const filterButtons = new Map();
     for (const [value, label] of FILTERS) {
-      const chip = html('button', 'btn btn-secondary notif-chip', label); chip.type = 'button';
-      chip.setAttribute('aria-pressed', String(value === filter)); chip.dataset.filter = value;
-      chip.addEventListener('click', () => {
-        if (filter === value && retry.hidden) return;
+      const option = html('button', 'btn btn-secondary route-filter-option', label); option.type = 'button';
+      option.setAttribute('aria-pressed', String(value === filter));
+      option.addEventListener('click', () => {
+        const unchanged = filter === value;
+        filters.close(true);
+        if (unchanged && retry.hidden) return;
         filter = value; next = null;
-        dotOn.hidden = value === 'all';
-        for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.filter === value));
+        for (const [key, button] of filterButtons) button.setAttribute('aria-pressed', String(key === value));
+        selection.hidden = value === 'all';
+        filters.set({ count: value === 'all' ? 0 : 1, selection: value === 'all' ? '' : 'Showing: ' + label });
         void load(true);
       });
-      chips.append(chip);
+      filterButtons.set(value, option);
+      filters.panel.append(option);
     }
     allBtn.addEventListener('click', async () => {
-      if (allBtn.classList.contains('is-done')) return;
+      if (!unreadCount || markingAll) return;
+      actions.close(true);
+      markingAll = true;
       allBtn.disabled = true;
       try {
         await act({ action: 'read_all' });
         void load(true);
         toast('All marked read.');
       } catch { fail(); }
-      finally { allBtn.disabled = false; }
+      finally { markingAll = false; allBtn.disabled = !unreadCount; }
     });
     clearBtn.addEventListener('click', async () => {
       if (!rows.some((item) => item.read_at) && filter === 'all') { toast('No read notifications to delete.'); return; }
       if (!confirm('Delete all notifications you have already read? This cannot be undone.')) return;
+      actions.close(true);
       clearBtn.disabled = true;
       try { await act({ action: 'clear_read' }); void load(true); toast('Read notifications deleted.'); }
       catch { fail(); }

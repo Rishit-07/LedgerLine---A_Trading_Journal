@@ -3,7 +3,7 @@
 import { EventEmitter } from 'node:events';
 import { readJson, send } from './http.js';
 import { KINDS, lockedKinds, switchableKinds } from './notification-kinds.js';
-import { deliver } from './notification-delivery.js';
+import { deliver, deliveryPlan } from './notification-delivery.js';
 import { DEFAULTS } from './notification-settings.js';
 
 export const bus = new EventEmitter();
@@ -33,28 +33,26 @@ export async function actorsOf(pool, ids) {
   return Object.fromEntries(rows.map((r) => [r.id, { name: r.name, avatar: r.avatar }]));
 }
 
-export async function notify(pool, userId, kind, { title, body = '', target = '/dashboard', dedupe = null, actor = null, inAppOnly = false }) {
+export async function notify(pool, userId, kind, { title, body = '', target = '/dashboard', dedupe = null, actor = null, inAppOnly = false, createdAt = new Date() }) {
   const meta = KINDS[kind];
   if (!meta) throw new Error('Unknown notification kind.');
   const cleanTitle = clip(title, 140);
   const cleanBody = clip(body, 300);
   if (!cleanTitle || !allowedText(kind, cleanTitle, cleanBody)) return null;
-  if (!meta.locked) {
-    const { rows: [pref] } = await pool.query('SELECT in_app FROM notification_prefs WHERE user_id=$1 AND kind=$2', [userId, kind]);
-    if (pref && pref.in_app === false) return null;
-  }
+  const plan = await deliveryPlan(pool, userId, kind, inAppOnly);
+  if (!plan.visible && !plan.email && !plan.push) return null;
   const { rows: [row] } = await pool.query(
-    `INSERT INTO notifications(user_id,kind,category,title,body,target_url,dedupe_key,actor_id)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (user_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
+    `INSERT INTO notifications(user_id,kind,category,title,body,target_url,dedupe_key,actor_id,in_app_visible,email_pending,push_pending,created_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (user_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
      RETURNING id::text,kind,category,title,body,target_url,created_at,read_at,actor_id`,
-    [userId, kind, meta.category, cleanTitle, cleanBody, safeTarget(target), dedupe ? clip(dedupe, 120) : null, actor ? clip(actor, 128) : null]);
+    [userId, kind, meta.category, cleanTitle, cleanBody, safeTarget(target), dedupe ? clip(dedupe, 120) : null, actor ? clip(actor, 128) : null, plan.visible, Boolean(plan.email), plan.push, createdAt]);
   if (!row) return null;
-  bus.emit(userId, row.actor_id ? { ...row, actor: (await actorsOf(pool, [row.actor_id]).catch(() => ({})))[row.actor_id] ?? null } : row);
-  if (!inAppOnly) await deliver(pool, userId, { ...row, kind }).catch(() => {});
+  if (plan.visible) bus.emit(userId, row.actor_id ? { ...row, actor: (await actorsOf(pool, [row.actor_id]).catch(() => ({})))[row.actor_id] ?? null } : row);
+  await deliver(pool, userId, row, plan, createdAt).catch(() => {});
   return row;
 }
 
-const visible = `n.created_at > now() - interval '${KEEP_DAYS} days' AND (
+const visible = `n.in_app_visible AND n.created_at > now() - interval '${KEEP_DAYS} days' AND (
   n.kind = ANY($2::text[]) OR NOT EXISTS (SELECT 1 FROM notification_prefs p WHERE p.user_id=n.user_id AND p.kind=n.kind AND p.in_app=false))`;
 
 export function createNotificationApi(pool, authenticate) {
@@ -86,16 +84,16 @@ export function createNotificationApi(pool, authenticate) {
     const id = /^\d{1,15}$/.test(String(data.id ?? '')) ? String(data.id) : null;
     if (data.action === 'read' || data.action === 'unread') {
       if (!id) return send(response, 400, { error: 'Unknown notification.' });
-      const { rowCount } = await pool.query('UPDATE notifications SET read_at = CASE WHEN $3 THEN now() END WHERE id=$1 AND user_id=$2', [id, claims.uid, data.action === 'read']);
+      const { rowCount } = await pool.query('UPDATE notifications SET read_at = CASE WHEN $3 THEN now() END WHERE id=$1 AND user_id=$2 AND in_app_visible', [id, claims.uid, data.action === 'read']);
       if (!rowCount) return send(response, 404, { error: 'Unknown notification.' });
     } else if (data.action === 'delete') {
       if (!id) return send(response, 400, { error: 'Unknown notification.' });
-      const { rowCount } = await pool.query('DELETE FROM notifications WHERE id=$1 AND user_id=$2', [id, claims.uid]);
+      const { rowCount } = await pool.query('DELETE FROM notifications WHERE id=$1 AND user_id=$2 AND in_app_visible', [id, claims.uid]);
       if (!rowCount) return send(response, 404, { error: 'Unknown notification.' });
     } else if (data.action === 'clear_read') {
-      await pool.query('DELETE FROM notifications WHERE user_id=$1 AND read_at IS NOT NULL', [claims.uid]);
+      await pool.query('DELETE FROM notifications WHERE user_id=$1 AND in_app_visible AND read_at IS NOT NULL', [claims.uid]);
     } else if (data.action === 'read_all') {
-      await pool.query('UPDATE notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL', [claims.uid]);
+      await pool.query('UPDATE notifications SET read_at=now() WHERE user_id=$1 AND in_app_visible AND read_at IS NULL', [claims.uid]);
     } else if (data.action === 'mute') {
       const category = Number(data.category);
       const kinds = Number.isInteger(category) ? switchableKinds(category) : [];

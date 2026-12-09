@@ -1,0 +1,17 @@
+.workspace-overflow[open] { z-index: 35; }
+.workspace-overflow .workspace-overflow-panel { inline-size: min(17rem, calc(100vw - 64px)); }
+.workspace-overflow .workspace-overflow-panel > .btn {
+  min-width: 0; justify-content: flex-start; text-align: start; overflow-wrap: anywhere;
+}
+.workspace-overflow-summary {
+  display: flex; align-items: center; gap: var(--space-2, 8px);
+  min-inline-size: 0; margin-inline-start: auto;
+}
+.workspace-overflow-summary > span { color: var(--sub); min-inline-size: 0; overflow-wrap: anywhere; }
+@media print { .workspace-overflow { display: none; } }
+/* Entrance animations give adjacent workspace cards their own stacking contexts. */
+.workspace-content > :has(.workspace-overflow[open]),
+.club-roster-row:has(.workspace-overflow[open]) {
+  position: relative;
+  z-index: 25;
+}

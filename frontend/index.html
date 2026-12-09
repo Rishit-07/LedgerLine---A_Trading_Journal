@@ -17,6 +17,7 @@
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Ledgerline","applicationCategory":"FinanceApplication","operatingSystem":"Web","description":"A trading journal that scores your process, not your profit."}</script>
     <script type="speculationrules">{"prefetch":[{"where":{"href_matches":["/auth","/about","/support"]},"eagerness":"moderate"}]}</script>
     <link rel="icon" type="image/svg+xml" href="/ledgerline-icon.svg" />
+    <link rel="stylesheet" href="/src/styles/skeleton.css" />
     <style>
       html[data-page-loading] body > .n-root,
       html:not([data-page-loading]) #startup-status,
@@ -25,14 +26,8 @@
     </style>
     <script>
       (function () {
-        var p = location.pathname.replace(/\/$/, '') || '/';
-        var kind = p === '/' ? 'landing'
-          : p === '/auth' || p === '/onboarding' ? 'auth'
-          : /^\/(about|support|terms|privacy|cookies|legal|streak|p\/)/.test(p) ? 'article'
-          : 'app';
-        document.documentElement.setAttribute('data-skel', kind);
         // The public homepage is already in this document. Never gate it on the JS bundle.
-        if (kind === 'landing') document.documentElement.removeAttribute('data-page-loading');
+        if ((location.pathname.replace(/\/+$/, '') || '/') === '/') document.documentElement.removeAttribute('data-page-loading');
       })();
       // This runs before the CSS is painted. Keep the lookup order in sync with theme-preference.js.
       var savedTheme;
@@ -68,27 +63,42 @@
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>
-    <div id="route-skeleton" role="status" aria-label="Loading Ledgerline">
-      <div data-skel-kind="app">
-        <div class="skel-topbar"><span class="skel-line"></span><span class="skel-circle"></span></div>
+    <div id="route-skeleton" role="status">
+      <span class="skel-sr-only" id="route-skeleton-status">Loading Ledgerline…</span>
+      <div data-skel-kind="app" aria-hidden="true">
         <div class="skel-app">
-          <div class="skel-nav"><span class="skel-line"></span><span class="skel-line"></span><span class="skel-line"></span><span class="skel-line"></span><span class="skel-line"></span><span class="skel-line"></span></div>
+          <div class="skel-nav"><span class="skel-line skel-line--nav"></span><span class="skel-line skel-line--nav"></span><span class="skel-line skel-line--nav"></span><span class="skel-line skel-line--nav"></span><span class="skel-line skel-line--nav"></span><span class="skel-line skel-line--nav"></span></div>
           <div class="skel-main">
-            <span class="skel-line skel-line--title"></span><span class="skel-line skel-line--mid"></span>
-            <div class="skel-grid"><span class="skel-block"></span><span class="skel-block"></span><span class="skel-block"></span></div>
-            <span class="skel-block" style="min-height:220px"></span>
+            <div class="skel-topbar"><span class="skel-line skel-line--short"></span><span class="skel-circle"></span></div>
+            <div class="skel-layout" data-skel-target></div>
           </div>
+          <div class="skel-bottom-nav"><span class="skel-circle skel-circle--button"></span><span class="skel-pill skel"></span></div>
         </div>
       </div>
-      <div data-skel-kind="article">
-        <div class="skel-topbar"><span class="skel-line"></span><span class="skel-circle"></span></div>
-        <div class="skel-article"><span class="skel-line skel-line--title"></span><span class="skel-line"></span><span class="skel-line"></span><span class="skel-line skel-line--mid"></span><span class="skel-block" style="min-height:160px"></span><span class="skel-line"></span><span class="skel-line skel-line--short"></span></div>
+      <div data-skel-kind="article" aria-hidden="true">
+        <div class="skel-topbar"><span class="skel-line skel-line--short"></span><span class="skel-circle"></span></div>
+        <div class="skel-article skel-layout" data-skel-target></div>
       </div>
-      <div data-skel-kind="auth">
-        <div class="skel-auth"><span class="skel-line skel-line--title"></span><span class="skel-line skel-line--mid"></span><span class="skel-block"></span><span class="skel-block"></span><span class="skel-block"></span></div>
+      <div data-skel-kind="auth" aria-hidden="true">
+        <div class="skel-auth skel-layout" data-skel-target></div>
       </div>
-      <span class="sr-only">Loading…</span>
     </div>
+    <script>
+      (function () {
+        if (!document.documentElement.hasAttribute('data-page-loading')) return;
+        /* __LEDGERLINE_ROUTE_SKELETON__ */
+        if (typeof pickRouteSkeleton !== 'function') return;
+        var route = pickRouteSkeleton(skeletonRouteMap, location.pathname, location.search, location.hash);
+        var target = document.querySelector('#route-skeleton [data-skel-kind="' + route.kind + '"] [data-skel-target]');
+        var model = createSkeletonMarkup();
+        if (!target) return;
+        var layout = Object.hasOwn(model.layouts, route.layout) ? model.layouts[route.layout] : model.layouts.default;
+        target.innerHTML = (route.kind === 'app' ? model.heading() : '') + layout();
+        target.dataset.skeleton = route.layout;
+        document.getElementById('route-skeleton-status').textContent = 'Loading ' + route.label + '…';
+        document.documentElement.setAttribute('data-skel', route.kind);
+      })();
+    </script>
     <div class="startup-message" id="startup-status" hidden>
       <p role="status">Ledgerline didn’t finish loading. Try opening a fresh copy of this page.</p>
       <a class="btn btn-primary" id="startup-retry" href="">Try again</a>

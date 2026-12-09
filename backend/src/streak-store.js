@@ -22,7 +22,7 @@ export function preferredExchanges(profile) {
   return profile.exchanges ?? (profile.markets.some((market) => ['forex', 'crypto'].includes(market)) ? [] : ['NSE', 'BSE']);
 }
 
-function isMarketClosed({ timezone, exchanges, holidays }) {
+export function isMarketClosed({ timezone, exchanges, holidays }) {
   const exceptions = new Map(holidays.map((row) => [row.exchange + row.day, row]));
   return (day) => exchanges.length > 0 && ![-1, 0, 1].some((offset) => {
     const exchangeDay = shiftDay(day, offset);

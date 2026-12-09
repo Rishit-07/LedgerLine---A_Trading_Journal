@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notification preferences fixture</title>
+<main class="notif-set" id="settings"></main>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/controls.css';
+import '../../src/styles/selects.css';
+import '../../src/features/notifications/notifications.css';
+import { buildSettings } from '../../src/features/notifications/settings.js';
+const kinds = ['journal_reminder', 'streak_risk', 'spaces', 'community', 'rewards', 'account'];
+let data = {
+  matrix: Object.fromEntries(kinds.map(k => [k, {in_app:true, push:false, email:false}])),
+  always:['Loss warnings','Security alerts','Receipts'], quiet:'22-07', delivery:'instant', tz:'Asia/Kolkata',
+  capabilities:{email:true,push:false}, pushDevices:0
+};
+let prefs = {timezone:'Asia/Kolkata',exchanges:['NSE'],reminderTime:null,remindersAvailable:true};
+window.sent = [];
+window.releaseSave = null;
+window.failNext = false;
+window.updateStreak = value => Object.assign(prefs, value);
+const request = async (path, method, body) => {
+  if(method === 'GET') return structuredClone(path.includes('/streak/') ? prefs : data);
+  sent.push([path,method,body]);
+  if (window.holdNext) {
+    window.holdNext = false;
+    await new Promise(resolve => window.releaseSave = resolve);
+  }
+  if(window.failNext) {
+    window.failNext = false;
+    throw Object.assign(new Error('Email provider unavailable.'),{status:503});
+  }
+  if(path.includes('/streak/')) Object.assign(prefs,body);
+  else if (body.kind) data.matrix[body.kind][body.channel] = body.value;
+  else Object.assign(data,body);
+  return structuredClone(data);
+};
+await buildSettings(document.querySelector('#settings'),{request});
+document.documentElement.dataset.ready = '';
+</script>

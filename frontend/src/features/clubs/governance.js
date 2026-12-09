@@ -1,6 +1,7 @@
 import { memberName, memberAvatar, sortClubMembers, memberDisplayName } from './member-identity.js';
 import { node, button } from '../../pages/workspace-ui.js';
 import './governance.css';
+import {createWorkspaceOverflow} from '../../components/workspace-overflow.js';
 
 const permissionLabels = {
   rules: 'Edit club rules',
@@ -100,7 +101,9 @@ export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid
     const follow=followButton?.(member);if(follow)identity.append(follow);
     item.append(identity);
     if (moderatable(member)) {
-      const actions=node('div','','ws-actions club-roster-actions');
+      const options=createWorkspaceOverflow('Manage '+name);
+      const actions=options.panel;
+      options.details.classList.add('club-roster-actions');
       if (owner && roles.length) {
         const role=node('select');
         role.setAttribute('aria-label','Role for '+name);
@@ -115,21 +118,30 @@ export function clubGovernancePanel({group,roster=[],governance,enabled=true,uid
         assign.setAttribute('aria-label','Save role for '+name);
         assign.disabled=true;
         role.addEventListener('change',()=>{assign.disabled=role.value===(member.roleId||'');});
-        actions.append(role,assign);
+        assign.classList.add('route-filter-option');
+        actions.append(labeled('Role',role),assign);
       }
       if (can('remove')) {
-        const remove=danger('Remove',()=>confirm({trigger:remove,title:'Remove '+name+'?',
-          description:'This ends their membership. They can join again if the club’s access rules allow it.',
-          label:'Remove member',payload:{action:'member_remove',member:member.uid},done:'Removed '+name+'.'}));
+        const remove=danger('Remove member',()=>{
+          options.close({restore:true});
+          confirm({trigger:options.trigger,title:'Remove '+name+'?',
+            description:'This ends their membership. They can join again if the club’s access rules allow it.',
+            label:'Remove member',payload:{action:'member_remove',member:member.uid},done:'Removed '+name+'.'});
+        });
+        remove.classList.add('route-filter-option');
         remove.setAttribute('aria-label','Remove '+name);actions.append(remove);
       }
       if (can('ban')) {
-        const ban=danger('Ban',()=>confirm({trigger:ban,title:'Ban '+name+'?',
-          description:'This ends their membership and keeps them from rejoining until the ban is lifted.',
-          label:'Ban member',payload:{action:'member_ban',member:member.uid},done:'Banned '+name+'.'}));
+        const ban=danger('Ban member',()=>{
+          options.close({restore:true});
+          confirm({trigger:options.trigger,title:'Ban '+name+'?',
+            description:'This ends their membership and keeps them from rejoining until the ban is lifted.',
+            label:'Ban member',payload:{action:'member_ban',member:member.uid},done:'Banned '+name+'.'});
+        });
+        ban.classList.add('route-filter-option');
         ban.setAttribute('aria-label','Ban '+name);actions.append(ban);
       }
-      if (actions.children.length) item.append(actions);
+      if (actions.children.length) item.append(options.details);
     }
     rosterList.append(item);
   }

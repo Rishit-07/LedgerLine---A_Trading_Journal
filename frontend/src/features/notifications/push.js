@@ -31,10 +31,16 @@ export async function requireBrowserNotifications(notification) {
   if (permission === 'denied') throw new PushError('Browser notifications are blocked on this device. In-app and email settings are unchanged.');
   if (permission !== 'granted') throw new PushError('Push stays off until you allow browser notifications. In-app and email settings are unchanged.');
 }
+export function pushAvailability(env = window, vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY) {
+  if (!vapidKey) return 'Push is not set up on this site yet.';
+  if (!env.Notification || !env.navigator?.serviceWorker) return 'This browser cannot show push notifications.';
+  if (env.Notification.permission === 'denied') return 'Browser notifications are blocked on this device. Change site permissions to use push.';
+  return '';
+}
 export async function enablePush(request) {
   const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
-  if (!vapidKey) throw new PushError('Push is not set up on this site yet.');
-  if (!('Notification' in window) || !('serviceWorker' in navigator)) throw new PushError('This browser cannot show push notifications.');
+  const unavailable = pushAvailability(window, vapidKey);
+  if (unavailable) throw new PushError(unavailable);
   await requireBrowserNotifications(Notification);
   const [{ getMessaging, getToken, isSupported }, { app }] = await Promise.all([import('firebase/messaging'), import('../../firebase-session.js')]);
   if (!(await isSupported())) throw new PushError('This browser cannot show push notifications.');
@@ -45,5 +51,5 @@ export async function enablePush(request) {
 }
 
 export async function disablePushOnThisDevice(request) {
-  try { await request('/api/notification-settings/push', 'DELETE', { deviceId: deviceId() }); } catch { /* the server drops dead tokens itself */ }
+  try { return await request('/api/notification-settings/push', 'DELETE', { deviceId: deviceId() }); } catch { /* the server drops dead tokens itself */ }
 }

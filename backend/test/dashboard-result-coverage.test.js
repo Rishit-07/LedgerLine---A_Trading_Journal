@@ -26,3 +26,22 @@ test('monthly dashboard counts closed trades with unavailable R without affectin
   assert.equal(body.winRate, 100);
   assert.equal(body.open.length, 1);
 });
+
+test('dashboard uses the displayed risk metric for an approaching-limit notification', async () => {
+  const day = '2026-12-09';
+  const notices=[];
+  const trade={openedDay:day,closedDay:day,openedAt:day+'T09:00:00Z',closedAt:day+'T11:00:00Z',checks:0,kept:0,result:-1.49};
+  const data={day,dailyLossLimit:2,maxTrades:4,trades:[trade]};
+  const handler=createDashboardHandler({query:async()=>({rows:[data]})},async()=>({uid:'fixture-loss-user'}),{
+    notifyLossLimit:async (...args)=>notices.push(args),
+  });
+  const response={writeHead(status){assert.equal(status,200);},end(){}};
+  await handler({},response);
+  assert.deepEqual(notices,[]);
+  trade.result=-1.5;
+  await handler({},response);
+  assert.deepEqual(notices,[['fixture-loss-user',day]]);
+  trade.result=null;
+  await handler({},response);
+  assert.equal(notices.length,1);
+});

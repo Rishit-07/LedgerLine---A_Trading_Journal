@@ -1,5 +1,7 @@
 import {shareBadge,shareCertificate,downloadCertificate} from '../features/rewards/share.js';
 import { node, button, stat, formatDate } from './workspace-ui.js';
+import { createRouteFilter } from '../components/route-filters.js';
+import '../components/route-filters.css';
 import './badge-shelf.css';
 
 const groups = { Process:'Rules you kept', Streaks:'Showing up', Review:'Learning from trades', Community:'Shown when Community is on' };
@@ -32,7 +34,7 @@ export function medal(item) {
 export const badgesMarkup = `<div class="account-board badge-shelf" hidden>
   <div class="account-summary" data-shelf-summary></div>
   <div class="badge-columns"><section class="n-out account-panel"><header><div><h2>Your shelf</h2><p>Tap a badge to see what it takes. The ring shows how far along you are.</p></div><strong data-badge-total></strong></header>
-  <nav class="badge-filters" aria-label="Filter badges"></nav><div data-badge-groups></div></section>
+  <div class="badge-filters"></div><div data-badge-groups></div></section>
   <aside class="n-out account-panel"><h2>Closest to earning</h2><div data-badge-closest></div></aside></div>
   <section class="n-out account-panel"><h2>How badges work</h2><div class="badge-rules">
     <p><strong>Process only.</strong> You earn them for rules kept, reviews done and days logged.</p>
@@ -91,8 +93,21 @@ export async function paintBadges(page,request) {
     dialog.showModal();
   }
 
+  const selection=node('span','','route-filter-selection');
+  const disclosure=createRouteFilter('Filter badges',{selectionNode:selection});
+  const options=['All',...categories].map(category=>{
+    const control=button(category,()=>{
+      render(category);
+      disclosure.close(true);
+    });
+    control.classList.add('route-filter-option');
+    return [category,control];
+  });
+  disclosure.panel.append(...options.map(([,control])=>control));
+
   function render(category){
-    for(const control of filters.children)control.setAttribute('aria-pressed',String(control.textContent===category));
+    disclosure.set({count:category==='All'?0:1,selection:category==='All'?'All badges':category});
+    for(const [value,control] of options)control.setAttribute('aria-pressed',String(value===category));
     shelf.querySelector('[data-badge-groups]').replaceChildren(...categories.filter(group=>category==='All'||group===category).map(group=>{
       const section=node('section','','badge-category'), grid=node('div','','badge-grid');
       section.append(node('h3',group),node('small',groups[group]),grid);
@@ -108,10 +123,9 @@ export async function paintBadges(page,request) {
   }
   const closest=shelf.querySelector('[data-badge-closest]');
   closest.replaceChildren();
-  filters.replaceChildren();
+  filters.replaceChildren(selection,disclosure.details);
   for(const item of next.slice(0,4))closest.append(button(item.name+' · '+status(item),()=>open(item)));
   if(!next.length)closest.append(node('p','No tracked badges left on your shelf.'));
-  for(const category of ['All',...categories])filters.append(button(category,()=>render(category)));
   render('All');
   shelf.hidden=false;
 }

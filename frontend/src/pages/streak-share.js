@@ -192,7 +192,7 @@ export async function renderSharedStreak(landing) {
   bindPageTheme(page);
   bindPublicAccount(page);
   const status = page.querySelector('[data-share-error]');
-  const hideSkeleton = showSkeleton(status, 'chart');
+  const hideSkeleton = showSkeleton(status, 'sharedStreak');
   try {
     const token = /^#([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.exec(location.hash)?.[1];
     if (!token) throw new Error('Invalid token');
