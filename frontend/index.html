@@ -34,12 +34,15 @@
         // The public homepage is already in this document. Never gate it on the JS bundle.
         if (kind === 'landing') document.documentElement.removeAttribute('data-page-loading');
       })();
-      try {
-        var savedTheme = localStorage.getItem('ledgerline-theme') || 'light';
-        document.documentElement.classList.toggle('dark', savedTheme === 'dark');
-        var themeColor = document.querySelector('meta[name="theme-color"]');
-        if (savedTheme === 'dark' && themeColor) themeColor.content = themeColor.dataset.darkColor;
-      } catch {}
+      // This runs before the CSS is painted. Keep the lookup order in sync with theme-preference.js.
+      var savedTheme;
+      try { savedTheme = sessionStorage.getItem('ledgerline-theme'); } catch {}
+      if (savedTheme !== 'dark' && savedTheme !== 'light') {
+        try { savedTheme = localStorage.getItem('ledgerline-theme'); } catch {}
+      }
+      document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+      var themeColor = document.querySelector('meta[name="theme-color"]');
+      if (savedTheme === 'dark' && themeColor) themeColor.content = themeColor.dataset.darkColor;
       function showStartupRecovery() {
         var root = document.documentElement;
         if (!root.hasAttribute('data-page-loading')) return;

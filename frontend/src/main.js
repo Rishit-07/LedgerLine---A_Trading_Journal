@@ -1,7 +1,7 @@
 import {clubInvitePageHash} from './features/clubs/invite-route.js';
 import { applySeo } from './seo.js';
 import {subscriptionRedirect} from './features/billing/route.js';
-import {initConsent,remember} from './consent.js';
+import {initConsent} from './consent.js';
 import {communityRedirect,roomPath} from './features/community/routes.js';
 import '@fontsource-variable/schibsted-grotesk';
 import '@fontsource/ibm-plex-mono/400.css';
@@ -27,7 +27,8 @@ import { installDeviceSession } from './device-session.js';
 import { initLetterPortal } from './letter-portal.js';
 import './pendulum.css';
 import { initLandingPricing } from './landing-pricing.js';
-import { transitionTheme } from './theme-transition.js';
+import { paintPageTheme, togglePageTheme } from './pages/shared.js';
+import { clearVisitTheme, currentTheme } from './theme-preference.js';
 import { bindBrowserThemeColor } from './browser-theme.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
@@ -51,15 +52,19 @@ const root = document.documentElement;
 bindBrowserThemeColor(root, document.querySelector('meta[name="theme-color"]'));
 let themeToggle = document.querySelector('[data-action="toggleTheme"]');
 
-function setTheme(dark) {
-  root.classList.toggle('dark', dark);
+function paintLandingTheme() {
+  const dark = root.classList.contains('dark');
   for (const button of [themeToggle, landing.querySelector('[data-letter-theme]')].filter(Boolean)) {
     button.textContent = dark ? 'Light mode' : 'Dark mode';
     button.setAttribute('aria-pressed', String(dark));
   }
 }
 
-setTheme(root.classList.contains('dark'));
+paintLandingTheme();
+root.addEventListener('ledgerline:theme-changed', paintLandingTheme);
+addEventListener('pageshow', (event) => {
+  if (event.persisted) paintPageTheme(currentTheme() === 'dark');
+});
 
 import { appPages, adminPages } from './routes.js';
 initConsent();
@@ -111,7 +116,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   const pendulumHero = usePendulumOpening && mountPendulumHero(landing);
   if (editorial) {
     themeToggle = landing.querySelector('[data-action="toggleTheme"]');
-    setTheme(root.classList.contains('dark'));
+    paintLandingTheme();
   }
   for(const link of landing.querySelectorAll('a[href^="/billing"]')){
     const target=new URL(link.href);
@@ -122,11 +127,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   void fetch('/api/health').catch(() => {});
   animatePageEntry(landing);
   bindPublicAccount(landing);
-  const toggleLandingTheme = (event) => transitionTheme(event, () => {
-    const dark = !root.classList.contains('dark');
-    setTheme(dark);
-    remember('ledgerline-theme', dark ? 'dark' : 'light');
-  });
+  const toggleLandingTheme = togglePageTheme;
   themeToggle.addEventListener('click', toggleLandingTheme);
 
   const questions = [...document.querySelectorAll('.lp-faq button')];
@@ -151,7 +152,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   }
   if (editorial && new URLSearchParams(location.search).get('intro') !== '0') {
     initLetterPortal(landing, null, toggleLandingTheme);
-    setTheme(root.classList.contains('dark'));
+    paintLandingTheme();
   }
   if (!editorial) {
     if (variant !== 'notebook' || landingParams.get('intro') !== '0') {
@@ -160,7 +161,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
         else window.scrollTo({top:target,behavior:'instant'});
       } }, toggleLandingTheme);
     }
-    setTheme(root.classList.contains('dark'));
+    paintLandingTheme();
     void import('./classic-landing.js').then(({ initClassicLanding }) => {
       smoothScroll = initClassicLanding(landing, { bindPendulum: !pendulumHero });
     }).catch((error) => console.warn('Classic landing enhancements unavailable', error));
@@ -213,6 +214,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
           const club = clubInvitePageHash(path,location.hash);
           const next = club?'/clubs':path + location.search + location.hash;
           try { const { auth } = await import('./firebase-session.js'); await auth.signOut(); } catch { /* go on to the sign-in page */ }
+          clearVisitTheme();
           location.replace('/auth?' + new URLSearchParams({ next }) + club);
         },
       } : retryPage;

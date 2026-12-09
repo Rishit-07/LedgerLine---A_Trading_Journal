@@ -143,13 +143,27 @@
   .coach-sidebar nav { max-height: 150px; }
 }
 
-/* The special-effects layer is decorative; leave existing composer geometry and hit targets intact. */
+/* A steady text cue and Stop control remain clear even when the glow is still or hidden. */
 .coach-mic-btn svg { flex: none; }
-.coach-mic-btn[aria-pressed="true"] { color: var(--acc); background: var(--glow); }
 .coach-layout .coach-composer button[data-coach-mic] { flex: none; }
+.coach-mic-btn .coach-stop-icon, .coach-mic-btn .coach-stop-label { display: none; }
+.coach-composer:is([data-dictation-state="starting"], [data-dictation-state="listening"], [data-dictation-state="stopping"]) .coach-mic-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  width: auto; min-width: 62px; padding-inline: 8px; border-radius: 12px;
+  background: var(--acc-fill); color: var(--on-acc-fill);
+  font-size: .8125rem; line-height: 1; font-weight: 700;
+}
+.coach-composer:is([data-dictation-state="starting"], [data-dictation-state="listening"], [data-dictation-state="stopping"]) .coach-mic-icon { display: none; }
+.coach-composer:is([data-dictation-state="starting"], [data-dictation-state="listening"], [data-dictation-state="stopping"]) :is(.coach-stop-icon, .coach-stop-label) { display: block; }
 .coach-voice-note, .coach-voice-status { line-height: 1.4; }
 .coach-voice-status:empty { position: absolute; margin: 0; block-size: 0; }
-.coach-voice-status { overflow-wrap: anywhere; }
+.coach-voice-status:not(:empty) {
+  display: block; min-inline-size: 0; padding: 7px 10px;
+  border-inline-start: 3px solid var(--acc); border-radius: 6px;
+  background: var(--inset-bg); color: var(--ink); font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.coach-voice-status:is([data-dictation-state="starting"], [data-dictation-state="listening"], [data-dictation-state="stopping"]) { font-weight: 700; }
 .coach-read-aloud.btn { justify-self: start; width: fit-content; min-height: 38px; font-size: .8125rem; }
 @media (max-width: 400px) {
   .coach-layout .coach-composer { gap: 4px; }
@@ -166,5 +180,5 @@
 .coach-voice-preview span { min-inline-size: 0; flex: 1 1 16ch; }
 
 @media (max-width:760px) {
-  .coach-composer, .coach-voice-preview { scroll-margin-block-end: calc(108px + env(safe-area-inset-bottom, 0px)); }
+  .coach-composer, .coach-voice-preview, .coach-voice-status { scroll-margin-block-end: calc(108px + env(safe-area-inset-bottom, 0px)); }
 }

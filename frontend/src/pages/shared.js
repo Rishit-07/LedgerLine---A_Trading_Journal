@@ -1,6 +1,7 @@
 import { transitionTheme } from '../theme-transition.js';
 import { animatePageEntry } from './navigation.js';
 import { remember } from '../consent.js';
+import { setVisitTheme } from '../theme-preference.js';
 
 export function mountPage(previous, markup, { animate = true } = {}) {
   const template = document.createElement('template');
@@ -11,13 +12,22 @@ export function mountPage(previous, markup, { animate = true } = {}) {
   return page;
 }
 
-export function togglePageTheme(event) {
+export function paintPageTheme(dark) {
   const root = document.documentElement;
-  transitionTheme(event, () => {
-    root.classList.toggle('dark');
-    remember('ledgerline-theme', root.classList.contains('dark') ? 'dark' : 'light');
-    root.dispatchEvent(new Event('ledgerline:theme-changed'));
-  });
+  if (root.classList.contains('dark') === dark) return;
+  root.classList.toggle('dark', dark);
+  root.dispatchEvent(new Event('ledgerline:theme-changed'));
+}
+
+export function choosePageTheme(dark) {
+  setVisitTheme(dark);
+  remember('ledgerline-theme', dark ? 'dark' : 'light');
+  paintPageTheme(dark);
+}
+
+export function togglePageTheme(event) {
+  const dark = !document.documentElement.classList.contains('dark');
+  transitionTheme(event, () => choosePageTheme(dark));
 }
 
 export function bindPageTheme(page, signal) {

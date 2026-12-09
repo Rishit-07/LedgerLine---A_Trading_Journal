@@ -228,22 +228,38 @@ test('long local playback continues in chunks with the same voice and stops befo
   f.controller.abort();
 });
 
-test('Coach hides only the placeholder during dictation and read-aloud', () => {
+test('Coach marks dictation in the composer and preserves the draft and read-aloud placeholder', () => {
   const page = readFileSync(new URL('../src/pages/coach-page.js', import.meta.url), 'utf8');
   const helper = page.slice(page.indexOf('    function updateVoicePlaceholder()'), page.indexOf('    function updatePlaybackButtons'));
-  const callbacks = page.slice(page.indexOf('      onDictation(state)'), page.indexOf('      onVoices()'));
+  const callbacks = page.slice(page.indexOf('      onStatus(message)'), page.indexOf('      onVoices()'));
   const input = { placeholder: 'Message Ledger', value: 'Keep my draft' };
+  const composerBox = { dataset: {} };
+  const voiceStatus = { dataset: {}, textContent: '' };
+  const revealed = [];
   const voice = runInNewContext(
     "let dictationState = 'idle', playingTurn = null; const idlePlaceholder = input.placeholder; " +
       helper + '({' + callbacks + '})',
-    { input, mic: { setAttribute() {} }, updateSend() {}, updatePlaybackButtons() {}, revealVoiceControl() {}, composerBox: {} },
+    { input, mic: { setAttribute() {} }, updateSend() {}, updatePlaybackButtons() {},
+      revealVoiceControl(target) { revealed.push(target); }, composerBox, voiceStatus },
   );
 
-  for (const state of ['starting', 'listening', 'stopping']) {
+  for (const [state, message, display] of [
+    ['starting', 'Starting microphone…', 'Starting microphone…'],
+    ['listening', 'Listening… Tap the microphone again to stop.', 'Listening… Tap Stop to finish.'],
+    ['listening', 'Couldn’t recognize that phrase. Try speaking again.', 'Listening. Couldn’t recognize that phrase. Try speaking again.'],
+    ['stopping', 'Finishing dictation…', 'Finishing dictation…'],
+  ]) {
     voice.onDictation(state);
+    voice.onStatus(message);
     assert.equal(input.placeholder, '');
+    assert.equal(composerBox.dataset.dictationState, state);
+    assert.equal(voiceStatus.dataset.dictationState, state);
+    assert.equal(voiceStatus.textContent, display);
+    assert.equal(revealed.at(-1), voiceStatus);
   }
   voice.onDictation('idle');
+  voice.onStatus('Microphone access was denied.');
+  assert.equal(voiceStatus.textContent, 'Microphone access was denied.');
   assert.equal(input.placeholder, 'Message Ledger');
   voice.onPlayback('reply-42');
   assert.equal(input.placeholder, '');

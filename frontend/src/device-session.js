@@ -1,4 +1,5 @@
 import { auth } from './firebase-session.js';
+import { clearVisitTheme } from './theme-preference.js';
 
 const KEY = 'ledgerline-device';
 let memoryId = null;
@@ -30,6 +31,7 @@ export function installDeviceSession() {
   };
   const endHere = (message) => {
     forgetDevice();
+    clearVisitTheme();
     auth.signOut().catch(() => {}).finally(() => location.replace('/auth' + (message ? '?reason=' + message : '')));
   };
 

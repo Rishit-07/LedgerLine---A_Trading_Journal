@@ -3,6 +3,7 @@ import { downloadFile } from '../components/file-actions.js';
 import { setTourReplay, tourReplayEnabled } from '../tour-replay.js';
 import { bindClubPresenceSetting } from '../features/clubs/presence.js';
 import { togglePageTheme } from './shared.js';
+import { clearVisitTheme } from '../theme-preference.js';
 import {screenshotData} from '../components/trade-screenshots.js';
 import { createFileUpload } from '../components/file-upload.js';
 import { enrolTotp, removeTotp, twoStepStatus } from '../mfa.js';
@@ -312,7 +313,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
     form.onsubmit=async event=>{
       event.preventDefault();
       const submitButton=form.querySelector('[type=submit]');submitButton.setAttribute('aria-disabled','true');submitButton.classList.add('is-loading');
-      try{await request('/api/account','DELETE',{confirm:form.elements.confirm.value});location.assign('/');}
+      try{await request('/api/account','DELETE',{confirm:form.elements.confirm.value});clearVisitTheme();location.assign('/');}
       catch(error){status.textContent=error.message;submitButton.removeAttribute('aria-disabled');submitButton.classList.remove('is-loading');}
     };
     page.append(dialog);dialog.showModal();

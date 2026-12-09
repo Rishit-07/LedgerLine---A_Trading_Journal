@@ -1,5 +1,6 @@
 import { profileInitials } from './profile-name.js';
 import { bindPageTheme } from './shared.js';
+import { clearVisitTheme } from '../theme-preference.js';
 import './account-menu.css';
 
 const icons = {
@@ -133,7 +134,7 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
   window.addEventListener('pagehide',()=>setOpen(false),{signal});
   signOutButton.addEventListener('click',async()=>{
     signOutButton.disabled=true;
-    try { await signOut();location.replace(destination); }
+    try { await signOut();clearVisitTheme();location.replace(destination); }
     catch { if(status)status.textContent='Unable to sign out. Try again.';signOutButton.disabled=false; }
   });
   return { signOutButton };

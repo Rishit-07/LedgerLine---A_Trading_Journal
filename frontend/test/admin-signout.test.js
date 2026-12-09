@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
 function fixture({ revoke, token } = {}) {
-  const values = new Map([['ledgerline-mfa-session', 'old-code'], ['ledgerline-device', 'device-one']]);
+  const values = new Map([['ledgerline-mfa-session', 'old-code'], ['ledgerline-device', 'device-one'], ['ledgerline-theme', 'dark']]);
   const storage = { getItem: key => values.get(key) ?? null, removeItem: key => values.delete(key), setItem: (key, value) => values.set(key, value) };
   const user = { getIdToken: token ?? (async () => 'id-token') };
   const auth = { currentUser: user, async signOut() { this.currentUser = null; } };
@@ -17,7 +17,7 @@ function fixture({ revoke, token } = {}) {
       deadlines.push({ ms, abort: () => controller.abort() });
       return controller.signal;
     } },
-    window: { async fetch(path, init) {
+    window: { sessionStorage: storage, async fetch(path, init) {
       requests.push({ path, init });
       return revoke?.(path, init) ?? new Response('{}');
     } },
@@ -30,6 +30,7 @@ function fixture({ revoke, token } = {}) {
       .replace(/^import .*;$/gm, '').replace(/^export /gm, '');
     return runInContext('(() => { ' + source + '\n return {' + exports.join(',') + '}; })()', context);
   };
+  context.clearVisitTheme = bindModule('theme-preference.js', ['clearVisitTheme']).clearVisitTheme;
   const { installTwoStep, signOutCleanly } = bindModule('mfa.js', ['installTwoStep','signOutCleanly']);
   const { installDeviceSession } = bindModule('device-session.js', ['installDeviceSession']);
   installTwoStep();
@@ -40,6 +41,14 @@ function fixture({ revoke, token } = {}) {
 test('admin account menu uses the shared clean sign-out path, not raw Firebase sign-out', () => {
   const consoleSource = readFileSync(new URL('../src/features/admin/console.js', import.meta.url), 'utf8');
   assert.match(consoleSource, /signOut:\s*\(\)\s*=>\s*signOutCleanly\(\(\)\s*=>\s*auth\.signOut\(\)\)/);
+});
+
+test('successful sign-out clears the theme for this tab, but failed sign-out does not', async () => {
+  const app = fixture();
+  await assert.rejects(app.signOutCleanly(async () => { throw new Error('Sign-out failed'); }), /Sign-out failed/);
+  assert.equal(app.storage.getItem('ledgerline-theme'), 'dark');
+  await app.signOutCleanly(() => app.auth.signOut());
+  assert.equal(app.storage.getItem('ledgerline-theme'), null);
 });
 
 test('admin sign-out clears local session without an MFA prompt, even when revoke requires a fresh code', async () => {

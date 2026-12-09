@@ -89,7 +89,7 @@ export function openConsent({ focus = false, trigger = null } = {}) {
   const body = document.createElement('p');
   body.id = 'ck-body';
   body.append(
-    'Ledgerline uses essential storage to sign you in and keep your account safe. You can also choose to remember your theme and bot setting, or share anonymous page counts. Both are optional. ',
+    'Ledgerline uses essential storage to sign you in and keep your account safe. A theme you choose stays in this tab for this visit. You can also choose to remember your theme and bot setting for later visits, or share anonymous page counts. Both are optional. ',
   );
   const link = document.createElement('a');
   link.href = '/cookies';
@@ -104,7 +104,7 @@ export function openConsent({ focus = false, trigger = null } = {}) {
     row.append(label);
     return [row, input];
   };
-  const [prefRow, prefs] = makeChoice('Remember theme and bot preferences', current === 'all');
+  const [prefRow, prefs] = makeChoice('Remember theme and bot preferences between visits', current === 'all');
   const [analyticsRow, analytics] = makeChoice('Share anonymous page counts', allowsAnalytics());
   const analyticsNote = document.createElement('p');
   analyticsNote.id = 'ck-analytics-description';

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { bindBrowserThemeColor } from '../src/browser-theme.js';
+import { currentTheme, clearVisitTheme, setVisitTheme } from '../src/theme-preference.js';
 import { resolveNavLayout } from '../src/pages/workspace-nav-layout.js';
 
 test('resizing preserves open navigation and the focused link while changing presentation', () => {
@@ -52,22 +53,54 @@ test('theme chrome follows the rendered theme without observing unrelated DOM ch
   }
 });
 
-test('first paint defaults to light but restores an explicitly saved dark preference', () => {
+test('first paint restores an explicit theme for this tab before an optional saved theme', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.equal([...html.matchAll(/<meta name="theme-color"/g)].length, 1);
-  const bootstrap = html.match(/try \{\s*var savedTheme[^]*?\}\s*catch \{\}/)?.[0];
+  const bootstrap = html.match(/var savedTheme;[^]*?themeColor\.dataset\.darkColor;/)?.[0];
   assert.ok(bootstrap);
-  for (const saved of [null, 'dark', 'light']) {
+  for (const [session, saved, expectDark] of [
+    [null, null, false], [null, 'dark', true], [null, 'light', false],
+    ['dark', null, true], ['light', 'dark', false], ['dark', 'light', true],
+    ['invalid', 'dark', true], ['blocked', 'dark', true],
+  ]) {
     let dark;
+    const env = {
+      sessionStorage: { getItem() { if (session === 'blocked') throw Error('Storage blocked'); return session; } },
+      localStorage: { getItem: () => saved },
+    };
     const meta = { content: '#f6f7fa', dataset: { darkColor: '#121722' } };
     runInNewContext(bootstrap, {
-      localStorage: { getItem: () => saved },
+      ...env,
       document: {
         documentElement: { classList: { toggle: (key, force) => { assert.equal(key, 'dark'); dark = force; } } },
         querySelector: () => meta,
       },
     });
-    assert.equal(dark, saved === 'dark');
-    assert.equal(meta.content, saved === 'dark' ? '#121722' : '#f6f7fa');
+    assert.equal(dark, expectDark);
+    assert.equal(currentTheme(env), expectDark ? 'dark' : 'light');
+    assert.equal(meta.content, expectDark ? '#121722' : '#f6f7fa');
   }
+});
+
+test('temporary selection and sign-out cleanup never write to optional storage', () => {
+  const memory = new Map();
+  const env = {
+    sessionStorage: {
+      getItem: key => memory.get(key),
+      setItem: (key, value) => memory.set(key, value),
+      removeItem: key => memory.delete(key),
+    },
+    localStorage: {
+      getItem: () => 'light',
+      setItem: () => assert.fail('A temporary theme must not write to local storage'),
+      removeItem: () => assert.fail('Clearing a temporary theme must not remove the saved device preference'),
+    },
+  };
+  assert.equal(currentTheme(env), 'light');
+  assert.equal(memory.size, 0);
+  setVisitTheme(true, env);
+  assert.equal(currentTheme(env), 'dark');
+  clearVisitTheme(env);
+  assert.equal(currentTheme(env), 'light');
+  assert.equal(memory.size, 0);
 });

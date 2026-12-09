@@ -3,6 +3,7 @@
      says a code is needed, a dialog asks for it and the request is retried.
    - enrolTotp / removeTotp / twoStepStatus: used by Settings > Two-step sign-in. */
 import { auth } from './firebase-session.js';
+import { clearVisitTheme } from './theme-preference.js';
 
 const KEY = 'ledgerline-mfa-session';
 let pending = null;
@@ -16,7 +17,11 @@ export async function signOutCleanly(signOut) {
   leaving = true;
   // The device can only revoke itself with the current second-step token.
   // Keep it until cleanup finishes, but never ask for a fresh code on logout.
-  try { return await signOut(); }
+  try {
+    const result = await signOut();
+    clearVisitTheme();
+    return result;
+  }
   catch (error) { leaving = false; throw error; }
   finally { clearTwoStepSession(); }
 }

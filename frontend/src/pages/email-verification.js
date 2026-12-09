@@ -1,6 +1,7 @@
 import { sendEmailVerification, signOut } from 'firebase/auth';
 import { mountPage } from './shared.js';
 import { isAppleRelay } from '../auth-input.js';
+import { clearVisitTheme } from '../theme-preference.js';
 
 export function renderEmailVerification(previous, auth, user, { authPath, verificationReturnPath = authPath, sendAutomatically, onVerified }) {
   document.title = 'Verify your email — Ledgerline';
@@ -91,6 +92,7 @@ export function renderEmailVerification(previous, auth, user, { authPath, verifi
     switchAccount.disabled = true;
     try {
       await signOut(auth);
+      clearVisitTheme();
       location.replace(authPath);
     } catch {
       status.textContent = 'We couldn’t sign you out. Try again in a moment.';
