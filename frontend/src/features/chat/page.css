@@ -53,7 +53,9 @@
 .ch-ibtn:hover:not(:disabled),.ch-ibtn.is-active{background:color-mix(in srgb,currentColor 8%,transparent);opacity:1}
 .ch-ibtn:disabled{opacity:.3;cursor:not-allowed}
 .ch-ibtn.is-rec{color:#ef4444;opacity:1}
-.ch-send{width:2.1rem;height:2.1rem;border:0;border-radius:9px;background:var(--acc);color:var(--on-acc);cursor:pointer;display:grid;place-items:center}
+.ch-compose-tools :is(.ch-send,[data-chat-control=mic]){width:2.1rem;height:2.1rem}
+.ch-compose-tools [hidden]{display:none}
+.ch-send{border:0;border-radius:9px;background:var(--acc-fill);color:var(--on-acc-fill);cursor:pointer;display:grid;place-items:center}
 .ch-send:disabled{opacity:.45;cursor:default}
 
 .ch-info{width:240px;padding:.85rem;border-left:1px solid color-mix(in srgb,currentColor 10%,transparent);display:grid;gap:.85rem;align-content:start;overflow-y:auto;min-height:0}

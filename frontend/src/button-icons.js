@@ -1,7 +1,7 @@
 import { motionIcon } from './microinteractions.js';
 
-/* Small icons on common buttons, chosen from the label. A button that already has an icon, or is only an icon, is left alone.
-   The icons are decoration: the label still says everything, so they are hidden from screen readers. */
+/* Small icons on common buttons, chosen from the label. Existing icons are left alone.
+   Shared utilities may use icon-only styling; the original button text remains its accessible name. */
 const ICONS = {
   download: 'M12 4v11 M7 11l5 5 5-5 M5 20h14',
   share: 'M12 15V4 M7 8l5-5 5 5 M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5',
@@ -48,8 +48,9 @@ const RULES = [
   [/^(delete|remove)(?:\b|$)/i, 'trash'],
   [/^(edit|rename)(?:\b|$)/i, 'edit'],
   [/^next$/i, 'next'],
-  [/^(retry|try again|refresh|reload)$/i, 'refresh'],
+  [/^(?:retry|try again|refresh(?: connections| messages and attachments)?|reload)$/i, 'refresh'],
   [/^copy(?:\b|$)/i, 'copy'],
+  [/^search$/i, 'search'],
   [/^undo(?:\b|$)/i, 'undo'],
   [/^(sign out|log out)$/i, 'out'],
   [/^(sign in|log in)$/i, 'user'],
@@ -86,6 +87,41 @@ const BACK_LABEL = /^(?:back|go back|previous|(?:back|return) (?:to|from) .+)$/i
 const lastGlyph = new WeakMap();
 const NS = 'http://www.w3.org/2000/svg';
 
+const utilityActions = /^(?:copy link|refresh(?: connections| messages and attachments)?|search|share(?: badge| streak| card)?|download(?: csv| pdf)?|export(?: csv)?)$/i;
+const unsafeCompactLabel = /^(?:cancel|delete|remove|clear|discard|confirm|save|send|sign (?:in|out)|pay|buy|upgrade|refund|publish|submit|approve|reject|reset|disconnect|continue)(?:\b|$)/i;
+
+function compactUtility(button, label, icon, skip) {
+  if (skip || !icon || !button.matches('.btn:is(.btn-secondary, .btn-ghost)') ||
+      button.matches('.btn-primary, .btn-danger, [aria-pressed], [aria-expanded], [aria-haspopup], [role]')) return false;
+  const headerClose = icon === 'close' && /^close$/i.test(label) &&
+    button.closest('dialog') && button.closest('header, .dash-dialog-header, .club-dialog-head');
+  // Do not remove the wording of a form submission, even when CSS makes it secondary.
+  if (button.tagName === 'BUTTON' && button.form && button.type === 'submit' &&
+      !(headerClose && button.form.method === 'dialog')) return false;
+  if (headerClose) return true;
+  const rowEdit = icon === 'edit' && /^edit$/i.test(label) && button.closest('tr, [role="row"]');
+  const optedIn = button.hasAttribute('data-compact-icon') && !unsafeCompactLabel.test(label);
+  if (!rowEdit && !utilityActions.test(label) && !optedIn) return false;
+  // Adjacent distinct downloads or share actions need their words to differentiate them.
+  const siblings = button.parentElement ? [...button.parentElement.children] : [];
+  return !siblings.some(other => other !== button && other.matches('.btn:is(.btn-secondary, .btn-ghost)') &&
+    RULES.find(([pattern]) => pattern.test(other.textContent.trim()))?.[1] === icon);
+}
+
+function syncCompactLabel(button, compact) {
+  const wrapper = button.querySelector(':scope > [data-compact-label]');
+  button.toggleAttribute('data-compact-utility', compact);
+  if (!compact) {
+    wrapper?.replaceWith(...wrapper.childNodes);
+  } else if (!wrapper) {
+    // Keep existing text nodes and their accessible name; do not change button.textContent.
+    const label = document.createElement('span');
+    label.dataset.compactLabel = '';
+    label.append(...[...button.childNodes].filter(node => node.nodeType === 3));
+    button.append(label);
+  }
+}
+
 function decorate(button) {
   const oldIcon = button.querySelector(':scope > [data-auto-glyph]');
   const label = button.textContent.trim();
@@ -100,6 +136,8 @@ function decorate(button) {
   const icon = !skip && label && (Object.hasOwn(ICONS, explicit) ? explicit : (BACK_LABEL.test(label) && 'back') || implicit ||
     (label.length <= 28 && RULES.find(([pattern]) => pattern.test(label))?.[1]));
 
+  const plainLabel = [...button.children].every(child => child.matches('[data-auto-glyph], [data-compact-label]'));
+  syncCompactLabel(button, plainLabel && compactUtility(button, label, icon, skip));
   if (oldIcon && icon === oldIcon.dataset.autoGlyph) return;
   oldIcon?.remove();
   if (!icon) return;
@@ -121,10 +159,18 @@ function decorate(button) {
 export function initButtonIcons() {
   const selector = 'button.btn, a.btn, button[data-button-icon], a[data-button-icon]';
   const pending = new Set();
+  const queue = (host) => {
+    pending.add(host);
+    // When text or buttons in a local toolbar change, reassess adjacent utilities.
+    if (host.parentElement) for (const sibling of host.parentElement.children) {
+      if (sibling !== host && sibling.matches(selector) && (sibling.hasAttribute('data-compact-utility') ||
+          sibling.hasAttribute('data-compact-icon') || utilityActions.test(sibling.textContent.trim()))) pending.add(sibling);
+    }
+  };
   const collect = (root) => {
     if (root.nodeType !== 1 || root.matches('[data-auto-glyph]')) return;
     const host = root.closest(selector);
-    if (host) pending.add(host);
+    if (host) queue(host);
     for (const button of root.querySelectorAll(selector)) pending.add(button);
   };
   const flush = () => {
@@ -136,7 +182,10 @@ export function initButtonIcons() {
     for (const record of records) {
       const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
       const host = target?.closest(selector);
-      if (host) pending.add(host);
+      if (host) queue(host);
+      if (record.type === 'childList' && !host) {
+        for (const child of target?.children ?? []) if (child.matches(selector)) queue(child);
+      }
       for (const node of record.addedNodes) collect(node);
     }
     if (queued || !pending.size) return;
@@ -144,7 +193,23 @@ export function initButtonIcons() {
     requestAnimationFrame(() => { queued = false; flush(); });
   }).observe(document.body, {
     childList: true, subtree: true, characterData: true, attributes: true,
-    attributeFilter: ['data-button-icon', 'data-no-icon', 'role'],
+    attributeFilter: ['data-button-icon', 'data-compact-icon', 'data-no-icon', 'role', 'type', 'aria-pressed', 'aria-expanded', 'aria-haspopup'],
+  });
+  const placeHint = (event) => {
+    const button = event.target.closest?.('[data-compact-utility]');
+    if (!button) return;
+    const box = button.getBoundingClientRect();
+    button.dataset.compactHintSide = box.left + box.width / 2 < innerWidth / 2 ? 'left' : 'right';
+    button.toggleAttribute('data-compact-hint-above', innerHeight - box.bottom < 76 && box.top > 76);
+    button.removeAttribute('data-compact-hint-dismissed');
+  };
+  document.addEventListener('focusin', placeHint);
+  document.addEventListener('pointerover', placeHint);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    for (const button of document.querySelectorAll('[data-compact-utility]:is(:hover, :focus-visible)')) {
+      button.toggleAttribute('data-compact-hint-dismissed', true);
+    }
   });
   collect(document.body);
   flush();

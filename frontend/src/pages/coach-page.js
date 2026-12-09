@@ -34,7 +34,7 @@ export const coach = {
           <input type="file" data-coach-files accept="image/png,image/jpeg,image/webp,.csv,.txt,.md,.json,.html,.htm" multiple hidden>
           <button type="button" class="btn btn-ghost coach-attach-btn" data-coach-attach aria-label="Attach files or images" title="Attach files or images"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
           <textarea id="coach-question" name="question" rows="2" maxlength="600" placeholder="Message Ledger or drop a chart / file…"></textarea>
-          <button type="button" class="btn btn-ghost coach-mic-btn" data-coach-mic data-no-icon aria-label="Dictate a message" aria-describedby="coach-dictation-note" aria-pressed="false" title="Dictate a message" hidden><svg class="coach-mic-icon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg><svg class="coach-stop-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span class="coach-stop-label" aria-hidden="true">Stop</span></button>
+          <button type="button" class="btn btn-ghost coach-mic-btn" data-coach-mic data-no-icon aria-label="Dictate a message" aria-describedby="coach-dictation-note" aria-pressed="false" title="Dictate a message" hidden><svg class="coach-mic-icon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg><svg class="coach-stop-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
           <button type="submit" class="btn btn-primary" aria-label="Send message" title="Send message">↑</button>
         </div>
         <small class="coach-voice-status" data-coach-voice-status role="status" aria-atomic="true"></small>
@@ -125,7 +125,7 @@ export const coach = {
       },
       onStatus(message) {
         const text = dictationState === 'listening' && message
-          ? message.startsWith('Listening') ? 'Listening… Tap Stop to finish.' : 'Listening. ' + message
+          ? message.startsWith('Listening') ? 'Listening… Tap the stop icon to finish.' : 'Listening. ' + message
           : message;
         if (voiceStatus.textContent !== text) voiceStatus.textContent = text;
       },

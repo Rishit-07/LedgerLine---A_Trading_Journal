@@ -1,6 +1,9 @@
 // Every registered account: search, filter by plan, open one to see it and use the admin controls.
 import { node, button } from '../../pages/workspace-ui.js';
-import { when, day, pill, primary, field, input, select, table, cellWith, chips, pager, actionIcon, confirmAccountChange, rememberListFocus, restoreListFocus, focusHeading } from './ui.js';
+import { createRouteFilter } from '../../components/route-filters.js';
+import '../../components/route-filters.css';
+import './users-filters.css';
+import { when, day, pill, primary, field, input, select, table, cellWith, pager, actionIcon, confirmAccountChange, rememberListFocus, restoreListFocus, focusHeading } from './ui.js';
 
 const path = '/api/admin-users';
 const usd = (cents) => '$' + (Number(cents) / 100).toFixed(2);
@@ -26,14 +29,34 @@ export const usersPage = {
       search.setAttribute('aria-label', 'Search users'); search.dataset.adFocus = 'search';
       const go = () => { state.q = search.value.trim(); state.page = 1; list().catch(fail); };
       search.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-      const bar = node('div', '', 'ad-bar'); const searchButton = primary('Search', go); searchButton.dataset.adFocus = 'search-submit'; bar.append(search, searchButton);
+      const bar = node('div', '', 'ad-bar ad-users-search');
+      const searchButton = primary('Search', go); searchButton.dataset.adFocus = 'search-submit';
+      const planFilter = node('div', '', 'ad-users-plan-filter');
+      const activePlan = node('span', '', 'route-filter-selection');
+      const disclosure = createRouteFilter('Filter users by plan', { selectionNode: activePlan });
+      disclosure.trigger.dataset.adFocus = 'plan-filter';
+      const plans = [['', 'All plans', c.all], ['free', 'Free', c.free], ['pro', 'Pro', c.pro], ['mentor', 'Mentor', c.mentor]];
+      const selected = plans.find(([value]) => value === state.plan);
+      disclosure.set({ count: Number(Boolean(selected?.[0])), selection: selected?.[1] ?? 'All plans' });
+      for (const [value, label, count] of plans) {
+        const choice = button(label + ' (' + count + ')', () => {
+          disclosure.close(true);
+          if (state.plan === value) return;
+          state.plan = value; state.page = 1;
+          list().catch(fail);
+        });
+        choice.classList.add('route-filter-option');
+        choice.setAttribute('aria-pressed', String(value === state.plan));
+        disclosure.panel.append(choice);
+      }
+      planFilter.append(activePlan, disclosure.details);
+      bar.append(search, searchButton, planFilter);
       const rows = data.items.map((u) => [
         cellWith(Object.assign(node('button', u.name || '(no name yet)', 'ad-open'), { type: 'button', onclick: () => open(u.uid).catch(fail), id: 'admin-user-' + u.uid }), u.email ?? 'email unavailable'),
         pill(u.plan, u.plan), day(u.createdAt), u.lastSignIn ? day(u.lastSignIn) : '—',
         u.disabled ? pill('Suspended', 'bad') : u.onboarded ? pill('Active') : pill('Not set up'),
       ]);
       root.replaceChildren(
-        chips([['', `All (${c.all})`], ['free', `Free (${c.free})`], ['pro', `Pro (${c.pro})`], ['mentor', `Mentor (${c.mentor})`]], state.plan, (v) => { state.plan = v; state.page = 1; list().catch(fail); }),
         bar, rows.length ? table(['Account', 'Plan', 'Joined', 'Last sign-in', 'Status'], rows) : node('p', 'No accounts match.', 'ws-empty'),
         pager(data, (n) => { state.page = n; list().catch(fail); }), status);
       status.textContent = `${data.total} matching accounts. Page ${data.page} of ${data.pages}.`;

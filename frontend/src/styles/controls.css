@@ -95,6 +95,61 @@ html:root.dark body .btn.btn-danger:not(:disabled, [aria-disabled="true"]):hover
     flex-shrink: 0;
   }
 }
+/* Compact, text-named utility buttons. Only the CSS presentation hides the original label. */
+.btn:is(.btn-secondary, .btn-ghost)[data-compact-utility]:not(.btn-primary, .btn-danger, .is-loading, [aria-busy="true"]) {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 44px;
+  block-size: 44px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  gap: 0;
+  flex: none;
+}
+@media (min-width: 1000px) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .btn:is(.btn-secondary, .btn-ghost)[data-compact-utility]:not(.btn-primary, .btn-danger, .is-loading, [aria-busy="true"]) {
+    inline-size: 34px;
+    block-size: 34px;
+    min-inline-size: 34px;
+    min-block-size: 34px;
+  }
+}
+.btn:is(.btn-secondary, .btn-ghost)[data-compact-utility]:not(.btn-primary, .btn-danger, .is-loading, [aria-busy="true"]) > [data-compact-label] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.btn:is(.btn-secondary, .btn-ghost)[data-compact-utility]:not(.btn-primary, .btn-danger, .is-loading, [aria-busy="true"], [data-compact-hint-dismissed]):is(:hover, :focus-visible) > [data-compact-label] {
+  z-index: 2;
+  inset-block-start: var(--compact-hint-top, calc(100% + 5px));
+  inset-block-end: var(--compact-hint-bottom, auto);
+  left: var(--compact-hint-left, auto);
+  right: var(--compact-hint-right, 0);
+  inline-size: max-content;
+  max-inline-size: min(14rem, calc(50vw - 1rem));
+  block-size: auto;
+  padding: 5px 8px;
+  overflow: visible;
+  clip-path: none;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--bg);
+  font: 600 12px/1.35 var(--font-sans);
+  text-align: start;
+  white-space: normal;
+  pointer-events: none;
+}
+[data-compact-hint-side="left"] { --compact-hint-left: 0; --compact-hint-right: auto; }
+[data-compact-hint-above] { --compact-hint-top: auto; --compact-hint-bottom: calc(100% + 5px); }
+@media (hover: none) {
+  .btn:is(.btn-secondary, .btn-ghost)[data-compact-utility]:hover:not(:focus-visible, .btn-primary, .btn-danger, .is-loading, [aria-busy="true"]) > [data-compact-label] {
+    clip-path: inset(50%);
+  }
+}
 .btn .btn-glyph, [data-button-icon] > .btn-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 [data-button-icon="back"]:not(.btn) > .btn-glyph { margin-inline-end: .4em; vertical-align: -.15em; }
 .btn:focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; }

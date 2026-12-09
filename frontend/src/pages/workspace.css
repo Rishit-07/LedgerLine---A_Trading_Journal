@@ -354,9 +354,10 @@
 .trade-detail-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .trade-detail-metrics .ws-stat { padding:8px 11px; }
 .trade-detail-metrics .ws-stat strong { font-size:clamp(14px,1.75vw,20px); }
-.history-filter-bar { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
-.history-filter-bar .ws-filter-grid { flex:1 1 270px; margin:0; }
-.history-filter-bar .ws-actions { margin:0; }
+.history-filter-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:12px; }
+.history-filter-bar .ws-filter-grid { min-inline-size:0; margin:0; }
+.history-filter-bar .history-filter-selection { grid-column:1 / -1; margin:0; }
+.history-filter-bar .ws-actions { margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr)); }
 .history-review { scroll-margin-top:12px; outline:1px solid color-mix(in srgb,var(--acc) 30%,transparent); }
 .history-review [data-detail-trade]:has(.history-review-chart) { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(200px,1fr); gap:16px; }
 .history-review-chart .ws-section-head { margin-bottom:12px; }

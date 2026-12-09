@@ -4,6 +4,10 @@ import {createVoiceGlow} from '../../components/voice-glow.js';
 import './page.css';
 
 const MAX_FILE=3*1024*1024,MAX_VOICE_BYTES=1.5*1024*1024,MAX_VOICE_SECONDS=120,MIN_VOICE_MS=650;
+const CAMERA_TYPES='image/*';
+const isChatPhoto=file=>file.type
+ ? /^image\/(?:jpeg|png|gif|webp)$/i.test(file.type)
+ : /\.(?:jpe?g|png|gif|webp)$/i.test(file.name);
 const FILE_TYPES='.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,image/*,application/pdf,text/plain';
 const size=n=>n<1024*1024?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
 const clock=v=>new Date(v).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
@@ -22,6 +26,7 @@ const ICONS={
  bellOff:'<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/>',
  dots:'<circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/>',
  attach:'<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+ camera:'<path d="M20 6h-3l-2-3H9L7 6H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Z"/><circle cx="12" cy="13" r="4"/>',
  mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
  stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
  send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
@@ -642,9 +647,36 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   }
 
   /* ---------- composer ---------- */
+  function refreshComposer(id){
+   if(current!==id||pageEnded)return;
+   const form=main.querySelector('.ch-compose');
+   if(form) syncComposer(form);
+  }
+  function syncComposer(form){
+   const text=form.querySelector('.ch-input');
+   const attach=form.querySelector('[data-chat-control=attach]');
+   const camera=form.querySelector('[data-chat-control=camera]');
+   const mic=form.querySelector('[data-chat-control=mic]');
+   const send=form.querySelector('.ch-send');
+   const hasText=Boolean(text.value.trim());
+   const busy=sends.has(form.dataset.chatId);
+   const capture=recording?.form===form?recording:null;
+   const mediaDisabled=busy||Boolean(capture)||form.hasAttribute('data-media-pending');
+   attach.disabled=camera.disabled=mediaDisabled;
+   camera.hidden=hasText||Boolean(capture);
+   text.readOnly=busy;
+   send.hidden=!hasText||Boolean(capture);
+   send.disabled=busy||send.hidden;
+   if(mic){
+    mic.hidden=hasText&&!capture;
+    mic.disabled=capture?!capture.ready:mediaDisabled;
+   }
+  }
   function composer(t,draft,other){
    const pendingDirect=t.kind==='direct'&&other?.status==='request';
    const form=node('form','','ch-compose ll-voice-host');
+   form.dataset.chatId=String(t.id);
+   form.toggleAttribute('data-media-pending',pendingDirect);
    const glow=composerGlow=createVoiceGlow();
    const meter=node('div','','ch-voice-meter');
    meter.hidden=true;
@@ -653,12 +685,14 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    meter.append(node('span','Recording','ch-voice-label'),duration,node('span','/ 2:00','ch-voice-limit'));
    const text=node('textarea','','ch-input');text.rows=2;text.maxLength=2000;text.value=draft;text.placeholder='Type your message…';text.setAttribute('aria-label','Message');
    const file=node('input');file.type='file';file.accept=FILE_TYPES;file.hidden=true;
+   const photo=node('input');photo.type='file';photo.accept=CAMERA_TYPES;photo.hidden=true;
+   // On touch devices this is a capture hint, not a separate camera or upload path.
+   if(matchMedia('(pointer: coarse)').matches)photo.setAttribute('capture','environment');
    const attach=iconBtn('attach','',pendingDirect?'Files can be sent once they accept':'Attach file (up to 3 MB)',()=>file.click(),'ch-ibtn');
-   if(pendingDirect)attach.disabled=true;
-   const mic=navigator.mediaDevices&&window.MediaRecorder?iconBtn('mic','',pendingDirect?'Voice notes can be sent once they accept':'Record voice message',()=>toggleRecord(mic,send,t,glow,{meter,duration,text}),'ch-ibtn'):null;
-   if(mic&&pendingDirect)mic.disabled=true;
-   const send=node('button','','ch-send');send.type='submit';send.disabled=sends.has(t.id);text.readOnly=sends.has(t.id);send.title='Send message';send.setAttribute('aria-label','Send message');send.append(svg('send'));
-   const tools=node('div','','ch-compose-tools');tools.append(attach);if(mic)tools.append(mic);tools.append(send);
+   const camera=iconBtn('camera','',pendingDirect?'Photos can be sent once they accept':photo.hasAttribute('capture')?'Take or choose a photo':'Choose a photo',()=>photo.click(),'ch-ibtn');
+   const mic=navigator.mediaDevices?.getUserMedia&&window.MediaRecorder?iconBtn('mic','',pendingDirect?'Voice notes can be sent once they accept':'Record voice message',()=>toggleRecord(mic,t,glow,{form,meter,duration,text}),'ch-ibtn'):null;
+   const send=node('button','','ch-send');send.type='submit';send.title='Send message';send.setAttribute('aria-label','Send message');send.append(svg('send'));
+   const tools=node('div','','ch-compose-tools');tools.append(attach,camera);if(mic)tools.append(mic);tools.append(send);
    const reply=t.repliesEnabled?replies.get(t.id):null;
    if(reply){
     const preview=node('div','','ch-reply-draft');const quoted=node('span');
@@ -666,25 +700,53 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     preview.append(quoted,iconBtn('','Cancel','Cancel reply',()=>{if(recording)return;replies.delete(t.id);renderThread(t);main.querySelector('.ch-input')?.focus();},'ch-pill'));
     form.append(preview);
    }
-   const row=node('div','','ch-compose-row');row.append(text,tools,file);form.append(meter,row,glow.element);
-   text.addEventListener('input',()=>{if(text.value)drafts.set(t.id,text.value);else drafts.delete(t.id);});
+   const row=node('div','','ch-compose-row');row.append(text,tools,file,photo);form.append(meter,row,glow.element);
+   syncComposer(form);
+   text.addEventListener('input',()=>{if(text.value)drafts.set(t.id,text.value);else drafts.delete(t.id);syncComposer(form);});
    text.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
-   const sent=async(clearDraft=true)=>{
-    if(clearDraft){drafts.delete(t.id);text.value='';paintRows();}
-    if(reply)replies.delete(t.id);
+   const sent=async(sentReply)=>{
+    drafts.delete(t.id);text.value='';paintRows();
+    if(sentReply&&replies.get(t.id)?.id===sentReply.id)replies.delete(t.id);
     if(current===t.id){historyView=null;searchOpen=false;say('');await paintThread(true);const log=main.querySelector('.ch-log');if(log)log.scrollTop=log.scrollHeight;main.querySelector('.ch-input')?.focus({preventScroll:true});}
     void refreshList();
    };
-   form.addEventListener('submit',async e=>{e.preventDefault();const body=text.value.trim();if(!body||sends.has(t.id)||recording)return;sends.add(t.id);send.disabled=true;text.readOnly=true;
-    try{await request('/api/chat','POST',{action:'send',id:t.id,body,...(reply?{replyTo:reply.id}:{})});await sent();}catch(err){if(current===t.id)fail(err);}finally{sends.delete(t.id);const activeForm=current===t.id?main.querySelector('.ch-compose'):null;const input=activeForm?.querySelector('.ch-input'),button=activeForm?.querySelector('.ch-send');if(input)input.readOnly=false;if(button)button.disabled=false;}});
-   file.addEventListener('change',async()=>{const f=file.files[0];file.value='';if(!f)return;if(f.size>MAX_FILE)return say(f.name+' is over 3 MB.',true);
-    if(sends.has(t.id)||recording||current!==t.id)return;sends.add(t.id);send.disabled=true;text.readOnly=true;
-    try{say('Sending file…');await request('/api/chat','POST',{action:'send',id:t.id,kind:'file',name:f.name,data:await toBase64(f),body:text.value.trim(),...(reply?{replyTo:reply.id}:{})});await sent();}catch(err){if(current===t.id)fail(err);}finally{sends.delete(t.id);const activeForm=current===t.id?main.querySelector('.ch-compose'):null;const input=activeForm?.querySelector('.ch-input'),button=activeForm?.querySelector('.ch-send');if(input)input.readOnly=false;if(button)button.disabled=false;}});
+   form.addEventListener('submit',async e=>{
+    e.preventDefault();const body=text.value.trim();
+    if(!body||sends.has(t.id)||recording||current!==t.id||pageEnded)return;
+    sends.add(t.id);syncComposer(form);
+    try{await request('/api/chat','POST',{action:'send',id:t.id,body,...(reply?{replyTo:reply.id}:{})});await sent(reply);}
+    catch(err){if(current===t.id)fail(err);}
+    finally{sends.delete(t.id);refreshComposer(t.id);}
+   });
+   async function sendAttachment(input,photoOnly){
+    const f=input.files[0];input.value='';
+    if(!f||sends.has(t.id)||recording||current!==t.id||pageEnded)return;
+    // Incoming messages can replace the composer while the OS picker is open.
+    // Only send if the same permitted conversation is still displayed.
+    const activeForm=main.querySelector('.ch-compose');
+    if(!activeForm||activeForm.dataset.chatId!==t.id||activeForm.hasAttribute('data-media-pending'))return;
+    if(photoOnly&&!isChatPhoto(f))return say('Choose a JPG, PNG, GIF or WebP photo.',true);
+    if(!f.size)return say('That file is empty.',true);
+    if(f.size>MAX_FILE)return say(f.name+' is over 3 MB.',true);
+    const caption=activeForm.querySelector('.ch-input').value.trim();
+    const attachmentReply=t.repliesEnabled?replies.get(t.id):null;
+    sends.add(t.id);syncComposer(activeForm);
+    try{
+     say(photoOnly?'Sending photo…':'Sending file…');
+     const data=await toBase64(f);
+     if(pageEnded||!page.isConnected||current!==t.id)return;
+     await request('/api/chat','POST',{action:'send',id:t.id,kind:'file',name:f.name,data,body:caption,...(attachmentReply?{replyTo:attachmentReply.id}:{})});
+     await sent(attachmentReply);
+    }catch(err){if(current===t.id)fail(err);}
+    finally{sends.delete(t.id);refreshComposer(t.id);}
+   }
+   file.addEventListener('change',()=>void sendAttachment(file,false));
+   photo.addEventListener('change',()=>void sendAttachment(photo,true));
    return form;
   }
-  async function toggleRecord(micButton,send,t,glow,{meter,duration,text}){
-   if(recording){recording.stop();return;}
-   if(sends.has(t.id)||pageEnded)return;
+  async function toggleRecord(micButton,t,glow,{form,meter,duration,text}){
+   if(recording){if(recording.form===form)recording.stop();return;}
+   if(sends.has(t.id)||pageEnded||current!==t.id||micButton.hidden||micButton.disabled)return;
    const idlePlaceholder=text.placeholder;
    let stream,rec,timer,tick,removed,started=0,elapsed=0,stopping=false;
    const mediaEvents=new AbortController();
@@ -701,8 +763,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     if(recording!==capture)return;
     recording=null;
     text.placeholder=idlePlaceholder;
-    micButton.disabled=false;micButton.replaceChildren(svg('mic'));micButton.classList.remove('is-rec');
-    label('Record voice message');send.disabled=sends.has(t.id);
+    micButton.replaceChildren(svg('mic'));micButton.classList.remove('is-rec');
+    label('Record voice message');syncComposer(form);
    };
    const cancel=(message)=>{
     const show=recording===capture&&active();
@@ -713,14 +775,14 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     release();glow.reset();
     if(show&&message)say(message,true);
    };
-   const capture={cancel,stop(){
+   const capture={form,ready:false,cancel,stop(){
     if(!rec||stopping||rec.state!=='recording')return;
-    stopping=true;elapsed=performance.now()-started;micButton.disabled=true;clearTimeout(timer);clearInterval(tick);meter.hidden=true;
+    stopping=true;elapsed=performance.now()-started;capture.ready=false;syncComposer(form);clearTimeout(timer);clearInterval(tick);meter.hidden=true;
     glow.reset();glow.setState('thinking');
     try{rec.stop();}catch{cancel('Couldn’t finish the voice recording. Try again.');return;}
     mediaEvents.abort();stopTracks(stream);stream=null;
    }};
-   recording=capture;micButton.disabled=true;send.disabled=true;text.placeholder='';
+   recording=capture;text.placeholder='';syncComposer(form);
    say('Waiting for microphone access…');
    if(typeof MutationObserver==='function'){
     removed=new MutationObserver(()=>{if(!page.isConnected||!micButton.isConnected)cancel();});
@@ -752,7 +814,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      if(elapsed<MIN_VOICE_MS){cancel('That recording was too short to send. Record for at least a second and try again.');return;}
      if(blob.size>MAX_VOICE_BYTES){cancel('That recording exceeds 1.5 MB. Try a shorter voice message.');return;}
      // Stop uploads only once, but never clear another conversation’s text draft.
-     sends.add(t.id);release();micButton.disabled=true;
+     sends.add(t.id);release();
      let attemptedSend=false;
      try{
       say('Sending voice message…');
@@ -773,19 +835,13 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      }
      finally{
       sends.delete(t.id);glow.reset();
-      if(current===t.id&&!pageEnded){
-       const activeForm=main.querySelector('.ch-compose');
-       const button=activeForm?.querySelector('.ch-send'),input=activeForm?.querySelector('.ch-input');
-       const mic=activeForm?.querySelector('[data-chat-control=mic]');
-       if(button)button.disabled=false;if(input)input.readOnly=false;
-       if(mic===micButton)mic.disabled=false;
-      }
+      refreshComposer(t.id);
      }
     };
     rec.start(250);started=performance.now();
    }catch{cancel('Couldn’t start recording. Try again or check your microphone permissions.');return;}
-   micButton.disabled=false;micButton.replaceChildren(svg('stop'));micButton.classList.add('is-rec');
-   label('Stop recording and send');
+   micButton.replaceChildren(svg('stop'));micButton.classList.add('is-rec');
+   label('Stop recording and send');capture.ready=true;syncComposer(form);
    try{glow.setStream(stream);}catch{/* Recording works without a visual analyser. */}
    glow.setState('listening');meter.hidden=false;updateDuration();
    tick=setInterval(updateDuration,200);timer=setTimeout(capture.stop,MAX_VOICE_SECONDS*1000);

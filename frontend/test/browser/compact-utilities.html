@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Compact utility controls</title></head>
+<body>
+  <section aria-label="Analytics">
+    <div class="ad-bar"><button class="btn btn-secondary" id="refresh" data-button-icon="refresh">Refresh</button></div>
+    <form><button class="btn btn-primary" id="primary-search" type="submit">Search</button></form>
+    <div class="ad-bar"><button class="btn btn-secondary" id="utility-search" type="button">Search</button></div>
+  </section>
+  <section aria-label="Trade history">
+    <div class="ws-actions"><button class="btn btn-secondary" id="csv" type="button">Export CSV</button></div>
+    <table><caption>Trades</caption><tbody><tr><td>Fictional trade</td><td><button class="btn btn-secondary" id="edit" type="button">Edit</button></td></tr></tbody></table>
+    <div id="downloads">
+      <a class="btn btn-secondary" id="pdf" href="/receipt.pdf" download>Download PDF</a>
+      <a class="btn btn-secondary" id="alternative" href="/receipt.csv" download>Download CSV</a>
+    </div>
+  </section>
+  <section aria-label="Public portfolio">
+    <div class="pf-top-share">
+      <button class="btn btn-primary" id="customize" type="button">Customize</button>
+      <button class="btn btn-secondary" id="copy" type="button">Copy link</button>
+      <button class="btn btn-secondary" id="share" type="button">Share</button>
+    </div>
+  </section>
+  <section aria-label="Other controls">
+    <button class="btn btn-danger" id="delete" type="button">Delete account</button>
+    <button class="btn btn-secondary" id="opt-out" type="button" data-no-icon>Refresh</button>
+    <button class="btn btn-secondary" id="toggle" type="button" aria-pressed="false">Share</button>
+    <button class="btn btn-secondary" id="explicit" type="button" data-button-icon="sliders" data-compact-icon>Layout options</button>
+    <button class="btn btn-secondary" id="open" type="button">Open details</button>
+  </section>
+  <dialog aria-label="Invite to a club">
+    <header class="club-dialog-head"><h2>Invite to a club</h2><form method="dialog"><button class="btn btn-secondary" id="close" type="submit">Close</button></form></header>
+  </dialog>
+  <script type="module">
+    import '/src/styles/tokens.css';
+    import '/src/styles/controls.css';
+    import { initButtonIcons } from '/src/button-icons.js';
+    initButtonIcons();
+    document.querySelector('#open').onclick = () => document.querySelector('dialog').showModal();
+    document.querySelector('#copy').onclick = event => { event.currentTarget.textContent = 'Link copied'; };
+  </script>
+</body>
+</html>

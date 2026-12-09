@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compact route filters fixture</title>
+<section class="n-root dashboard-page workspace-page"><main class="dash-content workspace-content" id="fixture"></main></section>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/landing.css';
+import '../../src/styles/controls.css';
+import '../../src/pages/dashboard.css';
+import '../../src/pages/workspace.css';
+import '../../src/pages/nav.css';
+import '../../src/features/admin/console.css';
+import {history} from '../../src/pages/workspace-analysis.js';
+import {bindGeneralFeed} from '../../src/features/clubs/general-feed.js';
+import {usersPage} from '../../src/features/admin/users.js';
+const root=document.querySelector('#fixture');
+const route=new URLSearchParams(location.search).get('route');
+const calls=[];
+window.fixtureCalls=calls;
+if(route==='history'){
+  root.innerHTML=history.content;
+  const base={market:'stocks',side:'long',setup:'Bounce',openedAt:'2025-03-15T15:05:00.000Z',closedAt:'2025-03-15T16:05:00.000Z',reviewed:true};
+  const data={account:{markets:['stocks','fx'],timezone:'Asia/Kolkata'},trades:[
+    {...base,id:'a',symbol:'WINNER',result:2},
+    {...base,id:'b',symbol:'LOSER',result:-1,market:'fx'},
+    {...base,id:'c',symbol:'OPEN',result:null,closedAt:null},
+  ]};
+  history.bind(root,{data,request:async()=>({data:[]}),reload:async()=>data});
+}else if(route==='feed'){
+  const feed=bindGeneralFeed({
+    host:root,
+    request:async(url)=>{calls.push(url);return {available:true,socialEnabled:false,posts:[]};},
+  });
+  await feed.render();
+}else{
+  root.innerHTML=usersPage.content;
+  const data={items:[],counts:{all:81,free:43,pro:37,mentor:1},total:81,page:1,pages:1};
+  usersPage.bind(root,{data,request:async(url)=>{calls.push(url);return {...data,total:37};}});
+}
+document.documentElement.dataset.fixtureReady='';
+</script>

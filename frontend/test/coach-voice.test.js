@@ -230,6 +230,8 @@ test('long local playback continues in chunks with the same voice and stops befo
 
 test('Coach marks dictation in the composer and preserves the draft and read-aloud placeholder', () => {
   const page = readFileSync(new URL('../src/pages/coach-page.js', import.meta.url), 'utf8');
+  assert.match(page, /class="coach-stop-icon"[^>]*aria-hidden="true"/);
+  assert.doesNotMatch(page, /coach-stop-label/);
   const helper = page.slice(page.indexOf('    function updateVoicePlaceholder()'), page.indexOf('    function updatePlaybackButtons'));
   const callbacks = page.slice(page.indexOf('      onStatus(message)'), page.indexOf('      onVoices()'));
   const input = { placeholder: 'Message Ledger', value: 'Keep my draft' };
@@ -245,7 +247,7 @@ test('Coach marks dictation in the composer and preserves the draft and read-alo
 
   for (const [state, message, display] of [
     ['starting', 'Starting microphone…', 'Starting microphone…'],
-    ['listening', 'Listening… Tap the microphone again to stop.', 'Listening… Tap Stop to finish.'],
+    ['listening', 'Listening… Tap the microphone again to stop.', 'Listening… Tap the stop icon to finish.'],
     ['listening', 'Couldn’t recognize that phrase. Try speaking again.', 'Listening. Couldn’t recognize that phrase. Try speaking again.'],
     ['stopping', 'Finishing dictation…', 'Finishing dictation…'],
   ]) {

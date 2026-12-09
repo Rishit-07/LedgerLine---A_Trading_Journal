@@ -35,20 +35,4 @@
 .hc-heat-access ul{margin-block-start:8px;max-height:180px;overflow:auto}
 @media(max-width:540px){.hc-extra{grid-template-columns:1fr}.hc-equity{padding:4px}}
 
-.history-filter-bar .ws-filter-grid { flex: 1 1 15rem; }
-.history-more { margin-inline-start: auto; }
-.history-more[open] { flex-basis: 100%; }
-.history-more summary { display: inline-flex; min-height: 44px; }
-.history-more summary::-webkit-details-marker { display: none; }
-.history-more summary::after { content: '⌄' / ''; font-weight: 750; }
-.history-more[open] summary::after { rotate: 180deg; }
-.history-more-filters {
-  display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: end;
-  gap: 10px; padding: 12px; margin-block-start: 8px;
-}
 .history-more-filters label { display: grid; gap: 6px; min-width: 0; }
-@media (max-width: 560px) {
-  .history-more { margin-inline-start: 0; }
-  .history-more-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .history-more-filters label { grid-column: 1/-1; }
-}

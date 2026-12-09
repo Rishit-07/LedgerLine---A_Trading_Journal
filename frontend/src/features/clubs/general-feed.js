@@ -4,6 +4,8 @@ import { memberAvatar, memberName } from './member-identity.js';
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
 import { renderReplyAttachment } from './media.js';
 import { inlineReply, replyEditControl } from './inline-reply.js';
+import { createRouteFilter } from '../../components/route-filters.js';
+import '../../components/route-filters.css';
 import './general-feed.css';
 
 const endpoint='/api/community-feed';
@@ -57,10 +59,15 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   const root=node('section','','general-feed');
   root.setAttribute('aria-label','General community feed');
   const toolbar=node('div','','n-out general-filter-bar');
-  toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','Filter the general feed');
+  const currentFilter=node('span','','route-filter-selection');
+  const disclosure=createRouteFilter('Feed filters',{selectionNode:currentFilter});
+  toolbar.append(currentFilter,disclosure.details);
   const filterButtons=new Map(categories.map(([key,label])=>{
-    const item=button(label,()=>{if(filter!==key){filter=key;selectedTag='';editor=null;void loadFeed();}});
-    item.classList.add('general-filter');toolbar.append(item);return [key,item];
+    const item=button(label,()=>{
+      disclosure.close(true);
+      if(filter!==key){filter=key;selectedTag='';editor=null;void loadFeed();}
+    });
+    item.classList.add('route-filter-option');disclosure.panel.append(item);return [key,item];
   }));
   const topicPanel=node('section','','n-out general-popular-tags');
   topicPanel.setAttribute('aria-label','Popular hashtags');
@@ -88,6 +95,9 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   function setFilterState(){
     toolbar.hidden=Boolean(threadId)||!available;
     topicPanel.hidden=Boolean(threadId)||!available||filter!=='popular';
+    if(toolbar.hidden)disclosure.close();
+    const label=filterButtons.get(filter)?.textContent || 'Latest';
+    disclosure.set({count:Number(filter!=='latest')+Number(Boolean(selectedTag)),selection:label+(selectedTag?' · #'+selectedTag:'')});
     for(const [key,item] of filterButtons)item.setAttribute('aria-pressed',String(filter===key));
   }
   function showHashtag(tag){

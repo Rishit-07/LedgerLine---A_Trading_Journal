@@ -1,0 +1,36 @@
+.route-filter { position: relative; flex: none; }
+.route-filter .route-filter-trigger {
+  position: relative; box-sizing: border-box; inline-size: 44px; block-size: 44px;
+  min-inline-size: 44px; min-block-size: 44px; padding: 0; list-style: none;
+}
+.route-filter-trigger::-webkit-details-marker { display: none; }
+.route-filter[open] .route-filter-trigger, .route-filter-trigger[data-filter-active] {
+  color: var(--acc); border-color: var(--acc);
+}
+.route-filter-count {
+  position: absolute; inset-block-start: 2px; inset-inline-end: 2px;
+  min-inline-size: 15px; block-size: 15px; padding-inline: 3px; border-radius: 99px;
+  display: grid; place-items: center;
+  color: var(--on-acc-fill); background: var(--acc-fill); font: 750 .625rem/1 var(--font-sans);
+}
+.route-filter-count[hidden] { display: none; }
+.route-filter-panel {
+  position: absolute; inset-block-start: calc(100% + 8px); inset-inline-end: 0; z-index: 35;
+  box-sizing: border-box; inline-size: min(300px, calc(100vw - 64px));
+  max-block-size: min(410px, calc(100dvh - 78px)); overflow: auto; overscroll-behavior: contain;
+  display: grid; gap: 8px; padding: 12px; border: 1px solid var(--edge); border-radius: var(--radius-control);
+  background: var(--float-bg); color: var(--ink); box-shadow: var(--surface-floating);
+}
+.route-filter-selection { min-inline-size: 0; overflow-wrap: anywhere; color: var(--sub); font: 650 .8125rem/1.4 var(--font-sans); }
+.route-filter-panel .route-filter-option { justify-content: flex-start; text-align: start; min-block-size: 40px; }
+.route-filter-panel .route-filter-option[aria-pressed="true"] {
+  border-color: var(--acc); color: var(--acc); background: var(--inset-bg);
+}
+@media (min-width: 1000px) and (pointer: fine) {
+  .route-filter .route-filter-trigger { inline-size: 34px; block-size: 34px; min-inline-size: 34px; min-block-size: 34px; }
+  .route-filter-panel .route-filter-option { min-block-size: 34px; }
+}
+/* Raise the owning toolbar too: animated cards can have their own stacking contexts. */
+:is(.history-filter-bar,.general-filter-bar,.ad-users-search):has(.route-filter[open]) {
+  position: relative; z-index: 25;
+}

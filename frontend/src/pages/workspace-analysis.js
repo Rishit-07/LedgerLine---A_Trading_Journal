@@ -14,6 +14,8 @@ import { openCloseTrade } from './close-trade.js';
 import { brokerAmountRows } from './broker-profit.js';
 import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { openManualTradeCash } from './manual-trade-cash.js';
+import { bindRouteFilter, routeFilterTrigger } from '../components/route-filters.js';
+import '../components/route-filters.css';
 
 const sessionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',dateStyle:'short'});
 
@@ -43,19 +45,20 @@ export const history = {
   title:'Trade history', description:'Every trade you have logged. Filter it, chart it, and open any one to review.', action:log,
   content:`<section class="n-out ws-card history-filter-bar" aria-label="Filter trades">
     <div class="ws-filter-grid"><label>Find trades<input data-history-search type="search" placeholder="Search by symbol or setup"></label></div>
-    <div class="ws-actions ws-history-filters" data-motion-tabs role="group" aria-label="Trade result">
-      <button class="btn btn-secondary" type="button" data-history-result="all">All trades</button>
-      <button class="btn btn-secondary" type="button" data-history-result="wins">Wins</button>
-      <button class="btn btn-secondary" type="button" data-history-result="losses">Losses</button>
-    </div>
-    <details class="history-more">
-      <summary class="btn btn-secondary" data-history-more>More filters</summary>
-      <div class="n-in history-more-filters">
+    <details class="history-more route-filter" data-history-more>
+      ${routeFilterTrigger()}
+      <div class="history-more-filters route-filter-panel" role="group" aria-label="Trade filters">
         <label>Market<select data-history-market><option value="">All markets</option>${tradeOptions}</select></label>
-        <button class="btn btn-secondary" type="button" data-history-result="open">Open trades</button>
-        <button class="btn btn-secondary" type="button" data-history-clear>Clear filters</button>
+        <div class="ws-actions ws-history-filters" data-motion-tabs role="group" aria-label="Trade result">
+          <button class="btn btn-secondary route-filter-option" type="button" data-history-result="all" aria-pressed="true">All trades</button>
+          <button class="btn btn-secondary route-filter-option" type="button" data-history-result="wins" aria-pressed="false">Wins</button>
+          <button class="btn btn-secondary route-filter-option" type="button" data-history-result="losses" aria-pressed="false">Losses</button>
+          <button class="btn btn-secondary route-filter-option" type="button" data-history-result="open" aria-pressed="false">Open trades</button>
+        </div>
+        <button class="btn btn-secondary route-filter-option" type="button" data-history-clear>Clear filters</button>
       </div>
     </details>
+    <p class="route-filter-selection history-filter-selection" data-history-filter-selection hidden></p>
   </section><div class="ws-metric-grid ws-history-metrics" data-history-metrics></div><div class="ws-columns ws-wide-left">
     <section class="n-out ws-card"><div class="ws-section-head"><h2>Equity curve in R</h2><strong class="n-in history-total" data-history-total hidden></strong></div>
       <p>Cumulative R for trades matching your filters</p><div class="hc-equity" data-history-chart role="img" aria-label="Cumulative trading results in R" aria-describedby="history-curve-summary"></div><p id="history-curve-summary" class="ws-empty" data-curve-empty></p></section>
@@ -85,7 +88,8 @@ export const history = {
     const market = select(page,'[data-history-market]');
     const filters = [...page.querySelectorAll('[data-history-result]')];
     const search = select(page,'[data-history-search]');
-    const more = select(page,'[data-history-more]');
+    const activeFilters = select(page,'[data-history-filter-selection]');
+    const more = bindRouteFilter(select(page,'[data-history-more]'), 'Trade filters', activeFilters);
     const body = select(page,'tbody');
     const empty = select(page,'[data-trade-empty]');
     const table = select(page,'[data-trade-table]');
@@ -200,8 +204,9 @@ export const history = {
         (!term || (trade.symbol+' '+(trade.setup??'')).toLowerCase().includes(term)) &&
         ({ all:true,wins:trade.result>0,losses:trade.result<0,open:!trade.closedAt })[resultFilter]);
       filters.forEach((item)=>item.setAttribute('aria-pressed',String(item.dataset.historyResult===resultFilter)));
-      const advancedCount=Number(Boolean(market.value))+Number(resultFilter==='open');
-      more.textContent=advancedCount?'More filters ('+advancedCount+')':'More filters';
+      const applied = [market.value && market.selectedOptions[0]?.textContent, resultFilter !== 'all' && filters.find(item => item.dataset.historyResult === resultFilter)?.textContent].filter(Boolean);
+      more.set({ count: applied.length, selection: applied.join(', ') });
+      activeFilters.hidden = !applied.length;
       table.hidden = tableRegion.hidden = !current.length;
       empty.textContent = !data.trades.length ? 'No trades logged yet. Log a trade or import a CSV to get started.'
         : !current.length ? 'No trades match these filters. Try changing the market, result, or search.'
