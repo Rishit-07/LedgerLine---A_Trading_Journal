@@ -3,6 +3,7 @@
    the four compact ones (streak, plan, equity curve, rule adherence) are drawn here from the same dashboard data. Hidden widgets stay in the page
    (in a hidden holder) so the code that fills them keeps working. The layout is saved per device (laptop or phone). */
 import './widgets.css';
+import { captureMotionLayout } from '../../microinteractions.js';
 import './clock.css';
 import { createClock } from './clock.js';
 
@@ -249,6 +250,7 @@ export function bindWidgets(page, { request, getData, signal, initialLayout, lay
     return card;
   }
   function render() {
+    const animate = edit ? captureMotionLayout(host, ':scope > [data-widget]', c => c.dataset.widget) : null;
     const before = document.activeElement;
     const focusKey = before?.dataset.widgetFocus;
     const focusedWidget = before?.closest('[data-widget]')?.dataset.widget;
@@ -256,6 +258,7 @@ export function bindWidgets(page, { request, getData, signal, initialLayout, lay
     host.replaceChildren(...layout.map(({ id, size }) => decorate(id, size)));
     for (const id of ORDER) if (!shown.has(id)) { const c = cards.get(id); c.querySelector(':scope > .dw-edit')?.remove(); c.draggable = false; hold.append(c); }
     paintCompact(); loadExtra(); fit();
+    animate?.();
     host.classList.toggle('is-editing', edit);
     bar.hidden = rail.hidden = !edit;
     page.querySelector('.dash-wshell').classList.toggle('is-editing', edit);
@@ -329,17 +332,32 @@ export function bindWidgets(page, { request, getData, signal, initialLayout, lay
   }
   function touch() { preset = 'custom'; dirty = true; render(); }
 
-  host.addEventListener('dragstart', (e) => { const card = e.target.closest?.('[data-widget]'); if (!edit || !card) return; dragId = card.dataset.widget; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch { /* ignored */ } });
-  host.addEventListener('dragover', (e) => { if (!edit || !dragId) return; e.preventDefault(); const card = e.target.closest('[data-widget]'); host.querySelectorAll('.is-drop').forEach((c) => c.classList.remove('is-drop')); card?.classList.add('is-drop'); });
+  function clearDrag() {
+    dragId = null;
+    for (const card of host.querySelectorAll('.is-drop,[data-motion-dragging]')) {
+      card.classList.remove('is-drop');
+      delete card.dataset.motionDragging;
+    }
+  }
+  host.addEventListener('dragstart', e => {
+    const card = e.target.closest?.('[data-widget]');
+    if (!edit || !card) return;
+    clearDrag();
+    dragId = card.dataset.widget;
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', dragId); } catch { /* native cursor still works */ }
+    card.dataset.motionDragging = '';
+  });
+  host.addEventListener('dragover', (e) => { if (!edit || !dragId) return; e.preventDefault(); const card = e.target.closest('[data-widget]'); host.querySelectorAll('.is-drop').forEach(c => { if(c !== card) c.classList.remove('is-drop'); }); if(card?.dataset.widget !== dragId) card?.classList.add('is-drop'); });
   host.addEventListener('drop', (e) => {
     if (!edit || !dragId) return; e.preventDefault();
     const target = e.target.closest('[data-widget]')?.dataset.widget;
     const from = layout.findIndex((x) => x.id === dragId), to = layout.findIndex((x) => x.id === target);
-    dragId = null; host.querySelectorAll('.is-drop').forEach((c) => c.classList.remove('is-drop'));
+    clearDrag();
     if (from < 0 || to < 0 || from === to) return;
     const [moved] = layout.splice(from, 1); layout.splice(to, 0, moved); touch();
   });
-  host.addEventListener('dragend', () => { dragId = null; host.querySelectorAll('.is-drop').forEach((c) => c.classList.remove('is-drop')); });
+  host.addEventListener('dragend', clearDrag);
 
   editBtn.addEventListener('click', async () => {
     if (!edit) { edit = true; render(); return; }

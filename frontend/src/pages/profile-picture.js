@@ -11,6 +11,8 @@ export function communityAvatar(name, photo) {
     const image=node('img');
     image.alt='';
     image.loading='lazy';
+    image.decoding='async';
+    image.width=42; image.height=42;
     image.src=avatarUrl(photo);
     image.onerror=()=>image.remove();
     avatar.append(image);

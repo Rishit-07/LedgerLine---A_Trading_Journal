@@ -4,6 +4,9 @@ import { bindWorkspaceGuide } from '../../pages/workspace-guide.js';
 // Only the reviewer account gets in; anyone else sees the same "not found" page as any unknown address.
 import { mountPage } from '../../pages/shared.js';
 import { bindAccountMenu } from '../../pages/account-menu.js';
+import { bindWorkspaceMenu } from '../../pages/workspace-menu.js';
+import '../../pages/dashboard.css';
+import '../../pages/nav.css';
 import { paintAdminShortcut } from './account-preferences.js';
 import { signOutCleanly } from '../../mfa.js';
 import '@fontsource/instrument-serif/latin-400.css';
@@ -86,11 +89,19 @@ export async function renderAdminConsole(path, landing) {
   document.title = screen.title + ' — Ledgerline admin';
   const groups = [['Workspace', NAV.slice(0, 3)], ['Operations', NAV.slice(3, 7)], ['Governance', NAV.slice(7, 9)], ['Account', NAV.slice(9)]];
   const links = groups.map(([group, entries]) => `<div class="ad-nav-group"><strong>${group}</strong>${entries.map(([href, label]) => `<a href="${href}" class="ad-nav-link"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div>`).join('');
+  const mobileLinks = groups.map(([group, entries]) => `<div><p class="dash-label">${esc(group)}</p><div class="dash-nav-collapsible">${entries.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div></div>`).join('');
   const page = mountPage(landing, `<div class="n-root ad-shell" data-admin-shell>
     <aside class="ad-side">
       <a class="ad-brand" href="/admin">Ledgerline<small>Admin console</small></a>
       <button class="ad-menu-toggle btn btn-secondary" aria-expanded="false" aria-controls="admin-navigation" type="button">Menu</button>
       <nav id="admin-navigation" class="ad-nav" aria-label="Admin">${links}</nav>
+    </aside>
+    <aside class="dash-sidebar ad-bottom-nav" id="admin-bottom-navigation" aria-label="Admin mobile menu">
+      <div class="dash-sidebar-header">
+        <a class="dash-brand" href="/admin" aria-label="LedgerLine admin home"><span class="n-out"><svg width="24" height="24" viewBox="0 0 100 100" fill="none" aria-hidden="true"><path d="M12 62h21m34 0h21M50 11v12m0 52v12" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><rect x="39" y="23" width="22" height="52" rx="9" fill="currentColor"/></svg></span></a>
+        <button class="btn btn-secondary dash-menu-toggle" type="button" data-dash-menu aria-expanded="false" aria-controls="admin-bottom-navigation">Menu</button>
+      </div>
+      <nav class="dash-navigation" aria-label="Admin">${mobileLinks}</nav>
     </aside>
     <main class="ad-main">
       <div class="ad-toolbar"><div class="ad-crumb"><a href="/admin">Console</a> / ${esc(screen.title)}</div><div class="ad-toolbar-actions"><a class="btn btn-secondary btn-sm" data-admin-shortcut hidden></a><div class="ad-who" data-account-slot></div></div></div>
@@ -105,6 +116,11 @@ export async function renderAdminConsole(path, landing) {
       menu.setAttribute('aria-expanded', 'false');
       menu.focus();
     }
+  });
+  bindWorkspaceMenu(page, undefined, {
+    mobileOnly: true,
+    desktopTarget: () => menu.getClientRects().length ? menu : page.querySelector('.ad-nav-link[aria-current="page"]'),
+    scrollTop: behavior => window.scrollTo({ top: 0, behavior }),
   });
   const status = page.querySelector('[data-workspace-status]');
   bindAccountMenu(page,{ name:user.displayName, email:user.email, photoUrl:user.photoURL, section:'admin',

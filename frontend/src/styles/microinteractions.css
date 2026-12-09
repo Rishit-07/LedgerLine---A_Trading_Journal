@@ -1,0 +1,85 @@
+/* Geometry and interaction semantics stay in the component; these are visual feedback only. */
+:where(button, [role="button"], a.btn, summary, input[type="button"], input[type="submit"])[data-mi-press] {
+  scale: .96;
+}
+[data-mi-tab-root] { position: relative; }
+.mi-tab-marker {
+  position: absolute;
+  inset: 0 auto auto 0;
+  block-size: 2px;
+  min-inline-size: 0;
+  padding: 0;
+  border-radius: 2px;
+  background: currentColor;
+  color: var(--acc, currentColor);
+  pointer-events: none;
+  z-index: 2;
+}
+.mi-count-value { opacity: 0; }
+.mi-count {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0;
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+[data-mi-counter]:has(> .mi-count) { position: relative; }
+[data-motion-button-label] { display: none; }
+@media (min-width: 1000px) and (hover:hover) and (pointer:fine) {
+  .am .am-trigger.btn[data-motion-expand-button] {
+    display: inline-grid;
+    width: auto;
+    grid-template-columns: 40px 0fr;
+    padding-inline: 4px;
+    column-gap: 0;
+    border-radius: 999px;
+  }
+  [data-motion-expand-button] > [data-motion-button-label] {
+    display: block;
+    min-inline-size: 0;
+    justify-self: stretch;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 0;
+    text-align: start;
+  }
+  .am .am-trigger.btn[data-motion-expand-button]:is(:hover,:focus-visible,[aria-expanded=true]) {
+    grid-template-columns: 40px 1fr;
+    column-gap: 6px;
+    padding-inline-end: 12px;
+  }
+  [data-motion-expand-button]:is(:hover,:focus-visible,[aria-expanded=true]) > [data-motion-button-label] { opacity: 1; }
+}
+@media (min-width: 1000px) and (hover:hover) and (pointer:fine) and (prefers-reduced-motion: no-preference) {
+  .am .am-trigger.btn[data-motion-expand-button] {
+    transition: grid-template-columns 260ms cubic-bezier(.18,.85,.26,1.08), column-gap 230ms, padding-inline-end 230ms;
+  }
+  [data-motion-expand-button] > [data-motion-button-label] { transition: opacity 140ms ease-out; }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion: no-preference) {
+  [data-motion-magnet] { translate: 0 0; transition: translate 210ms cubic-bezier(.18,.85,.26,1.08), scale 150ms; }
+  [data-motion-magnet][data-mi-hover]:not([data-mi-press]):not(:focus-visible) {
+    translate: var(--mi-mx, 0px) var(--mi-my, 0px);
+  }
+  [data-motion-spotlight] { position: relative; isolation: isolate; }
+  [data-motion-spotlight]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(145px circle at var(--mi-x, 50%) var(--mi-y, 50%), color-mix(in srgb, var(--acc) 10%, transparent), transparent);
+    opacity: 0;
+    transition: opacity 230ms ease-out;
+  }
+  [data-motion-spotlight][data-mi-hover]::after { opacity: 1; }
+  [data-motion-dragging] { opacity: .45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-mi-press] { scale: none; }
+  .mi-count-value { opacity: 1; }
+  .mi-count { display: none; }
+}

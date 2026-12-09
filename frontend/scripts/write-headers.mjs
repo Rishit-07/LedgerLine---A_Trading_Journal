@@ -3,7 +3,9 @@
    By default the policy is sent as Report-Only, so nothing breaks while you check the browser console.
    Set CSP_MODE=enforce when building to turn it on. On other hosts, copy these headers into the host's settings. */
 import { createHash } from 'node:crypto';
-import { access, readFile, writeFile } from 'node:fs/promises';
+import { access, readFile, readdir, writeFile } from 'node:fs/promises';
+import { publicSeo } from '../src/public-seo.js';
+import { publicSitemap, siteOrigin, staticSeo } from './seo-shell.mjs';
 
 const clientDist = new URL('../dist/client/', import.meta.url);
 const rootDist = new URL('../dist/', import.meta.url);
@@ -55,34 +57,25 @@ await writeFile(new URL('_headers', dist), rules);
 // 404.html (a copy of the app shell that draws the "not in the book" page) with a genuine 404 status. Netlify and Cloudflare Pages both work this way.
 // On Cloudflare Workers Static Assets (dist/client), _redirects rewriting to /index.html triggers html_handling 307 -> /, so Workers rely on not_found_handling: "single-page-application" instead.
 import { appPages, adminPages, publicPages, prefixPages, legacyPages } from '../src/routes.js';
+const site = siteOrigin(process.env.SITE_URL ?? 'https://ledgerline.ledgerline-team.workers.dev');
 const known = [...new Set([...Object.keys(appPages), ...Object.keys(adminPages), ...legacyPages, ...publicPages.filter((p) => p !== '/'), ...prefixPages])];
 if (dist === rootDist) {
   const redirectPages = known.filter((p) => !p.endsWith('/*'));
-  await writeFile(new URL('_redirects', dist), redirectPages.map((p) => `${p} /index.html 200`).join('\n') + '\n');
+  const routes = redirectPages.map(p => `${p} ${site && Object.hasOwn(publicSeo,p) ? p+'.html' : '/index.html'} 200`);
+  await writeFile(new URL('_redirects', dist), routes.join('\n') + '\n');
   console.log(`Wrote dist/_redirects (${known.length} pages) and dist/404.html.`);
 } else {
   console.log('Cloudflare Workers build (dist/client): skipped _redirects (handled by single-page-application).');
 }
-await writeFile(new URL('404.html', dist), html);
-
-// Search engines: sitemap and robots need the real address, so they are written only when SITE_URL is set (for example SITE_URL=https://ledgerline.app).
-const site = (process.env.SITE_URL ?? 'https://ledgerline.ledgerline-team.workers.dev').replace(/\/$/, '');   // set SITE_URL when you move to your own domain
-const crawlable = ['/', '/about', '/support', '/terms', '/privacy', '/cookies'];
+// Search engines and link unfurlers read the initial HTML, not just the JavaScript after it loads.
 const robots = ['User-agent: *', 'Allow: /', ...Object.keys(appPages).concat(Object.keys(adminPages), ['/auth', '/onboarding']).map((p) => `Disallow: ${p}`), ...(site ? [`Sitemap: ${site}/sitemap.xml`] : []), ''].join('\n');
 await writeFile(new URL('robots.txt', dist), robots);
+const font = (await readdir(new URL('assets/', dist))).find(f => /^schibsted-grotesk-latin-wght-normal.*\.woff2$/.test(f));
+const shell = font ? html.replace('</head>', `    <link rel="preload" href="/assets/${font}" as="font" type="font/woff2" crossorigin />\n  </head>`) : html;
+await writeFile(new URL('404.html',dist),staticSeo(shell,site,null));
 if (site) {
-  await writeFile(new URL('sitemap.xml', dist), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + crawlable.map((p) => `  <url><loc>${site}${p === '/' ? '/' : p}</loc></url>`).join('\n') + '\n</urlset>\n');
-  const withCanonical = html.replace('</head>', `    <link rel="canonical" href="${site}/" />\n    <meta property="og:url" content="${site}/" />\n  </head>`);
-  await writeFile(new URL('index.html', dist), withCanonical);
-  console.log('Wrote sitemap.xml and canonical for', site);
-} else console.log('SITE_URL not set: skipped sitemap.xml and canonical (robots.txt still written).');
-
-// Speed: start downloading the main font before the page asks for it.
-import { readdir } from 'node:fs/promises';
-const font = (await readdir(new URL('assets/', dist))).find((f) => /^schibsted-grotesk-latin-wght-normal.*\.woff2$/.test(f));
-if (font) {
-  const current = await readFile(new URL('index.html', dist), 'utf8');
-  await writeFile(new URL('index.html', dist), current.replace('</head>', `    <link rel="preload" href="/assets/${font}" as="font" type="font/woff2" crossorigin />\n  </head>`));
-  console.log('Preloaded', font);
-}
+  await writeFile(new URL('sitemap.xml', dist), publicSitemap(site));
+  await Promise.all(Object.keys(publicSeo).map(path => writeFile(new URL(path==='/'?'index.html':path.slice(1)+'.html',dist),staticSeo(shell,site,path))));
+  console.log('Wrote sitemap and static metadata for', site);
+} else await writeFile(new URL('index.html', dist), shell);
 console.log(`Wrote dist/_headers (${header}).`);

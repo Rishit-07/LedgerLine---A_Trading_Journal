@@ -23,7 +23,7 @@ export async function encodeUpload(file,kind){
 function mediaElement(kind,url,alt){
   const tag=node(kind==='video'?'video':'img');
   if(kind==='video'){tag.controls=true;tag.preload='metadata';tag.playsInline=true;tag.setAttribute('aria-label',alt);}
-  else {tag.alt=alt;tag.loading='lazy';tag.decoding='async';}
+  else {tag.alt=alt;tag.decoding='async';}
   tag.src=url;return tag;
 }
 

@@ -1,3 +1,4 @@
+import { countMetric } from '../microinteractions.js';
 import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { streakChip, paintStreakChip } from './streak-chip.js';
 import { tradeResultLabel } from './workspace-ui.js';
@@ -103,9 +104,10 @@ function fillDashboard(page, data, name) {
   set('#dash-greeting', firstName ? greeting+',' : greeting+'.');
   if(firstName) one('#dash-greeting').append(document.createElement('br'),firstName+'.');
   set('[data-dash-date]', `${date.format(new Date(data.day))} · IST`);
-  set('[data-adherence]', pct(data.rulesFollowed));
+  const setMetric = (selector, value) => { const element = one(selector); if (element.dataset.metricValue !== String(value)) { element.dataset.metricValue = String(value); countMetric(element, value); } };
+  setMetric('[data-adherence]', pct(data.rulesFollowed));
   const score = data.traderScore;
-  set('[data-trader-score]', score?.value ?? '—');
+  setMetric('[data-trader-score]', score?.value ?? '—');
   set('[data-score-detail]', score?.value == null ? 'Log a trade to see your score'
     : score.coverage < 100 ? `Of 100 · ${score.coverage}% of weights available` : 'Of 100 · Last 42 days');
   const scoreRing = one('.dash-score-ring');
@@ -121,7 +123,9 @@ function fillDashboard(page, data, name) {
   page.classList.toggle('dash-loss-limit-hit', hitLimit);
   set('[data-risk-note]', hitLimit ? 'Daily loss limit reached.' : 'Daily loss budget available.');
 
-  one('[data-dash-kpis]').replaceChildren(...[
+  const kpis = one('[data-dash-kpis]');
+  const previous = new Map([...kpis.children].map(card => [card.firstElementChild.textContent, card.dataset.value]));
+  kpis.replaceChildren(...[
     ['Win rate', pct(data.winRate), 'Last 7 days · trades with R'],
     ['Average R', r(data.average), 'Last 7 days · trades with R', data.average],
     ['Max drawdown', r(data.curve.length ? data.drawdown : null), 'Last 42 days', data.drawdown],
@@ -129,7 +133,11 @@ function fillDashboard(page, data, name) {
   ].map(([label, value, period, signedValue]) => {
     const card = text('div', '', 'n-out dash-kpi');
     const valueClass = signedValue > 0 ? 'is-win' : signedValue < 0 ? 'is-loss' : '';
-    card.append(text('span', label), text('strong', value, valueClass), text('small', period));
+    card.dataset.motionSpotlight = '';
+    card.dataset.value = value;
+    const metric = text('strong', '', valueClass);
+    if (previous.get(label) === value) metric.textContent = value; else countMetric(metric, value);
+    card.append(text('span', label), metric, text('small', period));
     return card;
   }));
 

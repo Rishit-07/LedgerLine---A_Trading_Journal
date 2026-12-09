@@ -68,7 +68,7 @@ const journal = `
       <div class="journal-column">
       <section class="n-out streak-tile" aria-labelledby="streak-activity-title">
         <h2 id="streak-activity-title">Trade log</h2>
-        <div class="ws-actions journal-filters" aria-label="Filter trades">
+        <div class="ws-actions journal-filters" data-motion-tabs aria-label="Filter trades">
           <button type="button" class="btn btn-secondary" data-journal-filter="all">All</button>
           <button type="button" class="btn btn-secondary" data-journal-filter="wins">Wins</button>
           <button type="button" class="btn btn-secondary" data-journal-filter="losses">Losses</button>

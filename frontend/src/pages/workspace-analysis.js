@@ -1,11 +1,14 @@
+import { slideContent } from '../microinteractions.js';
 import {aiPanel} from './ai-panel.js';
 import {fileCard,fileAction,startedDownload,downloadFile} from '../components/file-actions.js';
 import { paginate } from './pagination.js';
-import { node, select, button, stat, metric, message, number, formatDate, signedR, tradeResultLabel, rate, markets, fillTradeOptions, submit, closedSummary, drawLine } from './workspace-ui.js';
+import { node, select, button, stat, metric, message, number, formatDate, signedR, tradeResultLabel, rate, markets, fillTradeOptions, submit, closedSummary } from './workspace-ui.js';
 import { readTradeCsv } from './trade-csv.js';
 import { bindBrokerCsv } from '../features/metatrader/broker-csv.js';
 import { createImportMotion } from '../features/metatrader/import-motion.js';
 import { tradeChart } from './history-chart.js';
+import { equitySeries, paintEquity, paintOutcomes, paintTradeHeatmap, sparkline } from './history-charts.js';
+import './history-charts.css';
 import { tradeScreenshots } from '../components/trade-screenshots.js';
 import { openCloseTrade } from './close-trade.js';
 import { brokerAmountRows } from './broker-profit.js';
@@ -38,19 +41,29 @@ const tradeSourceLabel = value => ({
 
 export const history = {
   title:'Trade history', description:'Every trade you have logged. Filter it, chart it, and open any one to review.', action:log,
-  content:`<div class="ws-metric-grid ws-history-metrics" data-history-metrics></div><div class="ws-columns ws-wide-left">
-    <section class="n-out ws-card"><div class="ws-section-head"><h2>Equity curve in R</h2><strong class="n-in history-total" data-history-total hidden></strong></div>
-      <p>Cumulative R for trades matching your filters</p><canvas class="ws-chart history-chart" width="850" height="330" data-history-chart role="img" aria-label="Cumulative trading results in R" aria-describedby="history-curve-summary"></canvas><p id="history-curve-summary" class="ws-empty" data-curve-empty></p></section>
-    <section class="n-out ws-card"><h2>Average R by setup</h2><p>Which of your setups actually pays</p><div class="ws-stack" data-history-setups></div></section>
-  </div>
-  <section class="n-out ws-card history-filter-bar" aria-label="Filter trades">
-    <div class="ws-filter-grid"><label>Search<input data-history-search type="search" placeholder="Symbol or setup"></label>
-      <label>Market<select data-history-market><option value="">All markets</option>${tradeOptions}</select></label></div>
-    <div class="ws-actions ws-history-filters" aria-label="Trade result">
-      <button class="btn btn-secondary" type="button" data-history-result="all">All</button>
+  content:`<section class="n-out ws-card history-filter-bar" aria-label="Filter trades">
+    <div class="ws-filter-grid"><label>Find trades<input data-history-search type="search" placeholder="Search by symbol or setup"></label></div>
+    <div class="ws-actions ws-history-filters" data-motion-tabs role="group" aria-label="Trade result">
+      <button class="btn btn-secondary" type="button" data-history-result="all">All trades</button>
       <button class="btn btn-secondary" type="button" data-history-result="wins">Wins</button>
       <button class="btn btn-secondary" type="button" data-history-result="losses">Losses</button>
-      <button class="btn btn-secondary" type="button" data-history-result="open">Open</button></div>
+    </div>
+    <details class="history-more">
+      <summary class="btn btn-secondary" data-history-more>More filters</summary>
+      <div class="n-in history-more-filters">
+        <label>Market<select data-history-market><option value="">All markets</option>${tradeOptions}</select></label>
+        <button class="btn btn-secondary" type="button" data-history-result="open">Open trades</button>
+        <button class="btn btn-secondary" type="button" data-history-clear>Clear filters</button>
+      </div>
+    </details>
+  </section><div class="ws-metric-grid ws-history-metrics" data-history-metrics></div><div class="ws-columns ws-wide-left">
+    <section class="n-out ws-card"><div class="ws-section-head"><h2>Equity curve in R</h2><strong class="n-in history-total" data-history-total hidden></strong></div>
+      <p>Cumulative R for trades matching your filters</p><div class="hc-equity" data-history-chart role="img" aria-label="Cumulative trading results in R" aria-describedby="history-curve-summary"></div><p id="history-curve-summary" class="ws-empty" data-curve-empty></p></section>
+    <section class="n-out ws-card"><h2>Average R by setup</h2><p>Which of your setups actually pays</p><div class="ws-stack" data-history-setups></div></section>
+  </div>
+  <section class="hc-extra" aria-label="Trade breakdown">
+    <article class="n-out ws-card"><h2>Outcome mix</h2><div data-history-outcomes></div></article>
+    <article class="n-out ws-card"><h2>Trading activity</h2><p>Entries over 28 days, ending on the latest matching trade. Stronger color means more trades.</p><div data-history-heat></div></article>
   </section>
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
   <section class="n-out ws-card" id="export" tabindex="-1" aria-labelledby="history-trades-title"><div class="ws-section-head"><h2 id="history-trades-title">All trades</h2><div class="ws-actions"><button class="btn btn-secondary" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary" type="button" data-trades-export>Export CSV</button></div></div>
@@ -72,6 +85,7 @@ export const history = {
     const market = select(page,'[data-history-market]');
     const filters = [...page.querySelectorAll('[data-history-result]')];
     const search = select(page,'[data-history-search]');
+    const more = select(page,'[data-history-more]');
     const body = select(page,'tbody');
     const empty = select(page,'[data-trade-empty]');
     const table = select(page,'[data-trade-table]');
@@ -180,12 +194,14 @@ export const history = {
       }));
       rail.append(links);detail.replaceChildren(chartColumn,rail);
     }
-    function paint() {
+    function paint(direction = 0) {
       const term = search.value.toLowerCase().trim();
       current = data.trades.filter((trade) => (!market.value || (market.value==='preferred' ? selectedMarkets.includes(trade.market) : trade.market===market.value)) &&
         (!term || (trade.symbol+' '+(trade.setup??'')).toLowerCase().includes(term)) &&
         ({ all:true,wins:trade.result>0,losses:trade.result<0,open:!trade.closedAt })[resultFilter]);
       filters.forEach((item)=>item.setAttribute('aria-pressed',String(item.dataset.historyResult===resultFilter)));
+      const advancedCount=Number(Boolean(market.value))+Number(resultFilter==='open');
+      more.textContent=advancedCount?'More filters ('+advancedCount+')':'More filters';
       table.hidden = tableRegion.hidden = !current.length;
       empty.textContent = !data.trades.length ? 'No trades logged yet. Log a trade or import a CSV to get started.'
         : !current.length ? 'No trades match these filters. Try changing the market, result, or search.'
@@ -218,13 +234,15 @@ export const history = {
         open.dataset.reviewId=trade.id;open.setAttribute('aria-pressed',String(trade.id===selectedId));
         action.append(open);row.append(action);return row;
       }));
+      if (direction) slideContent(body, direction);
       const nextSelection=current.find((trade)=>trade.id===selectedId)??(preservedSelection?.id===selectedId?preservedSelection:null)??current[0];
       if (selected!==nextSelection || !detail.childElementCount) review(nextSelection);
       const total=Math.ceil(current.length/10);
-      const previous=button('Previous',() => {position--;paint();}); previous.disabled=position===0;
-      const next=button('Next',() => {position++;paint();}); next.disabled=position>=total-1;
+      const previous=button('Previous',() => {position--;paint(-1);}); previous.disabled=position===0;
+      const next=button('Next',() => {position++;paint(1);}); next.disabled=position>=total-1;
       pager.replaceChildren(previous,node('span',`Page ${position+1} of ${total}`),next); pager.hidden=total<2;
-      const closed = current.filter(({result}) => result!==null).sort((a,b) => a.closedAt.localeCompare(b.closedAt));
+      const closed = current.filter(({result,closedAt}) => Number.isFinite(result) && closedAt).sort((a,b) => a.closedAt.localeCompare(b.closedAt));
+      const {points,drawdown}=equitySeries(closed);
       const {sum,winRate,average}=closedSummary(current);
       const winners=closed.filter(({result})=>result>0),losers=closed.filter(({result})=>result<0);
       const grossWins=winners.reduce((total,{result})=>total+result,0);
@@ -232,19 +250,21 @@ export const history = {
       const color=(value)=>value>0?'is-win':value<0?'is-loss':'';
       const closedAll=current.filter(t=>t.closedAt);
       const cashTotal=calendarCash(closedAll.map(t=>calendarTradeCash(t.brokerDetails,t.manualCash)),closedAll.length);
+      const netR=metric('Net R',signedR(sum),winners.length?'Best trade '+signedR(Math.max(...winners.map(({result})=>result))):'',color(sum));
+      if(closed.length>1)netR.append(sparkline(points));
       select(page,'[data-history-metrics]').replaceChildren(
         metric('Cash P&L',cashTotal.text,cashTotal.note,color(cashTotal.state)),
         metric('Trades',String(current.length),current.filter(({closedAt})=>!closedAt).length+' open'),
         metric('Win rate (R)',rate(winRate),winners.length+' wins · '+losers.length+' losses'),
         metric('Average R',signedR(average),'Per trade with a recorded R',color(average)),
-        metric('Net R',signedR(sum),winners.length?'Best trade '+signedR(Math.max(...winners.map(({result})=>result))):'',color(sum)),
+        netR,
         metric('Profit factor',grossLoss?number.format(grossWins/grossLoss):'—','Gross wins over gross losses'));
       const totalLabel=select(page,'[data-history-total]');
       totalLabel.hidden=sum===null;totalLabel.textContent=signedR(sum);
-      let equity=0, peak=0, drawdown=0;
-      const points=closed.map(({result}) => {equity+=result; peak=Math.max(peak,equity); drawdown=Math.min(drawdown,equity-peak); return equity;});
-      drawLine(chart,points.length?[0,...points]:[],{dark:true});
-      curveEmpty.textContent=points.length ? 'Starts at 0R; ends at '+signedR(points.at(-1))+' across '+closed.length+
+      paintEquity(chart,points);
+      paintOutcomes(select(page,'[data-history-outcomes]'),current);
+      paintTradeHeatmap(select(page,'[data-history-heat]'),current,data.account.timezone??'Asia/Kolkata');
+      curveEmpty.textContent=closed.length ? 'Starts at 0R; ends at '+signedR(points.at(-1))+' across '+closed.length+
         (closed.length===1?' closed trade. ':' closed trades. ')+'Worst drawdown: '+signedR(drawdown)+'.'
         : 'No closed trades match this view. Closed trades appear here.';
       const groups=groupSetups(closed), setupList=select(page,'[data-history-setups]');
@@ -263,6 +283,9 @@ export const history = {
       if(!groups.length)setupList.append(message('Close trades to compare setups.'));
     }
     for(const control of [market,search]) control.addEventListener('input',() => {position=0;paint();});
+    select(page,'[data-history-clear]').addEventListener('click',()=>{
+      market.value='';search.value='';resultFilter='all';position=0;paint();
+    });
     for(const control of filters)control.addEventListener('click',()=>{resultFilter=control.dataset.historyResult;position=0;paint();});
     const importDialog=select(page,'[data-import-dialog]');
     const importForm=select(page,'[data-import-form]');

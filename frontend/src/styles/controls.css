@@ -85,6 +85,16 @@ html:root.dark body .btn.btn-danger:not(:disabled, [aria-disabled="true"]):hover
   .btn-icon { inline-size: 44px; }
 }
 @media (min-width: 1000px) and (pointer: fine) { .btn-icon { width: 34px; padding: 6px; } }
+/* Keep artwork compact; the button itself, not an overlapping pseudo-element, owns the hit area. */
+@media (max-width: 760px), (any-pointer: coarse) {
+  dialog button:is([data-hit-close], [aria-label="Close" i], [aria-label^="Close " i],
+    [data-dialog-close], [data-gc-close]),
+  button:is([aria-label^="Dismiss " i], [data-hit-close]) {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+}
 .btn .btn-glyph, [data-button-icon] > .btn-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 [data-button-icon="back"]:not(.btn) > .btn-glyph { margin-inline-end: .4em; vertical-align: -.15em; }
 .btn:focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; }

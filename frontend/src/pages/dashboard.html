@@ -51,7 +51,7 @@
         <h1 id="dash-greeting">Dashboard</h1>
         <p class="dash-month-label" data-month-label>This month’s result</p>
         <p class="dash-month" data-month-result>—</p>
-        <div class="dash-actions"><button class="btn btn-primary" type="button" data-log-trade><span aria-hidden="true">＋</span> Log a trade</button><a class="btn btn-secondary" href="#today">Review today</a><a class="btn btn-secondary" href="/settings#metatrader" data-button-icon="download"><span data-dash-mt5-label>MT5 sync &amp; import</span></a></div>
+        <div class="dash-actions"><button class="btn btn-primary" type="button" data-log-trade data-motion-magnet><span aria-hidden="true">＋</span> Log a trade</button><a class="btn btn-secondary" href="#today">Review today</a><a class="btn btn-secondary" href="/settings#metatrader" data-button-icon="download"><span data-dash-mt5-label>MT5 sync &amp; import</span></a></div>
         <p class="dash-muted" data-month-note></p>
         <p class="dash-muted" data-month-broker-profit hidden></p>
       </div>
@@ -136,7 +136,7 @@
     <div data-w-hold hidden></div>
   </main>
   </div>
-  <dialog class="n-out dash-dialog" data-plan-dialog aria-labelledby="dash-plan-title">
+  <dialog class="n-out dash-dialog" data-plan-dialog data-motion-grow aria-labelledby="dash-plan-title">
     <div class="dash-dialog-header">
       <h2 id="dash-plan-title">Pre-market plan</h2>
       <form method="dialog"><button class="btn btn-secondary" aria-label="Close pre-market plan">×</button></form>
@@ -157,7 +157,7 @@
     <p class="dash-status" data-plan-status role="status"></p>
     <button type="button" class="btn btn-secondary" data-plan-retry hidden>Try again</button>
   </dialog>
-  <dialog class="n-out ql-drawer" data-trade-dialog aria-labelledby="dash-log-title">
+  <dialog class="n-out ql-drawer" data-trade-dialog data-motion-grow aria-labelledby="dash-log-title">
     <form data-trade-form autocomplete="off">
       <header class="ql-header"><h2 id="dash-log-title">Log a trade</h2><button class="btn btn-secondary ql-close" type="button" aria-label="Close trade form" data-close-trade>×</button></header>
       <label class="ql-label" for="ql-symbol">Instrument</label>
@@ -243,5 +243,5 @@
       <div data-calendar-agenda aria-live="polite"></div>
     </section>
   </dialog>
-  <dialog class="n-out dash-dialog dash-search-dialog" data-search-dialog aria-labelledby="dash-search-title"><div class="dash-dialog-header"><h2 id="dash-search-title">Jump to a page</h2><button type="button" class="btn btn-secondary" aria-label="Close search" data-close-jump>×</button></div><label class="dash-closed-field">Search pages<input class="n-in" type="search" data-search-links placeholder="Journal, Calendar, Settings…" /></label><div class="dash-search-links" data-search-results></div></dialog>
+  <dialog class="n-out dash-dialog dash-search-dialog" data-search-dialog data-motion-grow aria-labelledby="dash-search-title"><div class="dash-dialog-header"><h2 id="dash-search-title">Jump to a page</h2><button type="button" class="btn btn-secondary" aria-label="Close search" data-close-jump>×</button></div><label class="dash-closed-field">Search pages<input class="n-in" type="search" data-search-links placeholder="Journal, Calendar, Settings…" /></label><div class="dash-search-links" data-search-results></div></dialog>
 </div>

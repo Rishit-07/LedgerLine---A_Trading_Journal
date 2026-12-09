@@ -12,6 +12,8 @@ import './styles/selects.css';
 import './styles/landing.css';
 import './styles/responsive.css';
 import './styles/controls.css';
+import './styles/microinteractions.css';
+import { initMicrointeractions } from './microinteractions.js';
 import './styles/skeleton.css';
 import { installConnectivityNotice, registerOfflinePage } from './connectivity.js';
 import { initControls } from './controls.js';
@@ -35,6 +37,7 @@ import { mountEditorialLanding, mountNotebookHero } from './pages/editorial-land
 import { mountPendulumHero } from './pages/pendulum-hero.js';
 
 initControls();
+initMicrointeractions();
 installConnectivityNotice();
 if (import.meta.env.PROD) void registerOfflinePage();
 initFilePickers();

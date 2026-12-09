@@ -8,6 +8,10 @@ export const usedSql = {
   replay_review: "SELECT count(*)::int AS n FROM ai_tool_runs WHERE user_id=$1 AND tool='replay_review' AND created_at>=$2",
   mistake_insight: "SELECT count(*)::int AS n FROM ai_tool_runs WHERE user_id=$1 AND tool='mistake_insight' AND created_at>=$2",
 };
+const featureKeys = Object.keys(FEATURE_LIMITS);
+const billingCountsSql = `SELECT
+  ${featureKeys.map(key => `(${key === 'coach' ? usedSql[key].replace('$2', '$3') : usedSql[key]}) AS ${key}`).join(',\n  ')},
+  (SELECT count(*)::int FROM mt_imported WHERE user_id=$1 AND imported_at>=$2) AS mt_import`;
 export const monthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 export const nextMonthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
 export const THREE_DAY_MS = 3 * 86_400_000;
@@ -24,17 +28,14 @@ export const limitFor = (plan, feature) => FEATURE_LIMITS[feature][plan];
 /** Every tool's use for the billing page (Ask your journal resets every 3 days; others monthly). */
 export async function toolUsage(db, uid, plan) {
   const now = new Date();
-  const since = monthStart(now);
-  const tools = [];
-  for (const key of Object.keys(FEATURE_LIMITS)) {
-    const start = featureWindowStart(key, now);
-    tools.push({ key, name: FEATURE_NAMES[key], used: (await db.query(usedSql[key], [uid, start])).rows[0].n, limit: limitFor(plan, key), window: key === 'coach' ? '3 days' : 'month', resetsAt: featureResetAt(key, now).toISOString() });
-  }
-  const t = await tokenState(db, uid, plan, now);
+  const [{ rows: [counts] }, t] = await Promise.all([
+    db.query(billingCountsSql, [uid, monthStart(now), threeDayStart(now)]),
+    tokenState(db, uid, plan, now),
+  ]);
+  const tools = featureKeys.map(key => ({ key, name: FEATURE_NAMES[key], used: counts[key], limit: limitFor(plan, key), window: key === 'coach' ? '3 days' : 'month', resetsAt: featureResetAt(key, now).toISOString() }));
   tools.push({ key: 'ai_tokens', name: t.window === 'day' ? 'AI tokens today' : 'AI tokens this month', used: t.window === 'hour' ? t.month.used : t.used, limit: t.window === 'hour' ? t.month.limit : t.limit, resetsAt: t.window === 'hour' ? t.month.resetsAt : t.resetsAt });
   if (t.hour) tools.push({ key: 'ai_hour', name: 'AI tokens this hour (cooldown)', used: t.hour.used, limit: t.hour.limit, resetsAt: t.hour.resetsAt });
-  const mt = (await db.query('SELECT count(*)::int AS n FROM mt_imported WHERE user_id=$1 AND imported_at>=$2', [uid, since])).rows[0].n;
-  tools.push({ key: 'mt_import', name: 'MetaTrader import', used: mt, limit: plan === 'free' ? FREE_MT_IMPORTS_PER_MONTH : null, resetsAt: nextMonthStart(now).toISOString() });
+  tools.push({ key: 'mt_import', name: 'MetaTrader import', used: counts.mt_import, limit: plan === 'free' ? FREE_MT_IMPORTS_PER_MONTH : null, resetsAt: nextMonthStart(now).toISOString() });
   return tools;
 }
 export const limitTable = () => ({ ...FEATURE_LIMITS, mt_import: { free: FREE_MT_IMPORTS_PER_MONTH, paid: null }, ai_tokens: AI_TOKENS });

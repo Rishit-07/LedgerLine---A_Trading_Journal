@@ -35,6 +35,9 @@ export async function startWorkspaceSoftNavigation(landing, options) {
   const navigate = async (url, restoredEntry = null) => {
     const path = workspaceMorphPath(url, location.origin);
     const serial = ++revision;
+    const numberOf = value => Number(value.slice(value.lastIndexOf(':') + 1));
+    const forward = restoredEntry == null || numberOf(restoredEntry) > numberOf(entry);
+    const direction = (forward ? 1 : -1) * (getComputedStyle(root).direction === 'rtl' ? -1 : 1);
     effect?.skipTransition();
     fallback?.cancel();
     scrolls.set(entry, scrollport(page).scrollTop ?? window.scrollY);
@@ -84,26 +87,28 @@ export async function startWorkspaceSoftNavigation(landing, options) {
       // Snapshot the bound screen rather than its skeleton when data is already available.
       return Promise.race([fresh.ready, new Promise(resolve => setTimeout(resolve, 110))]);
     }
+    const clearMorph = () => { delete root.dataset.workspaceMorph; delete root.dataset.workspaceDirection; };
     const reflowFallback = () => {
-      delete root.dataset.workspaceMorph;
-      if (mounted) { playWorkspaceMorph(workspaceMorphSurface(page), true); return; }
-      fallback = playWorkspaceMorph(workspaceMorphSurface(page), false);
+      clearMorph();
+      if (mounted) { playWorkspaceMorph(workspaceMorphSurface(page), true, direction); return; }
+      fallback = playWorkspaceMorph(workspaceMorphSurface(page), false, direction);
       const finish = () => {
         if (serial !== revision) return;
         mount();
-        playWorkspaceMorph(workspaceMorphSurface(page), true);
+        playWorkspaceMorph(workspaceMorphSurface(page), true, direction);
       };
       if (fallback) void fallback.finished.then(finish, finish);
       else finish();
     };
     if (!reduced() && typeof document.startViewTransition === 'function') {
       root.dataset.workspaceMorph = '';
+      root.dataset.workspaceDirection = direction > 0 ? 'forward' : 'back';
       try {
         const running = effect = document.startViewTransition(mount);
         void running.updateCallbackDone.catch(() => { if (revision === serial) mount(); });
         void running.ready.catch(() => { if (revision === serial && mounted) reflowFallback(); });
         void running.finished.catch(() => {}).finally(() => {
-          if (effect === running) { effect = null; delete root.dataset.workspaceMorph; }
+          if (effect === running) { effect = null; clearMorph(); }
         });
       } catch {
         reflowFallback();

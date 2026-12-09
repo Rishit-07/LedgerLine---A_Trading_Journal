@@ -46,7 +46,7 @@ function settingsSection([id,label,icon]) {
 }
 
 function editProfileDialog() {
-  return `<dialog class="n-out dash-dialog account-edit-dialog" id="account-edit-dialog" aria-labelledby="account-edit-title" aria-describedby="account-edit-description">
+  return `<dialog class="n-out dash-dialog account-edit-dialog" id="account-edit-dialog" data-motion-grow aria-labelledby="account-edit-title" aria-describedby="account-edit-description">
     <header class="account-edit-heading">
       <div><span class="account-eyebrow">Account settings</span><h2 id="account-edit-title" tabindex="-1">Edit profile</h2><p id="account-edit-description">Save your profile details or photo separately. Portfolio visibility settings stay the same.</p></div>
       <button class="btn btn-secondary btn-icon" type="button" data-account-edit-close aria-label="Close edit profile">${accountIcon('close')}</button>

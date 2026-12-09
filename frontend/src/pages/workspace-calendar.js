@@ -81,7 +81,7 @@ export const calendar = {
         <p>Scheduled releases · IST</p><div class="ws-stack" data-calendar-week-events></div></section>
       </div><div class="calendar-column"><aside id="calendar-day-agenda" class="n-out ws-card calendar-day-review" data-calendar-selected aria-label="Selected trading day" tabindex="-1"></aside>
       <section class="n-out ws-card"><h2>Market news</h2><p>Latest headlines from connected sources</p>
-        <div class="ws-actions calendar-news-filters"><button type="button" class="btn btn-secondary" data-news-country="all" aria-pressed="true">All</button>
+        <div class="ws-actions calendar-news-filters" data-motion-tabs><button type="button" class="btn btn-secondary" data-news-country="all" aria-pressed="true">All</button>
           <button type="button" class="btn btn-secondary" data-news-country="india" aria-pressed="false">India</button>
           <button type="button" class="btn btn-secondary" data-news-country="global" aria-pressed="false">Global</button></div>
         <div class="ws-stack" data-calendar-catalysts></div></section>

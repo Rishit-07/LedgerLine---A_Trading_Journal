@@ -33,8 +33,8 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
   if (!slot) return;
   const links = section === 'admin' ? adminItems : items;
   slot.innerHTML = `<div class="am" data-dash-account>
-    <button class="btn btn-secondary am-trigger workspace-profile" type="button" data-no-icon data-account-trigger
-      aria-label="Account menu" aria-expanded="false" aria-controls="dash-account-links">${avatar}</button>
+    <button class="btn btn-secondary am-trigger workspace-profile" type="button" data-no-icon data-account-trigger data-motion-expand-button
+      aria-label="Account menu" aria-expanded="false" aria-controls="dash-account-links">${avatar}<span data-motion-button-label aria-hidden="true">Account</span></button>
     <nav class="am-panel dash-account-popover" id="dash-account-links" aria-label="Account" hidden inert>
       <div class="am-identity">${avatar}<div><strong data-account-name></strong><small data-account-email></small></div></div>
       <div class="am-group">

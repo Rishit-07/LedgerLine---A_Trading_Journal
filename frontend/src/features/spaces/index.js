@@ -26,7 +26,7 @@ export const spaces={
       label:'space',plural:'spaces',title:'Mentor spaces',hostLabel:'Mentor',goals:'Goals',
       views:["My spaces","Goals","Members","Forum","Announcements","Create"],
       memberControls({group,about,action}){
-        if(group.mentor_profile){const m=group.mentor_profile;const p=document.createElement('p');p.textContent=[m.display_name,'Verified mentor',...(m.topics??[]),m.bio].filter(Boolean).join(' · ');about.append(p);if(m.photo){const img=document.createElement('img');img.src='data:image/jpeg;base64,'+m.photo;img.alt='Mentor profile';img.width=56;about.append(img);}}
+        if(group.mentor_profile){const m=group.mentor_profile;const p=document.createElement('p');p.textContent=[m.display_name,'Verified mentor',...(m.topics??[]),m.bio].filter(Boolean).join(' · ');about.append(p);if(m.photo){const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt='Mentor profile';img.width=56;img.height=56;img.style.objectFit='contain';img.src='data:image/jpeg;base64,'+m.photo;about.append(img);}}
         if(group.space_rules){const rules=document.createElement('p');rules.textContent=group.space_rules;about.append(rules);}
         if(!group.owner){const report=button('Report this mentor',()=>{const reason=prompt('What should the reviewer know?');if(reason?.trim())action('Report',{action:'report',id:group.id,reason},'Report sent to the reviewer.').click();});about.append(report);}
         if(!group.owner)about.append(action(group.statsOptIn?'Stop sharing my process stats':'Share my process stats with my mentor',{action:'consent',id:group.id,enabled:!group.statsOptIn},'Sharing preference saved.'));

@@ -25,3 +25,24 @@ test('ambiguous symbols and upstream errors retain an execution replay',async()=
     const result=await get(trade);assert.equal(result.candles.length,0);assert.ok(result.candleStatus);
   }
 });
+
+test('replays for different windows share an exact contract lookup without sharing candle results', async () => {
+  let instrumentCalls=0, candleCalls=0;
+  const lookup=createCandleLookup({token:'test',now:()=>Date.parse('2026-01-13T04:00:00Z'),fetcher:async url=>{
+    if(url.includes('/search?')){
+      instrumentCalls++;
+      return Response.json({status:'success',data:[{exchange:'NSE',trading_symbol:'ABC',segment:'NSE_EQ',instrument_key:'NSE_EQ|123'}]});
+    }
+    candleCalls++;
+    return Response.json({status:'success',data:{candles:[['2026-01-12T04:00:00Z',10,12,9,11],['2026-01-12T04:20:00Z',11,12,9,11]]}});
+  }});
+  const [first,second]=await Promise.all([
+    lookup(trade),
+    lookup({...trade,openedAt:'2026-01-12T04:20:00Z',closedAt:'2026-01-12T04:25:00Z'}),
+  ]);
+  assert.equal(instrumentCalls,1);
+  assert.equal(candleCalls,2);
+  assert.equal(first.candles.length,1);
+  assert.equal(second.candles.length,1);
+  assert.notEqual(first.candles[0].at,second.candles[0].at);
+});

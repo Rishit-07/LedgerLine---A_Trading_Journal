@@ -1,0 +1,336 @@
+const preference = '(prefers-reduced-motion: reduce)';
+const spring = 'cubic-bezier(.18,.85,.26,1.08)';
+const settle = 'cubic-bezier(.2,.75,.25,1)';
+const controls = 'button, [role="button"], a.btn, summary, input[type="button"], input[type="submit"]';
+const tablists = '[role="tablist"], .ws-segments, .community-tabs, [data-motion-tabs]';
+const selected = '[aria-selected="true"], [aria-pressed="true"], [aria-current="page"]';
+const playing = new WeakMap();
+const running = new Set();
+const counts = new Map();
+const glyphRuns = new Set();
+let morphEngine;
+const reduced = () => typeof matchMedia !== 'function' || matchMedia(preference).matches;
+
+// Never make a feature depend on the availability of motion APIs.
+/** Separate channels let a control release immediately while its glyph or surrounding row animates. */
+function play(node, channel, frames, duration, easing = spring) {
+  if (!node?.isConnected || !node.animate || reduced()) return null;
+  let stack = playing.get(node);
+  if (!stack) playing.set(node, stack = new Map());
+  const old = stack.get(channel);
+  const action = node.animate(frames, { duration, easing });
+  stack.set(channel, action);
+  running.add(action);
+  old?.cancel();
+  const clean = () => {
+    running.delete(action);
+    if (stack.get(channel) === action) stack.delete(channel);
+  };
+  void action.finished.then(clean, clean);
+  return action;
+}
+
+export function motionIcon(node, from) {
+  play(node, 'icon', [{opacity:.55, scale:'.85'}, {opacity:1, scale:'1'}], 240);
+  const path = node.firstElementChild, to = path?.getAttribute('d');
+  if (reduced() || !from || !to || from === to) return;
+  morphEngine ??= Promise.all([import('gsap'), import('gsap/MorphSVGPlugin')]).then(([{gsap},{MorphSVGPlugin}]) => {
+    gsap.registerPlugin(MorphSVGPlugin);
+    return gsap;
+  }).catch(() => null);
+  const started = performance.now();
+  void morphEngine.then(gsap => {
+    if (!gsap || !node.isConnected || reduced() || performance.now() - started > 260) return;
+    path.setAttribute('d', from);
+    let tween;
+    const finish = () => {
+      tween?.kill();
+      path.setAttribute('d', to);
+      glyphRuns.delete(finish);
+    };
+    glyphRuns.add(finish);
+    tween = gsap.to(path, { morphSVG: {shape:to, type:'linear'}, duration:.23, ease:'power2.out', onComplete:finish });
+  });
+}
+
+// The real formatted number is always in the DOM. A temporary, aria-hidden visual
+// counter never changes financial data, focus, or what a screen reader announces.
+export function countMetric(node, formatted) {
+  const value = formatted == null ? '' : String(formatted);
+  const raw = value.match(/^([^\d+\-−]*)([+\-−]?)(\d[\d,]*)(\.\d+)?([^\d]*)$/u);
+  node.replaceChildren();
+  if (!raw || value.length > 22 || reduced()) { node.textContent = value; return node; }
+  const [,prefix,sign,whole,decimal,suffix] = raw;
+  const target = +(whole.replaceAll(',', '') + (decimal ?? '')) * (/[-−]/.test(sign) ? -1 : 1);
+  if (!target || !Number.isFinite(target)) { node.textContent = value; return node; }
+  const actual = document.createElement('span');
+  actual.textContent = value;
+  const visual = document.createElement('span');
+  visual.className = 'mi-count';
+  visual.setAttribute('aria-hidden', 'true');
+  node.dataset.miCounter = '';
+  node.append(actual, visual);
+  const format = new Intl.NumberFormat('en-IN', {
+    useGrouping: whole.includes(','),
+    minimumFractionDigits: decimal ? decimal.length - 1 : 0,
+    maximumFractionDigits: decimal ? decimal.length - 1 : 0,
+  });
+  let start;
+  const end = () => {
+    cancelAnimationFrame(counts.get(end));
+    counts.delete(end);
+    actual.classList.remove('mi-count-value');
+    visual.remove();
+  };
+  const update = (now) => {
+    if (!node.isConnected || visual.parentElement !== node || reduced() || !node.getClientRects().length) { end(); return; }
+    if (start === undefined) { start = now; actual.classList.add('mi-count-value'); }
+    const fraction = Math.min(1, (now - start) / 420);
+    if (fraction === 1) { end(); return; }
+    const amount = Math.abs(target * (1 - (1 - fraction) ** 3));
+    visual.textContent = prefix + sign + format.format(amount) + suffix;
+    counts.set(end, requestAnimationFrame(update));
+  };
+  counts.set(end, requestAnimationFrame(update));
+  return node;
+}
+
+/** Capture keyed layout before a real reorder, then move the actual rows, not copies. */
+export function captureMotionLayout(scope, selector, key) {
+  if (!scope || reduced()) return () => {};
+  const before = new Map();
+  const items = [...scope.querySelectorAll(selector)];
+  for (const item of items) {
+    const id = key(item);
+    if (id == null || !item.getClientRects().length) continue;
+    before.set(id, item.getBoundingClientRect());
+  }
+  for (const item of items) playing.get(item)?.get('layout')?.cancel();
+  return () => {
+    for (const item of scope.querySelectorAll(selector)) {
+      const previous = before.get(key(item));
+      if (!previous || !item.getClientRects().length) continue;
+      const { left, top } = item.getBoundingClientRect();
+      const x = previous.left - left, y = previous.top - top;
+      if (Math.hypot(x, y) > 1) {
+        play(item, 'layout', [{ translate: `${x}px ${y}px` }, { translate: '0px 0px' }], 300);
+      }
+    }
+  };
+}
+
+export function acknowledgeUndo(node) {
+  play(node, 'undo', [{opacity:.64, translate:'0 5px'}, {opacity:1, translate:'0 0'}], 250);
+}
+
+export function initMicrointeractions(root = document.body) {
+  if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return () => {};
+  const controller = new AbortController(), { signal } = controller;
+  const media = matchMedia(preference);
+  const desktop = matchMedia('(hover:hover) and (pointer:fine)');
+  const tabs = new WeakMap();
+  let pressed, pointerId, latest, hover, hoverFrame = 0, nextPoint;
+  const observedGroups = new Set();
+  const queuedGroups = new Set();
+  let groupFrame = 0;
+
+  function getControl(target) {
+    const item = target.closest?.(controls);
+    return item && !item.matches(':disabled,[aria-disabled="true"],[data-motion="off"]') ? item : null;
+  }
+  function release(item = pressed) {
+    if (item?.hasAttribute('data-mi-press')) {
+      const from = item.isConnected ? getComputedStyle(item).scale : '.96';
+      item.removeAttribute('data-mi-press');
+      playing.get(item)?.get('press')?.cancel();
+      if (item.isConnected) play(item, 'press', [{scale:from},{scale:getComputedStyle(item).scale}], 200);
+    }
+    if (pressed === item) { pressed = null; pointerId = null; }
+  }
+  function down(item) {
+    const from = getComputedStyle(item).scale;
+    item.dataset.miPress = '';
+    play(item, 'press', [{scale:from},{scale:'.96'}], 95, settle);
+  }
+  function remember(item) {
+    if (item) latest = { at: performance.now(), rect: item.getBoundingClientRect() };
+  }
+  function press(event) {
+    if (event.button !== 0 || !event.isPrimary || media.matches) return;
+    release();
+    pressed = getControl(event.target);
+    if (!pressed) return;
+    pointerId = event.pointerId;
+    down(pressed);
+  }
+  const releasePointer = event => { if (event.pointerId === pointerId) release(); };
+  const pressKey = event => {
+    if (media.matches || event.repeat || ![' ', 'Enter'].includes(event.key)) return;
+    const item = getControl(event.target);
+    if (!item) return;
+    release();
+    pressed = item;
+    down(item);
+    remember(item);
+  };
+  function follow(event) {
+    if (!desktop.matches || media.matches || event.pointerType !== 'mouse' || event.buttons) return;
+    nextPoint = event;
+    if (hoverFrame) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0;
+      const {target, clientX, clientY} = nextPoint;
+      const candidate = target.closest?.('[data-motion-magnet],[data-motion-spotlight]');
+      if (hover !== candidate) resetHover();
+      if (!candidate?.isConnected) return;
+      hover = candidate;
+      const rect = hover.getBoundingClientRect();
+      hover.style.setProperty('--mi-x', `${clientX - rect.left}px`);
+      hover.style.setProperty('--mi-y', `${clientY - rect.top}px`);
+      hover.style.setProperty('--mi-mx', `${Math.max(-5, Math.min(5, (clientX - rect.left - rect.width / 2) / 11))}px`);
+      hover.style.setProperty('--mi-my', `${Math.max(-4, Math.min(4, (clientY - rect.top - rect.height / 2) / 7))}px`);
+      hover.dataset.miHover = '';
+    });
+  }
+  function resetHover() {
+    if (!hover) return;
+    delete hover.dataset.miHover;
+    for (const property of ['--mi-x','--mi-y','--mi-mx','--mi-my']) hover.style.removeProperty(property);
+    hover = null;
+  }
+
+  function track(group) {
+    if (!group.isConnected || !group.matches(tablists)) return;
+    queuedGroups.add(group);
+    if (!groupFrame) groupFrame = requestAnimationFrame(() => {
+      groupFrame = 0;
+      for (const item of queuedGroups) updateTabs(item);
+      queuedGroups.clear();
+      for (const item of observedGroups) if (!item.isConnected) {
+        resize.unobserve(item);
+        observedGroups.delete(item);
+      }
+    });
+  }
+  const resize = new ResizeObserver(records => records.forEach(({ target }) => track(target)));
+
+  function updateTabs(group) {
+    if (!group.isConnected) return;
+    const buttons = [...group.querySelectorAll('button, a[href], [role="tab"]')].filter(item => item.closest(tablists) === group);
+    const active = buttons.filter(item => item.matches(selected));
+    let state = tabs.get(group);
+    if (active.length !== 1 || buttons.length < 2) {
+      state?.marker.remove();
+      tabs.delete(group);
+      return;
+    }
+    if (!state || !group.contains(state.marker)) {
+      const marker = document.createElement('span');
+      marker.className = 'mi-tab-marker';
+      marker.setAttribute('aria-hidden','true');
+      group.dataset.miTabRoot = '';
+      group.append(marker);
+      state = { marker };
+      tabs.set(group,state);
+      resize.observe(group);
+      observedGroups.add(group);
+    }
+    const [tab] = active;
+    const bounds = group.getBoundingClientRect(), rect = tab.getBoundingClientRect();
+    if (!rect.width || !rect.height) { state.marker.hidden = true; return; }
+    const markerWidth = Math.max(2, rect.width - Math.min(24, rect.width / 3));
+    const x = rect.left - bounds.left - group.clientLeft + group.scrollLeft + (rect.width - markerWidth) / 2;
+    const y = rect.bottom - bounds.top - group.clientTop + group.scrollTop - 3;
+    const changed = state.tab !== tab;
+    const start = changed && state.tab && !state.marker.hidden && !media.matches
+      ? state.marker.getBoundingClientRect() : null;
+    state.marker.hidden = false;
+    state.marker.style.width = markerWidth + 'px';
+    state.marker.style.translate = x + 'px ' + y + 'px';
+    if (start) {
+      const left = start.left - bounds.left - group.clientLeft + group.scrollLeft;
+      const top = start.top - bounds.top - group.clientTop + group.scrollTop;
+      play(state.marker, 'tab', [
+        { translate: `${left}px ${top}px`, width: start.width + 'px' },
+        { translate: `${x}px ${y}px`, width: markerWidth + 'px' }
+      ], 260);
+      const next = buttons.indexOf(tab), prior = state.index;
+      const panel = tab.ownerDocument.getElementById(tab.getAttribute('aria-controls'));
+      if (panel && !panel.hidden && panel.getClientRects().length) {
+        slideContent(panel, (next >= prior ? 1 : -1) * (getComputedStyle(group).direction === 'rtl' ? -1 : 1));
+      }
+    }
+    state.index = buttons.indexOf(tab);
+    state.tab = tab;
+  }
+  function grow(item) {
+    if (media.matches || performance.now() - (latest?.at ?? -Infinity) > 480 ||
+        item.closest('[data-motion="off"],[data-trade-import-overlay]')) return;
+    if (item.matches('details')) {
+      for (const child of item.children) if (!child.matches('summary')) {
+        play(child, 'disclose', [{opacity:0, translate:'0 -6px', scale:'.98'}, {opacity:1, translate:'0 0', scale:'1'}], 250);
+      }
+    } else if (item.matches('dialog[data-motion-grow]')) {
+      const old = latest.rect, rect = item.getBoundingClientRect();
+      const limit = (n, max) => Math.max(-max, Math.min(max, n));
+      const x = limit(old.left + (old.width - rect.width) / 2 - rect.left, 64);
+      const y = limit(old.top + (old.height - rect.height) / 2 - rect.top, 64);
+      play(item, 'dialog', [{opacity:.45, translate:`${x}px ${y}px`, scale:'.91'},
+        {opacity:1, translate:'0 0', scale:'1'}], 315);
+    }
+  }
+
+  function collect(item) {
+    if (item.nodeType !== 1 || item.matches('.mi-tab-marker, .mi-count')) return;
+    if (item.matches(tablists)) track(item);
+    item.querySelectorAll(tablists).forEach(track);
+  }
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      if (record.target.matches('.mi-tab-marker, .mi-count')) continue;
+      const group = record.target.closest(tablists);
+      if (group) track(group);
+      if (record.attributeName === 'open' && record.target.open) grow(record.target);
+      for (const item of record.addedNodes) collect(item);
+    }
+  });
+  observer.observe(root, { subtree:true, childList:true, attributes:true,
+    attributeFilter:['aria-selected','aria-pressed','aria-current','open','hidden'] });
+  collect(root);
+  root.addEventListener('click', event => remember(getControl(event.target)), { capture:true, signal });
+  root.addEventListener('pointerdown', press, { capture:true, signal });
+  root.addEventListener('keydown', pressKey, { signal });
+  root.addEventListener('pointermove', follow, { passive:true, signal });
+  root.addEventListener('pointerout', event => {
+    if (hover && (!(event.relatedTarget instanceof Node) || !hover.contains(event.relatedTarget))) resetHover();
+  }, { passive:true, signal });
+  addEventListener('pointerup', releasePointer, { capture:true, signal });
+  addEventListener('pointercancel', releasePointer, { capture:true, signal });
+  addEventListener('keyup', () => release(), { capture:true, signal });
+  addEventListener('blur', () => { release(); resetHover(); }, { signal });
+  root.addEventListener('focusout', event => release(event.target), { signal });
+  media.addEventListener('change', () => {
+    if (media.matches) {
+      release();
+      resetHover();
+      for (const action of running) action.cancel();
+      for (const end of counts.keys()) end();
+      for (const stop of glyphRuns) stop();
+    }
+  }, { signal });
+  return () => {
+    controller.abort();
+    observer.disconnect();
+    resize.disconnect();
+    cancelAnimationFrame(hoverFrame);
+    cancelAnimationFrame(groupFrame);
+    release();
+    resetHover();
+  };
+}
+
+export function slideContent(panel, direction) {
+  const style = playing.get(panel)?.has('slide') ? getComputedStyle(panel) : null;
+  play(panel, 'slide', [style ? {opacity:style.opacity, translate:style.translate} :
+    {opacity:.53, translate:`${Math.sign(direction) * 12}px 0`}, {opacity:1, translate:'0 0'}], 225, settle);
+}
