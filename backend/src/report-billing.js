@@ -145,7 +145,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     return send(res,200,{cancelled:true});
    }
    if(url.pathname.endsWith('/status')){
-    const look=()=>pool.query('SELECT id,plan,months,hosted_url,payment_state,expires_at,created_at,provider_payment_id,coalesce(paid_until>now(),false) confirmed FROM report_checkouts WHERE id::text=$1 AND user_id=$2',[url.searchParams.get('id'),claims.uid]).then(r=>r.rows[0]);
+    const look=()=>pool.query('SELECT id,plan,months,price_usd_cents,hosted_url,payment_state,expires_at,created_at,provider_payment_id,coalesce(paid_until>now(),false) confirmed FROM report_checkouts WHERE id::text=$1 AND user_id=$2',[url.searchParams.get('id'),claims.uid]).then(r=>r.rows[0]);
     let order=await look();
     if(!order)return send(res,404,{error:'Checkout not found.'});
     // Coming back to the page asks NOWPayments directly, so a late or missed notification never leaves a paid order waiting.
