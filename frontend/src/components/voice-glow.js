@@ -1,8 +1,14 @@
 import './voice-glow.css';
 
-const colors = [
+const darkColors = [
   [249,95,145], [255,177,79], [82,231,166], [56,221,255],
   [132,148,255], [255,82,198], [255,129,158],
+];
+// The same hues use darker ink on light surfaces. Whitening the cores made
+// cyan, amber and green read as glare rather than distinct shapes.
+const lightColors = [
+  [172,38,86], [157,76,5], [0,111,70], [0,100,153],
+  [67,79,197], [163,39,126], [180,57,91],
 ];
 const themes = { idle:0, thinking:1, listening:2, speaking:3 };
 const clamp = v => Math.min(1,Math.max(0,v));
@@ -52,13 +58,13 @@ export function voiceEnvelope(samples, sampleRate) {
   }
   return values;
 }
-function palette(pos, detail) {
+function palette(colors, pos) {
   const ix = clamp(pos)*(colors.length-1);
   const i = Math.min(Math.floor(ix),colors.length-2);
   const a = colors[i], b = colors[i+1];
-  return a.map((value,j) => Math.round(mix(mix(value,b[j],ix-i),249,detail)));
+  return a.map((value,j) => Math.round(mix(value,b[j],ix-i)));
 }
-function paint(ctx,w,h,ms,level,state) {
+function paint(ctx,w,h,ms,level,state,colors) {
   ctx.clearRect(0,0,w,h);
   const thinking = state === 'thinking';
   const t = ms / 1000;
@@ -74,7 +80,7 @@ function paint(ctx,w,h,ms,level,state) {
     const span = thinking ? profile*(5+10*profile)
       : profile*(3+7*level) + h*.79*level*(bump1*(.62+.26*Math.sin(t*4.2+f*12))+bump2*.78);
     const shift = clamp(f+.08*Math.sin(t*2.6+f*10));
-    const soft = palette(shift,.02);
+    const color = palette(colors,shift).join(',');
     for (let k=0;k<maxJ;k++){
       const fromBottom = k*dy;
       const gain = clamp((span-fromBottom)/7);
@@ -82,14 +88,14 @@ function paint(ctx,w,h,ms,level,state) {
       const shimmer = .80+.20*Math.sin(t*8.1+jcol*.58+k*.60)**2;
       const opacity = gain*profile*shimmer*(.45+.52*(1-fromBottom/(span+1)));
       if (opacity<.016) continue;
-      const col = palette(shift,Math.max(0,opacity-.5)*.65);
-      const colorAlpha = clamp(opacity*1.23);
+      const colorAlpha = clamp(opacity*1.48);
       const px = x+(k%2===0 ? -.27 : .78);
       const py = lastY-fromBottom+.30*Math.sin(jcol*1.56+k*.88);
-      const r=.72+(.43*opacity+level*.10);
-      ctx.fillStyle = 'rgba('+soft.join(',')+','+(colorAlpha*.20)+')';
-      ctx.fillRect(px-r-1.2,py-r-1,2*r+2.4,2*r+2);
-      ctx.fillStyle = 'rgba('+col.join(',')+','+colorAlpha+')';
+      const r=.82+(.46*opacity+level*.10);
+      // Keep the staggered geometry, but leave more clear space around each core.
+      ctx.fillStyle = 'rgba('+color+','+(colorAlpha*.10)+')';
+      ctx.fillRect(px-r-.55,py-r-.45,2*r+1.1,2*r+.9);
+      ctx.fillStyle = 'rgba('+color+','+colorAlpha+')';
       ctx.beginPath(); ctx.ellipse(px,py,r,r*.9,0,0,Math.PI*2); ctx.fill();
     }
   }
@@ -106,7 +112,7 @@ export function createVoiceGlow() {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let state = 'idle', ctx, frame = 0, disposed = false, input, analyser, buffer, graph, watch, playback;
   let amp = 0, incident = 0, eventAt = 0, began = 0, last = 0;
-  let w = 0, h = 0, density = 1;
+  let w = 0, h = 0;
   function detach() {
     try { input?.disconnect(); analyser?.disconnect(); } catch { /* Already disconnected */ }
     if (graph) readers--;
@@ -133,11 +139,16 @@ export function createVoiceGlow() {
     }
     const naturalW = element.clientWidth, naturalH = element.clientHeight;
     if (!naturalW || !naturalH) return;
-    const ratio = Math.min(2,window.devicePixelRatio || 1);
-    if (w!==naturalW || h!==naturalH || density!==ratio) {
-      w=naturalW; h=naturalH; density=ratio;
-      canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
-      ctx.setTransform(canvas.width / w,0,0,canvas.height / h,0,0);
+    // Use the painted size, including LedgerLine's desktop CSS zoom, to avoid
+    // letting the browser resample a canvas sized only from unzoomed CSS pixels.
+    const bounds = element.getBoundingClientRect();
+    const ratio = Math.min(3,window.devicePixelRatio || 1);
+    const pixelW = Math.max(1,Math.round(bounds.width*ratio));
+    const pixelH = Math.max(1,Math.round(bounds.height*ratio));
+    if (w!==naturalW || h!==naturalH || canvas.width!==pixelW || canvas.height!==pixelH) {
+      w=naturalW; h=naturalH;
+      canvas.width=pixelW;canvas.height=pixelH;
+      ctx.setTransform(pixelW / w,0,0,pixelH / h,0,0);
     }
     const measured = graph?.state === 'running' && analyser && buffer;
     let volume=0;
@@ -153,7 +164,8 @@ export function createVoiceGlow() {
     amp=mix(amp,volume,1-Math.exp(-dt/(volume>amp ? 29 : 133)));
     if (state==='thinking' || measured || audioActive || amp>.014 || (incident && ms-eventAt < 780)) {
       element.dataset.measured = '';
-      paint(ctx,w,h,ms-began,amp,state);
+      const colors = document.documentElement.classList.contains('dark') ? darkColors : lightColors;
+      paint(ctx,w,h,ms-began,amp,state,colors);
     } else {
       delete element.dataset.measured;
       ctx.clearRect(0,0,w,h);

@@ -22,9 +22,19 @@
   max-block-size: 78%;
   overflow: hidden;
   border-radius: 0 0 var(--ll-voice-radius, 16px) var(--ll-voice-radius, 16px);
+  --ll-voice-cyan: #006499;
+  --ll-voice-pink: #a3277e;
+  --ll-voice-amber: #9d4c05;
+  /* The static fallback keeps a defined colored edge instead of a soft wash. */
   background:
-    radial-gradient(ellipse 26% 24% at 43% 100%, #42d9f699 4%, transparent 92%),
-    radial-gradient(ellipse 26% 24% at 57% 100%, #ff65c780 4%, #ffae553d 46%, transparent 94%);
+    radial-gradient(ellipse 27% 17% at 43% 100%, var(--ll-voice-cyan) 3%, transparent 92%),
+    radial-gradient(ellipse 25% 17% at 57% 100%, var(--ll-voice-pink) 3%, transparent 94%),
+    radial-gradient(ellipse 23% 12% at 66% 100%, var(--ll-voice-amber) 3%, transparent 91%);
+}
+:root.dark .ll-voice-glow {
+  --ll-voice-cyan: #38ddff;
+  --ll-voice-pink: #ff52c6;
+  --ll-voice-amber: #ffb14f;
 }
 .ll-voice-glow canvas { width:100%;height:100%;display:block; }
 .ll-voice-glow[data-measured] { background: none; }

@@ -1,9 +1,9 @@
-.am { position:relative;flex:none; }
+.am { --am-avatar-size:40px;position:relative;flex:none; }
 :where(.dash-toolbar,.ad-toolbar,.onboarding-header):has(.am-panel:not([hidden])) {position:relative;z-index:9;}
 [data-account-slot] { flex:none; margin-inline-start:auto; }
 .am .am-trigger.btn {
   display:grid;place-items:center;box-sizing:border-box;flex:none;
-  width:50px;min-width:50px;height:50px;min-height:50px;padding:0;border-radius:50%;
+  width:50px;min-width:50px;height:50px;min-height:50px;padding:0;border-radius:50%;overflow:hidden;
   border:1px solid color-mix(in srgb,var(--acc) 45%,var(--track));
 }
 .am-trigger[aria-expanded=true]{box-shadow:var(--surface-inset);}
@@ -12,6 +12,7 @@
   width:40px;height:40px;aspect-ratio:1;border-radius:50%;font:750 14px var(--font-sans);
   color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--bg));
 }
+.am .am-trigger > .am-avatar { width:var(--am-avatar-size);height:var(--am-avatar-size); }
 .am-avatar img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover; }
 .am .am-panel {
   position:absolute;z-index:10;inset-block-start:calc(100% + 9px);inset-inline-end:0;bottom:auto;

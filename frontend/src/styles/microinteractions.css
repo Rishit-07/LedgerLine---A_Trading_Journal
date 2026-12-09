@@ -31,7 +31,9 @@
   .am .am-trigger.btn[data-motion-expand-button] {
     display: inline-grid;
     width: auto;
-    grid-template-columns: 40px 0fr;
+    /* The circular workspace rule otherwise ties auto width to the fixed height. */
+    aspect-ratio: auto;
+    grid-template-columns: var(--am-avatar-size) 0fr;
     padding-inline: 4px;
     column-gap: 0;
     border-radius: 999px;
@@ -46,7 +48,7 @@
     text-align: start;
   }
   .am .am-trigger.btn[data-motion-expand-button]:is(:hover,:focus-visible,[aria-expanded=true]) {
-    grid-template-columns: 40px 1fr;
+    grid-template-columns: var(--am-avatar-size) 1fr;
     column-gap: 6px;
     padding-inline-end: 12px;
   }
