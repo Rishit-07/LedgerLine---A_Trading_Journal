@@ -2,7 +2,7 @@
 import { readJson, send } from './http.js';
 import { KINDS, lockedKinds } from './notification-kinds.js';
 
-export const SWITCHABLE = ['journal_reminder', 'streak_risk', 'spaces', 'community', 'rewards', 'account'];
+export const SWITCHABLE = ['journal_reminder', 'streak_risk', 'spaces', 'community', 'event_updates', 'event_reminders', 'event_messages', 'event_hosting', 'rewards', 'account'];
 const CHANNELS = ['in_app', 'push', 'email'];
 // Push starts off for everyone: a browser must grant permission first.
 export const DEFAULTS = {
@@ -10,6 +10,10 @@ export const DEFAULTS = {
   streak_risk: { in_app: true, push: false, email: false },
   spaces: { in_app: true, push: false, email: true },
   community: { in_app: true, push: false, email: false },
+  event_updates: { in_app: true, push: false, email: true },
+  event_reminders: { in_app: true, push: false, email: true },
+  event_messages: { in_app: true, push: false, email: true },
+  event_hosting: { in_app: true, push: false, email: false },
   rewards: { in_app: true, push: false, email: false },
   account: { in_app: true, push: false, email: false },
 };

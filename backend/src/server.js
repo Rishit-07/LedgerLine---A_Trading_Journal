@@ -7,6 +7,10 @@ import {billingProfile} from './billing-profile.js';
 import {startMentorMail} from './mentor-mail.js';
 import {mentorVerification,eligibleReviewer} from './mentor-verification.js';
 import {reportApi} from './reports.js';
+import {createEventsApi} from './events-api.js';
+import {sendEventReminders} from './events.js';
+import {createEventMailer} from './event-mail.js';
+import {createEventCalendar} from './event-google.js';
 import { createServer } from 'node:http';
 import { cert, initializeApp } from 'firebase-admin/app';
 import { checkSession, createTwoStepApi, createTwoStepStore } from './two-step.js';
@@ -229,6 +233,19 @@ const streak = createStreakApi(pool, authenticateRequest, streaks, { notify: (ui
 const saveTrade = createTradeHandler(streaks, authenticateRequest);
 const workspace = createWorkspaceApi(pool, authenticateRequest, { getMarketNews: calendar.getMarketNews });
 const reports=reportApi(pool,authenticateRequest);
+const eventOrigin=mailConfig?.origin??(process.env.APP_URL?new URL(process.env.APP_URL).origin:'https://ledgerline.app');
+const eventCalendar=createEventCalendar(pool,{origin:eventOrigin});
+const sendEventMail=mailConfig?async({to,subject,text,html,attachments=[]})=>{
+  if(mailConfig.provider==='gmail')return mailConfig.transporter.sendMail({from:mailConfig.from,to:{address:to},subject,text,html,attachments});
+  const resp=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+mailConfig.apiKey,'Content-Type':'application/json'},body:JSON.stringify({from:mailConfig.from,to:[to],subject,text,html,attachments:attachments.map(a=>({filename:a.filename,content:a.content.toString('base64'),content_id:a.cid}))}),signal:AbortSignal.timeout(8000)});
+  if(!resp.ok)throw Error('Event email deferred');
+}:null;
+const eventNotify=(uid,kind,details)=>notify(pool,uid,kind,details).catch(()=>null);
+const eventsApi=createEventsApi(pool,authenticateRequest,{
+  origin:eventOrigin,calendar:eventCalendar,notify:eventNotify,
+  lookupUid:async(email)=>{try{const user=await auth.getUserByEmail(email);const {rows}=await pool.query('SELECT 1 FROM ledgerline_accounts WHERE firebase_uid=$1',[user.uid]);return rows.length?user.uid:null;}catch{return null;}},
+  mailEvent:createEventMailer({pool,send:sendEventMail,auth,origin:eventOrigin}),
+});
 const billing=billingApiHandlers.handler;
 const turnstile = createTurnstile();
 const billingAdmin = createBillingAdminApi(pool, { authenticate: authenticateRequest });
@@ -272,6 +289,7 @@ const routes = new Map([
   ['/api/mentor-review',{methods:['GET','POST'],handler:mentorVerification(pool,authenticateRequest,auth,true)}],
   ['/api/clubs/presence', {methods:['POST'],handler:createClubPresenceHandler(pool,authenticateRequest)}],
   ['/api/clubs', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'club')}],
+  ['/api/events', {methods:['GET','POST'],handler:eventsApi}],
   ['/api/community-feed', {methods:['GET','POST'],handler:createCommunityFeedHandler(pool,authenticateRequest)}],
   ['/api/spaces', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'space')}],
   ['/api/account', { methods: ['PUT', 'DELETE'], handler: (request, response) => (request.method === 'DELETE' ? accountData.remove : loadAccount)(request, response) }],
@@ -434,6 +452,7 @@ if (process.env.STREAK_NEON_SCHEDULE !== 'true') {
     try { await rewards.sweep(); } catch { console.error('Rewards maintenance failed.'); }
     try { await mentorship.sweep(); } catch { console.error('Mentorship maintenance failed.'); }
     try { await newsletter.sendDueIssues(); } catch { console.error('Newsletter sending failed.'); }
+    try { await sendEventReminders(pool, eventNotify); } catch { console.error('Event reminders could not be sent.'); }
     try { await runStreakMaintenance(pool); }
     catch (error) { console.error('Streak maintenance failed (' + (error.code ?? 'unknown') + ').'); }
     finally { running = false; }

@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { eventsStore } from '../src/events.js';
+
+const url = process.env.STREAK_TEST_DATABASE_URL;
+const opts = { skip: !url && 'needs STREAK_TEST_DATABASE_URL with migrations applied' };
+const pool = url ? new pg.Pool({ connectionString: url, max: 12 }) : null;
+const made = [];
+
+/** Runs fn with a store in its own committed transaction, the way the API does. */
+async function as(fn) {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const store = eventsStore(async (sql, p) => (await db.query(sql, p)).rows, { lookupUid: async (email) => email.split('@')[0] });
+    const out = await fn(store);
+    await db.query('COMMIT');
+    return out;
+  } catch (e) { await db.query('ROLLBACK'); throw e; } finally { db.release(); }
+}
+const user = async () => { const id = 'evt-test-' + randomUUID(); await pool.query('INSERT INTO ledgerline_accounts(firebase_uid) VALUES($1)', [id]); made.push(id); return id; };
+const base = (o = {}) => ({ title: 'Sunday journal review', format: 'in_person', cityKey: 'mumbai-in', venue: 'The Collective, Hill Road', startsAt: new Date(Date.now() + 864e5).toISOString(), endsAt: new Date(Date.now() + 864e5 + 36e5).toISOString(), tz: 'Asia/Kolkata', ...o });
+const rejects = (p, status) => assert.rejects(p, (e) => e.status === status);
+
+test.after(async () => { if (!pool) return; if (made.length) await pool.query('DELETE FROM ledgerline_accounts WHERE firebase_uid = ANY($1)', [made]); await pool.end(); });
+
+test('create, privacy of venue and meeting link, discover rules', opts, async () => {
+  const host = await user(), guest = await user(), club = randomUUID();
+  const pub = await as((s) => s.create(host, base({ title: 'Public one' })));
+  const unl = await as((s) => s.create(host, base({ title: 'Unlisted one', visibility: 'unlisted' })));
+  await rejects(as((s) => s.create(host, base({ visibility: 'club' }))), 400); // club only needs a club host
+  await rejects(as((s) => s.create(host, base({ hostClubId: club }))), 403);
+  await rejects(as((s) => s.create(host, base({ cityKey: '1,2' }))), 400); // no client coordinates
+  const list = await as((s) => s.discover(guest));
+  assert.ok(list.events.some((e) => e.slug === pub.slug)); assert.ok(!list.events.some((e) => e.slug === unl.slug));
+  assert.ok(list.events.every((e) => e.venue === undefined && e.locked === true || e.myRole));
+  const seen = await as((s) => s.view(guest, pub.slug));
+  assert.equal(seen.event.venue, undefined); assert.equal(seen.event.locked, true); assert.equal(seen.guests, undefined); // showGuests is off
+  assert.equal((await as((s) => s.view(guest, unl.slug))).event.title, 'Unlisted one'); // by link it opens
+  await as((s) => s.register(guest, pub.slug, {}));
+  assert.equal((await as((s) => s.view(guest, pub.slug))).event.venue, 'The Collective, Hill Road');
+});
+
+test('club only events are hidden from non-members, even by link', opts, async () => {
+  const host = await user(), member = await user(), outsider = await user();
+  const club = (await pool.query(`INSERT INTO clubs(owner_id,name,description) VALUES($1,'Evt test club','x') RETURNING id`, [host])).rows[0].id;
+  await pool.query('INSERT INTO club_members(user_id,club_id) VALUES($1,$2)', [member, club]);
+  try {
+    const { slug } = await as((s) => s.create(host, base({ title: 'Club night', visibility: 'club', hostClubId: club })));
+    assert.equal((await as((s) => s.view(member, slug))).event.title, 'Club night');
+    await rejects(as((s) => s.view(outsider, slug)), 404);
+    await rejects(as((s) => s.register(outsider, slug, {})), 404);
+    assert.ok(!(await as((s) => s.discover(member))).events.some((e) => e.slug === slug)); // never in Discover
+  } finally { await pool.query('DELETE FROM clubs WHERE id=$1', [club]); }
+});
+
+test('registration form: required answers enforced, old answers keep their question when the form changes', opts, async () => {
+  const host = await user(), g = await user();
+  const { slug } = await as((s) => s.create(host, base({ form: [{ type: 'long', label: 'Why come?', required: true }, { type: 'choice', label: 'Level', options: ['New', 'Old'], required: false }] })));
+  const form = (await as((s) => s.view(g, slug))).form;
+  await assert.rejects(as((s) => s.register(g, slug, {})), (e) => e.status === 422 && form[0].id in e.problems);
+  await as((s) => s.register(g, slug, { [form[0].id]: 'Learn' }));
+  const regId = (await pool.query(`SELECT r.id FROM event_registrations r JOIN events e ON e.id=r.event_id WHERE e.slug=$1`, [slug])).rows[0].id;
+  await as((s) => s.saveForm(host, slug, [{ type: 'short', label: 'Totally new question', required: true }]));
+  const row = (await pool.query('SELECT answers FROM event_registrations WHERE id=$1', [regId])).rows[0];
+  assert.equal(row.answers[0].label, 'Why come?'); assert.equal(row.answers[0].value, 'Learn');
+  const m = await as((s) => s.manage(host, slug));
+  assert.equal(m.guests[0].answers[0].label, 'Why come?');
+});
+
+test('approval flow: request, venue hidden, approve gives a ticket, decline stays declined', opts, async () => {
+  const host = await user(), a = await user(), b = await user(), stranger = await user();
+  const { slug } = await as((s) => s.create(host, base({ requireApproval: true })));
+  assert.equal((await as((s) => s.register(a, slug, {}))).status, 'pending');
+  assert.equal((await as((s) => s.register(b, slug, {}))).status, 'pending');
+  const v = await as((s) => s.view(a, slug)); assert.equal(v.event.venue, undefined); assert.equal(v.ticket, undefined);
+  const pending = (await as((s) => s.manage(host, slug))).guests;
+  await rejects(as((s) => s.decide(stranger, slug, pending[0].id, true)), 404);
+  await as((s) => s.decide(host, slug, pending[0].id, true));
+  await as((s) => s.decide(host, slug, pending[1].id, false));
+  const got = await as((s) => s.view(a, slug));
+  assert.equal(got.viewer.status, 'going'); assert.ok(got.ticket.token.length === 22); assert.equal(got.event.venue, 'The Collective, Hill Road');
+  await rejects(as((s) => s.register(b, slug, {})), 409); // declined stays declined
+  await rejects(as((s) => s.decide(host, slug, pending[0].id, false)), 409); // already answered
+});
+
+test('capacity race: 9 people at once for 3 places gives exactly 3 going and 6 waiting', opts, async () => {
+  const host = await user(); const people = await Promise.all(Array.from({ length: 9 }, user));
+  const { slug } = await as((s) => s.create(host, base({ capacity: 3 })));
+  const results = await Promise.all(people.map((p) => as((s) => s.register(p, slug, {}))));
+  assert.equal(results.filter((r) => r.status === 'going').length, 3);
+  assert.equal(results.filter((r) => r.status === 'waitlisted').length, 6);
+  const m = await as((s) => s.manage(host, slug)); assert.equal(m.counts.going, 3); assert.equal(m.counts.waitlist, 6);
+});
+
+test('waitlist: oldest is offered the freed seat, 12 hours to confirm, then it passes on', opts, async () => {
+  const host = await user(); const [a, b, c] = [await user(), await user(), await user()];
+  const { slug } = await as((s) => s.create(host, base({ capacity: 1 })));
+  await as((s) => s.register(a, slug, {})); await as((s) => s.register(b, slug, {})); await as((s) => s.register(c, slug, {}));
+  await as((s) => s.cancelMine(a, slug));
+  assert.equal((await as((s) => s.view(b, slug))).viewer.status, 'offered'); // oldest waiter, not c
+  assert.equal((await as((s) => s.view(c, slug))).viewer.status, 'waitlisted');
+  assert.equal((await as((s) => s.view(b, slug))).ticket, undefined); // an offer is not a ticket yet
+  await pool.query(`UPDATE event_registrations SET offer_expires_at=now()-interval '1 minute' WHERE user_id=$1`, [b]);
+  assert.equal((await as((s) => s.confirmOffer(b, slug))).status, 'expired'); // too late
+  assert.equal((await as((s) => s.view(c, slug))).viewer.status, 'offered'); // passed to the next person
+  assert.equal((await as((s) => s.confirmOffer(c, slug))).status, 'going');
+});
+
+test('tickets are single use under a race, work by code, and die on cancel', opts, async () => {
+  const host = await user(), staff = await user(), g = await user(), h = await user();
+  const { slug } = await as((s) => s.create(host, base()));
+  await as((s) => s.setRole(host, slug, { email: staff + '@x.test', role: 'checkin' }));
+  await as((s) => s.register(g, slug, {})); await as((s) => s.register(h, slug, {}));
+  const t = (await as((s) => s.view(g, slug))).ticket;
+  const peek = await as((s) => s.scan(staff, slug, { token: t.token, peek: true }));
+  assert.equal(peek.result, 'valid'); // peek never consumes
+  const tries = await Promise.all([1, 2, 3, 4].map(() => as((s) => s.scan(staff, slug, { token: t.token }))));
+  assert.equal(tries.filter((r) => r.result === 'valid').length, 1); assert.equal(tries.filter((r) => r.result === 'used').length, 3);
+  assert.equal((await as((s) => s.scan(staff, slug, { token: 'A'.repeat(22) }))).result, 'not_on_list');
+  assert.equal((await as((s) => s.scan(staff, slug, { token: 'bad token' }))).result, 'not_on_list');
+  const other = (await as((s) => s.view(h, slug))).ticket;
+  assert.equal((await as((s) => s.scan(staff, slug, { code: other.code.toLowerCase() }))).result, 'valid');
+  const { slug: slug2 } = await as((s) => s.create(host, base({ title: 'Other event' })));
+  assert.equal((await as((s) => s.scan(host, slug2, { token: t.token }))).result, 'not_on_list'); // a ticket works only for its own event
+  const doneId = (await as((x) => x.manage(host, slug))).guests.find((x) => x.status === 'checked_in').id;
+  await as((s) => s.checkin(staff, slug, doneId, true));
+  await as((s) => s.cancelMine(g, slug));
+  assert.equal((await as((s) => s.scan(staff, slug, { token: t.token }))).result, 'not_on_list');
+  await rejects(as((s) => s.scan(g, slug, { token: t.token })), 404); // a guest cannot scan
+});
+
+test('role matrix over the API: what each role may do and read', opts, async () => {
+  const host = await user(), co = await user(), staff = await user(), guest = await user(), nobody = await user();
+  const { slug } = await as((s) => s.create(host, base({ title: 'Matrix event', requireApproval: true, form: [{ type: 'short', label: 'Phone', required: false }] })));
+  await as((s) => s.setRole(host, slug, { email: co + '@x', role: 'co_host' }));
+  await as((s) => s.setRole(host, slug, { email: staff + '@x', role: 'checkin' }));
+  const f = (await as((s) => s.view(guest, slug))).form; await as((s) => s.register(guest, slug, { [f[0].id]: '98xxx' }));
+  const regId = (await as((s) => s.manage(host, slug))).guests[0].id;
+  // reading: names for everyone on the team, answers for host and co-host only
+  assert.equal((await as((s) => s.manage(host, slug))).guests[0].answers[0].value, '98xxx');
+  assert.equal((await as((s) => s.manage(co, slug))).guests[0].answers[0].value, '98xxx');
+  const sm = await as((s) => s.manage(staff, slug)); assert.deepEqual(sm.guests, []); assert.equal(sm.fullList, false); // staff must search by name
+  await rejects(as((s) => s.manage(nobody, slug)), 404); await rejects(as((s) => s.manage(guest, slug)), 404);
+  // writing
+  await rejects(as((s) => s.decide(staff, slug, regId, true)), 403);
+  await rejects(as((s) => s.update(staff, slug, { title: 'x' })), 403);
+  await rejects(as((s) => s.saveForm(staff, slug, [])), 403);
+  await rejects(as((s) => s.message(staff, slug, { body: 'hi' })), 403);
+  await rejects(as((s) => s.setRole(staff, slug, { email: nobody + '@x', role: 'checkin' })), 403);
+  await rejects(as((s) => s.cancelEvent(co, slug)), 403); await rejects(as((s) => s.cancelEvent(staff, slug)), 403);
+  await rejects(as((s) => s.setSwitches(co, slug, { cohostCanCancel: true })), 403);
+  await rejects(as((s) => s.removeRole(co, slug, staff)), 403);
+  await rejects(as((s) => s.setRole(co, slug, { userId: staff, role: 'co_host' })), 403); // only the host changes a role
+  assert.equal((await as((s) => s.decide(co, slug, regId, true))).status, 'going');
+  assert.equal((await as((s) => s.update(co, slug, { title: 'Matrix event 2' }))).slug, slug);
+  assert.equal((await as((s) => s.message(co, slug, { body: 'Doors open at 10:45' }))).sent, 1);
+  await rejects(as((s) => s.message(co, slug, { body: 'Buy EURUSD now, target price 1.10' })), 422); // no signals
+  // switches
+  await as((s) => s.setSwitches(host, slug, { cohostCanInvite: false })); await rejects(as((s) => s.setRole(co, slug, { email: nobody + '@x', role: 'checkin' })), 403);
+  await as((s) => s.setSwitches(host, slug, { cohostCanInvite: true })); await as((s) => s.setRole(co, slug, { email: nobody + '@x', role: 'checkin' }));
+  await as((s) => s.setSwitches(host, slug, { staffSeeList: true })); assert.equal((await as((s) => s.manage(staff, slug))).guests.length > 0, true);
+  assert.equal((await as((s) => s.manage(staff, slug))).guests[0].answers, undefined); // never answers
+  await as((s) => s.setSwitches(host, slug, { cohostCanCancel: true }));
+  assert.equal((await as((s) => s.cancelEvent(co, slug))).status, 'cancelled');
+  await rejects(as((s) => s.register(nobody, slug, {})), 409);
+});
+
+test('guest list is names only and only when the host turned it on', opts, async () => {
+  const host = await user(), a = await user(), b = await user();
+  const on = await as((s) => s.create(host, base({ showGuests: true }))), off = await as((s) => s.create(host, base({ title: 'Quiet one' })));
+  await as((s) => s.register(a, on.slug, {})); await as((s) => s.register(a, off.slug, {}));
+  const v = await as((s) => s.view(b, on.slug)); assert.equal(v.guests.length, 1); assert.equal(typeof v.guests[0], 'string');
+  assert.equal((await as((s) => s.view(b, off.slug))).guests, undefined);
+});

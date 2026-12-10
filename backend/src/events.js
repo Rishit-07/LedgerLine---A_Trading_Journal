@@ -1,0 +1,438 @@
+/* Events: Discover, event pages, registration, waitlist, tickets, door check-in, team roles and messages.
+   Every rule is checked here, on the server. The pages only show what these functions return. Process only: no results, no signals. */
+import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken, newTicket, normaliseCode, randomSuffix, shapeEvent, slugify, ticketToken, ticketUrl, validateAnswers, pinFor } from './events-core.js';
+import { cityByKey } from './event-cities.js';
+import { allowedText } from './notifications.js';
+
+const fail = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
+const OFFER_HOURS = 12;
+const COVERS = ['minimal', 'rose', 'lagoon', 'ember', 'fern', 'orchid'];
+const VISIBILITY = ['public', 'club', 'unlisted'];
+const SEATED = ['going', 'checked_in', 'offered'];
+const iso = (d) => (d ? new Date(d).toISOString() : null);
+
+/** `q(sql, params)` returns rows and runs inside one transaction. `effects` collects mail, push and calendar work to run after COMMIT. */
+export function eventsStore(q, { identify = async () => ({}), lookupUid = async () => null, origin = 'https://ledgerline.app', env = process.env, now = () => new Date() } = {}) {
+  const effects = [];
+  const later = (fn) => effects.push(fn);
+
+  const one = async (sql, params) => (await q(sql, params))[0];
+  const names = async (ids) => {
+    const list = [...new Set(ids.filter(Boolean))];
+    if (!list.length) return new Map();
+    const rows = await q(`SELECT user_id, coalesce(nullif(display_name,''),'A Ledgerline member') AS name FROM user_profile WHERE user_id = ANY($1::text[])`, [list]);
+    return new Map(list.map((id) => [id, rows.find((r) => r.user_id === id)?.name ?? 'A Ledgerline member']));
+  };
+
+  async function load(slug, { lock = false } = {}) {
+    const e = await one(`SELECT * FROM events WHERE slug=$1 ${lock ? 'FOR UPDATE' : ''}`, [String(slug ?? '')]);
+    if (!e) throw fail(404, 'This event was not found.');
+    return e;
+  }
+  const roleOf = async (eventId, uid) => (await one('SELECT role FROM event_roles WHERE event_id=$1 AND user_id=$2', [eventId, uid]))?.role ?? null;
+  const regOf = (eventId, uid) => one('SELECT * FROM event_registrations WHERE event_id=$1 AND user_id=$2', [eventId, uid]);
+  const taken = async (eventId) => (await one(`SELECT count(*)::int AS n FROM event_registrations WHERE event_id=$1 AND status = ANY($2::text[])`, [eventId, SEATED])).n;
+  const isClubMember = async (clubId, uid) => Boolean(clubId) && Boolean(await one('SELECT 1 FROM club_members WHERE club_id=$1 AND user_id=$2', [clubId, uid]));
+
+  /** Unlisted events open by link. Club-only events open only for the club's members, the team and people already registered. */
+  async function canSee(e, uid, role, reg) {
+    if (role || reg) return true;
+    if (e.visibility === 'club') return isClubMember(e.host_club_id, uid);
+    return true;
+  }
+  async function need(slug, uid, action, { lock = false } = {}) {
+    const e = await load(slug, { lock });
+    const role = await roleOf(e.id, uid);
+    if (!can(role, action, e)) throw fail(role ? 403 : 404, role ? 'Your role cannot do that.' : 'This event was not found.');
+    return { e, role };
+  }
+
+  /* ---- notifications and mail, run after COMMIT ---- */
+  const ping = (uid, kind, title, body, e, dedupe = null) => later(async (d) => d.notify?.(uid, kind, { title, body, target: '/e/' + e.slug, dedupe }));
+  const when = (e) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: e.tz }).format(new Date(e.starts_at));
+  const mailGuest = (uid, kind, e, extra = {}) => later(async (d) => d.mailEvent?.(uid, kind, e, extra));
+
+  async function ticketFor(reg, e) {
+    const existing = await one('SELECT * FROM event_tickets WHERE registration_id=$1', [reg.id]);
+    if (existing) return existing;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const t = newTicket(env);
+      const row = await one(`INSERT INTO event_tickets (event_id, registration_id, token_hash, token_enc, short_code) VALUES ($1,$2,$3,$4,$5)
+        ON CONFLICT DO NOTHING RETURNING *`, [e.id, reg.id, t.hash, t.enc, t.code]);
+      if (row) return row;
+    }
+    throw fail(503, 'Could not create the ticket. Try again.');
+  }
+
+  /** Seats freed or added: turn lapsed offers into nothing, then offer the oldest waiting guests a seat for 12 hours. */
+  async function promote(e) {
+    await q(`UPDATE event_registrations SET status='cancelled', offer_expires_at=NULL, updated_at=now() WHERE event_id=$1 AND status='offered' AND offer_expires_at < now()`, [e.id]);
+    if (e.status !== 'live') return;
+    let free = e.capacity == null ? 0 : e.capacity - await taken(e.id);
+    while (free > 0) {
+      const next = await one(`SELECT id, user_id FROM event_registrations WHERE event_id=$1 AND status='waitlisted' ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`, [e.id]);
+      if (!next) break;
+      await q(`UPDATE event_registrations SET status='offered', offer_expires_at=now()+make_interval(hours=>$2), updated_at=now() WHERE id=$1`, [next.id, OFFER_HOURS]);
+      ping(next.user_id, 'event_updates', 'A place opened for you', `${e.title}: confirm within ${OFFER_HOURS} hours to keep your place.`, e, 'offer:' + next.id);
+      free--;
+    }
+  }
+
+  async function seat(e, reg, by = null) {
+    const row = await one(`UPDATE event_registrations SET status='going', offer_expires_at=NULL, decided_by=coalesce($2,decided_by), updated_at=now() WHERE id=$1 RETURNING *`, [reg.id, by]);
+    await ticketFor(row, e);
+    return row;
+  }
+
+  /* ---- reading ---- */
+  async function counts(eventId) {
+    const rows = await q(`SELECT status, count(*)::int AS n FROM event_registrations WHERE event_id=$1 GROUP BY status`, [eventId]);
+    const by = Object.fromEntries(rows.map((r) => [r.status, r.n]));
+    return { going: (by.going ?? 0) + (by.checked_in ?? 0), checkedIn: by.checked_in ?? 0, pending: by.pending ?? 0, waitlist: (by.waitlisted ?? 0) + (by.offered ?? 0), offered: by.offered ?? 0 };
+  }
+
+  async function discover(uid) {
+    const rows = await q(`SELECT e.*, (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count,
+        r.status AS my_status, (SELECT role FROM event_roles x WHERE x.event_id=e.id AND x.user_id=$1) AS my_role
+      FROM events e LEFT JOIN event_registrations r ON r.event_id=e.id AND r.user_id=$1
+      WHERE e.visibility='public' AND e.status='live' AND e.ends_at > now() ORDER BY e.starts_at, e.id LIMIT 120`, [uid]);
+    const hosts = await names(rows.map((r) => r.host_user_id));
+    return {
+      events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null })),
+    };
+  }
+
+  async function mine(uid) {
+    const rows = await q(`SELECT e.*, r.status AS my_status, ro.role AS my_role,
+        (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count
+      FROM events e LEFT JOIN event_registrations r ON r.event_id=e.id AND r.user_id=$1 LEFT JOIN event_roles ro ON ro.event_id=e.id AND ro.user_id=$1
+      WHERE (ro.user_id IS NOT NULL OR (r.user_id IS NOT NULL AND r.status NOT IN ('cancelled','declined')))
+      ORDER BY e.starts_at DESC, e.id LIMIT 200`, [uid]);
+    const hosts = await names(rows.map((r) => r.host_user_id));
+    return { events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past: new Date(e.ends_at) < now() })) };
+  }
+
+  async function view(uid, slug) {
+    let e = await load(slug);
+    const role = await roleOf(e.id, uid);
+    let reg = await regOf(e.id, uid);
+    if (!await canSee(e, uid, role, reg)) throw fail(404, 'This event was not found.');
+    if (reg?.status === 'offered' && new Date(reg.offer_expires_at) < now()) { // a lapsed offer: hand the seat on
+      e = await load(slug, { lock: true });
+      await promote(e);
+      reg = await regOf(e.id, uid);
+    }
+    const fields = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
+    const c = await counts(e.id);
+    const out = { event: shapeEvent(e, { role, status: reg?.status }), counts: { going: c.going, waitlist: c.waitlist }, form: fields,
+      viewer: { role, status: reg?.status ?? null, offerExpiresAt: iso(reg?.offer_expires_at), registrationId: reg?.id ?? null } };
+    out.event.full = e.capacity != null && await taken(e.id) >= e.capacity;
+    const teamRows = await q(`SELECT user_id, role FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host') ORDER BY role='host' DESC, created_at`, [e.id]);
+    const club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
+    const nm = await names(teamRows.map((t) => t.user_id));
+    out.hosts = teamRows.map((t) => ({ name: nm.get(t.user_id), role: t.role }));
+    out.club = club;
+    if (reg && SEATED.includes(reg.status) && reg.status !== 'offered') {
+      const t = await one('SELECT * FROM event_tickets WHERE registration_id=$1', [reg.id]);
+      if (t) out.ticket = { code: t.short_code, token: ticketToken(t, env), url: ticketUrl(origin, e.slug, ticketToken(t, env)), used: Boolean(t.used_at) };
+    }
+    if (e.show_guests || role) {
+      const g = await q(`SELECT user_id FROM event_registrations WHERE event_id=$1 AND status IN ('going','checked_in') ORDER BY created_at LIMIT 40`, [e.id]);
+      const gn = await names(g.map((x) => x.user_id));
+      out.guests = g.map((x) => gn.get(x.user_id)); // names only
+    }
+    if (role) out.permissions = Object.fromEntries(['seeAnswers', 'seeFullList', 'decide', 'scan', 'edit', 'message', 'invite', 'changeRoles', 'setPermissions', 'cancel'].map((a) => [a, can(role, a, e)]));
+    return out;
+  }
+
+  /* ---- registering ---- */
+  async function register(uid, slug, given) {
+    let e = await load(slug, { lock: true });
+    const role = await roleOf(e.id, uid);
+    let reg = await regOf(e.id, uid);
+    if (!await canSee(e, uid, role, reg)) throw fail(404, 'This event was not found.');
+    if (e.status !== 'live') throw fail(409, 'This event was cancelled.');
+    if (new Date(e.ends_at) < now()) throw fail(409, 'This event has ended.');
+    if (reg && ['going', 'checked_in', 'pending', 'waitlisted', 'offered'].includes(reg.status)) return { status: reg.status, already: true };
+    if (reg?.status === 'declined') throw fail(409, 'The host declined this request.');
+    const fields = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
+    const checked = validateAnswers(fields, given);
+    if (!checked.ok) throw fail(422, 'Check the highlighted answers.', { problems: checked.problems });
+    await promote(e);
+    const full = e.capacity != null && await taken(e.id) >= e.capacity;
+    let status;
+    if (e.require_approval) status = 'pending';
+    else if (!full) status = 'going';
+    else if (e.waitlist) status = 'waitlisted';
+    else throw fail(409, 'This event is full.');
+    const row = reg
+      ? await one(`UPDATE event_registrations SET status=$2, answers=$3::jsonb, offer_expires_at=NULL, created_at=now(), updated_at=now() WHERE id=$1 RETURNING *`, [reg.id, status, JSON.stringify(checked.answers)])
+      : await one(`INSERT INTO event_registrations (event_id, user_id, status, answers) VALUES ($1,$2,$3,$4::jsonb) RETURNING *`, [e.id, uid, status, JSON.stringify(checked.answers)]);
+    if (status === 'going') { await ticketFor(row, e); ping(uid, 'event_updates', 'You are going', `${e.title}, ${when(e)}.`, e); mailGuest(uid, 'confirmed', e); later(async (d) => d.calendar?.sync?.(uid, e, row)); }
+    if (status === 'pending') { ping(uid, 'event_updates', 'Request sent', `${e.title}: the host will reply soon.`, e); mailGuest(uid, 'requested', e);
+      for (const t of await q(`SELECT user_id FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host')`, [e.id])) ping(t.user_id, 'event_hosting', 'New request to join', e.title, e, 'req:' + row.id + ':' + t.user_id); }
+    if (status === 'waitlisted') ping(uid, 'event_updates', 'You are on the waitlist', `${e.title}: we will tell you when a place opens.`, e);
+    return { status };
+  }
+
+  async function confirmOffer(uid, slug) {
+    const e = await load(slug, { lock: true });
+    const reg = await regOf(e.id, uid);
+    if (!reg || reg.status !== 'offered') throw fail(409, 'There is no place waiting for you.');
+    // Not thrown: a thrown error rolls the transaction back and the seat would never move on. The API turns this into a 409 after COMMIT.
+    if (new Date(reg.offer_expires_at) < now()) { await promote(e); return { status: 'expired', message: 'The 12 hours to confirm have passed. The place went to the next person.' }; }
+    const row = await seat(e, reg);
+    ping(uid, 'event_updates', 'You are going', `${e.title}, ${when(e)}.`, e); mailGuest(uid, 'confirmed', e); later(async (d) => d.calendar?.sync?.(uid, e, row));
+    return { status: 'going' };
+  }
+
+  async function cancelMine(uid, slug) {
+    const e = await load(slug, { lock: true });
+    const reg = await regOf(e.id, uid);
+    if (!reg || !['going', 'pending', 'waitlisted', 'offered'].includes(reg.status)) throw fail(409, 'You are not registered for this event.');
+    await q(`UPDATE event_registrations SET status='cancelled', offer_expires_at=NULL, updated_at=now() WHERE id=$1`, [reg.id]);
+    await q('DELETE FROM event_tickets WHERE registration_id=$1', [reg.id]); // a cancelled ticket stops working at the door
+    if (reg.google_event_id) later(async (d) => d.calendar?.remove?.(uid, reg.google_event_id));
+    await promote(e);
+    return { status: 'cancelled' };
+  }
+
+  async function decide(actor, slug, registrationId, approve) {
+    const { e } = await need(slug, actor, 'decide', { lock: true });
+    const reg = await one('SELECT * FROM event_registrations WHERE id=$1 AND event_id=$2 FOR UPDATE', [registrationId, e.id]);
+    if (!reg || reg.status !== 'pending') throw fail(409, 'This request was already answered.');
+    if (!approve) {
+      await q(`UPDATE event_registrations SET status='declined', decided_by=$2, updated_at=now() WHERE id=$1`, [reg.id, actor]);
+      ping(reg.user_id, 'event_updates', 'Request declined', e.title, e);
+      return { status: 'declined' };
+    }
+    const full = e.capacity != null && await taken(e.id) >= e.capacity;
+    if (full && !e.waitlist) throw fail(409, 'This event is full.');
+    if (full) { await q(`UPDATE event_registrations SET status='waitlisted', decided_by=$2, updated_at=now() WHERE id=$1`, [reg.id, actor]); ping(reg.user_id, 'event_updates', 'Approved, on the waitlist', e.title, e); return { status: 'waitlisted' }; }
+    const row = await seat(e, reg, actor);
+    ping(reg.user_id, 'event_updates', 'Request approved', `${e.title}, ${when(e)}. Your ticket and the venue are ready.`, e); mailGuest(reg.user_id, 'approved', e); later(async (d) => d.calendar?.sync?.(reg.user_id, e, row));
+    return { status: 'going' };
+  }
+
+  /* ---- door ---- */
+  const publicGuest = async (reg) => (await names([reg.user_id])).get(reg.user_id);
+
+  async function lookupTicket(e, { token, code }) {
+    if (token) return one(`SELECT t.*, r.status AS reg_status, r.user_id, r.checked_in_at FROM event_tickets t JOIN event_registrations r ON r.id=t.registration_id WHERE t.event_id=$1 AND t.token_hash=$2`, [e.id, hashToken(token)]);
+    const c = normaliseCode(code);
+    return c ? one(`SELECT t.*, r.status AS reg_status, r.user_id, r.checked_in_at FROM event_tickets t JOIN event_registrations r ON r.id=t.registration_id WHERE t.event_id=$1 AND t.short_code=$2`, [e.id, c]) : null;
+  }
+
+  /** Single use: the status change is one atomic UPDATE ... WHERE status='going', so two scans cannot both succeed. */
+  async function scan(actor, slug, { token, code, peek = false }) {
+    const { e } = await need(slug, actor, 'scan');
+    if (token !== undefined && !isToken(token)) return { result: 'not_on_list' };
+    const t = await lookupTicket(e, { token, code });
+    if (!t) return { result: 'not_on_list' };
+    const name = await publicGuest(t);
+    if (peek) return { result: t.reg_status === 'going' ? 'valid' : t.reg_status === 'checked_in' ? 'used' : 'not_on_list', name, at: iso(t.checked_in_at) };
+    const won = await one(`UPDATE event_registrations SET status='checked_in', checked_in_at=now(), updated_at=now() WHERE id=$1 AND status='going' RETURNING checked_in_at`, [t.registration_id]);
+    if (won) { await q('UPDATE event_tickets SET used_at=now(), used_by=$2 WHERE id=$1', [t.id, actor]); return { result: 'valid', name, at: iso(won.checked_in_at) }; }
+    const now_ = await one('SELECT status, checked_in_at FROM event_registrations WHERE id=$1', [t.registration_id]);
+    return now_.status === 'checked_in' ? { result: 'used', name, at: iso(now_.checked_in_at) } : { result: 'not_on_list' };
+  }
+
+  async function checkin(actor, slug, registrationId, undo = false) {
+    const { e } = await need(slug, actor, 'scan');
+    const reg = await one('SELECT * FROM event_registrations WHERE id=$1 AND event_id=$2', [registrationId, e.id]);
+    if (!reg) throw fail(404, 'Guest not found.');
+    if (undo) {
+      const row = await one(`UPDATE event_registrations SET status='going', checked_in_at=NULL, updated_at=now() WHERE id=$1 AND status='checked_in' RETURNING id`, [reg.id]);
+      if (row) await q('UPDATE event_tickets SET used_at=NULL, used_by=NULL WHERE registration_id=$1', [reg.id]);
+      return { status: row ? 'going' : reg.status };
+    }
+    const row = await one(`UPDATE event_registrations SET status='checked_in', checked_in_at=now(), updated_at=now() WHERE id=$1 AND status='going' RETURNING id`, [reg.id]);
+    if (!row) throw fail(409, reg.status === 'checked_in' ? 'Already checked in.' : 'Only guests who are going can be checked in.');
+    await q('UPDATE event_tickets SET used_at=now(), used_by=$2 WHERE registration_id=$1', [reg.id, actor]);
+    return { status: 'checked_in' };
+  }
+
+  /* ---- managing ---- */
+  async function manage(uid, slug, { query = '' } = {}) {
+    const { e, role } = await need(slug, uid, 'seeNames');
+    const full = can(role, 'seeFullList', e);
+    const answers = can(role, 'seeAnswers', e);
+    const search = cleanLine(query, 40).toLowerCase();
+    let rows;
+    if (full) rows = await q(`SELECT r.id, r.user_id, r.status, r.answers, r.created_at, r.checked_in_at FROM event_registrations r WHERE r.event_id=$1 AND r.status <> 'cancelled' ORDER BY r.created_at LIMIT 500`, [e.id]);
+    else if (search.length >= 2) rows = await q(`SELECT r.id, r.user_id, r.status, r.answers, r.created_at, r.checked_in_at FROM event_registrations r WHERE r.event_id=$1 AND r.status IN ('going','checked_in') ORDER BY r.created_at LIMIT 500`, [e.id]);
+    else rows = [];
+    const nm = await names(rows.map((r) => r.user_id));
+    let guests = rows.map((r) => ({ id: r.id, name: nm.get(r.user_id), status: r.status, at: iso(r.created_at), checkedInAt: iso(r.checked_in_at), ...(answers ? { answers: r.answers } : {}) }));
+    if (!full) guests = guests.filter((g) => g.name.toLowerCase().includes(search)).slice(0, 8);
+    const c = await counts(e.id);
+    const team = await q('SELECT user_id, role FROM event_roles WHERE event_id=$1 ORDER BY role=\'host\' DESC, created_at', [e.id]);
+    const tn = await names(team.map((t) => t.user_id));
+    const out = { event: shapeEvent(e, { role }), role, counts: c, guests, fullList: full,
+      permissions: Object.fromEntries(Object.keys({ seeAnswers: 1, seeFullList: 1, decide: 1, scan: 1, edit: 1, message: 1, invite: 1, changeRoles: 1, setPermissions: 1, cancel: 1 }).map((a) => [a, can(role, a, e)])) };
+    if (can(role, 'edit', e)) out.form = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
+    if (role === 'host' || role === 'co_host') {
+      out.team = team.map((t) => ({ userId: t.user_id, name: tn.get(t.user_id), role: t.role }));
+      out.switches = { cohostCanInvite: e.cohost_can_invite, cohostCanCancel: e.cohost_can_cancel, staffSeeList: e.staff_see_list };
+      out.perDay = await q(`SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, count(*)::int AS n FROM event_registrations WHERE event_id=$1 AND created_at > now()-interval '10 days' GROUP BY 1 ORDER BY 1`, [e.id]);
+    }
+    return out;
+  }
+
+  async function setRole(actor, slug, { userId, email, role: target }) {
+    const { e, role } = await need(slug, actor, 'invite');
+    if (!['co_host', 'checkin'].includes(target)) throw fail(400, 'Choose co-host or check-in staff.');
+    const uid = userId ?? (email ? await lookupUid(String(email).trim().toLowerCase()) : null);
+    if (!uid) throw fail(404, 'No Ledgerline account uses that email.');
+    const have = await roleOf(e.id, uid);
+    if (have === 'host') throw fail(409, 'The host already runs this event.');
+    if (have && !can(role, 'changeRoles', e)) throw fail(403, 'Only the host can change a role.');
+    await q(`INSERT INTO event_roles (event_id, user_id, role, added_by) VALUES ($1,$2,$3,$4) ON CONFLICT (event_id,user_id) DO UPDATE SET role=EXCLUDED.role`, [e.id, uid, target, actor]);
+    ping(uid, 'event_hosting', target === 'co_host' ? 'You were added as a co-host' : 'You were added to the check-in team', e.title, e);
+    return { ok: true };
+  }
+  async function removeRole(actor, slug, userId) {
+    const { e } = await need(slug, actor, 'changeRoles');
+    const row = await one(`DELETE FROM event_roles WHERE event_id=$1 AND user_id=$2 AND role <> 'host' RETURNING user_id`, [e.id, userId]);
+    if (!row) throw fail(404, 'That person is not on the team.');
+    return { ok: true };
+  }
+  async function setSwitches(actor, slug, input) {
+    const { e } = await need(slug, actor, 'setPermissions');
+    const pick = (k, cur) => (typeof input?.[k] === 'boolean' ? input[k] : cur);
+    await q(`UPDATE events SET cohost_can_invite=$2, cohost_can_cancel=$3, staff_see_list=$4, updated_at=now() WHERE id=$1`, [e.id, pick('cohostCanInvite', e.cohost_can_invite), pick('cohostCanCancel', e.cohost_can_cancel), pick('staffSeeList', e.staff_see_list)]);
+    return { ok: true };
+  }
+
+  async function saveForm(actor, slug, fields) {
+    const { e } = await need(slug, actor, 'edit', { lock: true });
+    const clean = cleanFormFields(fields);
+    await q('DELETE FROM event_form_fields WHERE event_id=$1', [e.id]); // answers already given keep their own copy of each question
+    for (const f of clean) await q('INSERT INTO event_form_fields (event_id, position, type, label, options, required) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [e.id, f.position, f.type, f.label, JSON.stringify(f.options), f.required]);
+    return { ok: true };
+  }
+
+  async function message(actor, slug, { audience = 'going', body }) {
+    const { e } = await need(slug, actor, 'message');
+    if (!['going', 'waitlist', 'pending'].includes(audience)) throw fail(400, 'Choose who gets the message.');
+    const text = cleanText(body, 1000);
+    if (!text) throw fail(400, 'Write a message first.');
+    if (!allowedText('event_messages', text)) throw fail(422, 'Event messages cover logistics only: time, place, what to bring. No trade calls, signals or results.');
+    const statuses = audience === 'going' ? ['going', 'checked_in'] : audience === 'waitlist' ? ['waitlisted', 'offered'] : ['pending'];
+    const to = await q('SELECT user_id FROM event_registrations WHERE event_id=$1 AND status = ANY($2::text[])', [e.id, statuses]);
+    const row = await one('INSERT INTO event_messages (event_id, sender_id, audience, body, recipients) VALUES ($1,$2,$3,$4,$5) RETURNING id', [e.id, actor, audience, text, to.length]);
+    for (const r of to) ping(r.user_id, 'event_messages', e.title + ': message from the host', text, e, 'msg:' + row.id + ':' + r.user_id);
+    return { sent: to.length };
+  }
+
+  /* ---- creating and editing ---- */
+  function fieldsFrom(input, current = null) {
+    const text = (k, max, dflt) => (input[k] === undefined ? (current?.[k] ?? dflt) : cleanLine(input[k], max));
+    const format = input.format ?? current?.format ?? 'in_person';
+    if (!['in_person', 'online'].includes(format)) throw fail(400, 'Choose in person or online.');
+    const title = text('title', 120, '');
+    if (!title) throw fail(400, 'Give the event a name.');
+    const visibility = input.visibility ?? current?.visibility ?? 'public';
+    if (!VISIBILITY.includes(visibility)) throw fail(400, 'Choose who can see this event.');
+    const cover = input.cover ?? current?.cover ?? 'minimal';
+    if (!COVERS.includes(cover)) throw fail(400, 'Pick one of the themes.');
+    const starts = new Date(input.startsAt ?? current?.starts_at), ends = new Date(input.endsAt ?? current?.ends_at);
+    if (Number.isNaN(+starts) || Number.isNaN(+ends) || ends <= starts) throw fail(400, 'Check the start and end time.');
+    if (ends - starts > 14 * 864e5) throw fail(400, 'An event can run for up to 14 days.');
+    const tz = cleanLine(input.tz ?? current?.tz ?? 'UTC', 64);
+    try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { throw fail(400, 'Unknown time zone.'); }
+    let city = null, country = null, lat = null, lon = null;
+    if (format === 'in_person') {
+      const c = cityByKey(input.cityKey) ?? (current?.city && input.cityKey === undefined ? { name: current.city, country: current.country, lat: Number(current.lat), lon: Number(current.lon) } : null);
+      if (!c) throw fail(400, 'Pick a city from the list.');
+      ({ name: city, country, lat, lon } = c);
+    }
+    const capacity = input.capacity === undefined ? current?.capacity ?? null : (input.capacity === null || input.capacity === 0 ? null : Number(input.capacity));
+    if (capacity !== null && !(Number.isInteger(capacity) && capacity >= 1 && capacity <= 10000)) throw fail(400, 'Capacity must be between 1 and 10000.');
+    const flag = (k, col, d) => (typeof input[k] === 'boolean' ? input[k] : current?.[col] ?? d);
+    const meeting = format === 'online' ? cleanLine(input.meetingUrl ?? current?.meeting_url_private ?? '', 500) : '';
+    if (meeting && !/^https:\/\/[^\s]{3,}$/i.test(meeting)) throw fail(400, 'The meeting link must start with https://');
+    return { title, about: input.about === undefined ? current?.about ?? '' : cleanText(input.about, 4000), cover, format, city, country, lat, lon,
+      venue: format === 'in_person' ? (input.venue === undefined ? current?.venue_private ?? '' : cleanLine(input.venue, 300)) : '', meeting,
+      starts, ends, tz, capacity, approval: flag('requireApproval', 'require_approval', false), waitlist: flag('waitlist', 'waitlist', true),
+      showGuests: flag('showGuests', 'show_guests', false), visibility, hostCalendar: flag('hostCalendar', 'host_calendar', false) };
+  }
+
+  async function create(actor, input) {
+    const f = fieldsFrom(input);
+    let clubId = null;
+    if (input.hostClubId) {
+      const club = await one('SELECT id FROM clubs WHERE id=$1 AND owner_id=$2', [String(input.hostClubId), actor]);
+      if (!club) throw fail(403, 'You can host as a club only when you own it.');
+      clubId = club.id;
+    }
+    if (f.visibility === 'club' && !clubId) throw fail(400, 'Club only events need a club as the host.');
+    const fields = input.form === undefined ? [] : cleanFormFields(input.form);
+    let row;
+    for (let attempt = 0; attempt < 5 && !row; attempt++) {
+      row = await one(`INSERT INTO events (slug, host_user_id, host_club_id, title, about, cover, format, city, country, lat, lon, venue_private, meeting_url_private,
+          starts_at, ends_at, tz, capacity, require_approval, waitlist, show_guests, visibility, host_calendar)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) ON CONFLICT (slug) DO NOTHING RETURNING *`,
+      [slugify(f.title, attempt === 0 ? '' : randomSuffix()), actor, clubId, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar]);
+    }
+    if (!row) throw fail(503, 'Could not create the event. Try again.');
+    await q(`INSERT INTO event_roles (event_id, user_id, role) VALUES ($1,$2,'host')`, [row.id, actor]);
+    for (const x of fields) await q('INSERT INTO event_form_fields (event_id, position, type, label, options, required) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [row.id, x.position, x.type, x.label, JSON.stringify(x.options), x.required]);
+    if (f.hostCalendar) later(async (d) => d.calendar?.syncHost?.(actor, row));
+    return { slug: row.slug };
+  }
+
+  async function update(actor, slug, input) {
+    const { e } = await need(slug, actor, 'edit', { lock: true });
+    if (e.status === 'cancelled') throw fail(409, 'A cancelled event cannot be edited.');
+    const f = fieldsFrom(input, e);
+    if (f.visibility === 'club' && !e.host_club_id) throw fail(400, 'Club only events need a club as the host.');
+    const row = await one(`UPDATE events SET title=$2, about=$3, cover=$4, format=$5, city=$6, country=$7, lat=$8, lon=$9, venue_private=$10, meeting_url_private=$11, starts_at=$12, ends_at=$13, tz=$14,
+        capacity=$15, require_approval=$16, waitlist=$17, show_guests=$18, visibility=$19, host_calendar=$20, updated_at=now() WHERE id=$1 RETURNING *`,
+    [e.id, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar]);
+    const changed = +new Date(e.starts_at) !== +f.starts || +new Date(e.ends_at) !== +f.ends || e.venue_private !== f.venue || e.meeting_url_private !== f.meeting || e.city !== f.city;
+    await promote(row);
+    if (changed) {
+      for (const r of await q(`SELECT * FROM event_registrations WHERE event_id=$1 AND status IN ('going','checked_in','offered','pending','waitlisted')`, [e.id])) {
+        ping(r.user_id, 'event_updates', 'Event details changed', `${row.title} is now ${when(row)}.`, row, 'chg:' + r.id + ':' + +f.starts + ':' + f.venue.length);
+        if (r.google_event_id) later(async (d) => d.calendar?.sync?.(r.user_id, row, r));
+      }
+    }
+    return { slug: row.slug };
+  }
+
+  async function cancelEvent(actor, slug) {
+    const { e } = await need(slug, actor, 'cancel', { lock: true });
+    await q(`UPDATE events SET status='cancelled', updated_at=now() WHERE id=$1`, [e.id]);
+    for (const r of await q(`SELECT * FROM event_registrations WHERE event_id=$1 AND status IN ('going','checked_in','offered','pending','waitlisted')`, [e.id])) {
+      ping(r.user_id, 'event_updates', 'Event cancelled', e.title + ' was cancelled by the host.', e, 'cancel:' + r.id);
+      if (r.google_event_id) later(async (d) => d.calendar?.remove?.(r.user_id, r.google_event_id));
+    }
+    return { status: 'cancelled' };
+  }
+
+  async function ics(uid, slug) {
+    const e = await load(slug);
+    const role = await roleOf(e.id, uid), reg = await regOf(e.id, uid);
+    const attending = reg && ['going', 'checked_in'].includes(reg.status);
+    if (!attending && !role) throw fail(403, 'Register first, then add it to your calendar.');
+    const url = new URL('/e/' + e.slug, origin).href;
+    return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
+  }
+
+  return { effects, discover, mine, view, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, ics, load, roleOf, promote, names, ticketFor };
+}
+
+/** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */
+export async function sendEventReminders(pool, notify, now = new Date()) {
+  const { rows } = await pool.query(`SELECT r.id, r.user_id, e.slug, e.title, e.starts_at, e.tz FROM event_registrations r JOIN events e ON e.id=r.event_id
+    WHERE r.status='going' AND e.status='live' AND e.starts_at > $1 AND e.starts_at <= $1::timestamptz + interval '24 hours' LIMIT 1000`, [now]);
+  for (const r of rows) {
+    const hours = (new Date(r.starts_at) - now) / 36e5;
+    const soon = hours <= 1;
+    const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone: r.tz }).format(new Date(r.starts_at));
+    await notify(r.user_id, 'event_reminders', { title: soon ? `${r.title} starts within the hour` : `${r.title} is tomorrow`, body: 'Starts at ' + time + '. Have your ticket ready.', target: '/e/' + r.slug, dedupe: (soon ? 'evt-hour:' : 'evt-day:') + r.id });
+  }
+  return rows.length;
+}
+export { pinFor };

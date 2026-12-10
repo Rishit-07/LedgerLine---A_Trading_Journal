@@ -1,0 +1,70 @@
+/* Optional Google Calendar link for events. Needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the API; without them the feature stays off and hidden.
+   Narrowest scope: calendar.events (create, change and delete events only; it cannot read the calendar). The refresh token is encrypted
+   and stays on the server. Every call is best effort: a calendar problem never blocks a registration. */
+import { encryptField, decryptField } from './field-crypto.js';
+
+export const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+
+export function createEventCalendar(pool, { env = process.env, fetchImpl = fetch, origin = 'https://ledgerline.app' } = {}) {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim(), clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  const enabled = Boolean(clientId && clientSecret);
+  const form = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body), signal: AbortSignal.timeout(8000) });
+
+  async function accessToken(uid) {
+    const { rows: [t] } = await pool.query('SELECT refresh_token_enc FROM event_google_tokens WHERE user_id=$1', [uid]);
+    if (!t) return null;
+    const r = await fetchImpl('https://oauth2.googleapis.com/token', form({ client_id: clientId, client_secret: clientSecret, grant_type: 'refresh_token', refresh_token: decryptField(t.refresh_token_enc, env) }));
+    if (!r.ok) {
+      if (r.status === 400 || r.status === 401) await pool.query('DELETE FROM event_google_tokens WHERE user_id=$1', [uid]); // revoked on Google's side
+      return null;
+    }
+    return (await r.json()).access_token;
+  }
+  const body = (e, where) => ({
+    summary: e.title, description: (e.about ?? '').slice(0, 800) + '\n\n' + new URL('/e/' + e.slug, origin).href, location: where || undefined,
+    start: { dateTime: new Date(e.starts_at).toISOString(), timeZone: e.tz }, end: { dateTime: new Date(e.ends_at).toISOString(), timeZone: e.tz },
+    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 60 }] },
+  });
+  const whereFor = (e) => (e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '));
+  const base = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+
+  async function upsert(uid, e, existingId) {
+    const token = await accessToken(uid);
+    if (!token) return null;
+    const r = await fetchImpl(existingId ? `${base}/${encodeURIComponent(existingId)}` : base, { method: existingId ? 'PUT' : 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body(e, whereFor(e))), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    return (await r.json()).id;
+  }
+
+  return {
+    enabled, clientId,
+    /** Exchanges the one-time code from Google Identity Services. Returns only { connected }. */
+    async connect(q, uid, code) {
+      if (typeof code !== 'string' || code.length < 10 || code.length > 2048) throw Object.assign(new Error('Google did not send a sign-in code.'), { status: 400 });
+      const r = await fetchImpl('https://oauth2.googleapis.com/token', form({ client_id: clientId, client_secret: clientSecret, grant_type: 'authorization_code', code, redirect_uri: 'postmessage' }));
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.refresh_token || !String(data.scope ?? '').split(' ').includes(SCOPE)) throw Object.assign(new Error('Google Calendar was not connected. Allow adding events and try again.'), { status: 400 });
+      await q(`INSERT INTO event_google_tokens (user_id, refresh_token_enc) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET refresh_token_enc=EXCLUDED.refresh_token_enc, connected_at=now()`, [uid, encryptField(data.refresh_token, env)]);
+      return { connected: true };
+    },
+    async disconnect(q, uid) {
+      const [t] = await q('DELETE FROM event_google_tokens WHERE user_id=$1 RETURNING refresh_token_enc', [uid]);
+      if (t) await fetchImpl('https://oauth2.googleapis.com/revoke', form({ token: decryptField(t.refresh_token_enc, env) })).catch(() => {});
+      return { connected: false };
+    },
+    async status(uid) { const { rows } = await pool.query('SELECT 1 FROM event_google_tokens WHERE user_id=$1', [uid]); return rows.length > 0; },
+    /** Add or update a guest's calendar event, and remember its id on the registration. */
+    async sync(uid, e, reg) {
+      const id = await upsert(uid, e, reg.google_event_id);
+      if (id && id !== reg.google_event_id) await pool.query('UPDATE event_registrations SET google_event_id=$2 WHERE id=$1', [reg.id, id]);
+    },
+    async syncHost(uid, e) {
+      const id = await upsert(uid, e, e.host_google_event_id);
+      if (id) await pool.query('UPDATE events SET host_google_event_id=$2 WHERE id=$1', [e.id, id]);
+    },
+    async remove(uid, googleEventId) {
+      const token = await accessToken(uid);
+      if (token) await fetchImpl(`${base}/${encodeURIComponent(googleEventId)}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(8000) });
+    },
+  };
+}

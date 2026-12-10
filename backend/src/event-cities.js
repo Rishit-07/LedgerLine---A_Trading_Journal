@@ -1,0 +1,21 @@
+/* Cities an in-person event can be pinned to. City level only (rounded), so a pin never shows a street or a person.
+   [name, ISO 3166-1 alpha-2 country, latitude, longitude]. Names and approximate centre points are public geographic facts. */
+const TABLE = [
+  ['Mumbai','IN',19.076,72.8777],['Delhi','IN',28.6139,77.209],['Bengaluru','IN',12.9716,77.5946],['Hyderabad','IN',17.385,78.4867],['Chennai','IN',13.0827,80.2707],['Kolkata','IN',22.5726,88.3639],['Pune','IN',18.5204,73.8567],['Ahmedabad','IN',23.0225,72.5714],['Jaipur','IN',26.9124,75.7873],['Kochi','IN',9.9312,76.2673],['Chandigarh','IN',30.7333,76.7794],['Indore','IN',22.7196,75.8577],
+  ['Karachi','PK',24.8607,67.0011],['Lahore','PK',31.5204,74.3587],['Dhaka','BD',23.8103,90.4125],['Colombo','LK',6.9271,79.8612],['Kathmandu','NP',27.7172,85.324],
+  ['Singapore','SG',1.3521,103.8198],['Kuala Lumpur','MY',3.139,101.6869],['Jakarta','ID',-6.2088,106.8456],['Bangkok','TH',13.7563,100.5018],['Ho Chi Minh City','VN',10.8231,106.6297],['Manila','PH',14.5995,120.9842],
+  ['Hong Kong','HK',22.3193,114.1694],['Shenzhen','CN',22.5431,114.0579],['Shanghai','CN',31.2304,121.4737],['Beijing','CN',39.9042,116.4074],['Taipei','TW',25.033,121.5654],['Seoul','KR',37.5665,126.978],['Tokyo','JP',35.6762,139.6503],['Osaka','JP',34.6937,135.5023],
+  ['Dubai','AE',25.2048,55.2708],['Abu Dhabi','AE',24.4539,54.3773],['Doha','QA',25.2854,51.531],['Riyadh','SA',24.7136,46.6753],['Tel Aviv','IL',32.0853,34.7818],['Istanbul','TR',41.0082,28.9784],['Cairo','EG',30.0444,31.2357],
+  ['Lagos','NG',6.5244,3.3792],['Nairobi','KE',-1.2921,36.8219],['Accra','GH',5.6037,-0.187],['Johannesburg','ZA',-26.2041,28.0473],['Cape Town','ZA',-33.9249,18.4241],['Casablanca','MA',33.5731,-7.5898],
+  ['London','GB',51.5072,-0.1276],['Manchester','GB',53.4808,-2.2426],['Edinburgh','GB',55.9533,-3.1883],['Dublin','IE',53.3498,-6.2603],['Paris','FR',48.8566,2.3522],['Lyon','FR',45.764,4.8357],['Amsterdam','NL',52.3676,4.9041],['Brussels','BE',50.8503,4.3517],['Berlin','DE',52.52,13.405],['Frankfurt','DE',50.1109,8.6821],['Munich','DE',48.1351,11.582],['Zurich','CH',47.3769,8.5417],['Geneva','CH',46.2044,6.1432],['Vienna','AT',48.2082,16.3738],['Madrid','ES',40.4168,-3.7038],['Barcelona','ES',41.3874,2.1686],['Lisbon','PT',38.7223,-9.1393],['Milan','IT',45.4642,9.19],['Rome','IT',41.9028,12.4964],['Athens','GR',37.9838,23.7275],
+  ['Stockholm','SE',59.3293,18.0686],['Oslo','NO',59.9139,10.7522],['Copenhagen','DK',55.6761,12.5683],['Helsinki','FI',60.1699,24.9384],['Warsaw','PL',52.2297,21.0122],['Prague','CZ',50.0755,14.4378],['Budapest','HU',47.4979,19.0402],['Bucharest','RO',44.4268,26.1025],['Kyiv','UA',50.4501,30.5234],
+  ['New York','US',40.7128,-74.006],['Boston','US',42.3601,-71.0589],['Washington','US',38.9072,-77.0369],['Miami','US',25.7617,-80.1918],['Atlanta','US',33.749,-84.388],['Chicago','US',41.8781,-87.6298],['Dallas','US',32.7767,-96.797],['Houston','US',29.7604,-95.3698],['Denver','US',39.7392,-104.9903],['Austin','US',30.2672,-97.7431],['Phoenix','US',33.4484,-112.074],['Los Angeles','US',34.0522,-118.2437],['San Francisco','US',37.7749,-122.4194],['Seattle','US',47.6062,-122.3321],['Las Vegas','US',36.1699,-115.1398],
+  ['Toronto','CA',43.6532,-79.3832],['Montreal','CA',45.5017,-73.5673],['Vancouver','CA',49.2827,-123.1207],['Calgary','CA',51.0447,-114.0719],['Mexico City','MX',19.4326,-99.1332],['Panama City','PA',8.9824,-79.5199],
+  ['Sao Paulo','BR',-23.5505,-46.6333],['Rio de Janeiro','BR',-22.9068,-43.1729],['Buenos Aires','AR',-34.6037,-58.3816],['Santiago','CL',-33.4489,-70.6693],['Bogota','CO',4.711,-74.0721],['Lima','PE',-12.0464,-77.0428],
+  ['Sydney','AU',-33.8688,151.2093],['Melbourne','AU',-37.8136,144.9631],['Brisbane','AU',-27.4698,153.0251],['Perth','AU',-31.9505,115.8605],['Auckland','NZ',-36.8485,174.7633],
+];
+const slug = (name, country) => (name + '-' + country).toLowerCase().replaceAll(' ', '-');
+export const CITIES = TABLE.map(([name, country, lat, lon]) => ({ key: slug(name, country), name, country, lat, lon }));
+const byKey = new Map(CITIES.map((c) => [c.key, c]));
+/** The city for a key such as "mumbai-in", or null. Clients never send coordinates. */
+export const cityByKey = (key) => byKey.get(String(key ?? '')) ?? null;

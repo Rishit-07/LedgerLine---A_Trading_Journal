@@ -10,6 +10,10 @@ const ROWS = [
   ['streak_risk', 'Streak at risk', 'One warning when a streak could end tonight.'],
   ['spaces', 'Spaces and mentors', 'Notes, posts, assignments and sessions.'],
   ['community', 'Community', 'Follows, battles and messages from friends.'],
+  ['event_updates', 'Event approvals and changes', 'Approved, waitlist moves and time or place changes.'],
+  ['event_reminders', 'Event reminders', 'A day and an hour before an event you are going to.'],
+  ['event_messages', 'Messages from event hosts', 'Logistics only: time, place, what to bring.'],
+  ['event_hosting', 'Requests for events you host', 'When someone asks to join.'],
   ['rewards', 'Rewards and badges', 'Unlocks and rewards waiting for you.'],
   ['account', 'Account and billing', 'Optional account updates.'],
 ];
