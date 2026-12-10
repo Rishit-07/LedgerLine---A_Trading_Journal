@@ -180,3 +180,11 @@
 .ch :is(.ch-reaction-option,.ch-reaction-badge):is([aria-pressed="true"],:hover){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--raised-bg))}
 .ch :is(.ch-reaction-option,.ch-reaction-badge):focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media(pointer:coarse){.ch :is(.ch-react-trigger,.ch-reaction-option,.ch-reaction-badge){min-width:44px;min-height:44px}}
+
+/* URLs stay legible in both themes. Third-party images only appear after a request. */
+.ch-body-link{color:var(--acc);text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.19em;overflow-wrap:anywhere}
+.ch :is(.ch-body-link,.ch-link-thumbnail):focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:3px}
+.ch-link-preview{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.4rem 0;padding:.4rem .65rem;border:1px solid var(--edge);background:var(--raised-bg);border-radius:10px;max-width:280px}
+.ch-link-source{color:var(--sub);font-size:.75rem;overflow-wrap:anywhere}
+.ch-link-thumbnail{display:grid;gap:.35rem;width:100%;text-decoration:none}
+.ch-link-preview-image{display:block;max-height:220px;width:100%;object-fit:contain;background:var(--inset-bg);border-radius:6px}

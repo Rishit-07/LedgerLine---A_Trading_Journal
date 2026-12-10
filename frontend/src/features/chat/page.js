@@ -5,6 +5,7 @@ import {skeleton} from '../../skeleton.js';
 import {confirmChatMessage,revealComposerGlyph} from './composer-motion.js';
 import {personalHideQueue,withoutPersonalMessage} from './personal-hide.js';
 import {CHAT_REACTIONS,orderedReactions,reactionLabel,nextReaction} from './reactions.js';
+import {chatLinks} from '../../../../src/config/chat-links.mjs';
 import './page.css';
 
 const MAX_FILE=3*1024*1024,MAX_VOICE_BYTES=1.5*1024*1024,MAX_VOICE_SECONDS=120,MIN_VOICE_MS=650;
@@ -20,6 +21,7 @@ const toBase64=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.o
 const fromBase64=(b64,type)=>new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],{type});
 
 const ICONS={
+ image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-4 4 3 4-5 5 6"/>',
  smile:'<circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>',
  back:'<path d="m12 5-7 7 7 7M5 12h14"/>',
@@ -49,6 +51,16 @@ function iconBtn(icon,label,title,onClick,cls='ch-ibtn'){
  if(icon)b.dataset.chatControl=icon;
  b.addEventListener('click',onClick);return b;
 }
+function linkedBody(body,links) {
+ const p=node('p','','ch-body');let from=0;
+ for(const link of links){
+  p.append(document.createTextNode(body.slice(from,link.start)));
+  const a=node('a',link.label,'ch-body-link');
+  a.href=link.href;a.rel='noopener noreferrer';a.target='_blank';a.referrerPolicy='no-referrer';a.dir='auto';
+  p.append(a);from=link.end;
+ }
+ p.append(document.createTextNode(body.slice(from)));return p;
+}
 function statusDot(active){
  const d=node('span','','ch-dot'+(active?' is-on':''));
  d.title=active?'Active now':'Offline';
@@ -62,6 +74,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   const root=page.querySelector('[data-chat]');
   let chats=data.chats,current=null,threadSig='',polling=null,recording=null,filter='all',query='',infoOpen=false;
   const pendingReactions=new Set();
+  const linkPreviews=new Map();
   let reactionPicker=null;
   const drafts=new Map(), replies=new Map(), sends=new Set(), exports=new Set();
   let composerGlow, activePlayback, pageEnded=false;
@@ -75,7 +88,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
   }
   function endVoicePage(){
-   pageEnded=true;unwatchPersonalHide();clearVoiceView();
+   pageEnded=true;linkPreviews.clear();unwatchPersonalHide();clearVoiceView();
   }
   const suspendVoicePage=()=>{
    clearVoiceView();
@@ -334,7 +347,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   /* ---------- thread ---------- */
   function backToInbox(){
    if(recording)return say('Stop the voice recording before leaving this chat.',true);
-   readSeq++;clearInterval(polling);reactionPicker=null;current=null;display=null;historyView=null;searchOpen=false;showDetails(false,{focus:false});
+   readSeq++;clearInterval(polling);reactionPicker=null;linkPreviews.clear();current=null;display=null;historyView=null;searchOpen=false;showDetails(false,{focus:false});
    shell.classList.remove('ch-reading');history.replaceState(null,'','/messages');paintList();
    clearVoiceView();main.replaceChildren(node('p','Select a conversation or start a new one.','ch-empty'));
    side.querySelector('.ch-search')?.focus();void refreshList();
@@ -343,7 +356,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    if(recording&&current!==id)return say('Stop the voice recording before switching chats.',true);
    const changed=current!==id;
    if(changed){
-    showDetails(false,{focus:false});reactionPicker=null;display=null;historyView=null;searchOpen=false;
+    showDetails(false,{focus:false});reactionPicker=null;linkPreviews.clear();display=null;historyView=null;searchOpen=false;
     clearVoiceView();
     const loading=node('p','Loading conversation…','skel-sr-only');
     loading.setAttribute('role','status');
@@ -538,6 +551,45 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    threadSig=sig;display=t;renderThread(t);
   }
   const canDelete=m=>!m.deleted&&Date.now()<Date.parse(m.created_at)+15*60_000;
+  function linkPreviewCard(t,message,link){
+   const box=node('div','','ch-link-preview');box.dataset.linkPreview=message.id;
+   const paint=(state)=>{
+    if(state?.data){
+     const img=node('img','','ch-link-preview-image');
+     img.alt='Preview from '+link.hostname;img.src='data:image/jpeg;base64,'+state.data;
+     img.decoding='async';
+     const linkTo=node('a','','ch-link-thumbnail');
+     linkTo.href=link.href;linkTo.target='_blank';linkTo.rel='noopener noreferrer';linkTo.referrerPolicy='no-referrer';
+     linkTo.append(img,node('span',link.hostname,'ch-link-source'));
+     box.replaceChildren(linkTo);return;
+    }
+    const note=node('span',state?.failed?'Image preview unavailable':state?.pending?'Loading preview…':link.hostname,'ch-link-source');
+    note.setAttribute('role','status');
+    const load=iconBtn('image','Show preview','Show image preview for '+link.hostname,async()=>{
+     if(current!==t.id||pageEnded||linkPreviews.get(message.id)?.pending)return;
+     while(linkPreviews.size>=8)linkPreviews.delete(linkPreviews.keys().next().value);
+     const op={pending:true};linkPreviews.set(message.id,op);update(op);
+     let state;
+     try{
+      const {image}=await request('/api/chat?id='+encodeURIComponent(t.id)+'&preview='+encodeURIComponent(message.id),'GET');
+      state=image&&typeof image.data==='string'&&image.data.length<=4194304&&/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)?{data:image.data}:{failed:true};
+     }catch{state={failed:true};}
+     if(current!==t.id||pageEnded||linkPreviews.get(message.id)!==op)return;
+     linkPreviews.set(message.id,state);update(state);
+    },'ch-msg-action');
+    load.setAttribute('aria-disabled',String(Boolean(state?.pending)));
+    box.replaceChildren(note,load);
+   };
+   // Fit results into the currently visible row without replacing the composer or moving scroll.
+   box.paintPreview=paint;
+   function update(state){
+    const active=main.querySelector('[data-link-preview="'+CSS.escape(message.id)+'"]');
+    const wasFocused=active?.contains(document.activeElement);
+    active?.paintPreview(state);
+    if(wasFocused)active.querySelector('a,button:not(:disabled)')?.focus({preventScroll:true});
+   }
+   paint(linkPreviews.get(message.id));return box;
+  }
   function renderThread(t){
    if(pageEnded)return;
    const stick=main.querySelector('.ch-log')?main.querySelector('.ch-log').scrollHeight-main.querySelector('.ch-log').scrollTop-main.querySelector('.ch-log').clientHeight<80:true;
@@ -645,10 +697,12 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
       if(!m.reply.deleted)quote.append(node('strong',m.reply.sender||'Member'),node('span',excerpt(m.reply)));
       card.append(quote);
      }
-     if(m.kind==='text')card.append(node('p',m.body,'ch-body'));
+     const links=chatLinks(m.body);
+     if(m.kind==='text')card.append(linkedBody(m.body??'',links));
      else if(m.kind==='file')card.append(fileCard(m));
      else card.append(voiceCard(m));
-     if(m.kind!=='text'&&m.body)card.append(node('p',m.body,'ch-body'));
+     if(m.kind!=='text'&&m.body)card.append(linkedBody(m.body,links));
+     if(links[0]?.href.startsWith('https:')&&t.status==='active'&&(!other||other.status==='active'))card.append(linkPreviewCard(t,m,links[0]));
     }
     if(!m.deleted){
      const foot=node('div','','ch-foot');

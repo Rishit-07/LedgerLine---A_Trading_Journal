@@ -3,7 +3,7 @@
    - You can only start a chat with someone you are connected to (People) or who shares a club, space or mentor space with you.
    - A new chat is a request: the other person accepts or declines. Until then the sender can send three text messages.
    - Block and Report are always available. Reports preserve the selected message or a short conversation excerpt for admin review.
-   - Messages keep to process, not profit: no links, no money amounts. Files and voice notes are stored in the database,
+   - Messages keep to process, not profit: no money amounts; links only after acceptance. Files and voice notes are stored in the database,
      are small, and are deleted after 30 days. A chat disappears when the connection behind it ends.
    Updates arrive by the page asking again every few seconds. Messages are not end-to-end encrypted. */
 import { readJson, send } from './http.js';
@@ -11,6 +11,8 @@ import { reviewer } from './mentor-verification.js';
 import { sniff } from './support-tickets.js';
 import { sendChatExport } from './chat-export.js';
 import { prepareScreenedChatImage } from './image-moderation.js';
+import {getChatLinkPreview} from './chat-link-preview.js';
+import {chatLinks} from '../../src/config/chat-links.mjs';
 
 export const MAX_BODY = 2000, MAX_FILE = 3 * 1024 * 1024, MAX_VOICE = 1.5 * 1024 * 1024, MAX_VOICE_SECONDS = 120;
 export const MAX_GROUP = 20, FILE_DAYS = 30, STORAGE_CAP = 30 * 1024 * 1024, REQUEST_TEXT_LIMIT = 3;
@@ -22,8 +24,8 @@ const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u0008\u000b\
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 /** Returns an error message if the text breaks the chat rules, else null. */
-export function rejectText(text) {
-  if (/(?:https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|in|me|ly|app|xyz|info|biz|ru|tk|gg)\b|t\.me\/)/i.test(text)) return 'Links are not allowed in chats.';
+export function rejectText(text, {allowLinks=false,name=false}={}) {
+  if (!allowLinks && (/(?:https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|in|me|ly|app|xyz|info|biz|ru|tk|gg)\b|t\.me\/)/i.test(text) || chatLinks(text).length)) return name?'Links are not allowed in chat names.':'Links are allowed after the chat request is accepted.';
   if (/[$€£₹¥]\s?\d|\d\s?(?:usd|inr|eur|gbp|rs\.?|rupees|dollars)\b/i.test(text)) return 'Ledgerline chats are about process, not profit. Leave out money amounts.';
   return null;
 }
@@ -57,7 +59,9 @@ const CONNECTED = (a, b) => `(
   OR EXISTS (SELECT 1 FROM space_memberships m JOIN spaces s ON s.id=m.space_id WHERE m.status='active' AND ((s.owner_id=${a} AND m.student_id=${b}) OR (s.owner_id=${b} AND m.student_id=${a})))
 )`;
 
-export function createChat(pool, { authenticate, auth, notify = async () => null, now = () => Date.now() }) {
+export function createChat(pool, { authenticate, auth, notify = async () => null, now = () => Date.now(), linkPreview = getChatLinkPreview }) {
+  const previewLog = new Map();
+  let previewsInFlight=0;
   const reactionLog = new Map();
   const sendLog = new Map();           // uid -> recent send times, for the per-minute limit
   const searchLog = new Map();         // per-user history search rate
@@ -207,6 +211,28 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     return rows.map(m => byId.has(m.id) ? {...m,reactions:byId.get(m.id)} : m);
   }
 
+  async function previewLink(uid,id,message) {
+    if(!NUM.test(message))fail(404,'Message not found.');
+    async function source() {
+      const room=await activeChatAccess(pool,id,uid);
+      if(room.kind==='direct'&&!(await pool.query("SELECT 1 FROM chat_members WHERE conversation_id=$1 AND user_id<>$2 AND status='active'",[id,uid])).rowCount)fail(403,'Link previews are available once the chat request is accepted.');
+      const {rows:[row]}=await pool.query(`SELECT g.body FROM chat_messages g
+        WHERE g.id=$1 AND g.conversation_id=$2 AND g.kind<>'system' AND g.deleted_at IS NULL AND ${visibleTo('g','$3')}
+        AND NOT EXISTS(SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=$3 AND b.blocked_id=g.sender_id) OR (b.blocker_id=g.sender_id AND b.blocked_id=$3))`,[message,id,uid]);
+      if(!row)fail(404,'Message not found.');
+      return chatLinks(row.body)[0]?.href;
+    }
+    const href=await source();
+    if(!href)return {image:null};
+    if(previewsInFlight>=4||limited(previewLog,uid,8,60_000))fail(429,'Wait a moment before loading another preview.');
+    previewsInFlight++;
+    try{
+      const image=await linkPreview(href,uid);
+      if(image&&await source()!==href)return {image:null};
+      return {image};
+    } finally {previewsInFlight--;}
+  }
+
   async function history(uid, id, mode, value) {
     await activeChatAccess(pool,id,uid);
     if (mode === 'status') {
@@ -283,6 +309,10 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       if (!(await connected(db, uid, others[0].user_id))) fail(403, 'You are no longer connected to this person.');
     }
     if (me.status === 'request') fail(403, 'Accept this request to reply.');
+    if (body) {
+      const problem=rejectText(body,{allowLinks:conv.kind==='group'||others[0]?.status==='active'});
+      if(problem)fail(400,problem);
+    }
     if (conv.kind === 'direct' && others[0]?.status === 'request') {
       if (kind !== 'text') fail(403, 'Files and voice messages can be sent once they accept.');
       const { rows: [n] } = await db.query(`SELECT count(*)::int AS n FROM chat_messages WHERE conversation_id=$1 AND sender_id=$2 AND kind='text'`, [id, uid]);
@@ -347,7 +377,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       const title = clean(data.title, 60);
       const ids = [...new Set((Array.isArray(data.members) ? data.members : []).map((x) => clean(x, 128)).filter((x) => x && x !== uid))];
       if (!title) fail(400, 'Give the group a name.');
-      if (title && rejectText(title)) fail(400, rejectText(title));
+      if (title && rejectText(title,{name:true})) fail(400, rejectText(title,{name:true}));
       if (!ids.length || ids.length > MAX_GROUP - 1) fail(400, 'Choose between 1 and ' + (MAX_GROUP - 1) + ' people.');
       if (limited(startLog, uid, 10, 86_400_000)) fail(429, 'You have started a lot of chats today. Try again tomorrow.');
       const id = await transaction(async (db) => {
@@ -422,7 +452,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
         if (Number(used.n) + bytes.length > STORAGE_CAP) fail(413, 'You have used your file space for the last ' + FILE_DAYS + ' days. Files are removed automatically after that.');
         file = { name, mime, bytes, seconds };
       }
-      if (body && rejectText(body)) fail(400, rejectText(body));
+      if (body && rejectText(body,{allowLinks:true})) fail(400, rejectText(body,{allowLinks:true}));
       const replyTo = data.replyTo == null ? null : String(data.replyTo);
       if (replyTo !== null) {
         if (!NUM.test(replyTo)) fail(400, 'Choose a valid message to reply to.');
@@ -472,7 +502,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       const title = clean(data.title, 60);
       if (me.kind !== 'group' || me.role !== 'owner') fail(403, 'Only the group owner can rename it.');
       if (!title) fail(400, 'Give the group a name.');
-      if (rejectText(title)) fail(400, rejectText(title));
+      if (rejectText(title,{name:true})) fail(400, rejectText(title,{name:true}));
       await pool.query('UPDATE chat_conversations SET title=$2 WHERE id=$1', [id, title]);
       return send(response, 200, { ok: true });
     }
@@ -595,6 +625,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
           return send(response, 200, { name: f.name, type: f.mime, data: Buffer.from(f.data).toString('base64') });
         }
         const id = url.searchParams.get('id');
+        if (id && url.searchParams.has('preview')) return send(response,200,await previewLink(claims.uid,id,url.searchParams.get('preview')));
         if (id && url.searchParams.get('export')==='zip') {
           if (!UUID.test(id)) fail(404,'Chat not found.');
           if (activeExports.has(claims.uid)||limited(exportLog,claims.uid,6,60_000)) fail(429,'Wait a moment and try exporting again.');
