@@ -194,7 +194,7 @@ export function buildCreate(root, { data, request, signal }) {
   });
   const inPerson = h('div', { class: 'ev-form' }, field('City', city, 'The globe shows the city, not the exact pin.'), pinField,
     field('Venue address', venue, 'Optional if you have a pin. Add entrance details if needed.'), publicVenueRow);
-  const online = h('div', {}, field('Meeting link', meeting, 'Guests see this only after they’re confirmed. You can add it later. Share the event page for RSVPs.'));
+  const online = h('div', {}, field('Meeting link', meeting, 'Guests see this only after they’re confirmed. You can also create a Google Meet after saving, if Google Calendar is set up. Share the event page for RSVPs.'));
   const syncFormat = () => {
     inPerson.hidden = format.value !== 'in_person'; online.hidden = format.value !== 'online';
     publicVenueRow.hidden = visibility.value !== 'public'; publicVenue.disabled = inPerson.hidden || publicVenueRow.hidden;

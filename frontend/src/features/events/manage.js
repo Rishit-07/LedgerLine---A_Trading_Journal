@@ -2,6 +2,7 @@
 import { h, icon, iconButton, say, initials, fullWhen } from './ui.js';
 import { aLink, empty } from './parts.js';
 import { buildScanner } from './scanner.js';
+import { buildMeetingPanel } from './meeting-panel.js';
 import { countUp, revealList, gsap, calm } from './motion.js';
 
 const STATUS = { going: ['Going', 'go'], checked_in: ['Checked in', 'go'], pending: ['Pending', 'wait'], waitlisted: ['Waitlist', 'wait'], offered: ['Seat offered', 'wait'], declined: ['Declined', 'stop'] };
@@ -67,12 +68,14 @@ export function buildManage(root, { data, request, reload, signal }) {
 
   const views = {
     overview() {
+      const meeting = buildMeetingPanel({ event: data.event, role, config: data.config, googleMeet: data.googleMeet, request, refresh, signal });
+      if (meeting) cleanup = meeting.dispose;
       const c = data.counts;
       const stat = (label, n) => { const s = h('strong', { text: '0' }); countUp(s, n); return h('div', { class: 'ev-stat' }, s, h('span', { text: label })); };
       const days = data.perDay ?? [], max = Math.max(1, ...days.map((d) => d.n));
       const bars = h('div', { class: 'ev-bars', role: 'img', 'aria-label': 'Registrations in the last 10 days: ' + (days.map((d) => `${d.day} ${d.n}`).join(', ') || 'none') }, ...days.map((d) => h('i', { style: `height:${Math.max(4, (d.n / max) * 100)}%`, title: `${d.day}: ${d.n}` })));
       if (!calm() && days.length) gsap.from(bars.children, { scaleY: 0, duration: 0.7, ease: 'power3.out', stagger: 0.04 });
-      return h('div', { class: 'ev-form' }, h('div', { class: 'ev-stats' }, stat('Going', c.going), stat('Checked in', c.checkedIn), stat('Waiting for approval', c.pending), stat('On waitlist', c.waitlist)),
+      return h('div', { class: 'ev-form' }, h('div', { class: 'ev-stats' }, stat('Going', c.going), stat('Checked in', c.checkedIn), stat('Waiting for approval', c.pending), stat('On waitlist', c.waitlist)), meeting?.el,
         days.length ? h('div', { class: 'n-out ev-card' }, h('h2', { text: 'New registrations, last 10 days' }), bars) : h('p', { class: 'ev-note', text: 'No registrations yet.' }),
         h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'View event page'), p.edit ? aLink('/events/new?edit=' + slug, 'Edit event') : null,
           p.cancel && data.event.status === 'live' ? (() => { const b = h('button', { type: 'button', class: 'btn btn-danger', onclick: () => { if (confirm('Cancel this event? Everyone registered is told.')) guard(b, async () => { await call({ action: 'cancelEvent' }); say('Event cancelled.'); await refresh(); }); } }, 'Cancel event'); return b; })() : null));

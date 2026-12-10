@@ -4,13 +4,13 @@ import { aLink, eventIconLink, whereLine } from './parts.js';
 import { shareEventButton } from './share-event.js';
 import { venueMap, venueMapUrls } from './venue.js';
 import { createCoverLoader } from './cover-image.js';
+import { loadEventGoogle, eventGoogleCode } from './event-google-client.js';
+import { buildMeetingPanel } from './meeting-panel.js';
 import { arrive, revealList, burst } from './motion.js';
 
 import { buildBoardingPass, watchTicket } from './boarding-pass.js';
 
 const until = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
-let gisPromise;
-const loadGis = () => (gisPromise ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = ok; s.onerror = () => { gisPromise = undefined; no(Error('Google sign-in could not load.')); }; document.head.append(s); }));
 
 /** Field inputs for the host's registration form. Returns the element and a reader for the answers. */
 export function formFields(fields) {
@@ -46,23 +46,24 @@ export function formFields(fields) {
 export function buildEventPage(root, { data, request, reload, config, signal }) {
   const slug = data.event.slug;
   const covers = createCoverLoader(request, signal);
-  let stopTicket = () => {};
+  let stopTicket = () => {}, meetingPanel;
   const paint = (d) => { if (!signal?.aborted && root.isConnected) { data = d; render(); } };
   const refresh = async () => paint(await reload());
 
   function render() {
-    stopTicket();
+    stopTicket(); meetingPanel?.dispose();
     const { event: e, viewer, form, counts } = data;
     const ended = new Date(e.endsAt) < new Date();
     const when = fullWhen(e);
     const team = Boolean(viewer.role);
     const going = ['going', 'checked_in'].includes(viewer.status);
 
+    meetingPanel = buildMeetingPanel({ event: e, role: viewer.role, config, googleMeet: data.googleMeet, request, refresh, signal });
     const meetingReady = Boolean(e.meetingUrl);
     const online = e.format === 'online';
     const onlineDetail = team && meetingReady
       ? h('a', { class: 'ev-sub', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', text: 'Open host meeting link' })
-      : going ? null
+      : going || meetingPanel ? null
         : team ? h('span', { class: 'ev-sub', text: 'Add the meeting link in Edit when it’s ready.' })
           : h('span', { class: 'ev-lock' }, icon('lock', 16), 'The meeting link appears here once you’re confirmed.');
     const start = new Date(e.startsAt);
@@ -96,7 +97,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const bar = h('div', { class: 'ev-detail-toolbar' }, eventIconLink('/events', 'back', 'All events'),
       h('div', { class: 'ev-actions' }, edit, shareEventButton(e)));
     const ready = going && e.status === 'live' && !ended ? getReady(e) : null;
-    const main = h('div', { class: 'ev-detail-flow' }, intro, side, ready, about, guests);
+    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, about, guests);
     root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
@@ -175,8 +176,8 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
         g.disabled = true;
         try {
           if (!connected) {
-            await loadGis();
-            const code = await new Promise((ok, no) => google.accounts.oauth2.initCodeClient({ client_id: config.googleClientId, scope: 'https://www.googleapis.com/auth/calendar.events', ux_mode: 'popup', callback: (r) => r.code ? ok(r.code) : no(Error('Google did not connect.')), error_callback: () => no(Error('Google Calendar sign-in was closed.')) }).requestCode());
+            await loadEventGoogle();
+            const code = await eventGoogleCode(config.googleClientId);
             await request('/api/events', 'POST', { action: 'googleConnect', code });
             connected = true;
           }
@@ -243,5 +244,5 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
   }
 
   render();
-  return () => stopTicket();
+  return () => { stopTicket(); meetingPanel?.dispose(); };
 }

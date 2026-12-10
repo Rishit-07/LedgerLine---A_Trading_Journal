@@ -497,3 +497,18 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
   .ev-pin[data-schedule="mine"]:not(.sel)::before { content: ''; position: absolute; inset: 15px; border: 1px solid #f6d4a6; border-radius: 50%; animation: ev-city-live 3s ease-out infinite; pointer-events: none; }
   @keyframes ev-city-live { from { opacity: .55; transform: scale(.85); } to { opacity: 0; transform: scale(2.25); } }
 }
+
+.ev-meeting-panel { min-width: 0; }
+.ev-meeting-manual { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.ev-meeting-manual [aria-invalid="true"] { outline: 2px solid var(--down); outline-offset: 2px; }
+.ev-meeting-alternative { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.ev-meeting-dialog { width: min(calc(100% - 28px), 520px); max-height: min(82dvh, 680px); overflow: auto; padding: 18px; border: 1px solid var(--edge); border-radius: var(--radius-raised); background: var(--raised-bg); color: var(--ink); }
+.ev-meeting-dialog:not([open]) { display: none; }
+.ev-meeting-dialog > h2, .ev-meeting-dialog > p { margin: 0; overflow-wrap: anywhere; }
+.ev-meeting-dialog > p:empty { display:none; }
+.ev-meeting-dialog .ev-actions { justify-content: flex-end; }
+.ev-meeting-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 12px; background: var(--inset-bg); border-radius: var(--radius-control); }
+.ev-meeting-preview dt { font-weight: 650; }
+.ev-meeting-preview dd { margin: 0 0 8px; color: var(--sub); overflow-wrap: anywhere; }
+.ev-meeting-about { white-space: pre-wrap; max-height: 26dvh; overflow: auto; }
+@media (max-width: 420px) { .ev-meeting-manual { grid-template-columns: minmax(0,1fr); } .ev-meeting-manual > button { justify-self: end; } }

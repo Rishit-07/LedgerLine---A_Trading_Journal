@@ -34,6 +34,10 @@ export const eventPages = {
       return { ...data, config };
     }, (root, ctx) => buildEventPage(root, { ...ctx, data: ctx.data, config: ctx.data.config })),
   },
-  'events/manage': screen('Manage event', 'Guests, check-in and messages.', (request, path) => request(`/api/events?slug=${slugOf(path)}&manage=1`, 'GET'), buildManage),
+  'events/manage': screen('Manage event', 'Guests, check-in and messages.', async (request, path) => {
+    const data = await request(`/api/events?slug=${slugOf(path)}&manage=1`, 'GET');
+    const config = data.googleMeet?.available ? await request('/api/events?config=1', 'GET').catch(() => null) : null;
+    return { ...data, config };
+  }, buildManage),
   'events/ticket': screen('Ticket', 'Check a guest ticket.', (request, path) => loadTicket(request, path), buildTicketPage),
 };

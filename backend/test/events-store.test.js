@@ -490,3 +490,124 @@ test('Get Ready reports real Google Calendar sync and guards private state', opt
   await as((s) => s.cancelEvent(host, slug));
   assert.equal((await call(attendee, 'syncCalendar')).status, 409);
 });
+
+test('Google Meet host-only flow confirms current details, reuses pending creation and keeps the resulting link private', opts, async (t) => {
+  const { createServer } = await import('node:http');
+  const { createEventsApi } = await import('../src/events-api.js');
+  const { createEventCalendar } = await import('../src/event-google.js');
+  const { hostCalendarEventId } = await import('../src/event-meet.js');
+  const [host, cohost, guest, pending, outsider] = await Promise.all(Array.from({ length: 5 }, user));
+  const { slug } = await as((s) => s.create(host, base({ format: 'online', about: 'Read this first.', requireApproval: true })));
+  await as((s) => s.setRole(host, slug, { userId: cohost, role: 'co_host' }));
+  await as((s) => s.register(guest, slug, {}));
+  await as((s) => s.register(pending, slug, {}));
+  const reg = (await as((s) => s.view(guest, slug))).viewer.registrationId;
+  await as((s) => s.decide(host, slug, reg, true));
+  const original = (await as((s) => s.load(slug)));
+  const expected = { title: original.title, about: original.about, tz: original.tz, startsAt: original.starts_at.toISOString(), endsAt: original.ends_at.toISOString() };
+  const capture = [];
+  const records = new Map();
+  const fetchImpl = async (u, options) => {
+    const url = new URL(u), meth = options.method;
+    if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'not-real' });
+    const body = options.body && JSON.parse(options.body);
+    capture.push({ meth, url, body });
+    const id = url.pathname.split('/').at(-1);
+    if (meth === 'GET') return records.has(id) ? Response.json(records.get(id)) : Response.json({}, { status: 404 });
+    if (meth === 'POST') {
+      if (records.has(body.id)) return Response.json({}, { status: 409 });
+      const entry = { ...body, conferenceData: { createRequest: { ...body.conferenceData.createRequest, status: { statusCode: 'pending' } } } };
+      records.set(body.id, entry);
+      return Response.json(entry);
+    }
+    throw Error('Unexpected fake Google method ' + meth);
+  };
+  const calendar = createEventCalendar(pool, { env: { GOOGLE_CLIENT_ID: 'test', GOOGLE_CLIENT_SECRET: 'test' }, fetchImpl });
+  const server = createServer(createEventsApi(pool, async (req) => ({ uid: req.headers['x-test-user'] }), { calendar }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const call = (uid, query, body) => fetch(`http://127.0.0.1:${server.address().port}/api/events${query}`, {
+    headers: { 'x-test-user': uid, 'content-type': 'application/json' },
+    ...(body && { method: 'POST', body: JSON.stringify({ slug, ...body }) }),
+  });
+  const event = '?slug=' + slug;
+  const make = { action: 'createGoogleMeet', confirm: true, expected };
+  assert.deepEqual((await (await call(host, event + '&manage=1')).json()).googleMeet, { available: true, connected: false });
+  assert.equal((await (await call(cohost, event + '&manage=1')).json()).googleMeet, undefined);
+  assert.equal((await (await call(pending, event)).json()).googleMeet, undefined);
+  assert.equal((await call(cohost, '', make)).status, 403);
+  assert.equal((await call(guest, '', make)).status, 404);
+  assert.equal((await call(host, '', { ...make, confirm: false })).status, 400);
+  assert.equal((await call(host, '', { ...make, expected: { ...expected, about: 'Changed' } })).status, 409);
+  assert.equal((await call(host, '', make)).status, 409);
+  assert.equal(capture.length, 0);
+  await pool.query('INSERT INTO event_google_tokens(user_id,refresh_token_enc) VALUES($1,$2)', [host, 'not-real']);
+  assert.deepEqual((await (await call(host, event)).json()).googleMeet, { available: true, connected: true });
+  const both = await Promise.all([call(host, '', make), call(host, '', make)]);
+  for (const r of both) assert.deepEqual(await r.json(), { status: 'pending' });
+  const id = hostCalendarEventId(original.id);
+  assert.equal(records.size, 1);
+  assert.ok(records.has(id));
+  const writes = capture.filter((entry) => entry.meth === 'POST');
+  assert.ok(writes.length >= 1);
+  for (const write of writes) {
+    assert.equal(write.url.searchParams.get('conferenceDataVersion'), '1');
+    assert.equal(write.url.searchParams.get('sendUpdates'), 'none');
+    assert.equal(write.body.attendees, undefined);
+    assert.equal(write.body.id, id);
+    assert.equal(write.body.summary, expected.title);
+    assert.match(write.body.description, /^Read this first\./);
+    assert.equal(write.body.start.dateTime, expected.startsAt);
+    assert.equal(write.body.end.timeZone, expected.tz);
+    assert.equal(write.body.conferenceData.createRequest.conferenceSolutionKey.type, 'hangoutsMeet');
+    assert.equal(write.body.conferenceData.createRequest.requestId, writes[0].body.conferenceData.createRequest.requestId);
+  }
+  const meetingUrl = 'https://meet.google.com/abc-defg-hij';
+  const entry = records.get(id);
+  entry.conferenceData = { conferenceSolution: { key: { type: 'hangoutsMeet' } }, entryPoints: [{ entryPointType: 'video', uri: meetingUrl }] };
+  assert.deepEqual(await (await call(host, '', make)).json(), { status: 'ready', meetingUrl });
+  assert.equal((await (await call(guest, event)).json()).event.meetingUrl, meetingUrl);
+  assert.equal((await (await call(pending, event)).json()).event.meetingUrl, undefined);
+  assert.equal((await (await call(outsider, event)).json()).event.meetingUrl, undefined);
+  assert.equal((await (await call(host, event)).json()).googleMeet.available, false);
+  assert.equal((await call(host, '', make)).status, 409);
+});
+
+test('manual meeting link is host-controlled, privacy-gated, validated and safe against in-flight Meet results', opts, async () => {
+  const [host, cohost, guest, pending] = await Promise.all(Array.from({ length: 4 }, user));
+  const { meetDetails } = await import('../src/event-meet.js');
+  const { slug } = await as((s) => s.create(host, base({ format: 'online', requireApproval: true })));
+  await as((s) => s.setRole(host, slug, { userId: cohost, role: 'co_host' }));
+  await as((s) => s.register(guest, slug, {}));
+  await as((s) => s.register(pending, slug, {}));
+  const reg = (await as((s) => s.view(guest, slug))).viewer.registrationId;
+  await as((s) => s.decide(host, slug, reg, true));
+  await pool.query('INSERT INTO event_google_tokens(user_id,refresh_token_enc) VALUES($1,$2)', [host, 'not-real']);
+  const original = await as((s) => s.load(slug));
+  const snapshot = await as((s) => s.prepareGoogleMeet(host, slug, meetDetails(original)));
+  const result = { status: 'ready', meetingUrl: 'https://meet.google.com/abc-defg-hij' };
+  const meetingUrl = 'https://example.test/private-session';
+  const body = { meetingUrl, expectedLink: '' };
+  await rejects(as((s) => s.setMeetingLink(cohost, slug, body)), 403);
+  await rejects(as((s) => s.setMeetingLink(guest, slug, body)), 404);
+  for (const value of ['http://example.test', 'https://user:password@example.test', 'javascript:whatever', 'https://host.test/path space']) {
+    await rejects(as((s) => s.setMeetingLink(host, slug, { ...body, meetingUrl: value })), 422);
+  }
+  assert.deepEqual(await as((s) => s.setMeetingLink(host, slug, body)), { meetingUrl });
+  await rejects(as((s) => s.finishGoogleMeet(host, snapshot, result)), 409);
+  const updated = await as((s) => s.load(slug));
+  assert.equal(updated.title, original.title);
+  assert.equal(+updated.starts_at, +original.starts_at);
+  assert.equal(updated.format, original.format);
+  assert.equal((await as((s) => s.view(guest, slug))).event.meetingUrl, meetingUrl);
+  assert.equal((await as((s) => s.view(pending, slug))).event.meetingUrl, undefined);
+  await rejects(as((s) => s.setMeetingLink(host, slug, { meetingUrl: '', expectedLink: '' })), 409);
+  assert.deepEqual(await as((s) => s.setMeetingLink(host, slug, { meetingUrl: '', expectedLink: meetingUrl })), { meetingUrl: '' });
+  await as((s) => s.update(host, slug, { about: 'Changed details' }));
+  await rejects(as((s) => s.finishGoogleMeet(host, snapshot, result)), 409);
+  assert.equal((await as((s) => s.view(guest, slug))).event.meetingUrl, '');
+  const physical = (await as((s) => s.create(host, base()))).slug;
+  await rejects(as((s) => s.setMeetingLink(host, physical, body)), 409);
+  await as((s) => s.cancelEvent(host, slug));
+  await rejects(as((s) => s.setMeetingLink(host, slug, body)), 409);
+});

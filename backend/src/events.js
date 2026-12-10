@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken, newTicket, normaliseCode, randomSuffix, shapeEvent, slugify, ticketToken, ticketUrl, validateAnswers, storedVenuePin, venueCoordinates } from './events-core.js';
 import { cityByKey } from './event-cities.js';
 import { allowedText } from './notifications.js';
+import { hostCalendarEventId, meetDetails as meetDetailsOf, sameMeetDetails } from './event-meet.js';
 
 const fail = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 const OFFER_HOURS = 12;
@@ -143,6 +144,70 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { eventStatus: row.event_status, registrationId: row.id, status: row.status, checkedInAt: iso(row.checked_in_at) };
   }
 
+  const activeMeetHost = (e, uid, role) => role === 'host' && e.host_user_id === uid && e.status === 'live' && e.format === 'online' && new Date(e.ends_at) >= now();
+  async function googleMeetInfo(e, uid, role) {
+    if (!activeMeetHost(e, uid, role)) return undefined;
+    const connected = Boolean(await one('SELECT 1 FROM event_google_tokens WHERE user_id=$1', [uid]));
+    return { available: !e.meeting_url_private, connected };
+  }
+
+  async function setMeetingLink(uid, slug, input) {
+    const e = await load(slug, { lock: true });
+    const role = await roleOf(e.id, uid);
+    if (role !== 'host' || e.host_user_id !== uid) throw fail(role ? 403 : 404, role ? 'Only the host can change the online meeting link.' : 'This event was not found.');
+    if (!activeMeetHost(e, uid, role)) throw fail(409, 'Only active online events can change their meeting link.');
+    if (typeof input.expectedLink !== 'string' || input.expectedLink !== (e.meeting_url_private ?? '')) {
+      throw fail(409, 'The meeting link changed. Reload the event before editing it.');
+    }
+    if (typeof input.meetingUrl !== 'string') throw fail(422, 'Enter a valid https:// meeting link.');
+    const value = input.meetingUrl.trim();
+    let meetingUrl = '';
+    if (value) {
+      let parsed;
+      try { parsed = new URL(value); } catch { /* Field error below. */ }
+      if (!/^https:\/\//i.test(value) || /\s/.test(value) || !parsed || parsed.protocol !== 'https:' || !parsed.hostname ||
+          parsed.username || parsed.password || parsed.href.length > 500) {
+        throw fail(422, 'Enter a valid https:// meeting link without a username or password.');
+      }
+      meetingUrl = parsed.href;
+    }
+    if (meetingUrl === (e.meeting_url_private ?? '')) return { meetingUrl };
+    const row = await one('UPDATE events SET meeting_url_private=$2, updated_at=now() WHERE id=$1 RETURNING *', [e.id, meetingUrl]);
+    for (const r of await q(`SELECT * FROM event_registrations WHERE event_id=$1 AND status IN ('going','checked_in')`, [e.id])) {
+      ping(r.user_id, 'event_updates', 'Meeting link updated', 'Open the event page for the latest meeting details.', row, 'meeting:' + r.id + ':' + +new Date(row.updated_at));
+      if (r.google_event_id) later(async (d) => d.calendar?.sync?.(r.user_id, row, r));
+    }
+    return { meetingUrl };
+  }
+
+  async function prepareGoogleMeet(uid, slug, expected) {
+    const e = await load(slug, { lock: true });
+    const role = await roleOf(e.id, uid);
+    if (role !== 'host' || e.host_user_id !== uid) throw fail(role ? 403 : 404, role ? 'Only the event host can create a Google Meet.' : 'This event was not found.');
+    if (!activeMeetHost(e, uid, role)) throw fail(409, 'Only active online events can have a Google Meet created.');
+    if (e.meeting_url_private) throw fail(409, 'A meeting link is already saved. Reload to see it.');
+    if (!sameMeetDetails(e, expected)) throw fail(409, 'Event details changed. Reload and review them before creating the Meet.');
+    if (!await one('SELECT 1 FROM event_google_tokens WHERE user_id=$1', [uid])) throw fail(409, 'Connect Google Calendar before creating a Meet.', { reconnectGoogle: true });
+    if (!e.host_google_event_id) {
+      e.host_google_event_id = hostCalendarEventId(e.id);
+      await q('UPDATE events SET host_google_event_id=$2 WHERE id=$1', [e.id, e.host_google_event_id]);
+    }
+    return e;
+  }
+
+  async function finishGoogleMeet(uid, target, result) {
+    const e = await one('SELECT * FROM events WHERE id=$1 FOR UPDATE', [target.id]);
+    if (!e || e.status === 'cancelled') return { orphaned: true };
+    if (!activeMeetHost(e, uid, await roleOf(e.id, uid)) || !sameMeetDetails(e, meetDetailsOf(target)) || e.host_google_event_id !== target.host_google_event_id) {
+      throw fail(409, 'Event details changed. Reload and review them before finishing the Meet.');
+    }
+    if (e.meeting_url_private && e.meeting_url_private !== result.meetingUrl) throw fail(409, 'Another meeting link is already saved. It was not replaced.');
+    if (result.status === 'ready' && !e.meeting_url_private) {
+      await q('UPDATE events SET meeting_url_private=$2, updated_at=now() WHERE id=$1', [e.id, result.meetingUrl]);
+    }
+    return { status: result.status, ...(result.status === 'ready' ? { meetingUrl: result.meetingUrl } : {}) };
+  }
+
   async function view(uid, slug) {
     let e = await load(slug);
     const role = await roleOf(e.id, uid);
@@ -157,6 +222,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const c = await counts(e.id);
     const out = { event: shapeEvent(e, { role, status: reg?.status }), counts: { going: c.going, waitlist: c.waitlist }, form: fields,
       viewer: { role, status: reg?.status ?? null, offerExpiresAt: iso(reg?.offer_expires_at), registrationId: reg?.id ?? null, checkedInAt: iso(reg?.checked_in_at) } };
+    out.googleMeet = await googleMeetInfo(e, uid, role);
     out.event.full = e.capacity != null && await taken(e.id) >= e.capacity;
     const teamRows = await q(`SELECT user_id, role FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host') ORDER BY role='host' DESC, created_at`, [e.id]);
     const club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
@@ -326,6 +392,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const tn = await names(team.map((t) => t.user_id));
     const out = { event: shapeEvent(e, { role }), role, counts: c, ...guestList,
       permissions: Object.fromEntries(Object.keys({ seeAnswers: 1, seeFullList: 1, decide: 1, scan: 1, edit: 1, message: 1, invite: 1, changeRoles: 1, setPermissions: 1, cancel: 1, delete: 1 }).map((a) => [a, can(role, a, e)])) };
+    out.googleMeet = await googleMeetInfo(e, uid, role);
     if (can(role, 'edit', e)) {
       out.form = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
       out.club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
@@ -500,6 +567,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   async function cancelEvent(actor, slug) {
     const { e } = await need(slug, actor, 'cancel', { lock: true });
     await q(`UPDATE events SET status='cancelled', updated_at=now() WHERE id=$1`, [e.id]);
+    if (e.host_google_event_id) later(async (d) => d.calendar?.remove?.(e.host_user_id, e.host_google_event_id));
     for (const r of await q(`SELECT * FROM event_registrations WHERE event_id=$1 AND status IN ('going','checked_in','offered','pending','waitlisted')`, [e.id])) {
       ping(r.user_id, 'event_updates', 'Event cancelled', e.title + ' was cancelled by the host.', e, 'cancel:' + r.id);
       if (r.google_event_id) later(async (d) => d.calendar?.remove?.(r.user_id, r.google_event_id));
@@ -528,7 +596,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

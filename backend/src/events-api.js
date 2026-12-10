@@ -18,6 +18,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
     lookup: createRateLimiter({ windowMs: 60_000, max: 60 }),
     create: createRateLimiter({ windowMs: 3_600_000, max: 12 }),
     register: createRateLimiter({ windowMs: 60_000, max: 20 }),
+    googleMeet: createRateLimiter({ windowMs: 60_000, max: 18 }),
     message: createRateLimiter({ windowMs: 60_000, max: 6 }),
   };
   const throttle = (name, uid) => { if (!limits[name](uid).allowed) throw Object.assign(new Error('Too many tries. Wait a minute and try again.'), { status: 429 }); };
@@ -66,7 +67,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       const q = async (sql, values) => (await db.query(sql, values)).rows;
       const store = eventsStore(q, { identify: deps.identify, lookupUid: deps.lookupUid, origin: deps.origin, env: deps.env });
       const slug = params.get('slug') ?? body.slug;
-      let out, calendarTarget;
+      let out, calendarTarget, meetTarget;
       if (request.method === 'GET') {
         if (params.get('scope') === 'discover') out = await store.discover(uid);
         else if (params.get('scope') === 'mine') out = await store.mine(uid);
@@ -99,6 +100,13 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'switches': out = await store.setSwitches(uid, slug, body); break;
           case 'message': throttle('message', uid); out = await store.message(uid, slug, body); break;
           case 'googleConnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.connect(q, uid, body.code); break;
+          case 'setMeetingLink': out = await store.setMeetingLink(uid, slug, body); break;
+          case 'createGoogleMeet':
+            if (!deps.calendar?.enabled || !deps.calendar.meet) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 });
+            if (body.confirm !== true) throw Object.assign(new Error('Review the event details before creating a Google Meet.'), { status: 400 });
+            throttle('googleMeet', uid);
+            meetTarget = await store.prepareGoogleMeet(uid, slug, body.expected);
+            break;
           case 'syncCalendar':
             if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 });
             calendarTarget = await store.syncMine(uid, slug); break;
@@ -107,6 +115,21 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         }
       }
       await db.query('COMMIT');
+      if (meetTarget) {
+        db.release(); db = null; // Google network requests must never hold an open database transaction.
+        const result = await deps.calendar.meet(uid, meetTarget);
+        db = await pool.connect();
+        await db.query('BEGIN');
+        const saved = await store.finishGoogleMeet(uid, meetTarget, result);
+        await db.query('COMMIT');
+        if (saved.orphaned) {
+          db.release(); db = null;
+          if (result.created) await deps.calendar.remove(uid, meetTarget.host_google_event_id).catch(() => {});
+          return send(response, 409, { error: 'This event is no longer active.' });
+        }
+        return send(response, 200, saved);
+      }
+      if (out?.googleMeet && (!deps.calendar?.enabled || !deps.calendar.meet)) out.googleMeet.available = false;
       if (calendarTarget) {
         db.release(); db = null; // Calendar calls back into the pool. Never hold a transaction or connection while waiting.
         try {
@@ -122,7 +145,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       for (const effect of store.effects) effect({ notify: deps.notify, mailEvent: deps.mailEvent, calendar: deps.calendar }).catch(() => {});
     } catch (error) {
       if (db) await db.query('ROLLBACK').catch(() => {});
-      send(response, error.status ?? 503, { error: error.status ? error.message : 'Events are unavailable right now.', problems: error.problems });
+      send(response, error.status ?? 503, { error: error.status ? error.message : 'Events are unavailable right now.', problems: error.problems, ...(error.reconnectGoogle ? { reconnectGoogle: true } : {}) });
     } finally { db?.release(); }
   };
 }

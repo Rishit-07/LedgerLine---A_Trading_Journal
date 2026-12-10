@@ -2,6 +2,7 @@
    Uses the calendar.events OAuth scope; LedgerLine does not read your calendar event list. The refresh token is encrypted
    and stays on the server. Every call is best effort: a calendar problem never blocks a registration. */
 import { encryptField, decryptField } from './field-crypto.js';
+import { hostCalendarEventId, meetError, requestGoogleMeet } from './event-meet.js';
 
 export const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 
@@ -58,6 +59,16 @@ export function createEventCalendar(pool, { env = process.env, fetchImpl = fetch
       return { connected: false };
     },
     async status(uid) { const { rows } = await pool.query('SELECT 1 FROM event_google_tokens WHERE user_id=$1', [uid]); return rows.length > 0; },
+    async meet(uid, event) {
+      if (!enabled) throw meetError(404, 'Google Calendar is not set up.');
+      const token = await accessToken(uid);
+      if (!token) throw Object.assign(meetError(409, 'Reconnect Google Calendar, then try again.'), { reconnectGoogle: true });
+      try { return await requestGoogleMeet({ base, fetchImpl, token, event, origin }); }
+      catch (error) {
+        if (error.status) throw error;
+        throw meetError(502, 'Could not reach Google Calendar. Try again, or enter a meeting link manually.');
+      }
+    },
     /** Add or update a guest's calendar event, and remember its id on the registration. */
     async sync(uid, e, reg) {
       if (!enabled) return false;
@@ -74,11 +85,16 @@ export function createEventCalendar(pool, { env = process.env, fetchImpl = fetch
       return result.rowCount > 0;
     },
     async syncHost(uid, e) {
-      const id = await upsert(uid, e, e.host_google_event_id);
-      if (id) {
-        const result = await pool.query('UPDATE events SET host_google_event_id=$2 WHERE id=$1', [e.id, id]);
-        if (!result.rowCount && id !== e.host_google_event_id) await remove(uid, id);
-      }
+      if (!enabled) return;
+      const token = await accessToken(uid);
+      if (!token) return;
+      const id = hostCalendarEventId(e.id);
+      const reservation = await pool.query(`UPDATE events SET host_google_event_id=$2
+        WHERE id=$1 AND status='live' AND host_google_event_id IS NULL RETURNING id`, [e.id, id]);
+      if (!reservation.rowCount) return; // Meet or another send already owns this host entry.
+      const r = await fetchImpl(base + '?sendUpdates=none', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...body(e, whereFor(e)) }), signal: AbortSignal.timeout(8000) });
+      if (r.ok && !(await pool.query(`SELECT 1 FROM events WHERE id=$1 AND status='live'`, [e.id])).rowCount) await remove(uid, id);
     },
     remove,
   };
