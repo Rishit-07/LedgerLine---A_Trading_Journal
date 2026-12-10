@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { startupSkeletonModel } from './src/skeleton-layouts.js';
 
@@ -17,9 +19,12 @@ function initialRouteSkeleton() {
 const proxy = { '/api': 'http://127.0.0.1:8787' };
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
-  plugins: [initialRouteSkeleton(), cloudflare()],
+  plugins: [initialRouteSkeleton(), tailwindcss(), cloudflare()],
   // The workspace has legacy optional React peers. Orb and its renderer must share React.
-  resolve: { dedupe: ['react', 'react-dom'] },
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    dedupe: ['react', 'react-dom'],
+  },
   server: { proxy },
   preview: { proxy },
 });

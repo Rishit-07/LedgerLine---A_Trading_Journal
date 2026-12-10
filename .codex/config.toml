@@ -1,3 +1,11 @@
 [mcp_servers.Neon]
 type = "http"
 url = "https://mcp.neon.tech/mcp?projectId=jolly-cherry-95432357"
+
+[mcp_servers.shadcn]
+command = "npx"
+args = ["-y", "shadcn@4.24.1", "mcp"]
+cwd = "frontend"
+
+[mcp_servers.kokonutui]
+url = "https://kokonutui.com/mcp"
