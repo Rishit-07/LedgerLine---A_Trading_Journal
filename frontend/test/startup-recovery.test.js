@@ -92,3 +92,14 @@ test('an offline connection offers recovery immediately rather than waiting for 
   assert.equal(p.status.hidden, false);
   assert.equal(p.wait.hidden, true);
 });
+
+test('a missing main stylesheet has a self-styled fallback with native links', () => {
+  const fallback = html.match(/<main id="startup-style-fallback">([\s\S]*?)<\/main>/)?.[1];
+  assert.match(fallback, /<a href="">Try again<\/a>/);
+  assert.match(fallback, /<a href="\/auth">Sign in<\/a>/);
+  assert.match(html, /visibility:\s*var\(--ll-shell-visibility, hidden\)/);
+  assert.match(html, /display:\s*var\(--ll-style-fallback, block\)/);
+  const css = readFileSync(new URL('../src/styles/skeleton.css', import.meta.url), 'utf8');
+  assert.match(css, /--ll-shell-visibility:\s*visible/);
+  assert.match(css, /--ll-style-fallback:\s*none/);
+});

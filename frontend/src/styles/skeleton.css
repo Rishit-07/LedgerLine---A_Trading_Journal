@@ -1,3 +1,9 @@
+/* These are only set when the main page stylesheet has applied. */
+:root {
+  --ll-shell-visibility: visible;
+  --ll-style-fallback: none;
+}
+
 /* Neutral loading shapes shared by the first document paint and mounted routes. */
 .skel-section, #route-skeleton {
   --skel-surface: var(--raised-bg, #fff);

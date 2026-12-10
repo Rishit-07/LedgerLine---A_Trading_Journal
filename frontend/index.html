@@ -18,6 +18,22 @@
     <link rel="icon" type="image/svg+xml" href="/ledgerline-icon.svg" />
     <link rel="stylesheet" href="/src/styles/skeleton.css" />
     <style>
+      /* Keep the static fallback readable even if the main CSS never arrives. */
+      body > :where(.n-root, #route-skeleton, #startup-status, #startup-wait) {
+        visibility: var(--ll-shell-visibility, hidden);
+      }
+      #startup-style-fallback {
+        display: var(--ll-style-fallback, block);
+        box-sizing: border-box; min-height: 100vh; min-height: 100svh;
+        max-width: 34rem; margin: 0 auto; padding: clamp(2rem, 9vw, 4rem) 1.25rem;
+        background: #f6f7fa; color: #182236; font: 1rem/1.5 system-ui, sans-serif;
+      }
+      #startup-style-fallback h1 { margin: 0 0 .75rem; font-size: 1.75rem; }
+      #startup-style-fallback a { display: inline-flex; align-items: center; min-height: 44px; color: #354cc0; }
+      #startup-style-fallback a + a { margin-inline-start: 1rem; }
+      #startup-style-fallback a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+      .dark #startup-style-fallback { background: #121722; color: #e9ebf4; }
+      .dark #startup-style-fallback a { color: #a0b1ff; }
       html[data-page-loading] body > .n-root,
       html:not([data-page-loading]) #startup-status,
       html[data-page-loading][data-startup-failed] #route-skeleton,
@@ -89,6 +105,12 @@
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>
+    <main id="startup-style-fallback">
+      <h1>Ledgerline</h1>
+      <p>The full page couldn’t load. You can retry or go straight to sign-in.</p>
+      <a href="">Try again</a>
+      <a href="/auth">Sign in</a>
+    </main>
     <div id="route-skeleton" role="status">
       <span class="skel-sr-only" id="route-skeleton-status">Loading Ledgerline…</span>
       <div data-skel-kind="app" aria-hidden="true">
