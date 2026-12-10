@@ -1,3 +1,4 @@
+import { bindHapticSettings, hapticSettingsMarkup } from './haptic-settings.js';
 import { downloadBackup } from '../components/account-backup.js';
 import { downloadFile } from '../components/file-actions.js';
 import { setTourReplay, tourReplayEnabled } from '../tour-replay.js';
@@ -106,7 +107,7 @@ export function settingsMarkup(notifications) {
     ${panel('metatrader','MetaTrader',metatraderMarkup)}
     ${panel('rules','Trading rules',`<form class="ws-form" data-edit="rules">${ruleDefinitions.map(([key,label,values,unit])=>`<div class="account-rule"><label>${label}<select name="${key}" class="n-in">${values.map(v=>`<option value="${v}">${v}${unit}</option>`).join('')}</select></label><label><input type="checkbox" name="hardRules" value="${key}"> Hard rule</label></div>`).join('')}${saveButton}</form><div class="lb-setting"><div><strong>Ledger bot pops in and out</strong><small>Appears for a few seconds every 5 minutes. Turn off to keep Ledger on screen, still, with no animation.</small></div><button type="button" class="n-switch n-in on" data-bot-pop aria-pressed="true" aria-label="Ledger bot pops in and out"><span class="n-knob"></span></button></div><p role="status" data-bot-pop-status></p>`)}
     <div id="account-setting-notifications" data-preference="notifications" hidden>${notifications}</div>
-    ${panel('appearance','Appearance',`<p>Choose how LedgerLine looks on this device.</p><div class="account-setting-line"><span class="account-action-icon">${accountIcon('theme')}</span><div><strong>Workspace theme</strong><small data-settings-theme>Light mode</small></div><button class="btn btn-secondary" type="button" data-change-theme>Switch theme</button></div>`)}
+    ${panel('appearance','Appearance',`<p>Choose how LedgerLine looks on this device.</p><div class="account-setting-line"><span class="account-action-icon">${accountIcon('theme')}</span><div><strong>Workspace theme</strong><small data-settings-theme>Light mode</small></div><button class="btn btn-secondary" type="button" data-change-theme>Switch theme</button></div>${hapticSettingsMarkup}`)}
     ${panel('security','Two-step sign-in','<p>Ask for a 6-digit code from an authenticator app each time you sign in. This protects your journal even if your password leaks.</p><p data-mfa-state role="status"></p><div class="btn-row"><button type="button" class="btn btn-primary" data-mfa-on hidden>Turn on two-step sign-in</button><button type="button" class="btn btn-danger" data-mfa-off hidden>Turn off</button></div>')}
     ${panel('devices','Devices and sign-in',devicesMarkup)}
     ${panel('privacy','Data and privacy',`<p>Control optional data use, what you share, and access to your account records.</p><div class="account-action-list">
@@ -238,6 +239,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
     return 'Portfolio settings saved.';
   });
   bindClockSettings(page,request);
+  bindHapticSettings(page,signal);
   const themeToggle=page.querySelector('[data-change-theme]');
   const showTheme=()=>{
     const dark=document.documentElement.classList.contains('dark');

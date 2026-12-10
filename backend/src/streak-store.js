@@ -37,6 +37,16 @@ export function isMarketClosed({ timezone, exchanges, holidays }) {
   });
 }
 
+export function milestoneHaptic(state, beforeDay, beforeLevel, badges, month) {
+  if (month?.badgeJustEarned) return { kind: 'badge', key: 'quest:' + month.label };
+  if (badges.length) return { kind: 'badge', key: badges.map((b) => b.key).sort().join('+') };
+  if (beforeLevel != null && state.level > beforeLevel) return { kind: 'streak', key: 'level:' + state.level };
+  if (!beforeDay && state.todayCounted && ['trade','review','rest'].includes(state.weekReasons[state.todayIndex])) {
+    return { kind: 'streak', key: 'day:' + state.today };
+  }
+  return null;
+}
+
 export function createStreakStore(pool, clock = () => new Date()) {
   async function recomputeStreak(userId, mutate, { trackDailyQuest = false } = {}) {
     const db = await pool.connect();
@@ -48,8 +58,12 @@ export function createStreakStore(pool, clock = () => new Date()) {
       `, [userId]);
       if (!profile) throw new StreakError(409, 'Finish onboarding before using the streak.');
       const now = clock();
-      const result = await mutate?.(db, profile, now);
       const today = localDay(now, profile.timezone);
+      const before = mutate ? (await db.query(`
+        SELECT (SELECT kind FROM streak_days WHERE user_id=$1 AND day=$2) AS day,
+               (SELECT level FROM streak_state WHERE user_id=$1) AS level
+      `, [userId,today])).rows[0] : null;
+      const result = await mutate?.(db, profile, now);
       const exchanges = preferredExchanges(profile);
       const { rows: activity } = await db.query(`
         WITH trade_activity AS (
@@ -92,20 +106,23 @@ export function createStreakStore(pool, clock = () => new Date()) {
       const unlocks = earnedMilestones(state.best, activeDays).map((threshold) => 'streak-' + threshold);
       if (perfectBest >= 9) unlocks.push('nine-clean-days');
       if (perfectBest >= 30) unlocks.push('process-cup');
-      await db.query(`
+      const { rows: earned } = await db.query(`
         INSERT INTO badges_earned (user_id, badge_key)
         SELECT $1, badge FROM unnest($2::text[]) AS available(badge) ON CONFLICT DO NOTHING
+        RETURNING badge_key AS key
       `, [userId, unlocks]);
       // Award on save, so the user does not need to visit Friends before the month ends.
-      if (trackDailyQuest) await monthlyQuest(db, userId, today, profile.timezone);
+      const quest = trackDailyQuest ? await monthlyQuest(db, userId, today, profile.timezone) : null;
       const { rows: badges } = await db.query(`
         SELECT badge_key AS key, earned_at AS "earnedAt", seen_at IS NOT NULL AS seen
         FROM badges_earned WHERE user_id = $1 ORDER BY earned_at, badge_key
       `, [userId]);
       await db.query('COMMIT');
+      const pulse = before && milestoneHaptic({ ...state, today }, before.day, before.level, earned, quest);
       return {
         result, dates,
         streak: { ...state, perfectBest, activeDays, today, timezone: profile.timezone, inviteCode: profile.inviteCode,
+          ...(pulse ? { milestoneHaptic: pulse } : {}),
           badges: badges.map((badge) => ({ ...badge, title: badgeTitles[badge.key] ?? badge.key })) },
       };
     } catch (error) {

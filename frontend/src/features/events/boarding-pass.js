@@ -1,15 +1,13 @@
+import { HAPTIC_PATTERNS, playHaptic } from '../../haptics.js';
 import QRCode from 'qrcode';
 import { h, icon, iconButton, say, fullWhen, timeOf, eventLink } from './ui.js';
 import { whereLine } from './parts.js';
 
 // These pulses track the perforation reveal (360ms), ending in a soft snap.
-export const TICKET_RIP_PULSE = Object.freeze([8, 64, 8, 64, 8, 64, 8, 64, 8, 64, 16]);
+export const TICKET_RIP_PULSE = HAPTIC_PATTERNS.tear;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function pulseTicketRip(device = navigator) {
-  if (device.userActivation?.hasBeenActive === false || typeof device.vibrate !== 'function') return false;
-  try { return device.vibrate(TICKET_RIP_PULSE); } catch { return false; }
-}
+export const pulseTicketRip = (device, storage) => playHaptic('tear', { device, storage });
 
 async function drawQr(qr, text) {
   try {

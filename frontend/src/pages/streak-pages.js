@@ -1,3 +1,4 @@
+import { playHaptic } from '../haptics.js';
 import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { bindWorkspaceGuide } from './workspace-guide.js';
 import { badgesMarkup, paintBadges } from './badge-shelf.js';
@@ -582,12 +583,13 @@ function bindJournalLog(page, dashboard, request, onSaved, { uid, signal }) {
     size();
     rememberDraft();
   });
+  let holdCompleted = false;
   function endHold(){clearTimeout(hold);save.classList.remove('is-holding');}
   save.addEventListener('pointerdown',(event)=>{
     if(event.button!==0||!event.isPrimary||save.disabled)return;
     endHold();
     save.classList.add('is-holding');
-    hold=setTimeout(()=>{endHold();form.requestSubmit(save);},850);
+    hold=setTimeout(()=>{endHold();holdCompleted=true;try{form.requestSubmit(save);}finally{holdCompleted=false;}},850);
   });
   for(const type of ['pointerup','pointercancel','pointerleave','blur'])save.addEventListener(type,endHold);
   document.addEventListener('visibilitychange', () => { if (document.hidden) endHold(); }, { signal });
@@ -595,6 +597,7 @@ function bindJournalLog(page, dashboard, request, onSaved, { uid, signal }) {
   signal?.addEventListener('abort', endHold, { once:true });
   save.addEventListener('click',(event)=>{if(event.detail>0)event.preventDefault();});
   bindSubmit(form,status,async()=>{
+    const held = holdCompleted;
     endHold();
     const values = readJournalFields(form);
     const entry=optional('entry'),stop=optional('stop'),target=optional('target');
@@ -632,7 +635,10 @@ function bindJournalLog(page, dashboard, request, onSaved, { uid, signal }) {
     resetEntry();
     if (signal?.aborted || !page.isConnected) return;
     status.textContent = retry ? 'Save confirmed. Open Review trades to check the saved details.' : 'Trade saved.';
-    if (!retry) showReceipt(page.querySelector('[data-trade-receipt]'),trade,dashboard.rules,saved);
+    if (!retry) {
+      if (held && !saved.streak?.milestoneHaptic) playHaptic('hold');
+      showReceipt(page.querySelector('[data-trade-receipt]'),trade,dashboard.rules,saved);
+    }
     await onSaved(saved);
   });
 }

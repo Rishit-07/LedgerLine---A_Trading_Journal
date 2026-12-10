@@ -218,3 +218,29 @@ test('streak API applies the rules to real Postgres queries under a rolled-back 
     await db.end();
   }
 });
+
+test('haptics: a confirmed streak extension pulses once, never on reads or an edited rest note', {
+  skip: !process.env.STREAK_TEST_DATABASE_URL,
+}, async () => {
+  const pool = new pg.Pool({connectionString:process.env.STREAK_TEST_DATABASE_URL});
+  const uid = 'streak-haptic-' + randomUUID();
+  try {
+    await pool.query('INSERT INTO ledgerline_accounts (firebase_uid) VALUES($1)',[uid]);
+    await pool.query("INSERT INTO user_profile (user_id,display_name,markets,timezone,onboarded_at,streak_exchanges) VALUES($1,'Haptics QA',ARRAY['stocks'],'Asia/Kolkata',now(),'{}')",[uid]);
+    const now = new Date('2026-11-21T12:00:00Z');
+    const store = createStreakStore(pool, () => now);
+    const api = createStreakApi(pool, async req => ({ uid: req.uid }), store);
+    const status = await call(api.status, uid);
+    assert.equal(status.body.milestoneHaptic, undefined);
+    const a = await call(api.rest, uid, { body: { note: 'Sat out.' } });
+    assert.equal(a.status,200);
+    assert.deepEqual(a.body.milestoneHaptic, { kind: 'streak', key: 'day:2026-11-21' });
+    const again = await call(api.rest, uid, { body: { note: 'Edited.' } });
+    assert.equal(again.status,200);
+    assert.equal(again.body.milestoneHaptic, undefined);
+    assert.equal((await call(api.status, uid)).body.milestoneHaptic,undefined);
+  } finally {
+    await pool.query('DELETE FROM ledgerline_accounts WHERE firebase_uid=$1',[uid]);
+    await pool.end();
+  }
+});

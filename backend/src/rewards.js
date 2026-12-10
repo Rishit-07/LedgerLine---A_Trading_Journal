@@ -18,7 +18,7 @@ export async function issueVouchers(pool, uid, now = new Date(), notifyUser = tr
   if (notifyUser) {
     for (const v of rows) {
       const off = v.reward === 'pro_discount';
-      await notify(pool, uid, 'rewards', { title: off ? `You earned ${REWARD_DISCOUNT_PERCENT}% off Pro` : 'You earned a free month of Pro', body: off ? `Claim it before ${day(v.expires_at)}. It takes ${REWARD_DISCOUNT_PERCENT}% off one Pro payment.` : `Claim it before ${day(v.expires_at)}. It gives one month of Pro.`, target: '/rewards', dedupe: 'voucher:' + v.id }).catch(() => {});
+      await notify(pool, uid, 'rewards', { title: off ? `You earned ${REWARD_DISCOUNT_PERCENT}% off Pro` : 'You earned a free month of Pro', body: off ? `Claim it before ${day(v.expires_at)}. It takes ${REWARD_DISCOUNT_PERCENT}% off one Pro payment.` : `Claim it before ${day(v.expires_at)}. It gives one month of Pro.`, target: '/rewards', dedupe: 'voucher:' + v.id, rewardUnlocked: String(v.id) }).catch(() => {});
     }
   }
   return rows;
@@ -35,7 +35,7 @@ export async function usableDiscount(db, uid, at, lock = false) {
 
 export function createRewardsApi(pool, { authenticate, now = () => new Date() }) {
   async function overview(uid) {
-    await issueVouchers(pool, uid, now());
+    const unlocked = await issueVouchers(pool, uid, now());
     const t = now();
     const [vouchers, badges, streak, profile] = await Promise.all([
       pool.query("SELECT v.id::text, v.badge_key, v.reward, c.name AS badge_name, v.issued_at, v.expires_at, v.claimed_at, v.pro_until, v.use_until, EXISTS (SELECT 1 FROM report_checkouts o WHERE o.id = v.order_id AND o.payment_state = 'paid') AS used FROM reward_vouchers v JOIN badge_catalog c ON c.key = v.badge_key WHERE v.user_id = $1 ORDER BY v.issued_at DESC", [uid]),
@@ -54,6 +54,7 @@ export function createRewardsApi(pool, { authenticate, now = () => new Date() })
       name: profile.rows[0]?.display_name ?? null,
       vouchers: vouchers.rows.map((v) => ({ ...v, status: v.reward === 'pro_discount' ? (v.used ? 'used' : v.claimed_at ? (new Date(v.use_until) > t ? 'ready' : 'expired') : new Date(v.expires_at) <= t ? 'expired' : 'available') : v.claimed_at ? 'claimed' : new Date(v.expires_at) <= t ? 'expired' : 'available' })),
       certificates: badges.rows,
+      ...(unlocked.length ? { newlyUnlocked: unlocked.map((v) => String(v.id)) } : {}),
     };
   }
 

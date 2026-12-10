@@ -83,9 +83,11 @@ test('Postgres awards on the qualifying journal save at 30 points and keeps past
     const store=createStreakStore(pool,()=>new Date(day+'T12:01Z'));
     const {streak}=await store.recomputeStreak(uid,db=>creditDailyQuest(db,uid,day,actions.at(-1),tradeId),{trackDailyQuest:true});
     assert.ok(streak.badges.some(({key})=>key==='monthly-quest'));
+    assert.deepEqual(streak.milestoneHaptic, { kind: 'badge', key: 'quest:2026-12' });
     const earned=await monthlyQuest(pool,uid,day,'UTC');
     assert.equal(earned.points,30);
     assert.equal(earned.badgeEarned,true);
+    assert.equal(earned.badgeJustEarned,false);
     assert.deepEqual(earned.earnedMonths,['2026-12','2026-10']);
     assert.equal((await pool.query("SELECT 1 FROM streak_monthly_badges WHERE user_id=$1 AND month_start='2026-12-01'",[uid])).rowCount,1);
     assert.equal((await pool.query("SELECT 1 FROM badges_earned WHERE user_id=$1 AND badge_key='monthly-quest'",[uid])).rowCount,1);

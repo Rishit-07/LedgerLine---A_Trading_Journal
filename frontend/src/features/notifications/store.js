@@ -1,3 +1,5 @@
+import { queueMilestone } from '../../haptics.js';
+
 /* One shared notification connection per tab: the unread count for the bell and a live stream of new rows.
    Uses a streamed fetch (not EventSource) because the request must carry the sign-in token. */
 const listeners = new Set();
@@ -38,7 +40,9 @@ export function startNotifications(user) {
           if (!block.includes('event: notification')) continue;
           const data = block.split('\n').find((line) => line.startsWith('data: '));
           if (!data) continue;
-          try { const row = JSON.parse(data.slice(6)); unread += 1; for (const fn of listeners) fn({ type: 'new', row, unread }); } catch { /* ignore a broken frame */ }
+          try { const row = JSON.parse(data.slice(6));
+            if (row.kind === 'rewards' && row.rewardUnlocked) queueMilestone(user.uid, 'reward', 'unlock:' + row.rewardUnlocked);
+            unread += 1; for (const fn of listeners) fn({ type: 'new', row, unread }); } catch { /* ignore a broken frame */ }
         }
       }
     } catch { /* fall through to reconnect */ }

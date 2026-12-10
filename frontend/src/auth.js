@@ -1,3 +1,4 @@
+import { responseHaptics } from './haptics.js';
 import { authEmail, hasExistingAccount, passwordProblem } from './auth-input.js';
 import { offlineError } from './connectivity.js';
 import { showUpgradeNudge } from './components/upgrade-nudge.js';
@@ -366,6 +367,7 @@ export async function authenticatedRequest(user, path, method, body) {
     if (['limit', 'tokens', 'plan'].includes(data.reason)) showUpgradeNudge({ reason: data.reason, plan: data.plan ?? 'free', message: error.message });
     throw error;
   }
+  responseHaptics(user.uid, path, method, body, data);
   return data;
 }
 

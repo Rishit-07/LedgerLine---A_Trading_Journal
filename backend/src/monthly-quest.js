@@ -58,17 +58,20 @@ export async function monthlyQuest(db, uid, today, timezone) {
   for (const {day,key} of actions) credit(day,key);
   let points = 0;
   for (const [day,credited] of byDay) points += dailyQuestChecks(day,credited).filter(goal=>goal.complete).length;
-  let earnedMonths = [];
+  let earnedMonths = [], badgeJustEarned = false;
   if (ready.badgeAvailable) {
     if (available && points >= MONTHLY_QUEST_POINTS_TARGET) {
-      await db.query(`
+      const { rows: [award] } = await db.query(`
         WITH achievement AS (
           INSERT INTO streak_monthly_badges (user_id, month_start)
-          VALUES ($1,$2::date) ON CONFLICT (user_id,month_start) DO NOTHING
+          VALUES ($1,$2::date) ON CONFLICT (user_id,month_start) DO NOTHING RETURNING 1
+        ), catalog AS (
+          INSERT INTO badges_earned (user_id,badge_key) VALUES ($1,$3)
+          ON CONFLICT (user_id,badge_key) DO NOTHING
         )
-        INSERT INTO badges_earned (user_id,badge_key) VALUES ($1,$3)
-        ON CONFLICT (user_id,badge_key) DO NOTHING
+        SELECT EXISTS(SELECT 1 FROM achievement) AS awarded
       `, [uid, label + '-01', MONTHLY_QUEST_BADGE]);
+      badgeJustEarned = award?.awarded === true;
     }
     const { rows } = await db.query(`
       SELECT to_char(month_start,'YYYY-MM') AS month FROM streak_monthly_badges
@@ -78,7 +81,7 @@ export async function monthlyQuest(db, uid, today, timezone) {
   }
   return {
     label, today, resetAt: ready.resetAt, badgeAvailable: available && ready.badgeAvailable,
-    badgeEarned: earnedMonths.includes(label), earnedMonths, daily: dailyQuestChecks(today,byDay.get(today) ?? new Set()),
+    badgeJustEarned, badgeEarned: earnedMonths.includes(label), earnedMonths, daily: dailyQuestChecks(today,byDay.get(today) ?? new Set()),
     points, pointsTarget: MONTHLY_QUEST_POINTS_TARGET,
     // Already-open clients can render while the new assets deploy and refresh.
     completedDays: 0, required: 8,

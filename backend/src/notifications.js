@@ -33,7 +33,7 @@ export async function actorsOf(pool, ids) {
   return Object.fromEntries(rows.map((r) => [r.id, { name: r.name, avatar: r.avatar }]));
 }
 
-export async function notify(pool, userId, kind, { title, body = '', target = '/dashboard', dedupe = null, actor = null, inAppOnly = false, createdAt = new Date() }) {
+export async function notify(pool, userId, kind, { title, body = '', target = '/dashboard', dedupe = null, actor = null, inAppOnly = false, createdAt = new Date(), rewardUnlocked = null }) {
   const meta = KINDS[kind];
   if (!meta) throw new Error('Unknown notification kind.');
   const cleanTitle = clip(title, 140);
@@ -47,7 +47,12 @@ export async function notify(pool, userId, kind, { title, body = '', target = '/
      RETURNING id::text,kind,category,title,body,target_url,created_at,read_at,actor_id`,
     [userId, kind, meta.category, cleanTitle, cleanBody, safeTarget(target), dedupe ? clip(dedupe, 120) : null, actor ? clip(actor, 128) : null, plan.visible, Boolean(plan.email), plan.push, createdAt]);
   if (!row) return null;
-  if (plan.visible) bus.emit(userId, row.actor_id ? { ...row, actor: (await actorsOf(pool, [row.actor_id]).catch(() => ({})))[row.actor_id] ?? null } : row);
+  if (plan.visible) {
+    const actorData = row.actor_id ? { actor: (await actorsOf(pool, [row.actor_id]).catch(() => ({})))[row.actor_id] ?? null } : {};
+    // This hint is for a live, newly issued voucher, never the inbox history or a reminder.
+    const hint = kind === 'rewards' && rewardUnlocked ? { rewardUnlocked } : {};
+    bus.emit(userId, { ...row, ...actorData, ...hint });
+  }
   await deliver(pool, userId, row, plan, createdAt).catch(() => {});
   return row;
 }
