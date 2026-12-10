@@ -449,3 +449,28 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-date-filters legend { padding-inline: 4px; color: var(--sub); font-size: 13px; }
 .ev-date-filters .ev-f input { min-width: 0; width: 100%; }
 .ev-discover-utility { flex-wrap: nowrap; align-items: start; }
+
+/* Night globe: restrained atmospheric rim and a soft, sun-aligned terminator. */
+.ev-globe {
+  background: radial-gradient(ellipse at 48% 12%, #16273c 0%, #0d1828 57%, #09111f 100%);
+  border: 1px solid #a9d3ff22; padding: clamp(12px, 2vw, 21px);
+}
+.ev-world-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-block-end: 13px; }
+.ev-world-head strong { font-size: 15px; letter-spacing: -.013em; color: #edf5ff; }
+.ev-world-light { display: inline-flex; align-items: center; gap: 6px; color: #b6cbe2; font-size: 11px; letter-spacing: .02em; }
+.ev-world-light::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(90deg,#c7e3ff 48%,#425878 49%); border: 1px solid #96b9dc77; }
+.ev-stars { opacity: .42; }
+.ev-sphere {
+  width: min(100%, 464px); background: radial-gradient(circle at 29% 24%, #244660 0%, #172f49 39%, #112338 67%, #081525 100%);
+  box-shadow: 0 0 2px 1px #83bfff58, 0 0 22px 2px #60abff25, 0 18px 32px #0208119e;
+}
+.ev-sphere:focus-visible { outline: 2px solid #a9d4ff; outline-offset: 4px; }
+.ev-land { fill: #668da6; fill-opacity: .91; stroke: #a7c4d8; stroke-opacity: .78; stroke-width: .6; vector-effect: non-scaling-stroke; }
+.ev-grat { stroke: #d2eaff; stroke-opacity: .09; stroke-width: .55; vector-effect: non-scaling-stroke; }
+.ev-world-shade, .ev-world-lens { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+.ev-world-lens { box-shadow: inset 0 0 2px #c6e3ff8a, inset -8px -16px 26px #0208176b; background: radial-gradient(ellipse at 34% 28%,#e0f2ff14,transparent 68%); }
+.ev-pin i { width: 10px; height: 10px; background: #ecc68c; border: 2px solid #ffedc5; box-shadow: 0 0 0 3px #e8b87831, 0 0 7px #ffdaa24d; }
+.ev-pin:hover i, .ev-pin.sel i { transform: scale(1.2); background: #fff4d8; }
+.ev-ring { border-color: #f5d2a0; }
+.ev-gtag { background: #0e1c2bef; border-color: #a8c8e94d; }
+.ev-globe-foot { color: #bacde1; }

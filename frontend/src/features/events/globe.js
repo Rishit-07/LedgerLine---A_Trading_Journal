@@ -1,41 +1,69 @@
 /* The night globe for Discover. Drag to turn it, pins are real buttons (44px, keyboard reachable), and the page also keeps a plain list
    for screen readers. City level pins only. Motion is GSAP and stops for people who prefer reduced motion. */
 import landUrl from './land-110m.json?url';
-import { landPath, prepareLand, nightPath, graticulePath, makeProjection, subsolar } from './globe-core.js';
+import { landPath, prepareLand, graticulePath, makeProjection, subsolar, sunVector, nightOpacity } from './globe-core.js';
 import { gsap, calm, dropPins, pulseRing } from './motion.js';
 import { h } from './ui.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-let landPromise;
-const loadLand = () => (landPromise ??= fetch(landUrl).then((r) => { if (!r.ok) throw Error('land'); return r.json(); }).catch((e) => { landPromise = undefined; throw e; }));
+let landPromise, graphId = 0;
+const loadLand = () => (landPromise ??= fetch(landUrl).then((r) => { if (!r.ok) throw Error('land'); return r.json(); }).then(prepareLand).catch((e) => { landPromise = undefined; throw e; }));
 const svg = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
 
 /** events: [{ slug, title, city, pin:{lat,lon} }]. onSelect(slug) fires on a pin press. */
 export function mountGlobe(root, { onSelect }) {
-  const view = { lon: 20, lat: 18 };
-  let land = null, pins = [], selected = null, stopPulse = () => {}, drag = null, auto = !calm(), destroyed = false, spin;
-  const sun = subsolar();
+  const initial = { lon: 48, lat: 17 };
+  const view = { ...initial };
+  let land = null, pins = [], selected = null, stopPulse = () => {}, drag = null, auto = !calm(), destroyed = false, spin, inView = true;
+  let clock = Date.now(), sun = subsolar(new Date(clock));
+  const stamp = 'ev-world-' + ++graphId;
+  const clipId = stamp + '-clip';
 
-  const sphere = h('div', { class: 'ev-sphere', role: 'group', 'aria-label': 'Globe of in person events. Drag to turn it. Every event is also in the list.' });
+  const sphere = h('div', { class: 'ev-sphere', role: 'group', tabindex: 0,
+    'aria-label': 'Globe of in-person events. Drag or use the arrow keys to turn it. Home resets the view.' });
   const stars = h('div', { class: 'ev-stars', 'aria-hidden': 'true' });
+  const head = h('div', { class: 'ev-world-head' },
+    h('strong', { text: 'World map' }), h('span', { class: 'ev-world-light', text: 'Live daylight', title: 'Daylight and twilight follow the current sun position' }));
   const canvas = svg('svg', { viewBox: '-1000 -1000 2000 2000', class: 'ev-globe-svg', 'aria-hidden': 'true', focusable: 'false' });
   const defs = svg('defs', {});
-  const clip = svg('clipPath', { id: 'ev-clip' }); clip.append(svg('circle', { r: 1000 })); defs.append(clip);
+  const clip = svg('clipPath', { id: clipId }); clip.append(svg('circle', { r: 1000 })); defs.append(clip);
   const grat = svg('path', { class: 'ev-grat', fill: 'none' });
   const landEl = svg('path', { class: 'ev-land' });
-  const nightEl = svg('path', { class: 'ev-night' });
-  const g = svg('g', { 'clip-path': 'url(#ev-clip)' }); g.append(grat, landEl, nightEl);
+  const g = svg('g', { 'clip-path': 'url(#' + clipId + ')' }); g.append(landEl, grat);
   canvas.append(defs, g);
+  const resolution = 96;
+  const shade = h('canvas', { class: 'ev-world-shade', width: resolution, height: resolution, 'aria-hidden': 'true' });
+  const ctx = shade.getContext('2d');
+  const pixels = ctx?.createImageData(resolution, resolution);
+  const screen = new Float32Array(resolution * resolution * 3);
+  for (let i = 0; i < resolution * resolution; i++) {
+    const x = 2 * ((i % resolution + 0.5) / resolution) - 1;
+    const y = 1 - 2 * ((Math.floor(i / resolution) + 0.5) / resolution);
+    const depth = 1 - x*x - y*y;
+    screen.set([x, y, depth < 0 ? -1 : Math.sqrt(depth)], 3 * i);
+    if (pixels) { pixels.data[i*4] = 1; pixels.data[i*4+1] = 9; pixels.data[i*4+2] = 25; }
+  }
   const layer = h('div', { class: 'ev-pin-layer' });
   const tag = h('div', { class: 'ev-gtag', 'aria-hidden': 'true', hidden: true });
-  sphere.append(canvas, layer, tag);
-  root.replaceChildren(stars, sphere);
+  sphere.append(canvas, shade, h('div', { class: 'ev-world-lens', 'aria-hidden': 'true' }), layer, tag);
+  root.replaceChildren(stars, head, sphere);
+  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; }) : null;
+  observer?.observe(root);
 
   function render() {
     if (destroyed) return;
     if (land) landEl.setAttribute('d', landPath(land, view));
-    grat.setAttribute('d', graticulePath(view));
-    nightEl.setAttribute('d', nightPath(view, sun));
+    grat.setAttribute('d', graticulePath(view, 45));
+    const now = Date.now();
+    if (now - clock > 60000) { clock = now; sun = subsolar(new Date(now)); }
+    if (pixels) {
+      const [sx, sy, sz] = sunVector(view, sun);
+      for (let i = 0; i < resolution * resolution; i++) {
+        const j = 3 * i, z = screen[j + 2];
+        pixels.data[4 * i + 3] = z < 0 ? 0 : Math.round(255 * nightOpacity(screen[j] * sx + screen[j+1] * sy + z * sz));
+      }
+      ctx.putImageData(pixels, 0, 0);
+    }
     const { project } = makeProjection(view.lon, view.lat);
     for (const p of pins) {
       const r = project(p.lon, p.lat);
@@ -73,12 +101,12 @@ export function mountGlobe(root, { onSelect }) {
     const p = pins.find((x) => x.slug === slug);
     if (!p) return;
     stopPulse = pulseRing(p.ring);
-    if (turn) turnTo(p.lon, p.lat);
+    if (turn) turnTo(p.lon, p.lat * 0.8);
   }
   function turnTo(lon, lat) {
     auto = false;
     let d = ((lon - view.lon + 540) % 360) - 180;
-    const to = { lon: view.lon + d, lat: Math.max(-55, Math.min(55, lat * 0.8)) };
+    const to = { lon: view.lon + d, lat: Math.max(-55, Math.min(65, lat)) };
     if (calm()) { Object.assign(view, to); render(); return; }
     gsap.killTweensOf(view);
     gsap.to(view, { ...to, duration: 1.4, ease: 'power3.inOut', onUpdate: render });
@@ -86,7 +114,7 @@ export function mountGlobe(root, { onSelect }) {
 
   // Turning by hand: drag with inertia. Reduced motion keeps dragging but not the glide.
   sphere.addEventListener('pointerdown', (ev) => {
-    if (ev.target.closest('.ev-pin')) return;
+    if (ev.target.closest('.ev-pin') || !ev.isPrimary) return;
     sphere.setPointerCapture(ev.pointerId); auto = false; gsap.killTweensOf(view);
     drag = { x: ev.clientX, y: ev.clientY, vx: 0, vy: 0, t: performance.now() };
   });
@@ -106,17 +134,31 @@ export function mountGlobe(root, { onSelect }) {
   sphere.addEventListener('pointerup', release); sphere.addEventListener('pointercancel', release);
 
   // A slow idle turn that gives way to any touch.
+  sphere.addEventListener('keydown', (ev) => {
+    if (ev.target !== sphere) return;
+    const step = 15;
+    const keys = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+    if (ev.key === 'Home') { ev.preventDefault(); turnTo(initial.lon, initial.lat); }
+    else if (keys[ev.key]) { ev.preventDefault(); turnTo(view.lon + keys[ev.key][0], view.lat + keys[ev.key][1]); }
+  });
   if (!calm()) {
-    spin = () => { if (auto && !drag && !document.hidden) { view.lon += 0.06; render(); } };
+    let lastFrame = 0;
+    spin = (_, delta) => {
+      if (!auto || drag || !inView || document.hidden || sphere.matches(':hover, :focus-within')) return;
+      lastFrame += delta;
+      if (lastFrame < 34) return;
+      view.lon += 0.0038 * Math.min(lastFrame, 66);
+      lastFrame = 0; render();
+    };
     gsap.ticker.add(spin);
   }
   const reveal = () => gsap.fromTo(sphere, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 1.1, ease: 'expo.out', clearProps: 'transform' });
   if (!calm()) reveal();
-  loadLand().then((l) => { land = prepareLand(l); render(); }).catch(() => { root.dataset.landFailed = ''; });
+  loadLand().then((l) => { land = l; render(); }).catch(() => { root.dataset.landFailed = ''; });
   render();
 
   return {
     setPins, select, resume() { auto = !calm(); },
-    destroy() { destroyed = true; stopPulse(); if (spin) gsap.ticker.remove(spin); gsap.killTweensOf(view); },
+    destroy() { destroyed = true; observer?.disconnect(); stopPulse(); if (spin) gsap.ticker.remove(spin); gsap.killTweensOf(view); },
   };
 }

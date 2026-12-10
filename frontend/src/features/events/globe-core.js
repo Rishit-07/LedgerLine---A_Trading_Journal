@@ -123,3 +123,14 @@ export function graticulePath(view, step = 30) {
   for (let lat = -60; lat <= 60; lat += step) trace(Array.from({ length: 145 }, (_, i) => [-180 + i * 2.5, lat]));
   return d;
 }
+
+/** Sun direction in the viewer's orthographic coordinate space. */
+export function sunVector(view, sun) {
+  return makeProjection(view.lon, view.lat).rotate(vec(sun.lon, sun.lat));
+}
+
+/** Smooth twilight across the solar terminator; never a flat dark wedge. */
+export function nightOpacity(solarDot) {
+  const dawn = Math.min(1, Math.max(0, (solarDot + 0.25) / 0.44));
+  return 0.49 * (1 - dawn * dawn * (3 - 2 * dawn));
+}
