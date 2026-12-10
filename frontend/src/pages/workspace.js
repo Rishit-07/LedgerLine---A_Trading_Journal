@@ -21,6 +21,8 @@ import {notificationsPage} from '../features/notifications/page.js';
 import { calendar } from './workspace-calendar.js';
 import { button } from './workspace-ui.js';
 import { showSkeleton, routeSkeleton } from '../skeleton.js';
+import { eventPages } from '../features/events/index.js';
+import { eventPageKey } from '../features/events/routes.js';
 
 const pages = { subscriptions:billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage,...eventPages };
 
