@@ -113,7 +113,11 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       WHERE (ro.user_id IS NOT NULL OR (r.user_id IS NOT NULL AND r.status NOT IN ('cancelled','declined')))
       ORDER BY e.starts_at DESC, e.id LIMIT 200`, [uid]);
     const hosts = await names(rows.map((r) => r.host_user_id));
-    return { events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past: new Date(e.ends_at) < now() })) };
+    return { events: rows.map((e) => {
+      const past = new Date(e.ends_at) < now();
+      return { ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past,
+        canOpenCheckIn: !past && e.status === 'live' && e.format === 'in_person' && can(e.my_role, 'scan', e) };
+    }) };
   }
 
   async function coverImage(uid, slug, size, version = null) {
@@ -160,6 +164,10 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     out.hosts = teamRows.map((t) => ({ name: nm.get(t.user_id), role: t.role }));
     out.club = club;
     if (reg && SEATED.includes(reg.status) && reg.status !== 'offered') {
+      if (e.status === 'live' && new Date(e.ends_at) >= now()) {
+        const connected = Boolean(await one('SELECT 1 FROM event_google_tokens WHERE user_id=$1', [uid]));
+        out.calendar = { connected, synced: connected && Boolean(reg.google_event_id) };
+      }
       const t = await one('SELECT * FROM event_tickets WHERE registration_id=$1', [reg.id]);
       if (t) out.ticket = { code: t.short_code, token: ticketToken(t, env), url: ticketUrl(origin, e.slug, ticketToken(t, env)), used: Boolean(t.used_at) };
     }
@@ -227,9 +235,9 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   async function syncMine(uid, slug) {
     const e = await load(slug);
     const reg = await regOf(e.id, uid);
+    if (e.status !== 'live' || new Date(e.ends_at) < now()) throw fail(409, 'This event is no longer active.');
     if (!reg || !['going', 'checked_in'].includes(reg.status)) throw fail(409, 'Register first, then add it to your calendar.');
-    later(async (d) => d.calendar?.sync?.(uid, e, reg));
-    return { ok: true };
+    return { event: e, registration: reg };
   }
 
   async function decide(actor, slug, registrationId, approve) {

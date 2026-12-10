@@ -1,9 +1,10 @@
 /* The night globe for Discover. Drag to turn it, pins are real buttons (44px, keyboard reachable), and the page also keeps a plain list
    for screen readers. City level pins only. Motion is GSAP and stops for people who prefer reduced motion. */
 import landUrl from './land-110m.json?url';
-import { landPath, prepareLand, graticulePath, makeProjection, subsolar, sunVector, nightOpacity } from './globe-core.js';
+import { landPath, prepareLand, graticulePath, makeProjection, subsolar, sunVector, nightOpacity, projectCityRoutes } from './globe-core.js';
 import { gsap, calm, dropPins, pulseRing } from './motion.js';
 import { h } from './ui.js';
+import { myEventCityRoutes } from './discover-filters.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let landPromise, graphId = 0;
@@ -14,7 +15,7 @@ const svg = (tag, attrs) => { const el = document.createElementNS(NS, tag); for 
 export function mountGlobe(root, { onSelect }) {
   const initial = { lon: 48, lat: 17 };
   const view = { ...initial };
-  let land = null, pins = [], selected = null, stopPulse = () => {}, drag = null, auto = !calm(), destroyed = false, spin, inView = true;
+  let land = null, mapCities = [], routes = [], pins = [], selected = null, stopPulse = () => {}, drag = null, auto = !calm(), destroyed = false, spin, inView = true;
   let clock = Date.now(), sun = subsolar(new Date(clock));
   const stamp = 'ev-world-' + ++graphId;
   const clipId = stamp + '-clip';
@@ -29,7 +30,8 @@ export function mountGlobe(root, { onSelect }) {
   const clip = svg('clipPath', { id: clipId }); clip.append(svg('circle', { r: 1000 })); defs.append(clip);
   const grat = svg('path', { class: 'ev-grat', fill: 'none' });
   const landEl = svg('path', { class: 'ev-land' });
-  const g = svg('g', { 'clip-path': 'url(#' + clipId + ')' }); g.append(landEl, grat);
+  const arcEl = svg('path', { class: 'ev-globe-connections', fill: 'none' });
+  const g = svg('g', { 'clip-path': 'url(#' + clipId + ')' }); g.append(landEl, grat, arcEl);
   canvas.append(defs, g);
   const resolution = 96;
   const shade = h('canvas', { class: 'ev-world-shade', width: resolution, height: resolution, 'aria-hidden': 'true' });
@@ -54,6 +56,7 @@ export function mountGlobe(root, { onSelect }) {
     if (destroyed) return;
     if (land) landEl.setAttribute('d', landPath(land, view));
     grat.setAttribute('d', graticulePath(view, 45));
+    arcEl.setAttribute('d', projectCityRoutes(routes, view));
     const now = Date.now();
     if (now - clock > 60000) { clock = now; sun = subsolar(new Date(now)); }
     if (pixels) {
@@ -75,12 +78,15 @@ export function mountGlobe(root, { onSelect }) {
   }
 
   function setPins(events) {
+    mapCities = Array.from(events);
+    routes = myEventCityRoutes(mapCities, selected);
     layer.replaceChildren(); pins = []; stopPulse();
-    for (const e of events) {
+    for (const e of mapCities) {
       if (!e.pin) continue;
       const ring = h('b', { class: 'ev-ring' });
       const dot = h('i');
-      const el = h('button', { type: 'button', class: 'ev-pin', 'aria-label': e.events ? e.title : `${e.title}, ${e.city}`, 'data-slug': e.slug, 'aria-pressed': 'false', onclick: () => onSelect(e.slug), onmouseenter: () => showTag(e), onfocus: () => showTag(e), onmouseleave: () => { tag.hidden = true; }, onblur: () => { tag.hidden = true; } }, ring, dot);
+      const el = h('button', { type: 'button', class: 'ev-pin', 'data-schedule': e.mine ? 'mine' : 'discover',
+        'aria-label': (e.events ? e.title : `${e.title}, ${e.city}`) + (e.mine ? ', on your schedule' : ''), 'data-slug': e.slug, 'aria-pressed': 'false', onclick: () => onSelect(e.slug), onmouseenter: () => showTag(e), onfocus: () => showTag(e), onmouseleave: () => { tag.hidden = true; }, onblur: () => { tag.hidden = true; } }, ring, dot);
       layer.append(el);
       pins.push({ slug: e.slug, lat: e.pin.lat, lon: e.pin.lon, el, ring, title: e.title, city: e.city, shown: true });
     }
@@ -97,6 +103,8 @@ export function mountGlobe(root, { onSelect }) {
   /** Marks one pin and, unless told otherwise, turns the globe to face it. */
   function select(slug, { turn = true } = {}) {
     selected = slug; stopPulse();
+    routes = myEventCityRoutes(mapCities, slug);
+    arcEl.setAttribute('d', projectCityRoutes(routes, view));
     for (const p of pins) {
       p.el.classList.toggle('sel', p.slug === slug);
       p.el.setAttribute('aria-pressed', String(p.slug === slug));

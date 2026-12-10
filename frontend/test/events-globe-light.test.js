@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { nightOpacity, sunVector, prepareLand, landPath, makeProjection } from '../src/features/events/globe-core.js';
+import { nightOpacity, sunVector, prepareLand, landPath, makeProjection, projectCityRoutes } from '../src/features/events/globe-core.js';
 
 test('twilight dims gradually and preserves geographic features after sunset', () => {
   assert.equal(nightOpacity(1), 0);
@@ -47,4 +47,14 @@ test('clipping excludes far-side land and aligns visible polygons with the pin p
   assert.equal(covers(landPath(land,view),p.project(72,13)),true);
   assert.equal(covers(landPath(land,view),p.project(58,13)),false);
   assert.equal(landPath(land,{lon:-107,lat:-10}),'');
+});
+
+test('connections follow the same orthographic projection and hide behind the globe',()=>{
+  const a = [60,15], b = [80,22], view = {lon:40,lat:15};
+  const d = projectCityRoutes([[a,b]],view);
+  assert.match(d,/^M-?\d/);
+  const first = d.match(/^M([^L]+)L/)[1].split(',').map(Number);
+  const p = makeProjection(view.lon,view.lat).project(...a);
+  assert.ok(Math.abs(first[0] - 1000 * p.x) < .1 && Math.abs(first[1] - 1000 * p.y) < .1);
+  assert.equal(projectCityRoutes([[a,b]],{lon:-120,lat:-15}),'');
 });

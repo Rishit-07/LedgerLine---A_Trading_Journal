@@ -486,3 +486,14 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
   /* Mask the scrollport seam when the map slides under the pinned toolbar. */
   .ev-discover-controls { gap: 6px; box-shadow: 0 -12px 0 var(--bg); }
 }
+
+/* Distinguish the signed-in viewer's own schedule, never other people's location. */
+.ev-pin[data-schedule="discover"] i { background: #b0d7f6; border-color: #dbf0ff; box-shadow: 0 0 0 2px #b1ddff31, 0 0 6px #9bd1ff59; }
+.ev-pin[data-schedule="mine"] i { background: #f1bd63; border-color: #ffedc5; box-shadow: 0 0 0 3px #f1bd6352, 0 0 10px #ffd58d78; }
+.ev-globe-connections { stroke: #f7d498; stroke-width: 1.15; stroke-linecap: round; stroke-dasharray: 2.5 3.5; opacity: .88; vector-effect: non-scaling-stroke; }
+.ev-globe-key { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.ev-globe-key i { width: 8px; height: 8px; border-radius: 50%; background: #f1bd63; }
+@media (prefers-reduced-motion: no-preference) {
+  .ev-pin[data-schedule="mine"]:not(.sel)::before { content: ''; position: absolute; inset: 15px; border: 1px solid #f6d4a6; border-radius: 50%; animation: ev-city-live 3s ease-out infinite; pointer-events: none; }
+  @keyframes ev-city-live { from { opacity: .55; transform: scale(.85); } to { opacity: 0; transform: scale(2.25); } }
+}

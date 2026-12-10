@@ -17,7 +17,9 @@ export function buildManage(root, { data, request, reload, signal }) {
   const role = data.role;
   const lead = role === 'host' || role === 'co_host';
   const tabs = [lead && ['overview', 'Overview'], ['guests', 'Guests'], p.scan && ['checkin', 'Check-in'], p.edit && ['form', 'Form'], lead && ['permissions', 'Permissions'], p.message && ['messages', 'Messages']].filter(Boolean);
-  let current = tabs[0][0], cleanup = null, requestId = 0, dirtyGuests = false;
+  const requested = new URLSearchParams(location.search).get('tab');
+  const openCheckIn = requested === 'checkin' && p.scan && data.event.status === 'live' && data.event.format === 'in_person' && Date.parse(data.event.endsAt) >= Date.now();
+  let current = openCheckIn ? 'checkin' : tabs[0][0], cleanup = null, requestId = 0, dirtyGuests = false;
   let formDraft = null, messageDraft = '', audience = 'going';
   const query = { search: '', filter: '', page: 1 };
   const panel = h('div', { id: 'event-manage-panel', role: 'tabpanel', tabindex: '0' });

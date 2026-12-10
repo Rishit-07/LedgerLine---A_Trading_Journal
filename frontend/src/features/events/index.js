@@ -1,5 +1,6 @@
 /* The Events pages, in the shape the workspace expects. Each one loads its own data and builds its own screen. */
 import './events.css';
+import './event-ready.css';
 import { eventRoute } from './routes.js';
 import { buildDiscover } from './discover.js';
 import { buildEventPage } from './event-page.js';

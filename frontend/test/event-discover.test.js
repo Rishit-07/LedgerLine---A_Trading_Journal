@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { discoverLocations, discoverResults, groupDiscoverPins } from '../src/features/events/discover-filters.js';
+import { discoverLocations, discoverResults, groupDiscoverPins, myEventCityRoutes } from '../src/features/events/discover-filters.js';
 
 const now = Date.parse('2026-12-10T18:00Z');
 const rows = [
@@ -39,4 +39,17 @@ test('globe groups overlapping city pins into one chronological timeline without
   assert.deepEqual(groups.get('Bengaluru|IN').events.map(e=>e.slug),['first-city','b']);
   assert.equal(groups.get('Bengaluru|IN').title,'2 events in Bengaluru');
   assert.equal(groups.get('São Paulo|BR').events.length,1);
+});
+
+test('pin highlights and connections reflect only the viewer’s own hosted or confirmed city events', () => {
+  const blr = { ...rows[1], pin: { lat: 12.9, lon: 77.6 } };
+  const sao = { ...rows[0], myRole: 'host', pin: { lat: -23.5, lon: -46.6 } };
+  const pending = { ...blr, city: 'Mumbai', pin: { lat: 19.07, lon: 72.88 }, myStatus: 'pending' };
+  const groups = groupDiscoverPins([blr, sao, pending]);
+  assert.equal(groups.get('Bengaluru|IN').mine, true);
+  assert.equal(groups.get('São Paulo|BR').mine, true);
+  assert.equal(groups.get('Mumbai|IN').mine, false);
+  assert.deepEqual(myEventCityRoutes(groups.values(), 'Mumbai|IN'), [[[77.6, 12.9], [-46.6, -23.5]]]);
+  assert.deepEqual(myEventCityRoutes(groups.values(), 'São Paulo|BR'), [[[-46.6, -23.5], [77.6, 12.9]]]);
+  assert.deepEqual(myEventCityRoutes(groupDiscoverPins([blr, pending]).values()), []);
 });

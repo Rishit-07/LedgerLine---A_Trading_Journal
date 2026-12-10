@@ -1,5 +1,5 @@
 /* Optional Google Calendar link for events. Needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the API; without them the feature stays off and hidden.
-   Narrowest scope: calendar.events (create, change and delete events only; it cannot read the calendar). The refresh token is encrypted
+   Uses the calendar.events OAuth scope; LedgerLine does not read your calendar event list. The refresh token is encrypted
    and stays on the server. Every call is best effort: a calendar problem never blocks a registration. */
 import { encryptField, decryptField } from './field-crypto.js';
 
@@ -60,11 +60,18 @@ export function createEventCalendar(pool, { env = process.env, fetchImpl = fetch
     async status(uid) { const { rows } = await pool.query('SELECT 1 FROM event_google_tokens WHERE user_id=$1', [uid]); return rows.length > 0; },
     /** Add or update a guest's calendar event, and remember its id on the registration. */
     async sync(uid, e, reg) {
-      const id = await upsert(uid, e, reg.google_event_id);
-      if (id && id !== reg.google_event_id) {
-        const result = await pool.query('UPDATE event_registrations SET google_event_id=$2 WHERE id=$1', [reg.id, id]);
-        if (!result.rowCount) await remove(uid, id); // registration/event was removed while Google created the entry
-      }
+      if (!enabled) return false;
+      const { rows: [current] } = await pool.query(`SELECT r.google_event_id FROM event_registrations r JOIN events e ON e.id=r.event_id
+        WHERE r.id=$1 AND r.user_id=$2 AND r.status IN ('going','checked_in') AND e.status='live'`, [reg.id, uid]);
+      if (!current) return false;
+      const id = await upsert(uid, e, current.google_event_id);
+      if (!id) return false;
+      // Only update a still-active registration. Undo a new event created in Google
+      // if the registration was cancelled while the request was in flight.
+      const result = await pool.query(`UPDATE event_registrations SET google_event_id=$2 WHERE id=$1
+        AND status IN ('going','checked_in') AND EXISTS (SELECT 1 FROM events e WHERE e.id=event_id AND e.status='live')`, [reg.id, id]);
+      if (!result.rowCount && id !== current.google_event_id) await remove(uid, id);
+      return result.rowCount > 0;
     },
     async syncHost(uid, e) {
       const id = await upsert(uid, e, e.host_google_event_id);

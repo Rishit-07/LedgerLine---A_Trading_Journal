@@ -427,3 +427,66 @@ test('host messages target real recipients; message history is private to host a
   assert.equal((await as((s) => s.manage(staff, slug))).messages, undefined);
   await rejects(as((s) => s.manage(guest, slug)), 404);
 });
+
+test('My Events exposes direct check-in only for active in-person event team', opts, async () => {
+  const [host, cohost, staff, guest] = await Promise.all([user(), user(), user(), user()]);
+  const { slug } = await as((s) => s.create(host, base()));
+  const online = await as((s) => s.create(host, base({ format: 'online' })));
+  await as((s) => s.setRole(host, slug, { userId: cohost, role: 'co_host' }));
+  await as((s) => s.setRole(host, slug, { userId: staff, role: 'checkin' }));
+  await as((s) => s.register(guest, slug, {}));
+  for (const uid of [host, cohost, staff]) {
+    const event = (await as((s) => s.mine(uid))).events.find((e) => e.slug === slug);
+    assert.equal(event.canOpenCheckIn, true);
+    assert.equal((await as((s) => s.manage(uid, slug))).permissions.scan, true);
+  }
+  assert.equal((await as((s) => s.mine(guest))).events.find((e) => e.slug === slug).canOpenCheckIn, false);
+  assert.equal((await as((s) => s.mine(host))).events.find((e) => e.slug === online.slug).canOpenCheckIn, false);
+  await rejects(as((s) => s.manage(guest, slug)), 404);
+  await pool.query(`UPDATE events SET starts_at=now()-interval '2 hours', ends_at=now()-interval '1 hour' WHERE slug=$1`, [slug]);
+  assert.equal((await as((s) => s.mine(host))).events.find((e) => e.slug === slug).canOpenCheckIn, false);
+  await as((s) => s.cancelEvent(host, slug));
+  assert.equal((await as((s) => s.mine(host))).events.find((e) => e.slug === slug).canOpenCheckIn, false);
+});
+
+test('Get Ready reports real Google Calendar sync and guards private state', opts, async (t) => {
+  const { createServer } = await import('node:http');
+  const { createEventsApi } = await import('../src/events-api.js');
+  const { createEventCalendar } = await import('../src/event-google.js');
+  const [host, attendee, pending] = await Promise.all([user(), user(), user()]);
+  const { slug } = await as((s) => s.create(host, base({ requireApproval: true })));
+  await as((s) => s.register(attendee, slug, {}));
+  await as((s) => s.register(pending, slug, {}));
+  const reg = (await as((s) => s.view(attendee, slug))).viewer.registrationId;
+  await as((s) => s.decide(host, slug, reg, true));
+  assert.equal((await as((s) => s.view(pending, slug))).calendar, undefined);
+  assert.deepEqual((await as((s) => s.view(attendee, slug))).calendar, { connected: false, synced: false });
+  let googleAvailable = false, googleRequest = null;
+  const fakeGoogle = async (url, init) => {
+    if (url.startsWith('https://oauth2.googleapis.com/token')) {
+      return Response.json(init.body.get('grant_type') === 'authorization_code' ?
+        { refresh_token: 'testtoken', scope: 'https://www.googleapis.com/auth/calendar.events' } : { access_token: 'testaccess' });
+    }
+    googleRequest = { url, init };
+    return googleAvailable ? Response.json({ id: 'google-entry' }) : Response.json({}, { status: 502 });
+  };
+  const calendar = createEventCalendar(pool, { fetchImpl: fakeGoogle, env: { GOOGLE_CLIENT_ID: 'test', GOOGLE_CLIENT_SECRET: 'test' } });
+  const server = createServer(createEventsApi(pool, async (req) => ({ uid: req.headers['x-test-user'] }), { calendar }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const call = (uid, action, body) => fetch(`http://127.0.0.1:${server.address().port}/api/events`, {
+    method: 'POST', headers: { 'x-test-user': uid, 'Content-Type': 'application/json' }, body: JSON.stringify({ action, slug, ...body }),
+  });
+  assert.equal((await call(pending, 'syncCalendar')).status, 409);
+  assert.equal((await call(attendee, 'googleConnect', { code: 'test-authorization-code' })).status, 200);
+  assert.equal((await call(attendee, 'syncCalendar')).status, 502);
+  assert.deepEqual((await as((s) => s.view(attendee, slug))).calendar, { connected: true, synced: false });
+  googleAvailable = true;
+  assert.deepEqual(await (await call(attendee, 'syncCalendar')).json(), { synced: true });
+  assert.equal(JSON.parse(googleRequest.init.body).summary, 'Sunday journal review');
+  assert.deepEqual((await as((s) => s.view(attendee, slug))).calendar, { connected: true, synced: true });
+  assert.deepEqual(await (await call(attendee, 'syncCalendar')).json(), { synced: true });
+  assert.equal(googleRequest.init.method, 'PUT');
+  await as((s) => s.cancelEvent(host, slug));
+  assert.equal((await call(attendee, 'syncCalendar')).status, 409);
+});

@@ -48,6 +48,13 @@ export function landPath(land, view) {
   return coastlinePath(land) ?? '';
 }
 
+/** Draw great-circle arcs between city centers, clipped before projection. */
+export function projectCityRoutes(routes, view) {
+  if (!routes.length) return '';
+  coastlineProjection.rotate([-view.lon, -view.lat]);
+  return coastlinePath({ type: 'MultiLineString', coordinates: routes }) ?? '';
+}
+
 /** Graticule lines every `step` degrees, as path data in the same -1000..1000 space. */
 export function graticulePath(view, step = 30) {
   const { rotate } = makeProjection(view.lon, view.lat);

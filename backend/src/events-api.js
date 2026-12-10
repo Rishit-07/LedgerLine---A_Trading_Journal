@@ -66,7 +66,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       const q = async (sql, values) => (await db.query(sql, values)).rows;
       const store = eventsStore(q, { identify: deps.identify, lookupUid: deps.lookupUid, origin: deps.origin, env: deps.env });
       const slug = params.get('slug') ?? body.slug;
-      let out;
+      let out, calendarTarget;
       if (request.method === 'GET') {
         if (params.get('scope') === 'discover') out = await store.discover(uid);
         else if (params.get('scope') === 'mine') out = await store.mine(uid);
@@ -99,12 +99,24 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'switches': out = await store.setSwitches(uid, slug, body); break;
           case 'message': throttle('message', uid); out = await store.message(uid, slug, body); break;
           case 'googleConnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.connect(q, uid, body.code); break;
-          case 'syncCalendar': out = await store.syncMine(uid, slug); break;
+          case 'syncCalendar':
+            if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 });
+            calendarTarget = await store.syncMine(uid, slug); break;
           case 'googleDisconnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.disconnect(q, uid); break;
           default: throw Object.assign(new Error('Unknown action.'), { status: 400 });
         }
       }
       await db.query('COMMIT');
+      if (calendarTarget) {
+        db.release(); db = null; // Calendar calls back into the pool. Never hold a transaction or connection while waiting.
+        try {
+          const synced = await deps.calendar.sync(uid, calendarTarget.event, calendarTarget.registration);
+          if (!synced) return send(response, 502, { error: 'Google Calendar did not confirm the event. Try again or download the calendar file.' });
+        } catch {
+          return send(response, 502, { error: 'Google Calendar did not confirm the event. Try again or download the calendar file.' });
+        }
+        return send(response, 200, { synced: true });
+      }
       if (out?.status === 'expired') return send(response, 409, { error: out.message });
       send(response, 200, out);
       for (const effect of store.effects) effect({ notify: deps.notify, mailEvent: deps.mailEvent, calendar: deps.calendar }).catch(() => {});

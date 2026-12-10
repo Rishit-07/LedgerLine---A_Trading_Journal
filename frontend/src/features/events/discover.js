@@ -149,7 +149,9 @@ export function buildDiscover(root, { data, request, signal }) {
     }
     if (shown.length) paintDays(list, shown.slice(first, last));
     const n = cities.size;
-    foot.replaceChildren(h('span', { text: n ? `${n} ${n === 1 ? 'city pin' : 'city pins'} · tap a pin to see its timeline` : 'No cities match. Switch to Timeline to see online events.' }));
+    const mine = [...cities.values()].filter(c => c.mine).length;
+    foot.replaceChildren(h('span', { text: n ? `${n} ${n === 1 ? 'city pin' : 'city pins'} · tap a pin to see its timeline` : 'No cities match. Switch to Timeline to see online events.' }),
+      mine ? h('span', { class: 'ev-globe-key' }, h('i', { 'aria-hidden': 'true' }), mine > 1 ? 'Your event cities and connections' : 'Your event city') : null);
     if (resetScroll) scroller.scrollTop = 0;
     syncGlobe();
     renderCity(resetScroll);

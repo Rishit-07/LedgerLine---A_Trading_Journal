@@ -44,8 +44,19 @@ export function groupDiscoverPins(events) {
   }
   for (const group of cities.values()) {
     group.events.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+    group.mine = group.events.some(e => e.myRole || ['going', 'checked_in'].includes(e.myStatus));
     const n = group.events.length;
     group.title = `${n} ${n === 1 ? 'event' : 'events'} in ${group.city}`;
   }
   return cities;
+}
+
+/** Draw connections only between cities on this viewer's own confirmed/hosted
+    schedule. This doesn't imply social connections or show anyone's location. */
+export function myEventCityRoutes(cities, selected = null) {
+  const mine = [...cities].filter(city => city.mine);
+  const from = mine.find(city => city.slug === selected) ?? mine[0];
+  if (!from) return [];
+  const coord = city => [city.pin.lon, city.pin.lat];
+  return mine.filter(city => city.slug !== from.slug).slice(0, 4).map(city => [coord(from), coord(city)]);
 }

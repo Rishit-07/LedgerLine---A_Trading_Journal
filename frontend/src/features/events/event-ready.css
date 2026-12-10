@@ -1,0 +1,11 @@
+.ev-mine-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.ev-mine-row > .ev-row { min-width: 0; }
+.ev .ev-mine-checkin { justify-self: end; width: 44px; min-width: 44px; min-height: 44px; }
+.ev-ready .ev-ready-list { list-style: none; display: grid; margin: 0; padding: 0; }
+.ev-ready-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-block: 12px; }
+.ev-ready-item:not(:first-child) { border-top: 1px solid var(--edge); }
+.ev-ready-item strong, .ev-ready-item .ev-note { display: block; overflow-wrap: anywhere; }
+.ev-ready-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 6px; }
+.ev-ready-actions .btn { min-height: 44px; }
+.ev-ready-feedback:not([hidden]) { padding-block-start: 10px; border-top: 1px solid var(--edge); }
+.ev-ready-feedback[data-error] { color: var(--bad); }

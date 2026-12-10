@@ -2,7 +2,7 @@
 import { h, icon, iconButton, say, fullWhen, tzName, coverStyle, initials, download } from './ui.js';
 import { aLink, eventIconLink, whereLine } from './parts.js';
 import { shareEventButton } from './share-event.js';
-import { venueMap } from './venue.js';
+import { venueMap, venueMapUrls } from './venue.js';
 import { createCoverLoader } from './cover-image.js';
 import { arrive, revealList, burst } from './motion.js';
 
@@ -95,7 +95,8 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const edit = data.permissions?.edit ? eventIconLink(`/events/new?edit=${slug}`, 'sliders', 'Edit event') : null;
     const bar = h('div', { class: 'ev-detail-toolbar' }, eventIconLink('/events', 'back', 'All events'),
       h('div', { class: 'ev-actions' }, edit, shareEventButton(e)));
-    const main = h('div', { class: 'ev-detail-flow' }, intro, side, about, guests);
+    const ready = going && e.status === 'live' && !ended ? getReady(e) : null;
+    const main = h('div', { class: 'ev-detail-flow' }, intro, side, ready, about, guests);
     root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
@@ -147,28 +148,66 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       h('p', { class: 'ev-note', text: (e.capacity ? `${data.counts.going} of ${e.capacity} places taken. ` : `${data.counts.going} going. `) + (e.requireApproval ? 'The host approves each request.' : full && e.waitlist ? 'It is full. You can join the waitlist.' : '') }), f);
   }
 
-  function calendarActions() {
+  function getReady(e) {
+    const feedback = h('p', { class: 'ev-note ev-ready-feedback', role: 'status', hidden: true });
+    const report = (text, error = false) => {
+      feedback.toggleAttribute('data-error', error);
+      feedback.hidden = false; feedback.textContent = text;
+    };
+    const controls = (title, detail, ...actions) => h('li', { class: 'ev-ready-item' },
+      h('div', {}, h('strong', { text: title }), h('span', { class: 'ev-note', text: detail })),
+      h('div', { class: 'ev-ready-actions' }, ...actions));
     const ics = iconButton('download', 'Download calendar file', async () => {
+      ics.disabled = true;
       try {
         const r = await request(`/api/events?slug=${encodeURIComponent(slug)}&ics=1`, 'GET');
         download(r.filename, r.text);
-      } catch (error) { say(error.message); }
+        report('Calendar file downloaded. Open it in your calendar to add the event.');
+      } catch (error) { report(error.message, true); }
+      finally { ics.disabled = false; }
     }, { 'data-no-icon': '' });
-    const actions = [ics];
+    const calendar = [ics];
     if (config?.googleCalendar && config.googleClientId) {
-      const g = iconButton('cal', 'Add to Google Calendar', async () => {
+      let connected = data.calendar?.connected === true;
+      let synced = data.calendar?.synced === true;
+      const label = () => synced ? 'Update Google Calendar event' : 'Add to Google Calendar';
+      const g = iconButton('cal', label(), async () => {
         g.disabled = true;
         try {
-          await loadGis();
-          const code = await new Promise((ok, no) => google.accounts.oauth2.initCodeClient({ client_id: config.googleClientId, scope: 'https://www.googleapis.com/auth/calendar.events', ux_mode: 'popup', callback: (r) => r.code ? ok(r.code) : no(Error('Google did not connect.')), error_callback: () => no(Error('Google did not connect.')) }).requestCode());
-          await request('/api/events', 'POST', { action: 'googleConnect', code });
-          await request('/api/events', 'POST', { action: 'syncCalendar', slug });
-          say('Added to your Google Calendar.');
-        } catch (error) { say(error.message); } finally { g.disabled = false; }
+          if (!connected) {
+            await loadGis();
+            const code = await new Promise((ok, no) => google.accounts.oauth2.initCodeClient({ client_id: config.googleClientId, scope: 'https://www.googleapis.com/auth/calendar.events', ux_mode: 'popup', callback: (r) => r.code ? ok(r.code) : no(Error('Google did not connect.')), error_callback: () => no(Error('Google Calendar sign-in was closed.')) }).requestCode());
+            await request('/api/events', 'POST', { action: 'googleConnect', code });
+            connected = true;
+          }
+          const r = await request('/api/events', 'POST', { action: 'syncCalendar', slug });
+          if (r.synced !== true) throw new Error('Google Calendar did not confirm the event. Try again or download the calendar file.');
+          synced = true; g.setAttribute('aria-label', label()); g.title = label();
+          report('Saved to Google Calendar.');
+        } catch (error) {
+          report(error.message, true);
+          // When Google revokes a token the server deletes it. Refresh only
+          // the connection hint, not the ticket or the guest's place on screen.
+          try {
+            const latest = await request(`/api/events?slug=${encodeURIComponent(slug)}`, 'GET');
+            connected = latest.calendar?.connected === true;
+          } catch {}
+        } finally { g.disabled = false; }
       }, { 'data-no-icon': '' });
-      actions.push(g);
+      calendar.push(g);
     }
-    return actions;
+    const venue = venueMapUrls(e);
+    const travel = venue
+      ? controls('Directions', venue.address, eventIconLink(venue.directions, 'forward', 'Open venue directions', { target: '_blank', rel: 'noopener noreferrer' }))
+      : e.format === 'in_person' ? controls('Venue', 'The host hasn’t added the exact venue yet.') : null;
+    return h('section', { class: 'ev-detail-block ev-ready', 'aria-labelledby': 'event-get-ready' },
+      h('h2', { id: 'event-get-ready', text: 'Get ready' }),
+      h('ul', { class: 'ev-ready-list' },
+        travel,
+        controls('Calendar', 'Download a calendar file' + (calendar.length > 1 ? ' or save straight to Google Calendar.' : '. Open it in Apple Calendar, Outlook or another calendar app.'), ...calendar),
+        controls('Event reminders', 'Choose where you get reminders in notification settings.', eventIconLink('/notifications#settings', 'clock', 'Event reminder settings')),
+        controls('Invite a friend', 'Share the event page, not your ticket or private details.', shareEventButton(e))),
+      feedback);
   }
 
   function onlineSide(box, e, fail, act) {
@@ -178,11 +217,10 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const join = e.meetingUrl ? h('a', { class: 'btn btn-primary', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('video', 18), 'Join meeting') : null;
     box.append(h('h2', { text: 'You’re in' }),
       !join ? h('p', { class: 'ev-note', text: 'The host hasn’t added the meeting link yet. It will appear here when ready.' }) : null,
-      h('div', { class: 'ev-actions' }, join, ...calendarActions()), leave, fail);
+      h('div', { class: 'ev-actions' }, join), leave, fail);
   }
 
   async function ticketSide(box, e, fail, act) {
-    const row = h('div', { class: 'ev-actions' });
     const pass = buildBoardingPass({
       event: e, ticket: data.ticket, viewer: data.viewer,
       onContinue: () => {
@@ -200,9 +238,8 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
           onChanged: () => refresh(),
         });
     stopTicket = () => { close(); pass.dispose(); };
-    row.append(...calendarActions());
     const leave = h('button', { type: 'button', class: 'btn btn-secondary', 'data-after': '', onclick: () => { if (confirm('Cancel your registration? Your ticket stops working.')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); }); } }, 'Cancel registration');
-    box.append(row, data.viewer.status === 'checked_in' ? null : leave, fail);
+    box.append(data.viewer.status === 'checked_in' ? null : leave, fail);
   }
 
   render();
