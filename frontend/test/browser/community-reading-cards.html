@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Community reading cards fixture</title>
+<style>
+  body { margin: 16px; font-family: var(--font-sans); background: var(--bg); color: var(--ink); }
+  main { max-inline-size: 760px; margin-inline: auto; }
+</style>
+<main id="feed"></main>
+<script type="module">
+  import '@fontsource-variable/schibsted-grotesk';
+  import '@fontsource/ibm-plex-mono/600.css';
+  import '../../src/styles/tokens.css';
+  import '../../src/styles/landing.css';
+  import '../../src/styles/controls.css';
+  import { bindGeneralFeed } from '../../src/features/clubs/general-feed.js';
+
+  document.documentElement.classList.toggle('dark', location.search.includes('dark'));
+  const by = {author:'Example Trader', createdAt:'2026-12-10T00:00:00.000Z'};
+  const posts = [
+    {...by,id:'19',kind:'article',topic:'Process',title:'A repeatable post-trade review',subtitle:'Three notes to write after a trade.',body:'After each trade, write what you planned, what actually happened, and one thing to keep or change. Review the notes at the end of the week. Look for decisions you can repeat rather than the outcome of a single trade. A losing trade can still be a good example of following your process.',mediaType:'image/png'},
+    {...by,id:'20',kind:'blog',title:'What a journal is for #process',body:'A short blog.'},
+    {...by,id:'21',kind:'post',title:'Ordinary post',body:'Does not receive the editorial styles.'},
+  ];
+  const feed = bindGeneralFeed({host:document.querySelector('#feed'), request:async(url)=>{
+    const p = new URL(url, location.origin).searchParams;
+    if(p.has('media'))return {type:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2cAAAAASUVORK5CYII='};
+    if(p.has('id'))return {post:posts.find(item=>item.id===p.get('id')),replies:[]};
+    return {available:true,posts};
+  }});
+  void feed.render();
+</script>

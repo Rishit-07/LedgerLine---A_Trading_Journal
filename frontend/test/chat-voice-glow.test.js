@@ -147,7 +147,8 @@ test('composer only exposes Send for trimmed drafts and never hides a live recor
   const [text,send,attach,camera,mic]=Object.values(controls);
   let pending=false;
   const form={dataset:{chatId:'demo'},querySelector:s=>controls[s],hasAttribute:()=>pending};
-  const context=createContext({recording:null,sends:new Set()});
+  const reveals=[];
+  const context=createContext({recording:null,sends:new Set(),revealComposerGlyph:control=>reveals.push(control)});
   const sync=chat.slice(chat.indexOf('  function syncComposer('),chat.indexOf('  function composer('));
   runInContext(sync,context);
   function assertControls(value,shown,disabled=[]){
@@ -160,6 +161,9 @@ test('composer only exposes Send for trimmed drafts and never hides a live recor
   assertControls('', ['attach','camera','mic']);
   assertControls('  \n  ', ['attach','camera','mic']);
   assertControls('Draft', ['attach','send']);
+  assert.deepEqual(reveals,[send]);
+  assertControls('More text', ['attach','send']);
+  assert.deepEqual(reveals,[send]);
   context.recording={form,ready:false};
   assertControls('', ['attach','mic'], ['attach','mic']);
   context.recording.ready=true;

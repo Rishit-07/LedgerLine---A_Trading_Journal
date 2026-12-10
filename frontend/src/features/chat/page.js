@@ -2,6 +2,8 @@ import {node} from '../../pages/workspace-ui.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
 import {createVoiceGlow} from '../../components/voice-glow.js';
 import {skeleton} from '../../skeleton.js';
+import {confirmChatMessage,revealComposerGlyph} from './composer-motion.js';
+import {personalHideQueue,withoutPersonalMessage} from './personal-hide.js';
 import './page.css';
 
 const MAX_FILE=3*1024*1024,MAX_VOICE_BYTES=1.5*1024*1024,MAX_VOICE_SECONDS=120,MIN_VOICE_MS=650;
@@ -60,6 +62,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   const drafts=new Map(), replies=new Map(), sends=new Set(), exports=new Set();
   let composerGlow, activePlayback, pageEnded=false;
   const players=new Map();
+  const personalHide=personalHideQueue(request);
   function clearVoiceView(keepComposer=false,messages=[]){
    if(!keepComposer){recording?.cancel();composerGlow?.dispose();composerGlow=null;}
    const visible=new Map(messages.filter(m=>m.kind==='voice'&&!m.deleted&&m.file_ready).map(m=>[String(m.id),m]));
@@ -68,7 +71,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
   }
   function endVoicePage(){
-   pageEnded=true;clearVoiceView();
+   pageEnded=true;unwatchPersonalHide();clearVoiceView();
   }
   const suspendVoicePage=()=>{
    clearVoiceView();
@@ -98,6 +101,35 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   root.append(msg,shell);
   const say=(t,err=false)=>{msg.textContent=t;msg.classList.toggle('is-error',Boolean(err&&t));};
   const fail=e=>say(e.message||'Something went wrong.',true);
+  const unwatchPersonalHide=personalHide.subscribe((id,message,phase)=>{
+   if(pageEnded||!page.isConnected)return;
+   const here=id===current&&display?.id===id;
+   const restoreFocus=here&&main.querySelector('.ch-hide-undo button')===document.activeElement;
+   if(phase==='committed'){
+    if(here){
+     // Do not let an older polling response restore a now-hidden message.
+     readSeq++;
+     threadSig='';
+     display={...display,messages:withoutPersonalMessage(display.messages,message)};
+     if(historyView)historyView={...historyView,messages:withoutPersonalMessage(historyView.messages,message)};
+     if(replies.get(id)?.id===message)replies.delete(id);
+    }
+    void refreshList();
+   }
+   if(!here)return;
+   if(phase==='undone')say('Message restored.');
+   if(phase==='failed'){
+    say('Couldn’t confirm deletion. Checking the conversation…',true);
+    if(historyView)void refreshViewedMessages();
+    else void paintThread(true);
+   }
+   if(phase==='committed')say('Message deleted for you.');
+   renderThread(display);
+   if(restoreFocus){
+    const restored=main.querySelector('[data-message-id="'+CSS.escape(message)+'"]');
+    (restored||main.querySelector('.ch-log'))?.focus({preventScroll:true});
+   }
+  });
 
   /* ---------- list ---------- */
   function paintList(){
@@ -289,7 +321,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   }
   const excerpt=m=>m.body?.trim().slice(0,160)||(m.kind==='voice'?'Voice message':m.kind==='file'?'Attachment':'Message');
   async function jumpTo(id,t){
-   if(current!==t.id||recording)return;
+   if(current!==t.id||recording||personalHide.get(t.id)?.message===id)return;
    const wasSearching=searchOpen;
    try{
     const existing=(historyView??t).messages.some(m=>m.id===id&&!m.deleted);
@@ -315,8 +347,9 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     e.preventDefault();const term=field.value.trim();if(term.length<2){status.textContent='Enter at least two characters.';return;}
     const version=++run;go.disabled=true;status.textContent='Searching…';results.replaceChildren();
     try{const res=await fetchHistory(t.id,'search',term);if(!wrap.isConnected||version!==run)return;
-     status.textContent=res.results.length?(res.more?'30 most recent matches. Narrow your search for older matches.':res.results.length+' matching message'+(res.results.length===1?'':'s')+'.'):'No matching messages.';
-     for(const m of res.results){
+     const visible=res.results.filter(m=>m.id!==personalHide.get(t.id)?.message);
+     status.textContent=visible.length?(res.more?'Most recent matches. Narrow your search for older matches.':visible.length+' matching message'+(visible.length===1?'':'s')+'.'):'No matching messages.';
+     for(const m of visible){
       const b=iconBtn('','', '',()=>void jumpTo(m.id,t),'ch-result');b.dataset.chatResult=m.id;b.append(node('strong',m.sender),node('small',dayLabel(m.created_at)+' · '+clock(m.created_at)),node('span',excerpt(m)));results.append(b);
      }
     }catch(err){if(wrap.isConnected&&version===run)status.textContent=err.message||'Search is unavailable.';}
@@ -438,7 +471,9 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const oldScroll=main.querySelector('.ch-log')?.scrollTop??0;
    const draft=drafts.get(t.id)??'';
    const other=t.kind==='direct'?t.members.find(m=>!m.you):null;
-   const currentView=historyView??t;
+   const hide=personalHide.get(t.id);
+   const rawView=historyView??t;
+   const currentView={...rawView,messages:withoutPersonalMessage(rawView.messages,hide?.message)};
    const heldComposer=recording&&current===t.id&&t.status==='active'&&other?.status!=='request'
     ? main.querySelector('.ch-compose') : null;
    if(recording&&!heldComposer)recording.cancel('Recording stopped because this conversation can’t accept voice messages now.');
@@ -486,15 +521,15 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      historyView=null;searchOpen=false;renderThread(t);const log=main.querySelector('.ch-log');log.scrollTop=log.scrollHeight;void paintThread(true);
     },'ch-pill'));main.append(banner);
    }
-   const log=node('div','','ch-log');log.setAttribute('role','log');log.setAttribute('aria-label','Messages');
+   const log=node('div','','ch-log');log.setAttribute('role','log');log.setAttribute('aria-label','Messages');log.tabIndex=-1;
    if(t.status==='active'&&currentView.hasOlder&&currentView.messages.length){
     log.append(iconBtn('','Load older messages','',async e=>{
      const button=e.currentTarget;button.disabled=true;
      try{
-      const res=await fetchHistory(t.id,'before',currentView.messages[0].id);
+      const res=await fetchHistory(t.id,'before',rawView.messages[0].id);
       if(current!==t.id||display!==t||!button.isConnected)return;
       const anchor=currentView.messages[0].id;
-      historyView={messages:[...res.messages,...currentView.messages],hasOlder:res.hasOlder};
+      historyView={messages:[...res.messages,...rawView.messages],hasOlder:res.hasOlder};
       renderThread(t);
       const old=main.querySelector('[data-message-id="'+CSS.escape(anchor)+'"]');
       old?.focus({preventScroll:true});old?.scrollIntoView({block:'start'});
@@ -549,12 +584,15 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
       },'ch-msg-action');
       undo.dataset.unsendUntil=String(Date.parse(m.created_at)+15*60_000);foot.append(undo);
      }
-     foot.append(iconBtn('','Delete for me','',()=>{
-      if(!confirm('Hide this message for you? Other people will still see it.'))return;
-      void act('hide_message',{message:m.id},'Message deleted for you.').then(ok=>{
-       if(ok&&historyView&&current===t.id)void jumpToHistoryRefresh(t.id,m.id,true);
-      });
-     },'ch-msg-action'));
+     const hideButton=iconBtn('','Delete for me','',event=>{
+      if(current!==t.id||pageEnded)return;
+      if(recording)return say('Stop the voice recording first.',true);
+      if(personalHide.hide(t.id,m.id)){
+       if(event.detail===0)main.querySelector('.ch-hide-undo button')?.focus({preventScroll:true});
+      }
+     },'ch-msg-action');
+     hideButton.disabled=Boolean(hide);
+     foot.append(hideButton);
      if(!mineMsg)foot.append(iconBtn('','Report','Report this message',()=>openReport({id:t.id},m.id),'ch-msg-action'));
      if(m.id===seenId)foot.append(node('small','Seen','ch-time'));
      card.append(foot);
@@ -563,14 +601,23 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
    if(!currentView.messages.length)log.append(node('p','No messages yet. Say hello.','ch-empty'));
    main.append(log);
+   if(hide){
+    const bar=node('div','','ch-hide-undo');
+    const status=node('span',hide.phase==='pending'?'Deleting for you only…':'Saving deletion…');
+    status.setAttribute('role','status');
+    bar.append(status);
+    if(hide.phase==='pending')bar.append(iconBtn('','Undo','Undo Delete for me',()=>personalHide.undo(t.id,hide.message),'ch-pill'));
+    main.append(bar);
+    if(active?.closest('.ch-hide-undo'))(bar.querySelector('button')||log).focus({preventScroll:true});
+   }
    if(t.status==='active')main.append(heldComposer??composer(t,draft,other));
    log.scrollTop=!historyView&&stick?log.scrollHeight:oldScroll;
    if(selection){const input=main.querySelector('.ch-input');input?.focus({preventScroll:true});input?.setSelectionRange(...selection);}
    else if(active?.isConnected&&(heldComposer?.contains(active)||active===activePlayback))active.focus({preventScroll:true});
   }
-  async function jumpToHistoryRefresh(id,messageId,hide=false){
+  async function jumpToHistoryRefresh(id,messageId){
    if(current!==id||!display||!historyView)return;
-   historyView={...historyView,messages:historyView.messages.filter(m=>!hide||m.id!==messageId).map(m=>m.id===messageId?{...m,body:null,deleted:true}:m.reply?.id===messageId?{...m,reply:{id:messageId,deleted:true}}:m)};
+   historyView={...historyView,messages:historyView.messages.map(m=>m.id===messageId?{...m,body:null,deleted:true}:m.reply?.id===messageId?{...m,reply:{id:messageId,deleted:true}}:m)};
    renderThread(display);
   }
   const addPerson=t=>async()=>{
@@ -669,12 +716,18 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const capture=recording?.form===form?recording:null;
    const mediaDisabled=busy||Boolean(capture)||form.hasAttribute('data-media-pending');
    attach.disabled=camera.disabled=mediaDisabled;
-   camera.hidden=hasText||Boolean(capture);
+   function show(button, visible) {
+    if(!button)return;
+    const wasHidden=button.hidden;
+    button.hidden=!visible;
+    if(visible&&wasHidden)revealComposerGlyph(button);
+   }
+   show(camera,!hasText&&!capture);
    text.readOnly=busy;
-   send.hidden=!hasText||Boolean(capture);
+   show(send,hasText&&!capture);
    send.disabled=busy||send.hidden;
    if(mic){
-    mic.hidden=hasText&&!capture;
+    show(mic,!hasText||Boolean(capture));
     mic.disabled=capture?!capture.ready:mediaDisabled;
    }
   }
@@ -710,17 +763,24 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    syncComposer(form);
    text.addEventListener('input',()=>{if(text.value)drafts.set(t.id,text.value);else drafts.delete(t.id);syncComposer(form);});
    text.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
-   const sent=async(sentReply)=>{
+   const sent=async(sentReply, confirmedId)=>{
     drafts.delete(t.id);text.value='';paintRows();
     if(sentReply&&replies.get(t.id)?.id===sentReply.id)replies.delete(t.id);
-    if(current===t.id){historyView=null;searchOpen=false;say('');await paintThread(true);const log=main.querySelector('.ch-log');if(log)log.scrollTop=log.scrollHeight;main.querySelector('.ch-input')?.focus({preventScroll:true});}
+    if(current===t.id){
+     historyView=null;searchOpen=false;say('');await paintThread(true);
+     if(current===t.id&&!pageEnded){
+      confirmChatMessage(main,confirmedId);
+      const log=main.querySelector('.ch-log');if(log)log.scrollTop=log.scrollHeight;
+      main.querySelector('.ch-input')?.focus({preventScroll:true});
+     }
+    }
     void refreshList();
    };
    form.addEventListener('submit',async e=>{
     e.preventDefault();const body=text.value.trim();
     if(!body||sends.has(t.id)||recording||current!==t.id||pageEnded)return;
     sends.add(t.id);syncComposer(form);
-    try{await request('/api/chat','POST',{action:'send',id:t.id,body,...(reply?{replyTo:reply.id}:{})});await sent(reply);}
+    try{const result=await request('/api/chat','POST',{action:'send',id:t.id,body,...(reply?{replyTo:reply.id}:{})});await sent(reply,result?.id);}
     catch(err){if(current===t.id)fail(err);}
     finally{sends.delete(t.id);refreshComposer(t.id);}
    });
@@ -741,8 +801,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      say(photoOnly?'Sending photo…':'Sending file…');
      const data=await toBase64(f);
      if(pageEnded||!page.isConnected||current!==t.id)return;
-     await request('/api/chat','POST',{action:'send',id:t.id,kind:'file',name:f.name,data,body:caption,...(attachmentReply?{replyTo:attachmentReply.id}:{})});
-     await sent(attachmentReply);
+     const result=await request('/api/chat','POST',{action:'send',id:t.id,kind:'file',name:f.name,data,body:caption,...(attachmentReply?{replyTo:attachmentReply.id}:{})});
+     await sent(attachmentReply,result?.id);
     }catch(err){if(current===t.id)fail(err);}
     finally{sends.delete(t.id);refreshComposer(t.id);}
    }

@@ -360,6 +360,8 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
   }
   function postCard(item,full=false){
     const article=node('article','','n-out general-post');article.dataset.generalId=postId(item.id);
+    const reading=['article','blog'].includes(item.kind);
+    if(reading)article.classList.add('community-reading-card');
     article.append(identity(item,true));
     if(item.kind&&typeLabels[item.kind]||item.topic){
       const line=node('div','','general-tags');
@@ -383,15 +385,23 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     if(item.subtitle)article.append(formatted('p',item.subtitle,'general-subtitle'));
     const text=item.body??'';
     if(text){
-      const preview=!full&&text.length>420;
-      const clipped=preview?text.match(/^[\s\S]{1,420}(?=\s|$)/u)?.[0]:text;
+      const limit=reading?240:420;
+      const preview=!full&&text.length>limit;
+      let clipped=text;
+      if(preview){
+        if(reading){
+          const excerpt=Array.from(text).slice(0,limit).join('');
+          clipped=excerpt.replace(/\s+\S*$/u,'')||excerpt;
+        }else clipped=text.match(/^[\s\S]{1,420}(?=\s|$)/u)?.[0];
+      }
       if(clipped){
         const copy=formatted('p',preview?clipped.trimEnd():clipped,'general-post-text');
         if(preview)copy.append('…');
         article.append(copy);
       }
       if(preview){
-        const read=control(['article','blog'].includes(item.kind)?'Read article':'Read more',()=>openThread(item.id,{trigger:read}));
+        const read=control(reading?'Read article':'Read more',()=>openThread(item.id,{trigger:read}));
+        if(reading)read.classList.add('community-reading-more');
         article.append(read);
       }
     }

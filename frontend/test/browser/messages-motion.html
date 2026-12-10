@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<main id="fixture"></main>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/controls.css';
+import {messagesPage} from '../../src/features/chat/page.js';
+const root=document.querySelector('#fixture');
+const now=new Date().toISOString();
+const thread={id:'fixture',title:'Demo conversation',status:'active',kind:'direct',updatedAt:now,unread:0,repliesEnabled:true,hasOlder:false,
+ members:[{uid:'me',you:true,status:'active'},{uid:'other',name:'Demo',status:'active'}],messages:[]};
+root.innerHTML=messagesPage.content;
+window.recordedMotion=[];
+const animate=Element.prototype.animate;
+Element.prototype.animate=function(frames,options){
+  if(options?.duration===125&&this.matches('.ch-compose-tools svg')) window.recordedMotion.push('glyph');
+  if(options?.duration===290&&this.matches('.ch-bubble'))window.recordedMotion.push('confirmed');
+  return animate.call(this,frames,options);
+};
+messagesPage.bind(root,{data:{chats:[thread]},signal:new AbortController().signal,request:async(path,method,body)=>{
+ if(path.includes('?id='))return thread;
+ if(body?.action==='send'){
+  await new Promise(resolve=>window.releaseMessage=resolve);
+  thread.messages.push({id:'1',sender:'You',sender_id:'me',kind:'text',body:body.body,created_at:now});
+  return {id:'1'};
+ }
+ return {chats:[thread]};
+}});
+window.fixtureReady=true;
+</script>

@@ -325,6 +325,7 @@ export function bindRoom(page,{data,save,uid,request,signal},{label,plural,title
     feed.replaceChildren(...items.map(t=>{
       const group=records.find(g=>g.id===t.groupId);
       const card=node('article','',clubFeed?'n-out general-post club-discussion-card':'n-in community-topic');
+      if(clubFeed&&t.format==='article')card.classList.add('community-reading-card');
       const author=node('div','',clubFeed?'general-byline':'community-byline');
       author.append(clubFeed?memberAvatar(t.author,t.avatar,t.portfolioSlug,group?.joined?t.authorUid:null):communityAvatar(t.author,t.avatar));
       if(clubFeed){
