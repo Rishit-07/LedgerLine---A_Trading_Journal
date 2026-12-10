@@ -31,14 +31,33 @@ export function parseTicket(text) {
   return null;
 }
 
+export function cameraFailure(error, platform = {}) {
+  const manual = 'You can still enter the ticket code below.';
+  if (platform.secure === false) return 'Camera access needs HTTPS. ' + manual;
+  if (platform.permitted === false) return 'This page blocks camera access. Reopen LedgerLine in your browser. ' + manual;
+  if (platform.supported === false) return 'The camera isn’t available in this browser. Try Chrome or Safari. ' + manual;
+  if (['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(error?.name)) {
+    return 'Camera access wasn’t granted. Use the icon beside the address to allow Camera for LedgerLine. If it’s already allowed, check your phone’s camera permission for this browser. Then tap Start camera again.';
+  }
+  if (['NotFoundError', 'DevicesNotFoundError'].includes(error?.name)) return 'No camera was found. Connect or enable a camera and try again. ' + manual;
+  if (['NotReadableError', 'TrackStartError', 'AbortError'].includes(error?.name)) return 'The camera couldn’t start. Close any other apps using it and try again. ' + manual;
+  return 'The camera could not start. ' + manual;
+}
+
+function allowsCamera() {
+  const policy = document.permissionsPolicy ?? document.featurePolicy;
+  try { return policy?.allowsFeature?.('camera'); } catch { return undefined; }
+}
+
 export function buildScanner(box, { request, slug, onCheckedIn }) {
   let stream, timer, detector, busy = false, last = { text: '', at: 0 }, jsqr, alive = true, count = 0;
   const video = h('video', { playsinline: true, muted: true, 'aria-label': 'Camera view', hidden: true });
   const hint = h('p', { class: 'ev-note', role: 'status', text: 'Start the camera to scan, or enter a ticket code below.' });
+  const enterCode = h('button', { type: 'button', class: 'ev-scan-use-code', hidden: true, onclick: () => input.focus() }, 'Enter ticket code instead');
   const camera = h('span', { class: 'ev-scan-camera', text: 'Camera on', hidden: true });
   const stop = h('button', { type: 'button', class: 'btn btn-secondary ev-scan-stop', 'data-no-icon': '', 'aria-label': 'Stop camera', title: 'Stop camera', hidden: true, onclick: () => close(true) }, icon('x', 18));
   const start = h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', onclick: () => open() }, icon('scan', 18), 'Start camera');
-  const idle = h('div', { class: 'ev-scan-idle' }, start, hint);
+  const idle = h('div', { class: 'ev-scan-idle' }, start, hint, enterCode);
   const frame = h('span', { class: 'ev-frame', 'aria-hidden': 'true', hidden: true }, ...Array.from({ length: 4 }, () => h('i')));
   const stage = h('div', { class: 'ev-video' }, video, idle, frame, camera, stop);
   const out = h('div', { class: 'ev-scan-output', role: 'status', 'aria-atomic': 'true' });
@@ -101,16 +120,23 @@ export function buildScanner(box, { request, slug, onCheckedIn }) {
     if (p) check(p); else show('invalid', { detail: 'Scan the QR code on the event ticket.' });
   }
 
+  function cameraHelp(error, environment) {
+    hint.textContent = cameraFailure(error, environment);
+    enterCode.hidden = false;
+  }
   async function open() {
-    if (!navigator.mediaDevices?.getUserMedia || !isSecureContext) { hint.textContent = 'The camera needs a secure page (HTTPS). You can still enter a code below.'; return; }
+    const platform = { secure: window.isSecureContext, permitted: allowsCamera(), supported: Boolean(navigator.mediaDevices?.getUserMedia) };
+    if (!platform.secure || platform.permitted === false || !platform.supported) { cameraHelp(null, platform); return; }
     start.disabled = true;
+    enterCode.hidden = true;
     hint.textContent = 'Waiting for camera permission…';
     try {
       const acquired = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
       if (!alive) { acquired.getTracks().forEach((t) => t.stop()); return; }
       stream = acquired;
-      if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code'] });
-      else jsqr ??= (await import('jsqr')).default;
+      try { detector = typeof window.BarcodeDetector === 'function' ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null; }
+      catch { detector = null; }
+      if (!detector) jsqr ??= (await import('jsqr')).default;
       if (!alive) return;
       video.srcObject = stream; video.hidden = false; await video.play();
       if (!alive) return;
@@ -120,7 +146,7 @@ export function buildScanner(box, { request, slug, onCheckedIn }) {
     } catch (error) {
       if (alive) {
         close();
-        hint.textContent = error?.name === 'NotAllowedError' ? 'Camera access was blocked. Allow it in your browser, or enter a code below.' : 'The camera could not start. You can still enter a code below.';
+        cameraHelp(error);
       }
     } finally { start.disabled = false; }
   }
@@ -128,6 +154,7 @@ export function buildScanner(box, { request, slug, onCheckedIn }) {
     clearInterval(timer); stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null;
     video.hidden = true; frame.hidden = true; camera.hidden = true; stop.hidden = true; idle.hidden = false;
     hint.textContent = 'Start the camera to scan, or enter a ticket code below.';
+    enterCode.hidden = true;
     if (restoreFocus) start.focus();
   }
 

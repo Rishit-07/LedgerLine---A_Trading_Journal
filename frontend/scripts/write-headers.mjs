@@ -37,7 +37,9 @@ const rules = [
   '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
   '  X-Content-Type-Options: nosniff',
   '  Referrer-Policy: strict-origin-when-cross-origin',
-  '  Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=()',
+  // Events and Messages can open from the same document via SPA navigation.
+  // Same-origin camera use still needs the browser's permission.
+  '  Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=()',
   '  Cross-Origin-Opener-Policy: same-origin-allow-popups',
   '  X-Frame-Options: DENY',
   '',

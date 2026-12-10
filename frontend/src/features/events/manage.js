@@ -1,9 +1,8 @@
 /* Manage one event. Which tabs you see depends on your role; the server decides what each one may do. */
-import { h, icon, iconButton, say, initials, fullWhen, coverStyle } from './ui.js';
+import { h, icon, iconButton, say, initials, fullWhen } from './ui.js';
 import { aLink, empty } from './parts.js';
-import { formFields } from './event-page.js';
 import { buildScanner } from './scanner.js';
-import { slidePill, swap, countUp, revealList, gsap, calm, arrive } from './motion.js';
+import { countUp, revealList, gsap, calm } from './motion.js';
 
 const STATUS = { going: ['Going', 'go'], checked_in: ['Checked in', 'go'], pending: ['Pending', 'wait'], waitlisted: ['Waitlist', 'wait'], offered: ['Seat offered', 'wait'], declined: ['Declined', 'stop'] };
 // The same table the server enforces, shown so a co-host or staff member can see what they may do.
@@ -18,11 +17,11 @@ export function buildManage(root, { data, request, reload, signal }) {
   const role = data.role;
   const lead = role === 'host' || role === 'co_host';
   const tabs = [lead && ['overview', 'Overview'], ['guests', 'Guests'], p.scan && ['checkin', 'Check-in'], p.edit && ['form', 'Form'], lead && ['permissions', 'Permissions'], p.message && ['messages', 'Messages']].filter(Boolean);
-  let current = tabs[0][0], cleanup = null;
-  const panel = h('div', { role: 'tabpanel' });
-  const bar = h('div', { class: 'ev-tabs', role: 'tablist', 'aria-label': 'Manage' });
-  const pill = h('span', { class: 'ev-pill', 'aria-hidden': 'true' });
-  bar.append(pill);
+  let current = tabs[0][0], cleanup = null, requestId = 0, dirtyGuests = false;
+  let formDraft = null, messageDraft = '', audience = 'going';
+  const query = { search: '', filter: '', page: 1 };
+  const panel = h('div', { id: 'event-manage-panel', role: 'tabpanel', tabindex: '0' });
+  const bar = h('div', { class: 'ev-tabs ev-manage-tabs', role: 'tablist', 'aria-label': 'Manage event' });
   const call = (body) => request('/api/events', 'POST', { slug, ...body });
   const guard = async (button, fn) => { button.disabled = true; try { await fn(); } catch (e) { say(e.message); } finally { button.disabled = false; } };
 
@@ -79,25 +78,61 @@ export function buildManage(root, { data, request, reload, signal }) {
     guests() {
       const box = h('div', { class: 'ev-form' });
       const list = h('div', { 'aria-live': 'polite' });
-      const paint = (guests) => {
-        list.replaceChildren(...(guests.length ? guests.map(guestRow) : [empty(data.fullList ? 'No guests yet' : 'No matches', data.fullList ? 'Registrations show up here.' : 'Type at least two letters of a name.')]));
-        revealList(list, '.ev-guest', { y: 8, stagger: 0.025 });
+      const result = h('p', { class: 'ev-note', role: 'status' });
+      const error = h('p', { class: 'ev-error', role: 'alert', hidden: true });
+      const pages = h('div', { class: 'ev-actions' });
+      const input = h('input', { type: 'search', value: query.search, placeholder: 'Search by name', 'aria-label': 'Search guests', maxlength: 40 });
+      const filter = h('select', { 'aria-label': 'Registration status' }, ...[['', 'All registrations'], ['pending', 'Pending review'], ['going', 'Going or checked in'], ['checked_in', 'Checked in'], ['waitlist', 'Waitlist or offered'], ['declined', 'Declined']].map(([value, text]) => h('option', { value, text })));
+      filter.value = query.filter;
+      let timer, sequence = 0, alive = true;
+      cleanup = () => { alive = false; clearTimeout(timer); };
+      const paint = (d) => {
+        const guests = d.guests;
+        query.page = d.guestPage;
+        const totalPages = Math.ceil(d.guestTotal / d.guestPageSize);
+        const searching = query.search.trim().length >= 2;
+        result.textContent = d.fullList ? `${d.guestTotal} ${d.guestTotal === 1 ? 'registration' : 'registrations'}` : searching ? `${guests.length} matches shown (up to 8). Add more of the name to narrow it down.` : 'Enter at least two letters of an attendee’s name.';
+        list.replaceChildren(...(guests.length ? guests.map((g) => guestRow(g, fetchGuests)) : [empty(!d.fullList && !searching ? 'Find an attendee' : 'No matches', !d.fullList && !searching ? 'Search by name to check someone in.' : 'No registrations match this view.')]));
+        pages.replaceChildren();
+        if (d.fullList && totalPages > 1) {
+          const prev = iconButton('back', 'Previous guest page', () => { query.page--; void fetchGuests(); }, { disabled: d.guestPage <= 1 });
+          const next = iconButton('forward', 'Next guest page', () => { query.page++; void fetchGuests(); }, { disabled: d.guestPage >= totalPages });
+          pages.append(prev, h('span', { class: 'ev-note', text: `Page ${d.guestPage} of ${totalPages}` }), next);
+        }
+        revealList(list, '.ev-guest', { y: 8, stagger: 0.02 });
       };
-      if (!data.fullList) {
-        const q = h('input', { type: 'search', placeholder: 'Search by name', 'aria-label': 'Search guests', maxlength: 40 });
-        let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => { try { paint((await request(`/api/events?slug=${encodeURIComponent(slug)}&manage=1&q=${encodeURIComponent(q.value)}`, 'GET')).guests); } catch (e) { say(e.message); } }, 250); });
-        box.append(h('label', { class: 'ev-f' }, h('span', { text: 'Find a guest' }), h('span', { class: 'n-in' }, q)));
-      } else box.append(h('p', { class: 'ev-note', text: `${data.guests.length} on the list.` }));
-      box.append(list); paint(data.guests); return box;
+      async function fetchGuests() {
+        clearTimeout(timer);
+        const id = ++sequence;
+        error.hidden = true;
+        list.setAttribute('aria-busy', 'true');
+        const params = new URLSearchParams({ slug, manage: '1', panel: 'guests', q: query.search, filter: query.filter, page: String(query.page) });
+        try {
+          const d = await request('/api/events?' + params, 'GET');
+          if (alive && id === sequence) { dirtyGuests = false; paint(d); }
+        } catch (e) {
+          if (alive && id === sequence) { error.textContent = e.message; error.hidden = false; }
+        } finally { if (alive && id === sequence) list.removeAttribute('aria-busy'); }
+      }
+      input.addEventListener('input', () => { query.search = input.value; query.page = 1; sequence++; clearTimeout(timer); timer = setTimeout(fetchGuests, 225); });
+      filter.addEventListener('change', () => { query.filter = filter.value; query.page = 1; void fetchGuests(); });
+      box.append(h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Find a guest' }), h('span', { class: 'n-in' }, input)),
+        data.fullList ? h('label', { class: 'ev-f' }, h('span', { text: 'Status' }), h('span', { class: 'n-in' }, filter)) : null), result, error, list, pages);
+      if (dirtyGuests || query.search || query.filter || query.page > 1) void fetchGuests();
+      else paint(data);
+      return box;
     },
     checkin() {
       const box = h('div');
-      cleanup = buildScanner(box, { request, slug, onCheckedIn: () => {} });
+      cleanup = buildScanner(box, { request, slug, onCheckedIn: () => {
+        dirtyGuests = true;
+        void refresh({ render: false }).catch(() => {});
+      } });
       return box;
     },
     form() {
       const fields = data.form ?? [];
-      let items = fields.map((f) => ({ ...f }));
+      const items = formDraft ??= fields.map((f) => ({ ...f }));
       const wrap = h('div', { class: 'ev-form' });
       const paint = () => {
         wrap.replaceChildren(...items.map((q, i) => {
@@ -110,70 +145,142 @@ export function buildManage(root, { data, request, reload, signal }) {
         }));
       };
       paint();
-      const add = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => { if (items.length < 12) { items.push({ type: 'short', label: '', options: [], required: false }); paint(); } } }, icon('plus'), 'Add a question');
-      const save = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(save, async () => { await call({ action: 'form', fields: items.map(({ type, label, options, required }) => ({ type, label, options, required })) }); say('Form saved. Guests already registered keep their answers.'); }) }, 'Save form');
-      return h('div', { class: 'ev-form' }, h('p', { class: 'ev-note', text: 'Changes apply to people who register from now on.' }), wrap, h('div', { class: 'ev-actions' }, add, save));
+      const feedback = h('p', { role: 'status', class: 'ev-note' });
+      const problem = h('p', { role: 'alert', class: 'ev-error', hidden: true });
+      const add = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => {
+        if (items.length < 12) { items.push({ type: 'short', label: '', required: false }); paint(); wrap.lastElementChild.querySelector('input').focus(); }
+        else { problem.textContent = 'You can add up to 12 questions.'; problem.hidden = false; }
+      } }, icon('plus'), 'Add a question');
+      const save = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(save, async () => {
+        problem.hidden = true; feedback.textContent = '';
+        const invalid = items.findIndex((f) => !f.label.trim() || (f.type === 'choice' && new Set(f.options ?? []).size < 2));
+        if (invalid >= 0) {
+          const f = items[invalid];
+          const missingLabel = !f.label.trim();
+          problem.textContent = `Question ${invalid + 1}: ${missingLabel ? 'enter a question' : 'enter at least two different options'}.`;
+          problem.hidden = false;
+          wrap.children[invalid].querySelector(missingLabel ? 'input' : 'textarea').focus();
+          return;
+        }
+        try {
+          await call({ action: 'form', fields: items.map(({ type, label, options, required }) => ({ type, label, options, required })) });
+          feedback.textContent = 'Form saved. Existing answers are unchanged.';
+        } catch (e) { problem.textContent = e.message; problem.hidden = false; }
+      }) }, 'Save form');
+      return h('div', { class: 'ev-form' }, h('p', { class: 'ev-note', text: 'Changes apply to people who register from now on.' }), wrap, problem, feedback, h('div', { class: 'ev-actions' }, add, save));
     },
     permissions() {
       const canSwitch = p.setPermissions;
       const sw = data.switches ?? {};
-      const mk = (key, label, sub) => { const i = h('input', { type: 'checkbox', checked: sw[key], disabled: !canSwitch, style: 'width:22px;height:22px', 'aria-label': label }); i.addEventListener('change', () => guard(i, async () => { await call({ action: 'switches', [key]: i.checked }); sw[key] = i.checked; say('Saved.'); })); return h('label', { class: 'ev-switch' }, h('span', {}, label, h('small', { text: sub })), i); };
-      const team = h('div', {}, ...(data.team ?? []).map((m) => h('div', { class: 'ev-guest' }, h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(m.name) }), h('span', {}, h('b', { text: m.name }), h('small', { style: 'display:block;color:var(--mut)', text: { host: 'Host', co_host: 'Co-host', checkin: 'Check-in staff' }[m.role] })),
-        m.role !== 'host' && p.changeRoles ? (() => { const b = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => guard(b, async () => { await call({ action: 'removeRole', userId: m.userId }); await refresh(); }) }, 'Remove'); return b; })() : h('span'))));
+      const mk = (key, label, sub) => { const i = h('input', { type: 'checkbox', checked: sw[key], disabled: !canSwitch, style: 'width:22px;height:22px', 'aria-label': label }); i.addEventListener('change', () => guard(i, async () => {
+        const checked = i.checked;
+        try { await call({ action: 'switches', [key]: checked }); sw[key] = checked; say('Permissions saved.'); }
+        catch (e) { i.checked = Boolean(sw[key]); throw e; }
+      })); return h('label', { class: 'ev-switch' }, h('span', {}, label, h('small', { text: sub })), i); };
+      const team = h('div', {}, ...(data.team ?? []).map((m) => h('div', { class: 'ev-guest' }, h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(m.name) }), h('span', {}, h('b', { text: m.name }), h('small', { 'data-team-role': '', style: 'display:block;color:var(--mut)', text: { host: 'Host', co_host: 'Co-host', checkin: 'Check-in staff' }[m.role] })),
+        m.role !== 'host' && p.changeRoles ? (() => {
+          const role = h('select', { 'aria-label': `Role for ${m.name}` }, h('option', { value: 'checkin', text: 'Check-in staff' }), h('option', { value: 'co_host', text: 'Co-host' }));
+          role.value = m.role;
+          role.addEventListener('change', () => guard(role, async () => {
+            try { await call({ action: 'setRole', userId: m.userId, role: role.value }); m.role = role.value;
+              role.closest('.ev-guest').querySelector('[data-team-role]').textContent = role.selectedOptions[0].textContent;
+              say('Team role updated.'); }
+            catch (e) { role.value = m.role; throw e; }
+          }));
+          const remove = iconButton('x', `Remove ${m.name} from the team`, () => guard(remove, async () => {
+            await call({ action: 'removeRole', userId: m.userId }); await refresh(); say('Team access removed.');
+          }));
+          return h('div', { class: 'ev-gbtns' }, role, remove);
+        })() : h('span'))));
       const email = h('input', { type: 'email', placeholder: 'their@email.com', 'aria-label': 'Email of a Ledgerline member', maxlength: 200 });
       const roleSel = h('select', { 'aria-label': 'Role' }, h('option', { value: 'checkin', text: 'Check-in staff' }), h('option', { value: 'co_host', text: 'Co-host' }));
-      const add = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(add, async () => { await call({ action: 'setRole', email: email.value.trim(), role: roleSel.value }); say('Added to the team.'); await refresh(); }) }, 'Add to team');
+      const add = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(add, async () => { if (!email.value.trim()) { email.focus(); throw new Error('Enter the email of a LedgerLine member.'); }
+        if (!email.reportValidity()) return;
+        await call({ action: 'setRole', email: email.value.trim(), role: roleSel.value }); say('Added to the team.'); await refresh(); }) }, 'Add to team');
       const table = h('table', { class: 'ev-matrix' }, h('thead', {}, h('tr', {}, ...['What they can do', 'Host', 'Co-host', 'Check-in'].map((t) => h('th', { scope: 'col', text: t })))), h('tbody', {}, ...MATRIX.map((r) => h('tr', {}, h('th', { scope: 'row', style: 'font-weight:500', text: r[0] }), ...r.slice(1).map((v) => h('td', { text: v }))))));
       return h('div', { class: 'ev-form' }, h('h2', { text: 'Team', style: 'font-size:18px;margin:0' }), team,
-        p.invite ? h('div', { class: 'ev-two', style: 'align-items:end' }, h('label', { class: 'ev-f' }, h('span', { text: 'Add by email' }), h('span', { class: 'n-in' }, email)), h('label', { class: 'ev-f' }, h('span', { text: 'Role' }), h('span', { class: 'n-in' }, roleSel))) : null, p.invite ? add : h('p', { class: 'ev-note', text: 'Only the host can invite people to the team.' }),
+        p.invite ? h('div', { class: 'ev-two', style: 'align-items:end' }, h('label', { class: 'ev-f' }, h('span', { text: 'Add by email' }), h('span', { class: 'n-in' }, email)), h('label', { class: 'ev-f' }, h('span', { text: 'Role' }), h('span', { class: 'n-in' }, roleSel))) : null, p.invite ? add : h('p', { class: 'ev-note', text: 'The host has not enabled co-host invitations.' }),
         h('h2', { text: 'Host switches', style: 'font-size:18px;margin:12px 0 0' }),
         mk('cohostCanInvite', 'Co-hosts can invite team', 'Off by default.'), mk('cohostCanCancel', 'Co-hosts can cancel the event', 'Off by default.'), mk('staffSeeList', 'Check-in staff can see the full list', 'Otherwise they search by name at the door.'),
         !canSwitch ? h('p', { class: 'ev-note', text: 'Only the host can change these.' }) : null,
         h('h2', { text: 'What each role can do', style: 'font-size:18px;margin:12px 0 0' }), h('div', { class: 'ev-matrixwrap' }, table));
     },
     messages() {
-      const body = h('textarea', { rows: 4, maxlength: 1000, placeholder: 'Doors open at 6. Bring a laptop if you like.', 'aria-label': 'Message' });
-      const aud = h('select', { 'aria-label': 'Who gets it' }, h('option', { value: 'going', text: 'People who are going' }), h('option', { value: 'waitlist', text: 'People on the waitlist' }), h('option', { value: 'pending', text: 'People waiting for approval' }));
+      const labels = { going: 'Going', waitlist: 'Waitlist', pending: 'Pending approval' };
+      const body = h('textarea', { rows: 4, maxlength: 300, placeholder: 'Doors open at 6. Bring a laptop if you like.', 'aria-label': 'Message' });
+      body.value = messageDraft;
+      body.addEventListener('input', () => { messageDraft = body.value; });
+      const aud = h('select', { 'aria-label': 'Who gets it' }, ...Object.entries(labels).map(([value, label]) => h('option', { value, text: label })));
+      aud.value = audience;
+      aud.addEventListener('change', () => { audience = aud.value; });
       const note = h('p', { class: 'ev-error', role: 'alert', hidden: true });
-      const send = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => { note.hidden = true; guard(send, async () => { try { const r = await call({ action: 'message', audience: aud.value, body: body.value }); say(`Sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.`); body.value = ''; } catch (e) { note.textContent = e.message; note.hidden = false; } }); } }, icon('mail'), 'Send message');
-      return h('div', { class: 'ev-form' }, h('p', { class: 'ev-note', text: 'Logistics only: time, place, what to bring. No trade calls, signals or results.' }), h('label', { class: 'ev-f' }, h('span', { text: 'Send to' }), h('span', { class: 'n-in' }, aud)), h('label', { class: 'ev-f' }, h('span', { text: 'Message' }), h('span', { class: 'n-in' }, body)), note, h('div', { class: 'ev-actions' }, send));
+      const info = h('p', { class: 'ev-note', role: 'status' });
+      const history = h('div', { class: 'ev-message-history' });
+      function paintHistory() {
+        history.replaceChildren(h('h2', { text: 'Message history' }), ...(data.messages?.length ? data.messages.map((m) => h('article', { class: 'n-out ev-card' },
+          h('p', { class: 'ev-note', text: `${m.sender} · ${labels[m.audience] ?? m.audience} · ${m.recipients} selected · ${new Date(m.at).toLocaleString()}` }),
+          h('p', { class: 'ev-message-body', text: m.body }))) : [h('p', { class: 'ev-note', text: 'No messages yet.' })]));
+      }
+      const send = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(send, async () => {
+        note.hidden = true; info.textContent = '';
+        try {
+          const text = body.value.trim();
+          if (!text) { body.focus(); throw new Error('Write a message first.'); }
+          const r = await call({ action: 'message', audience: aud.value, body: text });
+          if (messageDraft.trim() === text) { messageDraft = ''; body.value = ''; }
+          info.textContent = `Queued for ${r.sent} ${r.sent === 1 ? 'guest' : 'guests'}. Delivery respects their notification settings.`;
+          // Keep the saved draft state and confirmation even if the history refresh fails.
+          try { await refresh({ render: false }); paintHistory(); }
+          catch { info.textContent += ' Reopen this page to refresh history.'; }
+        } catch (e) { note.textContent = e.message; note.hidden = false; }
+      }) }, icon('mail'), 'Send message');
+      paintHistory();
+      return h('div', { class: 'ev-form' }, h('p', { class: 'ev-note', text: 'Send event logistics only, such as time, place or what to bring. Messages can be up to 300 characters.' }), h('label', { class: 'ev-f' }, h('span', { text: 'Send to' }), h('span', { class: 'n-in' }, aud)), h('label', { class: 'ev-f' }, h('span', { text: 'Message' }), h('span', { class: 'n-in' }, body)), note, info, h('div', { class: 'ev-actions' }, send), history);
     },
   };
 
-  function guestRow(g) {
+  function guestRow(g, refreshGuests) {
     const [label, tone] = STATUS[g.status] ?? [g.status, ''];
     const btns = h('div', { class: 'ev-gbtns' });
-    const act = (text, fn, cls = 'btn btn-secondary') => { const b = h('button', { type: 'button', class: cls, onclick: () => guard(b, async () => { await fn(); await refresh(); }) }, text); btns.append(b); };
+    const act = (text, fn, cls = 'btn btn-secondary') => { const b = h('button', { type: 'button', class: cls, onclick: () => guard(b, async () => { await fn(); dirtyGuests = true; await Promise.all([refresh({ render: false }), refreshGuests()]); }) }, text); btns.append(b); };
     if (g.status === 'pending' && p.decide) { act('Approve', () => call({ action: 'decide', registrationId: g.id, approve: true }), 'btn btn-primary'); act('Decline', () => call({ action: 'decide', registrationId: g.id, approve: false })); }
     if (g.status === 'going' && p.scan) act('Check in', () => call({ action: 'checkin', registrationId: g.id }));
     if (g.status === 'checked_in' && p.scan) act('Undo', () => call({ action: 'checkin', registrationId: g.id, undo: true }));
-    const answers = (g.answers ?? []).filter((a) => a.value !== '' && a.value !== false);
+    const answers = (g.answers ?? []).filter((a) => a.value !== '');
     return h('div', { class: 'ev-guest' }, h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(g.name) }), h('span', {}, h('b', { text: g.name }), ' ', h('span', { class: 'ev-tag ' + tone, text: label })), btns,
-      answers.length ? h('dl', {}, ...answers.flatMap((a) => [h('dt', { text: a.label }), h('dd', { text: a.value === true ? 'Yes' : String(a.value) })])) : null);
+      answers.length ? h('dl', {}, ...answers.flatMap((a) => [h('dt', { text: a.label }), h('dd', { text: typeof a.value === 'boolean' ? (a.value ? 'Yes' : 'No') : String(a.value) })])) : null);
   }
 
-  async function refresh() {
-    const keep = current;
-    data = await reload();
-    if (signal?.aborted) return;
-    show(keep, false);
+  async function refresh({ render = true } = {}) {
+    const view = current;
+    const id = ++requestId;
+    const next = await reload();
+    if (signal?.aborted || id !== requestId) return;
+    data = next;
+    if ((render && current === view) || (view !== 'overview' && current === 'overview')) show(current, false);
   }
   function show(key, animate = true) {
+    if (current === 'checkin' && key !== 'checkin') dirtyGuests = true;
     cleanup?.(); cleanup = null; current = key;
-    for (const b of bar.querySelectorAll('button')) { const on = b.dataset.key === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on) slidePill(pill, b, { first: !animate }); }
-    const put = () => panel.replaceChildren(views[key]());
-    if (animate) swap(panel, put); else put();
+    for (const b of bar.querySelectorAll('button')) {
+      const on = b.dataset.key === key;
+      b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+      if (on) panel.setAttribute('aria-labelledby', b.id);
+    }
+    panel.replaceChildren(views[key]());
+    if (animate) revealList(panel, ':scope > *', { y: 6, stagger: 0 });
   }
-  for (const [key, label] of tabs) bar.append(h('button', { type: 'button', role: 'tab', 'data-key': key, onclick: () => key !== current && show(key) }, label));
+  for (const [key, label] of tabs) bar.append(h('button', { type: 'button', id: 'event-manage-' + key, role: 'tab', 'aria-controls': panel.id, 'data-key': key, onclick: () => key !== current && show(key) }, label));
   bar.addEventListener('keydown', (ev) => {
     const keys = tabs.map((t) => t[0]), i = keys.indexOf(current);
-    const next = ev.key === 'ArrowRight' ? keys[(i + 1) % keys.length] : ev.key === 'ArrowLeft' ? keys[(i - 1 + keys.length) % keys.length] : null;
-    if (next) { ev.preventDefault(); show(next); bar.querySelector(`[data-key=${next}]`).focus(); }
+    const next = ({ ArrowRight: keys[(i + 1) % keys.length], ArrowLeft: keys[(i - 1 + keys.length) % keys.length], Home: keys[0], End: keys.at(-1) })[ev.key];
+    if (next) { ev.preventDefault(); if (current !== next) show(next); bar.querySelector(`[data-key=${next}]`).focus(); }
   });
 
   const e = data.event, when = fullWhen(e);
   root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('p', { class: 'ev-mono', text: `${when.date} · ${when.time}` }), h('h1', { text: e.title }), h('p', { text: { host: 'You are the host.', co_host: 'You are a co-host.', checkin: 'You are on the check-in team.' }[role] })), h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'Event page'),
     p.delete ? iconButton('trash', 'Delete event', (ev) => deleteConfirmation(ev.currentTarget), { class: 'btn btn-secondary ev-ib ev-delete-trigger', 'data-no-icon': '' }) : null)), bar, panel);
-  requestAnimationFrame(() => { show(current, false); revealList(root, ':scope > *', { y: 14 }); });
+  show(current, false);
+  revealList(root, ':scope > *', { y: 14 });
   signal?.addEventListener('abort', () => cleanup?.(), { once: true });
 }

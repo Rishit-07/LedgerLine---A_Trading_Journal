@@ -396,3 +396,56 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 
 .ev-venue-line { flex-wrap: wrap; }
 .ev-venue-actions > button[aria-expanded="true"] { background: var(--inset-bg); color: var(--acc); }
+
+.ev-scan-use-code { min-height: 44px; border: 0; background: transparent; color: #e8edff; padding: 4px 10px; font: inherit; text-decoration: underline; cursor: pointer; }
+.ev-scan-use-code:focus-visible { outline: 2px solid #e8edff; outline-offset: 2px; border-radius: 6px; }
+
+/* Discover search and view controls stay outside the bounded timeline scroll area. */
+.ev-discover-shell { min-width: 0; display: grid; gap: 14px; }
+.ev-discover-controls { position: sticky; top: 0; z-index: 6; display: grid; gap: 8px; padding-block: 5px; background: var(--bg); }
+.ev-discover-tools { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: start; }
+.ev-search-field { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; padding-inline: 10px 3px; }
+.ev-search-field input { border: 0; background: transparent; flex: 1; min-width: 0; width: 100%; color: var(--ink); font: inherit; }
+.ev-search-field:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
+.ev-search-field input:focus { outline: 0; }
+.ev-search-field .ev-ib { margin-block: 2px; }
+.ev-search-field button[aria-pressed="true"] { color: var(--down); }
+.ev-voice-status:empty { display: none; }
+.ev-filter-popover { position: relative; }
+.ev-filter-popover > summary { position: relative; display: grid; place-items: center; list-style: none; cursor: pointer; }
+.ev-filter-popover > summary::-webkit-details-marker { display: none; }
+.ev-filter-count { position: absolute; inset: -4px -4px auto auto; min-width: 17px; height: 17px; padding-inline: 3px; border-radius: 100px; background: var(--acc-fill); color: var(--on-acc-fill); font-size: 11px; line-height: 17px; text-align: center; }
+.ev-filter-panel { position: absolute; inset: calc(100% + 8px) 0 auto auto; z-index: 5; width: min(285px, calc(100vw - 44px)); max-height: min(400px, 58dvh); overflow: auto; display: grid; gap: 10px; padding: 12px; box-shadow: 0 14px 34px #07112633; }
+.ev-filter-heading, .ev-discover-view { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.ev-discover-view { display: none; }
+.ev-discover-view button { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; min-height: 44px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--sub); font: 600 14px var(--font-sans); cursor: pointer; }
+.ev-discover-view button[aria-pressed="true"] { color: var(--ink); background: var(--raised-bg); box-shadow: 0 1px 5px #08112524; }
+.ev-discover-view button:focus-visible, .ev-discover-scroll:focus-visible, .ev-filter-popover > summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.ev-discover-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,.85fr); align-items: start; gap: clamp(14px,2vw,32px); }
+.ev-discover-timeline { min-width: 0; }
+.ev-discover-timeline .ev-discover-heading { align-items: center; justify-content: flex-start; gap: 5px 10px; margin-bottom: 8px; }
+.ev-discover-pager { margin-inline-start: auto; }
+.ev-discover-scroll { max-height: clamp(185px,calc(100svh - 290px),720px); overflow: auto; overscroll-behavior-y: contain; padding: 3px; }
+.ev-day > :is(h2,h3) { position: relative; color: var(--ink); font-size: 15px; letter-spacing: 0; margin: 0; }
+.ev-day > h3::before { content: ''; position: absolute; top: .43em; inset-inline-start: -17px; width: 7px; height: 7px; border-radius: 50%; background: var(--mut); }
+.ev-day > h3 span { margin-inline-start: 3px; color: var(--mut); font-weight: 450; }
+.ev-discover-globe .ev-globe-foot { margin-bottom: 0; }
+@media (max-width: 899px) {
+  .ev-discover-view { display: flex; padding: 3px; border-radius: var(--radius-control); background: var(--inset-bg); }
+  .ev-discover-layout { grid-template-columns: minmax(0,1fr); }
+  .ev-discover-layout[data-view="timeline"] .ev-discover-globe,
+  .ev-discover-layout[data-view="globe"] .ev-discover-timeline { display: none; }
+  .ev-discover-scroll { max-height: clamp(180px,calc(100svh - 360px),660px); }
+}
+/* Management tabs stay visible at phone widths instead of clipping the last actions. */
+.ev .ev-manage-tabs { width: auto; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; overflow: visible; border-radius: 18px; align-self: start; }
+.ev .ev-manage-tabs button { flex: 1 1 auto; padding-inline: clamp(9px, 3vw, 16px); }
+.ev .ev-manage-tabs button[aria-selected="true"] { background: var(--acc-fill, var(--acc)); }
+.ev-message-history { display: grid; gap: var(--space-2); margin-block-start: var(--space-3); }
+.ev-message-history h2 { font-size: 1rem; margin: 0; }
+.ev-message-history article p { margin: 0; }
+.ev-message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev-date-filters { min-width: 0; margin: 0; padding: 8px; border: 1px solid var(--edge); border-radius: var(--radius-control); display: grid; gap: 7px; }
+.ev-date-filters legend { padding-inline: 4px; color: var(--sub); font-size: 13px; }
+.ev-date-filters .ev-f input { min-width: 0; width: 100%; }
+.ev-discover-utility { flex-wrap: nowrap; align-items: start; }

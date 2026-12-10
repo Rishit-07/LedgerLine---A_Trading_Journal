@@ -355,3 +355,75 @@ test('a cancelled event can still be deleted by its host', opts, async () => {
   assert.equal((await as((s) => s.deleteEvent(host, slug))).status, 'deleted');
   await rejects(as((s) => s.load(slug)), 404);
 });
+
+test('hosts can page and filter guests; restricted staff search all confirmed attendees without seeing answers', opts, async () => {
+  const [host, staff] = await Promise.all([user(), user()]);
+  const { slug } = await as((s) => s.create(host, base()));
+  const { id } = await as((s) => s.load(slug));
+  const prefix = 'evt-paged-' + randomUUID();
+  await as((s) => s.setRole(host, slug, { userId: staff, role: 'checkin' }));
+  try {
+    await pool.query('INSERT INTO ledgerline_accounts(firebase_uid) SELECT $1 || n FROM generate_series(1,505) n', [prefix]);
+    await pool.query(`INSERT INTO event_registrations(event_id, user_id, status, created_at, answers)
+      SELECT $1, $2 || n, CASE WHEN n=505 THEN 'pending' ELSE 'going' END, now() + n * interval '1 millisecond',
+      '[{"label":"Private prompt","value":"A private answer"}]'::jsonb FROM generate_series(1,505) n`, [id, prefix]);
+    await pool.query(`INSERT INTO user_profile(user_id, display_name) VALUES ($1, 'Late % arrival'), ($2, 'Pending name')`, [prefix + 504, prefix + 505]);
+    const firstPage = await as((s) => s.manage(host, slug));
+    assert.equal(firstPage.guestTotal, 505);
+    assert.equal(firstPage.guests.length, 25);
+    const lastPage = await as((s) => s.manage(host, slug, { page: 30 }));
+    assert.equal(lastPage.guestPage, 21);
+    assert.equal(lastPage.guests.at(-1).name, 'Pending name');
+    assert.equal((await as((s) => s.manage(host, slug, { filter: 'pending' }))).guestTotal, 1);
+    assert.deepEqual((await as((s) => s.manage(staff, slug, { query: 'Pending name' }))).guests, []);
+    assert.deepEqual((await as((s) => s.manage(staff, slug, { query: 'l' }))).guests, []);
+    const staffResult = await as((s) => s.manage(staff, slug, { query: '% ARRIVAL' }));
+    assert.equal(staffResult.guestTotal, undefined);
+    assert.equal(staffResult.guests[0].name, 'Late % arrival');
+    assert.equal(staffResult.guests[0].answers, undefined);
+    await as((s) => s.checkin(staff, slug, staffResult.guests[0].id));
+    assert.equal((await as((s) => s.manage(staff, slug, { query: 'arrival' }))).guests[0].status, 'checked_in');
+  } finally { await pool.query('DELETE FROM ledgerline_accounts WHERE starts_with(firebase_uid,$1)', [prefix]); }
+});
+
+test('parallel permission changes persist independently and team roles can be edited or removed', opts, async () => {
+  const [host, staff, co] = await Promise.all([user(), user(), user()]);
+  const { slug } = await as((s) => s.create(host, base()));
+  await Promise.all(['cohostCanInvite', 'cohostCanCancel', 'staffSeeList'].map((key) => as((s) => s.setSwitches(host, slug, { [key]: true }))));
+  assert.deepEqual((await as((s) => s.manage(host, slug))).switches, { cohostCanInvite: true, cohostCanCancel: true, staffSeeList: true });
+  await as((s) => s.setRole(host, slug, { userId: staff, role: 'checkin' }));
+  await as((s) => s.setRole(host, slug, { userId: co, role: 'co_host' }));
+  await rejects(as((s) => s.setRole(co, slug, { userId: staff, role: 'co_host' })), 403);
+  await as((s) => s.setRole(host, slug, { userId: staff, role: 'co_host' }));
+  assert.equal((await as((s) => s.manage(staff, slug))).permissions.message, true);
+  await as((s) => s.removeRole(host, slug, staff));
+  await rejects(as((s) => s.manage(staff, slug)), 404);
+});
+
+test('host messages target real recipients; message history is private to host and co-host', opts, async () => {
+  const [host, staff, co, guest] = await Promise.all([user(), user(), user(), user()]);
+  const { slug } = await as((s) => s.create(host, base()));
+  await as((s) => s.setRole(host, slug, { userId: staff, role: 'checkin' }));
+  await as((s) => s.setRole(host, slug, { userId: co, role: 'co_host' }));
+  await as((s) => s.register(guest, slug, {}));
+  await rejects(as((s) => s.message(host, slug, { audience: 'pending', body: 'Meeting time changed.' })), 409);
+  await rejects(as((s) => s.message(host, slug, { body: 'a'.repeat(301) })), 422);
+  assert.deepEqual((await as((s) => s.manage(host, slug))).messages, []);
+  let effects = [];
+  const result = await as(async (s) => {
+    effects = s.effects;
+    return await s.message(co, slug, { body: 'Doors open early today.' });
+  });
+  const { notify } = await import('../src/notifications.js');
+  await Promise.all(effects.map((effect) => effect({ notify: (uid, kind, detail) => notify(pool, uid, kind, { ...detail, inAppOnly: true }) })));
+  assert.equal(result.sent, 1);
+  const inbox = (await pool.query(`SELECT user_id,body FROM notifications WHERE target_url=$1 AND kind='event_messages'`, ['/e/' + slug])).rows;
+  assert.deepEqual(inbox, [{ user_id: guest, body: 'Doors open early today.' }]);
+  const [latest] = (await as((s) => s.manage(host, slug))).messages;
+  assert.equal(latest.body, 'Doors open early today.');
+  assert.equal(latest.audience, 'going');
+  assert.equal(latest.recipients, 1);
+  assert.equal((await as((s) => s.manage(co, slug))).messages[0].id, latest.id);
+  assert.equal((await as((s) => s.manage(staff, slug))).messages, undefined);
+  await rejects(as((s) => s.manage(guest, slug)), 404);
+});

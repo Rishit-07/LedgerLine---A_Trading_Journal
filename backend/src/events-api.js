@@ -73,7 +73,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         else if (params.get('scope') === 'clubs') out = await store.ownedClubs(uid);
         else if (slug && params.has('coverImage')) { throttle('coverRead', uid); out = await store.coverImage(uid, slug, params.get('coverImage'), params.get('v')); }
         else if (slug && params.get('myTicketStatus') === '1') { throttle('ticketStatus', uid); out = await store.myTicketStatus(uid, slug); }
-        else if (slug && params.get('manage') === '1') out = await store.manage(uid, slug, { query: params.get('q') ?? '' });
+        else if (slug && params.get('manage') === '1') out = await store.manage(uid, slug, { query: params.get('q') ?? '', page: params.get('page'), filter: params.get('filter') ?? '', guestsOnly: params.get('panel') === 'guests' });
         else if (slug && params.get('ics') === '1') out = await store.ics(uid, slug);
         else if (slug && params.get('ticket')) { throttle('lookup', uid); const t = params.get('ticket'); out = isToken(t) ? await store.scan(uid, slug, { token: t, peek: true }) : { result: 'not_on_list' }; }
         else if (slug) out = await store.view(uid, slug);

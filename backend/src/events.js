@@ -9,6 +9,7 @@ const fail = (status, message, extra = {}) => Object.assign(new Error(message), 
 const OFFER_HOURS = 12;
 const COVERS = ['minimal', 'rose', 'lagoon', 'ember', 'fern', 'orchid'];
 const VISIBILITY = ['public', 'club', 'unlisted'];
+const AUDIENCES = { going: ['going', 'checked_in'], waitlist: ['waitlisted', 'offered'], pending: ['pending'] };
 const SEATED = ['going', 'checked_in', 'offered'];
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 
@@ -287,26 +288,43 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   }
 
   /* ---- managing ---- */
-  async function manage(uid, slug, { query = '' } = {}) {
+  async function manage(uid, slug, { query = '', page = 1, filter = '', guestsOnly = false } = {}) {
     const { e, role } = await need(slug, uid, 'seeNames');
     const full = can(role, 'seeFullList', e);
     const answers = can(role, 'seeAnswers', e);
     const search = cleanLine(query, 40).toLowerCase();
-    let rows;
-    if (full) rows = await q(`SELECT r.id, r.user_id, r.status, r.answers, r.created_at, r.checked_in_at FROM event_registrations r WHERE r.event_id=$1 AND r.status <> 'cancelled' ORDER BY r.created_at LIMIT 500`, [e.id]);
-    else if (search.length >= 2) rows = await q(`SELECT r.id, r.user_id, r.status, r.answers, r.created_at, r.checked_in_at FROM event_registrations r WHERE r.event_id=$1 AND r.status IN ('going','checked_in') ORDER BY r.created_at LIMIT 500`, [e.id]);
-    else rows = [];
-    const nm = await names(rows.map((r) => r.user_id));
-    let guests = rows.map((r) => ({ id: r.id, name: nm.get(r.user_id), status: r.status, at: iso(r.created_at), checkedInAt: iso(r.checked_in_at), ...(answers ? { answers: r.answers } : {}) }));
-    if (!full) guests = guests.filter((g) => g.name.toLowerCase().includes(search)).slice(0, 8);
+    const requestedPage = Math.max(1, Math.min(10000, Number.parseInt(page, 10) || 1));
+    const pageSize = full ? 25 : 8;
+    const allowed = full ? (Object.hasOwn(AUDIENCES, filter) ? AUDIENCES[filter] :
+      filter === 'checked_in' || filter === 'declined' ? [filter] : null) : AUDIENCES.going;
+    let guests = [], total = 0, guestPage = 1;
+    if (full || search.length >= 2) {
+      const from = `FROM event_registrations r LEFT JOIN user_profile p ON p.user_id=r.user_id
+        WHERE r.event_id=$1 AND r.status <> 'cancelled'
+          AND ($2::text[] IS NULL OR r.status=ANY($2))
+          AND ($3='' OR strpos(lower(coalesce(nullif(p.display_name,''),'A Ledgerline member')), $3) > 0)`;
+      const args = [e.id, allowed, search];
+      total = (await one('SELECT count(*)::int AS total ' + from, args)).total;
+      guestPage = full ? Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize))) : 1;
+      const rows = await q(`SELECT r.id, r.status, r.created_at, r.checked_in_at,
+          coalesce(nullif(p.display_name,''),'A Ledgerline member') AS name ${answers ? ', r.answers' : ''}
+        ${from} ORDER BY r.created_at, r.id LIMIT $4 OFFSET $5`, [...args, pageSize, (guestPage - 1) * pageSize]);
+      guests = rows.map((r) => ({ id: r.id, name: r.name, status: r.status, at: iso(r.created_at), checkedInAt: iso(r.checked_in_at), ...(answers ? { answers: r.answers } : {}) }));
+    }
+    const guestList = { guests, fullList: full, guestPage, guestPageSize: pageSize, ...(full ? { guestTotal: total } : {}) };
+    if (guestsOnly) return guestList;
     const c = await counts(e.id);
     const team = await q('SELECT user_id, role FROM event_roles WHERE event_id=$1 ORDER BY role=\'host\' DESC, created_at', [e.id]);
     const tn = await names(team.map((t) => t.user_id));
-    const out = { event: shapeEvent(e, { role }), role, counts: c, guests, fullList: full,
+    const out = { event: shapeEvent(e, { role }), role, counts: c, ...guestList,
       permissions: Object.fromEntries(Object.keys({ seeAnswers: 1, seeFullList: 1, decide: 1, scan: 1, edit: 1, message: 1, invite: 1, changeRoles: 1, setPermissions: 1, cancel: 1, delete: 1 }).map((a) => [a, can(role, a, e)])) };
     if (can(role, 'edit', e)) {
       out.form = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
       out.club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
+    }
+    if (can(role, 'message', e)) {
+      out.messages = (await q('SELECT id, sender_id, audience, body, recipients, created_at FROM event_messages WHERE event_id=$1 ORDER BY created_at DESC, id DESC LIMIT 50', [e.id]))
+        .map((m) => ({ id: m.id, sender: tn.get(m.sender_id) ?? 'Former team member', audience: m.audience, body: m.body, recipients: m.recipients, at: iso(m.created_at) }));
     }
     if (role === 'host' || role === 'co_host') {
       out.team = team.map((t) => ({ userId: t.user_id, name: tn.get(t.user_id), role: t.role }));
@@ -317,7 +335,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   }
 
   async function setRole(actor, slug, { userId, email, role: target }) {
-    const { e, role } = await need(slug, actor, 'invite');
+    const { e, role } = await need(slug, actor, 'invite', { lock: true });
     if (!['co_host', 'checkin'].includes(target)) throw fail(400, 'Choose co-host or check-in staff.');
     const uid = userId ?? (email ? await lookupUid(String(email).trim().toLowerCase()) : null);
     if (!uid) throw fail(404, 'No Ledgerline account uses that email.');
@@ -329,13 +347,13 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { ok: true };
   }
   async function removeRole(actor, slug, userId) {
-    const { e } = await need(slug, actor, 'changeRoles');
+    const { e } = await need(slug, actor, 'changeRoles', { lock: true });
     const row = await one(`DELETE FROM event_roles WHERE event_id=$1 AND user_id=$2 AND role <> 'host' RETURNING user_id`, [e.id, userId]);
     if (!row) throw fail(404, 'That person is not on the team.');
     return { ok: true };
   }
   async function setSwitches(actor, slug, input) {
-    const { e } = await need(slug, actor, 'setPermissions');
+    const { e } = await need(slug, actor, 'setPermissions', { lock: true });
     const pick = (k, cur) => (typeof input?.[k] === 'boolean' ? input[k] : cur);
     await q(`UPDATE events SET cohost_can_invite=$2, cohost_can_cancel=$3, staff_see_list=$4, updated_at=now() WHERE id=$1`, [e.id, pick('cohostCanInvite', e.cohost_can_invite), pick('cohostCanCancel', e.cohost_can_cancel), pick('staffSeeList', e.staff_see_list)]);
     return { ok: true };
@@ -356,14 +374,16 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
 
   async function message(actor, slug, { audience = 'going', body }) {
     const { e } = await need(slug, actor, 'message');
-    if (!['going', 'waitlist', 'pending'].includes(audience)) throw fail(400, 'Choose who gets the message.');
-    const text = cleanText(body, 1000);
+    if (!Object.hasOwn(AUDIENCES, audience)) throw fail(400, 'Choose who gets the message.');
+    const text = cleanText(body, 301);
     if (!text) throw fail(400, 'Write a message first.');
+    if (text.length > 300) throw fail(422, 'Keep the message to 300 characters so guests receive all of it.');
     if (!allowedText('event_messages', text)) throw fail(422, 'Event messages cover logistics only: time, place, what to bring. No trade calls, signals or results.');
-    const statuses = audience === 'going' ? ['going', 'checked_in'] : audience === 'waitlist' ? ['waitlisted', 'offered'] : ['pending'];
+    const statuses = AUDIENCES[audience];
     const to = await q('SELECT user_id FROM event_registrations WHERE event_id=$1 AND status = ANY($2::text[])', [e.id, statuses]);
+    if (!to.length) throw fail(409, 'There are no guests in this group. Choose another group.');
     const row = await one('INSERT INTO event_messages (event_id, sender_id, audience, body, recipients) VALUES ($1,$2,$3,$4,$5) RETURNING id', [e.id, actor, audience, text, to.length]);
-    for (const r of to) ping(r.user_id, 'event_messages', e.title + ': message from the host', text, e, 'msg:' + row.id + ':' + r.user_id);
+    for (const r of to) ping(r.user_id, 'event_messages', 'New message from the event team', text, e, 'msg:' + row.id + ':' + r.user_id);
     return { sent: to.length };
   }
 
