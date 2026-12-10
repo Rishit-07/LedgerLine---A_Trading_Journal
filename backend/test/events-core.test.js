@@ -9,7 +9,7 @@ const ev = { cohost_can_invite: false, cohost_can_cancel: false, staff_see_list:
 test('role matrix: every cell, with the host switches off', () => {
   const expect = {
     seeNames: [1, 1, 1], seeAnswers: [1, 1, 0], seeFullList: [1, 1, 0], decide: [1, 1, 0], scan: [1, 1, 1], edit: [1, 1, 0],
-    message: [1, 1, 0], invite: [1, 0, 0], changeRoles: [1, 0, 0], setPermissions: [1, 0, 0], cancel: [1, 0, 0],
+    message: [1, 1, 0], invite: [1, 0, 0], changeRoles: [1, 0, 0], setPermissions: [1, 0, 0], cancel: [1, 0, 0], delete: [1, 0, 0],
   };
   assert.deepEqual(Object.keys(expect).sort(), Object.keys(MATRIX).sort());
   for (const [action, cells] of Object.entries(expect)) {
@@ -21,6 +21,7 @@ test('role matrix: every cell, with the host switches off', () => {
 test('role matrix: the three host switches open exactly their own cell', () => {
   assert.equal(can('co_host', 'invite', { ...ev, cohost_can_invite: true }), true);
   assert.equal(can('co_host', 'cancel', { ...ev, cohost_can_cancel: true }), true);
+  assert.equal(can('co_host', 'delete', { ...ev, cohost_can_cancel: true }), false);
   assert.equal(can('checkin', 'seeFullList', { ...ev, staff_see_list: true }), true);
   assert.equal(can('checkin', 'seeAnswers', { cohost_can_invite: true, cohost_can_cancel: true, staff_see_list: true }), false);
   assert.equal(can('co_host', 'changeRoles', { cohost_can_invite: true, cohost_can_cancel: true }), false);

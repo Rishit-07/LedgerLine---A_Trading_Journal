@@ -1,6 +1,6 @@
 /* One event: what it is, and what you can do about it right now. */
 import { h, icon, iconButton, say, fullWhen, tzName, coverStyle, initials, download } from './ui.js';
-import { aLink, whereLine } from './parts.js';
+import { aLink, eventIconLink, whereLine } from './parts.js';
 import { shareEventButton } from './share-event.js';
 import { venueMap } from './venue.js';
 import { createCoverLoader } from './cover-image.js';
@@ -65,20 +65,38 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       : going ? null
         : team ? h('span', { class: 'ev-sub', text: 'Add the meeting link in Edit when it’s ready.' })
           : h('span', { class: 'ev-lock' }, icon('lock', 16), 'The meeting link appears here once you’re confirmed.');
+    const start = new Date(e.startsAt);
+    const dateTile = h('span', { class: 'ev-date-tile', 'aria-hidden': 'true' },
+      h('small', { text: new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(start) }),
+      h('b', { text: String(start.getDate()) }));
     const meta = h('ul', { class: 'ev-meta' },
-      h('li', {}, icon('clock'), h('div', {}, h('strong', { text: when.date }), h('span', { class: 'ev-sub', text: `${when.time} · your time (${tzName()})` }))),
+      h('li', {}, dateTile, h('div', {}, h('strong', { text: when.date }), h('span', { class: 'ev-sub', text: `${when.time} · your time (${tzName()})` }))),
       online
-        ? h('li', {}, icon('video'), h('div', {}, h('strong', { text: 'Online' }), onlineDetail))
-        : h('li', {}, icon('pin'), h('div', {}, h('strong', { text: whereLine(e) }), venueMap(e) ?? (e.locked ? h('span', { class: 'ev-lock' }, icon('lock', 16), 'The exact venue is shared once you are going.') : h('span', { class: 'ev-sub', text: 'No venue address added.' })))));
-    const hosts = h('div', {}, h('strong', { text: 'Hosted by ' + (data.hosts.map((x) => x.name).join(', ') || 'a Ledgerline member') }), data.club ? h('p', { class: 'ev-note', text: 'Club: ' + data.club.name }) : null);
-    const guests = data.guests?.length ? h('section', {}, h('h2', { text: `${counts.going} going`, style: 'font-size:18px;margin:0 0 8px' }), h('div', { class: 'ev-people' }, ...data.guests.slice(0, 40).map((n) => h('span', { class: 'ev-av', title: n, 'aria-label': n, text: initials(n) })))) : null;
+        ? h('li', {}, h('span', { class: 'ev-meta-tile' }, icon('video')), h('div', {}, h('strong', { text: 'Online' }), onlineDetail))
+        : h('li', {}, h('span', { class: 'ev-meta-tile' }, icon('pin')), h('div', {}, h('strong', { text: whereLine(e) }), venueMap(e) ?? (e.locked ? h('span', { class: 'ev-lock' }, icon('lock', 16), 'The exact venue is shared once you are going.') : h('span', { class: 'ev-sub', text: 'No venue address added.' })))));
+    const hostNames = data.hosts.map((x) => x.name);
+    const host = h('p', { class: 'ev-hostline' },
+      h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(hostNames[0]) }),
+      h('span', {}, 'Hosted by ', h('strong', { text: hostNames.join(', ') || 'a LedgerLine member' })));
+    const guests = data.guests?.length
+      ? h('section', { class: 'ev-detail-block' }, h('h2', { text: `${counts.going} going` }),
+          h('div', { class: 'ev-people ev-stacked-people' },
+            ...data.guests.slice(0, 8).map((n) => h('span', { class: 'ev-av', title: n, 'aria-label': n, text: initials(n) })),
+            counts.going > 8 ? h('span', { class: 'ev-av ev-more-guests', text: '+' + (counts.going - 8) }) : null))
+      : null;
 
-    const teamBar = team ? h('div', { class: 'ev-actions' }, aLink(`/e/${slug}/manage`, 'Manage', 'btn btn-primary'), data.permissions?.edit ? aLink(`/events/new?edit=${slug}`, 'Edit') : null) : null;
-
-    const main = h('div', { class: 'ev-main', style: 'display:grid;gap:24px' }, meta, e.about ? h('p', { class: 'ev-about', text: e.about }) : null, hosts, guests);
-    const side = h('aside', {}, h('div', { class: 'n-out ev-card', 'data-side': '' }));
-    const cover = h('div', { class: 'ev-cover', style: coverStyle(e.cover) }, h('h1', { text: e.title, tabindex: -1, 'data-event-title': '' }));
-    root.replaceChildren(h('div', { class: 'ev-hero' }, h('div', { class: 'ev-actions' }, aLink('/events', 'All events'), shareEventButton(e)), cover, teamBar), h('div', { class: 'ev-cols' }, main, side));
+    const intro = h('section', { class: 'ev-detail-intro' },
+      h('h1', { text: e.title, tabindex: -1, 'data-event-title': '' }), host,
+      data.club ? h('p', { class: 'ev-note', text: 'Club: ' + data.club.name }) : null, meta);
+    const side = h('section', { class: 'ev-detail-register' }, h('div', { class: 'ev-card ev-surface', 'data-side': '' }));
+    const about = e.about ? h('section', { class: 'ev-detail-block' }, h('h2', { text: 'About this event' }), h('p', { class: 'ev-about', text: e.about })) : null;
+    const cover = h('div', { class: 'ev-cover ev-cover-square', style: coverStyle(e.cover), 'aria-hidden': 'true' },
+      h('span', { class: 'ev-cover-mark' }, icon(online ? 'video' : 'cal', 48)));
+    const edit = data.permissions?.edit ? eventIconLink(`/events/new?edit=${slug}`, 'sliders', 'Edit event') : null;
+    const bar = h('div', { class: 'ev-detail-toolbar' }, eventIconLink('/events', 'back', 'All events'),
+      h('div', { class: 'ev-actions' }, edit, shareEventButton(e)));
+    const main = h('div', { class: 'ev-detail-flow' }, intro, side, about, guests);
+    root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
     arrive(cover, { y: 16 });
@@ -158,7 +176,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       if (confirm('Cancel your registration?')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); });
     } }, 'Cancel registration');
     const join = e.meetingUrl ? h('a', { class: 'btn btn-primary', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('video', 18), 'Join meeting') : null;
-    box.append(h('h2', { text: 'You’re going' }),
+    box.append(h('h2', { text: 'You’re in' }),
       !join ? h('p', { class: 'ev-note', text: 'The host hasn’t added the meeting link yet. It will appear here when ready.' }) : null,
       h('div', { class: 'ev-actions' }, join, ...calendarActions()), leave, fail);
   }

@@ -16,10 +16,13 @@ export function eventRow(e, { onPick, coverLoader, href = '/e/' + e.slug } = {})
   const thumb = h('span', { class: 'ev-thumb', style: coverStyle(e.cover), 'aria-hidden': 'true' });
   coverLoader?.(thumb, e);
   const inner = [
-    h('time', { datetime: e.startsAt, text: timeOf(e.startsAt) }),
+    h('span', { class: 'ev-row-copy' },
+      h('time', { datetime: e.startsAt, text: timeOf(e.startsAt) }),
+      h('b', { text: e.title }),
+      h('small', { class: 'ev-row-location' }, icon(e.format === 'online' ? 'video' : 'pin', 14), h('span', { text: whereLine(e) })),
+      e.venue && e.format === 'in_person' ? h('small', { text: e.venue }) : null,
+      h('span', { class: 'ev-row-social' }, myTag(e), e.going ? h('small', { text: `${e.going} going` }) : null)),
     thumb,
-    h('span', {}, h('b', { text: e.title }), h('small', { text: whereLine(e) + (e.going ? ` · ${e.going} going` : '') }), e.venue && e.format === 'in_person' ? h('small', { text: e.venue }) : null),
-    myTag(e) ?? h('span'),
   ];
   if (onPick) return h('button', { type: 'button', class: 'ev-row', 'data-slug': e.slug, 'aria-expanded': 'false', onclick: () => onPick(e.slug) }, ...inner);
   return h('a', { class: 'ev-row', href }, ...inner);

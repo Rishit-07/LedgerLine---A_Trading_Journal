@@ -17,6 +17,7 @@ export const MATRIX = {
   changeRoles:     { host: true, co_host: false, checkin: false },
   setPermissions:  { host: true, co_host: false, checkin: false },
   cancel:          { host: true, co_host: 'cohost_can_cancel', checkin: false },
+  delete:          { host: true, co_host: false, checkin: false },
 };
 /** `role` is 'host' | 'co_host' | 'checkin' | null; `event` carries the three host switches. */
 export function can(role, action, event = {}) {

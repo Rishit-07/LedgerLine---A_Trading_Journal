@@ -1,5 +1,5 @@
 // The address is already limited to authorized viewers by the Events API.
-import { h, icon } from './ui.js';
+import { h, iconButton } from './ui.js';
 import { shareVenueButton } from './share-event.js';
 import { eventIconLink } from './parts.js';
 
@@ -21,13 +21,18 @@ export function venueMapUrls(e) {
 export function venueMap(e) {
   const urls = venueMapUrls(e);
   if (!urls) return null;
-  const map = h('details', { class: 'ev-map' }, h('summary', { title: 'View venue map', 'aria-label': 'View venue map' }, icon('globe', 18)));
-  // No third-party request (and no large map download) until someone opens the map.
-  map.addEventListener('toggle', () => {
-    if (map.open && !map.querySelector('iframe')) {
-      map.append(h('iframe', { title: 'Map for ' + e.title, src: urls.embed, loading: 'lazy', referrerpolicy: 'no-referrer' }));
+  const map = h('div', { class: 'ev-map', hidden: true });
+  const toggle = urls.embed ? iconButton('globe', 'View venue map', () => {
+    map.hidden = !map.hidden;
+    toggle.setAttribute('aria-expanded', String(!map.hidden));
+    // No third-party request or map download until someone opens the map.
+    if (!map.hidden && !map.firstChild) {
+      map.append(h('iframe', { title: 'Map for ' + e.title, src: urls.embed, loading: 'lazy',
+        referrerpolicy: 'no-referrer' }));
     }
-  });
+  }, { 'aria-expanded': 'false', 'data-no-icon': '' }) : null;
   return h('div', { class: 'ev-venue' }, h('div', { class: 'ev-venue-line' }, h('p', { class: 'ev-address', text: urls.address }),
-    h('div', { class: 'ev-actions ev-venue-actions' }, eventIconLink(urls.directions, 'pin', 'Get directions', { target: '_blank', rel: 'noopener noreferrer' }), shareVenueButton(e, urls))), map);
+    h('div', { class: 'ev-actions ev-venue-actions' }, toggle,
+      eventIconLink(urls.directions, 'forward', 'Get directions', { target: '_blank', rel: 'noopener noreferrer' }),
+      shareVenueButton(e, urls))), urls.embed ? map : null);
 }

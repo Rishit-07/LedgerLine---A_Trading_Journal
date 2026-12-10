@@ -16,6 +16,7 @@ export const MAX_BODY = 2000, MAX_FILE = 3 * 1024 * 1024, MAX_VOICE = 1.5 * 1024
 export const MAX_GROUP = 20, FILE_DAYS = 30, STORAGE_CAP = 30 * 1024 * 1024, REQUEST_TEXT_LIMIT = 3;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NUM = /^\d{1,15}$/;
+const EMOJI = new Set(['❤️','😂','😮','😢','🔥','👍']);
 const REASONS = ['spam', 'harassment', 'broker-promotion', 'profit-claims', 'other'];
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -57,6 +58,7 @@ const CONNECTED = (a, b) => `(
 )`;
 
 export function createChat(pool, { authenticate, auth, notify = async () => null, now = () => Date.now() }) {
+  const reactionLog = new Map();
   const sendLog = new Map();           // uid -> recent send times, for the per-minute limit
   const searchLog = new Map();         // per-user history search rate
   const exportLog = new Map();         // bound ZIP generation per member
@@ -176,6 +178,35 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     return room;
   }
 
+  let reactionsReady = false, nextReactionProbe = -Infinity;
+  async function canReact() {
+    if (!reactionsReady && now() >= nextReactionProbe) {
+      const {rows:[row]} = await pool.query("SELECT to_regclass('chat_message_reactions') IS NOT NULL AS enabled");
+      reactionsReady = row.enabled;
+      nextReactionProbe = now() + 60_000;
+    }
+    return reactionsReady;
+  }
+  async function withReactions(db, id, uid, rows) {
+    const ids = rows.filter(m => !m.deleted && m.kind !== 'system').map(m => m.id);
+    if (!ids.length) return rows;
+    const {rows: counts} = await db.query(`SELECT r.message_id::text, r.emoji, count(*)::int AS count, bool_or(r.user_id=$3) AS mine
+      FROM chat_message_reactions r
+      JOIN chat_messages g ON g.id=r.message_id
+      JOIN chat_members cm ON cm.conversation_id=g.conversation_id AND cm.user_id=r.user_id AND cm.status='active'
+      WHERE r.message_id=ANY($2::bigint[]) AND g.conversation_id=$1 AND g.deleted_at IS NULL
+        AND ${visibleTo('g','$3')}
+        AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=$3 AND b.blocked_id=r.user_id)
+          OR (b.blocker_id=r.user_id AND b.blocked_id=$3))
+      GROUP BY r.message_id,r.emoji ORDER BY r.message_id,r.emoji`, [id, ids, uid]);
+    const byId = new Map();
+    for (const {message_id, ...reaction} of counts) {
+      if (!byId.has(message_id)) byId.set(message_id, []);
+      byId.get(message_id).push(reaction);
+    }
+    return rows.map(m => byId.has(m.id) ? {...m,reactions:byId.get(m.id)} : m);
+  }
+
   async function history(uid, id, mode, value) {
     await activeChatAccess(pool,id,uid);
     if (mode === 'status') {
@@ -183,7 +214,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       if (!ids.length || ids.length > 120 || ids.some(v=>!NUM.test(v))) fail(400,'Choose valid messages.');
       const { rows } = await pool.query(`SELECT g.id::text,g.deleted_at IS NOT NULL AS deleted
         FROM chat_messages g WHERE g.conversation_id=$1 AND g.id=ANY($2::bigint[]) AND ${visibleTo('g','$3')}`,[id,ids,uid]);
-      return { messages:rows };
+      return { messages:await canReact() ? await withReactions(pool,id,uid,rows) : rows };
     }
     if (mode === 'search') {
       const term = clean(value, 120);
@@ -200,7 +231,9 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       const { rowCount } = await pool.query(`SELECT 1 FROM chat_messages g WHERE id=$1 AND conversation_id=$2 AND deleted_at IS NULL AND kind<>'system' AND ${visibleTo('g','$3')}`, [value, id, uid]);
       if (!rowCount) fail(404, 'Message no longer available.');
     }
-    return messagePage(id, { [mode]: value }, await canReply(), uid);
+    const page = await messagePage(id, { [mode]: value }, await canReply(), uid);
+    if (await canReact()) page.messages = await withReactions(pool,id,uid,page.messages);
+    return page;
   }
 
   async function messagePage(id, { after = '0', before, around }, repliesEnabled, uid) {
@@ -230,7 +263,11 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     const { rows: members } = await pool.query(`SELECT m.user_id AS uid, ${nameOf('p')} AS name, encode(p.profile_picture,'base64') AS avatar, m.role, m.status, m.last_read_id::text FROM chat_members m LEFT JOIN user_profile p ON p.user_id=m.user_id WHERE m.conversation_id=$1 ORDER BY m.joined_at`, [id]);
     if (me.status === 'active' && messages.length) await pool.query('UPDATE chat_members SET last_read_id=GREATEST(last_read_id,$3) WHERE conversation_id=$1 AND user_id=$2', [id, uid, messages[messages.length - 1].id]);
     const other = me.kind === 'direct' ? members.find((m) => m.uid !== uid) : null;
-    return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', avatar: me.kind === 'group' ? null : other?.avatar ?? null, members: members.map(({last_read_id: _read, ...m}) => ({ ...m, you: m.uid === uid, active: m.uid === uid ? true : isOnline(m.uid) })), seenThrough: me.status === 'active' && other?.status === 'active' ? other.last_read_id : null, messages, hasOlder, repliesEnabled, requestLimit: REQUEST_TEXT_LIMIT };
+    const reactionsEnabled = me.status === 'active' && await canReact() && (me.kind !== 'direct' || (
+      other?.status === 'active' && !await blockedBetween(pool,uid,other.uid) && await connected(pool,uid,other.uid)
+    ));
+    const visibleMessages = reactionsEnabled ? await withReactions(pool,id,uid,messages) : messages;
+    return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', avatar: me.kind === 'group' ? null : other?.avatar ?? null, members: members.map(({last_read_id: _read, ...m}) => ({ ...m, you: m.uid === uid, active: m.uid === uid ? true : isOnline(m.uid) })), seenThrough: me.status === 'active' && other?.status === 'active' ? other.last_read_id : null, messages: visibleMessages, hasOlder, repliesEnabled, reactionsEnabled, requestLimit: REQUEST_TEXT_LIMIT };
   }
 
   async function post(db, uid, id, { kind, body, file, replyTo }) {
@@ -333,6 +370,31 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     }
 
     const id = data.id;
+    if (action === 'react') {
+      const message = String(data.message ?? '');
+      const emoji = data.emoji;
+      if (!NUM.test(message) || (emoji !== null && !EMOJI.has(emoji))) fail(400,'Choose a valid message and emoji.');
+      if (limited(reactionLog,uid,60,60_000)) fail(429,'You’re reacting very quickly. Try again in a moment.');
+      if (!await canReact()) fail(503,'Message reactions are temporarily unavailable.');
+      const reactions = await transaction(async db => {
+        // Match the clear-chat lock order. The message lock orders reactions against unsend/moderation.
+        if (!UUID.test(String(id??'')) || !(await db.query('SELECT id FROM chat_conversations WHERE id=$1 FOR NO KEY UPDATE',[id])).rowCount) fail(404,'Chat not found.');
+        const room = await activeChatAccess(db,id,uid);
+        const {rows: members} = await db.query('SELECT user_id,status FROM chat_members WHERE conversation_id=$1 AND (user_id=$2 OR $3) FOR SHARE',[id,uid,room.kind==='direct']);
+        if (!members.some(m=>m.user_id===uid&&m.status==='active') || (room.kind==='direct'&&(members.length!==2||members.some(m=>m.status!=='active')))) fail(403,'You can react once the chat request is accepted.');
+        const {rowCount} = await db.query(`SELECT g.id FROM chat_messages g WHERE g.id=$1 AND g.conversation_id=$2
+          AND g.kind<>'system' AND g.deleted_at IS NULL AND ${visibleTo('g','$3')}
+          AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=$3 AND b.blocked_id=g.sender_id)
+            OR (b.blocker_id=g.sender_id AND b.blocked_id=$3)) FOR UPDATE`,[message,id,uid]);
+        if (!rowCount) fail(404,'Message not found.');
+        if (emoji===null) await db.query('DELETE FROM chat_message_reactions WHERE message_id=$1 AND user_id=$2',[message,uid]);
+        else await db.query(`INSERT INTO chat_message_reactions(message_id,user_id,emoji) VALUES($1,$2,$3)
+          ON CONFLICT(message_id,user_id) DO UPDATE SET emoji=excluded.emoji`,[message,uid,emoji]);
+        const [row] = await withReactions(db,id,uid,[{id:message}]);
+        return row.reactions ?? [];
+      });
+      return send(response,200,{reactions});
+    }
     if (action === 'send') {
       const kind = data.kind === 'voice' ? 'voice' : data.kind === 'file' ? 'file' : 'text';
       const body = clean(data.body, MAX_BODY);

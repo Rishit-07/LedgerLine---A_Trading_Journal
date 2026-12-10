@@ -30,11 +30,11 @@ export function buildCreate(root, { data, request, signal }) {
   const cityKey = cur?.city ? data.config.cities.find((c) => c.name === cur.city && c.country === cur.country)?.key : '';
 
   const covers = h('div', { class: 'ev-covers', role: 'group', 'aria-label': 'Theme' });
-  const preview = h('div', { class: 'ev-cover', style: coverStyle(cover) + ';min-height:120px' }, h('h1', { style: 'font-size:22px', text: cur?.title ?? 'Your event' }));
+  const preview = h('div', { class: 'ev-cover ev-cover-square', style: coverStyle(cover) }, h('span', { class: 'ev-cover-mark', 'aria-hidden': 'true' }, icon('cal', 48)), h('p', { class: 'ev-cover-title', text: cur?.title ?? 'Your event' }));
   for (const [key, [, , name]] of Object.entries(COVERS)) {
     covers.append(h('button', { type: 'button', class: 'ev-cv', style: coverStyle(key), 'aria-label': name, title: name, 'aria-pressed': String(key === cover), 'data-key': key, onclick: (ev) => {
       cover = key; for (const b of covers.children) b.setAttribute('aria-pressed', String(b.dataset.key === key));
-      preview.setAttribute('style', coverStyle(key) + ';min-height:120px'); press(ev.currentTarget);
+      preview.setAttribute('style', coverStyle(key)); press(ev.currentTarget);
     } }));
   }
 
@@ -82,6 +82,7 @@ export function buildCreate(root, { data, request, signal }) {
       if (!calm() && surface.animate) surface.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 280 });
     }
     const first = invalid[0]?.control;
+    if (first?.closest('details')) first.closest('details').open = true;
     if (first) {
       first.focus({ preventScroll: true });
       first.scrollIntoView({ block: 'center', behavior: calm() ? 'instant' : 'smooth' });
@@ -98,7 +99,8 @@ export function buildCreate(root, { data, request, signal }) {
   }, { hidden: true });
   const coverName = h('span', { class: 'ev-cover-name', text: 'Cover image', 'aria-live': 'polite' });
   const coverControls = h('div', { class: 'ev-image-controls' }, pickImage, coverName, removeImage, fileInput);
-  const coverField = h('div', { class: 'ev-f' }, coverControls,
+  preview.append(coverControls);
+  const coverField = h('div', { class: 'ev-f ev-editor-art' }, preview,
     h('small', { class: 'ev-note', id: 'ev-cover-help', text: 'Optional. JPG, PNG or WebP, up to 2 MB.' }));
   const setCoverError = setupError('coverImage', pickImage, coverControls, coverField);
   const loadCover = createCoverLoader(request, signal);
@@ -141,7 +143,7 @@ export function buildCreate(root, { data, request, signal }) {
   signal?.addEventListener('abort', () => { if (localUrl) URL.revokeObjectURL(localUrl); }, { once: true });
 
   const title = h('input', { name: 'title', maxlength: 120, required: true, value: cur?.title ?? '', placeholder: 'Event name' });
-  title.addEventListener('input', () => { preview.querySelector('h1').textContent = title.value || 'Your event'; });
+  title.addEventListener('input', () => { preview.querySelector('.ev-cover-title').textContent = title.value || 'Your event'; });
   const format = h('select', { name: 'format' }, h('option', { value: 'in_person', text: 'In person' }), h('option', { value: 'online', text: 'Online' }));
   format.value = cur?.format ?? 'in_person';
   const city = h('select', { name: 'cityKey' }, h('option', { value: '', text: 'Choose a city' }), ...data.config.cities.map((c) => h('option', { value: c.key, text: `${c.name}, ${c.country}` })));
@@ -282,21 +284,28 @@ export function buildCreate(root, { data, request, signal }) {
       submit.disabled = false; submit.textContent = submitText;
     }
   } },
-  field('Name', title),
-  coverField,
-  h('div', { class: 'ev-f' }, h('span', { text: 'Theme' }), covers),
-  h('div', { class: 'ev-two' }, field('Starts', starts), field('Ends', ends)),
-  h('p', { class: 'ev-note', text: `Times are in your time zone (${tzName()}). Guests see them in theirs.` }),
-  h('div', { class: 'ev-two' }, field('Format', format), field('Hosted by', host, editing ? 'The host cannot change after creating.' : null)),
-  inPerson, online, field('About', about),
-  h('div', { class: 'ev-two' }, field('Capacity', capacity, 'Leave empty for no limit.'), field('Who can see it', visibility, 'Club only needs a club you own as host.')),
-  toggles,
-  h('div', { class: 'ev-section-heading' }, h('h2', { text: 'Registration questions' }), addQ),
-  h('p', { class: 'ev-note', text: 'Asked before someone registers. Up to 12.' }), qBox,
-  status, h('div', { class: 'ev-actions' }, submit, eventIconLink(editing ? '/e/' + cur.slug : '/events', 'x', 'Cancel')));
+  h('div', { class: 'ev-editor-artwork' }, coverField,
+    h('div', { class: 'ev-f' }, h('span', { text: 'Cover theme' }), covers)),
+  h('div', { class: 'ev-editor-fields' },
+    h('div', { class: 'ev-two ev-editor-context' }, field('Hosted by', host, editing ? 'The host cannot change after creating.' : null), field('Visibility', visibility, 'Club only needs a club you own as host.')),
+    field('Event name', title),
+    h('div', { class: 'ev-editor-when ev-surface' },
+      field('Start', starts), field('End', ends),
+      h('p', { class: 'ev-note' }, icon('globe', 16), ` ${tzName()} · Guests see their local time`)),
+    h('section', { class: 'ev-editor-section ev-surface' },
+      h('h2', {}, icon('pin', 18), ' Location'), field('Event format', format), inPerson, online),
+    field('About this event', about),
+    h('section', { class: 'ev-editor-section' }, h('h2', { text: 'Event options' }),
+      h('div', { class: 'ev-surface ev-editor-options' }, field('Capacity', capacity, 'Leave empty for no limit.'), toggles)),
+    h('details', { class: 'ev-editor-section ev-editor-questions', open: questions.length > 0 },
+      h('summary', { text: 'Registration questions' }),
+      h('p', { class: 'ev-note', text: 'Ask guests up to 12 questions before they register.' }), qBox, addQ),
+    status, h('div', { class: 'ev-actions' }, submit, eventIconLink(editing ? '/e/' + cur.slug : '/events', 'x', 'Cancel'))));
   setupError('cover', covers.firstElementChild, covers, covers.parentElement);
   syncFormat();
-  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: editing ? 'Edit event' : 'Create event' }), h('p', { text: 'Choose what guests can see before they RSVP.' }))), h('div', { class: 'ev-cols ev-editor' }, form, h('aside', { 'aria-hidden': 'true' }, preview)));
+  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: editing ? 'Edit event' : 'Create event' }), h('p', { text: 'Choose what guests can see before they RSVP.' }))), form);
+  form.classList.add('ev-editor-layout');
+  root.firstChild.classList.add('ev-editor-top');
   showPreview();
   revealList(form, ':scope > *', { stagger: 0.03, y: 12 });
 }

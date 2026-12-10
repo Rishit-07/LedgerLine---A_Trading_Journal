@@ -33,7 +33,7 @@ export async function actorsOf(pool, ids) {
   return Object.fromEntries(rows.map((r) => [r.id, { name: r.name, avatar: r.avatar }]));
 }
 
-export async function notify(pool, userId, kind, { title, body = '', target = '/dashboard', dedupe = null, actor = null, inAppOnly = false, createdAt = new Date(), rewardUnlocked = null }) {
+export async function notify(pool, userId, kind, { title, body = '', target = '/dashboard', dedupe = null, actor = null, inAppOnly = false, createdAt = new Date(), rewardUnlocked = null, eventId = null }) {
   const meta = KINDS[kind];
   if (!meta) throw new Error('Unknown notification kind.');
   const cleanTitle = clip(title, 140);
@@ -41,11 +41,16 @@ export async function notify(pool, userId, kind, { title, body = '', target = '/
   if (!cleanTitle || !allowedText(kind, cleanTitle, cleanBody)) return null;
   const plan = await deliveryPlan(pool, userId, kind, inAppOnly);
   if (!plan.visible && !plan.email && !plan.push) return null;
+  // For event notifications, take a key share lock during insertion. If a host has
+  // already deleted the event there is no row to lock, so delayed reminders do not
+  // resurrect the deleted event in the inbox. If we win, deletion cleans up the row.
+  const fields = '$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12';
+  const insert = eventId ? `SELECT ${fields} FROM (SELECT id FROM events WHERE id=$13 FOR KEY SHARE) live_event WHERE true` : `VALUES(${fields})`;
   const { rows: [row] } = await pool.query(
     `INSERT INTO notifications(user_id,kind,category,title,body,target_url,dedupe_key,actor_id,in_app_visible,email_pending,push_pending,created_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (user_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
+     ${insert} ON CONFLICT (user_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
      RETURNING id::text,kind,category,title,body,target_url,created_at,read_at,actor_id`,
-    [userId, kind, meta.category, cleanTitle, cleanBody, safeTarget(target), dedupe ? clip(dedupe, 120) : null, actor ? clip(actor, 128) : null, plan.visible, Boolean(plan.email), plan.push, createdAt]);
+    [userId, kind, meta.category, cleanTitle, cleanBody, safeTarget(target), dedupe ? clip(dedupe, 120) : null, actor ? clip(actor, 128) : null, plan.visible, Boolean(plan.email), plan.push, createdAt, ...(eventId ? [eventId] : [])]);
   if (!row) return null;
   if (plan.visible) {
     const actorData = row.actor_id ? { actor: (await actorsOf(pool, [row.actor_id]).catch(() => ({})))[row.actor_id] ?? null } : {};

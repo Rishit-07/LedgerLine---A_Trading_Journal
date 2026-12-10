@@ -168,3 +168,15 @@
 .ch-hide-undo{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0 var(--space-3) var(--space-2);padding:var(--space-1) var(--space-2) var(--space-1) var(--space-3);border:1px solid var(--edge);border-radius:10px;background:var(--float-bg);color:var(--ink);font-size:.82rem;flex:none}
 .ch-hide-undo button{color:var(--acc);font-weight:700}
 .ch-msg-action:disabled{opacity:.48;cursor:default}
+
+/* Compact reactions live with the message actions, not in the composer. */
+.ch-react-trigger{justify-content:center;min-width:32px}
+.ch-react-trigger[aria-expanded="true"]{color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.ch-reaction-badges,.ch-reaction-picker{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;margin:.35rem 0}
+.ch-reaction-picker{padding:.25rem;background:var(--raised-bg);border:1px solid var(--edge);border-radius:14px;width:fit-content;max-width:100%}
+.ch-reaction-picker[hidden]{display:none}
+.ch-reaction-option,.ch-reaction-badge{display:inline-grid;place-items:center;min-width:32px;min-height:32px;padding:.15rem .45rem;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--ink);font:500 1rem var(--font-sans);cursor:pointer;white-space:nowrap}
+.ch-reaction-badge{background:var(--raised-bg);border-color:var(--edge);font-size:.82rem}
+.ch :is(.ch-reaction-option,.ch-reaction-badge):is([aria-pressed="true"],:hover){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--raised-bg))}
+.ch :is(.ch-reaction-option,.ch-reaction-badge):focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media(pointer:coarse){.ch :is(.ch-react-trigger,.ch-reaction-option,.ch-reaction-badge){min-width:44px;min-height:44px}}

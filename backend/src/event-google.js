@@ -36,6 +36,11 @@ export function createEventCalendar(pool, { env = process.env, fetchImpl = fetch
     return (await r.json()).id;
   }
 
+  async function remove(uid, googleEventId) {
+    const token = await accessToken(uid);
+    if (token) await fetchImpl(`${base}/${encodeURIComponent(googleEventId)}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(8000) });
+  }
+
   return {
     enabled, clientId,
     /** Exchanges the one-time code from Google Identity Services. Returns only { connected }. */
@@ -56,15 +61,18 @@ export function createEventCalendar(pool, { env = process.env, fetchImpl = fetch
     /** Add or update a guest's calendar event, and remember its id on the registration. */
     async sync(uid, e, reg) {
       const id = await upsert(uid, e, reg.google_event_id);
-      if (id && id !== reg.google_event_id) await pool.query('UPDATE event_registrations SET google_event_id=$2 WHERE id=$1', [reg.id, id]);
+      if (id && id !== reg.google_event_id) {
+        const result = await pool.query('UPDATE event_registrations SET google_event_id=$2 WHERE id=$1', [reg.id, id]);
+        if (!result.rowCount) await remove(uid, id); // registration/event was removed while Google created the entry
+      }
     },
     async syncHost(uid, e) {
       const id = await upsert(uid, e, e.host_google_event_id);
-      if (id) await pool.query('UPDATE events SET host_google_event_id=$2 WHERE id=$1', [e.id, id]);
+      if (id) {
+        const result = await pool.query('UPDATE events SET host_google_event_id=$2 WHERE id=$1', [e.id, id]);
+        if (!result.rowCount && id !== e.host_google_event_id) await remove(uid, id);
+      }
     },
-    async remove(uid, googleEventId) {
-      const token = await accessToken(uid);
-      if (token) await fetchImpl(`${base}/${encodeURIComponent(googleEventId)}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(8000) });
-    },
+    remove,
   };
 }

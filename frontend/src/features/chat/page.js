@@ -4,6 +4,7 @@ import {createVoiceGlow} from '../../components/voice-glow.js';
 import {skeleton} from '../../skeleton.js';
 import {confirmChatMessage,revealComposerGlyph} from './composer-motion.js';
 import {personalHideQueue,withoutPersonalMessage} from './personal-hide.js';
+import {CHAT_REACTIONS,orderedReactions,reactionLabel,nextReaction} from './reactions.js';
 import './page.css';
 
 const MAX_FILE=3*1024*1024,MAX_VOICE_BYTES=1.5*1024*1024,MAX_VOICE_SECONDS=120,MIN_VOICE_MS=650;
@@ -19,6 +20,7 @@ const toBase64=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.o
 const fromBase64=(b64,type)=>new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],{type});
 
 const ICONS={
+ smile:'<circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>',
  back:'<path d="m12 5-7 7 7 7M5 12h14"/>',
  reply:'<path d="m9 10-5 5 5 5M4 15h10a6 6 0 0 0 0-12"/>',
@@ -59,6 +61,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
  bind(page,{data,request,signal}){
   const root=page.querySelector('[data-chat]');
   let chats=data.chats,current=null,threadSig='',polling=null,recording=null,filter='all',query='',infoOpen=false;
+  const pendingReactions=new Set();
+  let reactionPicker=null;
   const drafts=new Map(), replies=new Map(), sends=new Set(), exports=new Set();
   let composerGlow, activePlayback, pageEnded=false;
   const players=new Map();
@@ -101,6 +105,78 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   root.append(msg,shell);
   const say=(t,err=false)=>{msg.textContent=t;msg.classList.toggle('is-error',Boolean(err&&t));};
   const fail=e=>say(e.message||'Something went wrong.',true);
+  function closeReactionPicker(restore=false){
+   if(!reactionPicker)return;
+   const row=main.querySelector('[data-message-id="'+CSS.escape(reactionPicker)+'"]');
+   reactionPicker=null;
+   if(!row)return;
+   row.querySelector('.ch-reaction-picker')?.setAttribute('hidden','');
+   row.querySelector('.ch-react-trigger')?.setAttribute('aria-expanded','false');
+   if(restore)row.querySelector('.ch-react-trigger')?.focus({preventScroll:true});
+  }
+  main.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&reactionPicker&&!infoOpen){event.preventDefault();event.stopPropagation();closeReactionPicker(true);}
+  });
+  document.addEventListener('pointerdown',event=>{
+   if(!reactionPicker)return;
+   const row=event.target.closest?.('[data-message-id]');
+   if(row?.dataset.messageId!==reactionPicker||!event.target.closest('.ch-reaction-picker,.ch-react-trigger'))
+    closeReactionPicker(false);
+  },{signal});
+  async function setReaction(t,m,emoji){
+   if(pageEnded||current!==t.id)return;
+   const key=t.id+':'+m.id;
+   if(pendingReactions.has(key))return;
+   pendingReactions.add(key);
+   closeReactionPicker(true);
+   try{
+    const {reactions}=await request('/api/chat','POST',{id:t.id,action:'react',message:m.id,emoji:nextReaction(m.reactions,emoji)});
+    if(current!==t.id||pageEnded||!display)return;
+    readSeq++;
+    const patch=view=>({...view,messages:view.messages.map(row=>row.id===m.id&&!row.deleted?{...row,reactions}:row)});
+    display=patch(display);
+    if(historyView)historyView=patch(historyView);
+    renderThread(display);
+   }catch(error){if(current===t.id&&!pageEnded)fail(error);}
+   finally{pendingReactions.delete(key);}
+  }
+  function reactionControls(t,m,foot,card){
+   const rows=orderedReactions(m.reactions);
+   const picker=node('div','','ch-reaction-picker');
+   picker.id='ch-reactions-'+m.id;
+   picker.setAttribute('role','group');picker.setAttribute('aria-label','Choose a reaction');
+   picker.hidden=reactionPicker!==m.id;
+   for(const [emoji,label] of CHAT_REACTIONS){
+    const option=iconBtn('',emoji,label,()=>void setReaction(t,m,emoji),'ch-reaction-option');
+    option.dataset.reactionFocus=emoji;
+    option.setAttribute('aria-pressed',String(nextReaction(rows,emoji)===null));
+    picker.append(option);
+   }
+   const trigger=iconBtn('smile','','React to message',()=>{
+    if(reactionPicker===m.id)return closeReactionPicker(true);
+    closeReactionPicker();
+    reactionPicker=m.id;picker.hidden=false;
+    trigger.setAttribute('aria-expanded','true');
+    (picker.querySelector('[aria-pressed=true]')??picker.firstElementChild)?.focus({preventScroll:true});
+   },'ch-msg-action ch-react-trigger');
+   trigger.setAttribute('aria-controls',picker.id);
+   trigger.setAttribute('aria-expanded',String(!picker.hidden));
+   trigger.dataset.reactionFocus='trigger';
+   if(rows.length){
+    const badges=node('div','','ch-reaction-badges');
+    badges.setAttribute('role','group');badges.setAttribute('aria-label','Reactions');
+    for(const {emoji,count,mine} of rows){
+     const label=reactionLabel(emoji);
+     const badge=iconBtn('',emoji+(count>1?' '+count:''),label+': '+count+' '+(count===1?'reaction':'reactions'),()=>void setReaction(t,m,emoji),'ch-reaction-badge');
+     badge.dataset.reactionFocus='badge:'+emoji;
+     badge.setAttribute('aria-pressed',String(mine));
+     badges.append(badge);
+    }
+    card.append(badges);
+   }
+   foot.append(trigger);
+   return picker;
+  }
   const unwatchPersonalHide=personalHide.subscribe((id,message,phase)=>{
    if(pageEnded||!page.isConnected)return;
    const here=id===current&&display?.id===id;
@@ -258,7 +334,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   /* ---------- thread ---------- */
   function backToInbox(){
    if(recording)return say('Stop the voice recording before leaving this chat.',true);
-   readSeq++;clearInterval(polling);current=null;display=null;historyView=null;searchOpen=false;showDetails(false,{focus:false});
+   readSeq++;clearInterval(polling);reactionPicker=null;current=null;display=null;historyView=null;searchOpen=false;showDetails(false,{focus:false});
    shell.classList.remove('ch-reading');history.replaceState(null,'','/messages');paintList();
    clearVoiceView();main.replaceChildren(node('p','Select a conversation or start a new one.','ch-empty'));
    side.querySelector('.ch-search')?.focus();void refreshList();
@@ -267,7 +343,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    if(recording&&current!==id)return say('Stop the voice recording before switching chats.',true);
    const changed=current!==id;
    if(changed){
-    showDetails(false,{focus:false});display=null;historyView=null;searchOpen=false;
+    showDetails(false,{focus:false});reactionPicker=null;display=null;historyView=null;searchOpen=false;
     clearVoiceView();
     const loading=node('p','Loading conversation…','skel-sr-only');
     loading.setAttribute('role','status');
@@ -309,7 +385,9 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      const state=states.get(m.id);
      if(!state){changed=true;return [];}
      if(!m.deleted&&state.deleted){changed=true;return [{...m,deleted:true,body:null,file_ready:false,reply:null}];}
-     if(m.reply&&!m.reply.deleted&&states.get(m.reply.id)?.deleted!==false){changed=true;return [{...m,reply:{id:m.reply.id,deleted:true}}];}
+     const replyGone=m.reply&&!m.reply.deleted&&states.get(m.reply.id)?.deleted!==false;
+     const reactionsChanged=display?.reactionsEnabled&&JSON.stringify(m.reactions??[])!==JSON.stringify(state.reactions??[]);
+     if(replyGone||reactionsChanged){changed=true;return [{...m,...(replyGone?{reply:{id:m.reply.id,deleted:true}}:{}),...(reactionsChanged?{reactions:state.reactions??[]}:{} )}];}
      return [m];
     });
     if(changed){historyView={...view,messages};renderThread(display);}
@@ -454,7 +532,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     const error=node('div','','ch-empty ch-error');error.append(node('p',e.message),retry,back);main.replaceChildren(error);return;
    }
    if(current!==chatId||op!==readSeq||!page.isConnected||pageEnded||(!force&&(historyView||searchOpen||sends.has(chatId))))return;
-   const sig=JSON.stringify([t.status,t.title,t.members.map(m=>[m.uid,m.status,m.active]),t.repliesEnabled,t.seenThrough,t.messages.map(m=>[m.id,m.deleted,m.file_ready,m.reply?.deleted,canDelete(m)])]);
+   const sig=JSON.stringify([t.status,t.title,t.members.map(m=>[m.uid,m.status,m.active]),t.repliesEnabled,t.reactionsEnabled,t.seenThrough,t.messages.map(m=>[m.id,m.deleted,m.file_ready,m.reply?.deleted,m.reactions,canDelete(m)])]);
    if(!force&&sig===threadSig)return;
    if(t.status!=='active'){historyView=null;searchOpen=false;}
    threadSig=sig;display=t;renderThread(t);
@@ -469,11 +547,14 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const focusWasOnTrigger=main.contains(active)&&active.dataset.chatControl==='dots';
    const selection=active?.classList?.contains('ch-input')?[active.selectionStart,active.selectionEnd]:null;
    const oldScroll=main.querySelector('.ch-log')?.scrollTop??0;
+   const reactionFocus=active?.dataset?.reactionFocus;
+   const focusMessage=active?.closest?.('[data-message-id]')?.dataset.messageId;
    const draft=drafts.get(t.id)??'';
    const other=t.kind==='direct'?t.members.find(m=>!m.you):null;
    const hide=personalHide.get(t.id);
    const rawView=historyView??t;
    const currentView={...rawView,messages:withoutPersonalMessage(rawView.messages,hide?.message)};
+   if(!t.reactionsEnabled||!currentView.messages.some(m=>m.id===reactionPicker&&!m.deleted))reactionPicker=null;
    const heldComposer=recording&&current===t.id&&t.status==='active'&&other?.status!=='request'
     ? main.querySelector('.ch-compose') : null;
    if(recording&&!heldComposer)recording.cancel('Recording stopped because this conversation can’t accept voice messages now.');
@@ -571,6 +652,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     }
     if(!m.deleted){
      const foot=node('div','','ch-foot');
+     const picker=t.reactionsEnabled?reactionControls(t,m,foot,card):null;
      if(t.status==='active'&&t.repliesEnabled&&!recording)foot.append(iconBtn('reply','Reply','Reply to '+(mineMsg?'your message':m.sender),()=>{
       if(recording)return;replies.set(t.id,m);renderThread(t);main.querySelector('.ch-input')?.focus();
      },'ch-msg-action'));
@@ -596,6 +678,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      if(!mineMsg)foot.append(iconBtn('','Report','Report this message',()=>openReport({id:t.id},m.id),'ch-msg-action'));
      if(m.id===seenId)foot.append(node('small','Seen','ch-time'));
      card.append(foot);
+     if(picker)card.append(picker);
     }
     bubble.append(card);log.append(bubble);
    }
@@ -613,6 +696,10 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    if(t.status==='active')main.append(heldComposer??composer(t,draft,other));
    log.scrollTop=!historyView&&stick?log.scrollHeight:oldScroll;
    if(selection){const input=main.querySelector('.ch-input');input?.focus({preventScroll:true});input?.setSelectionRange(...selection);}
+   else if(reactionFocus&&focusMessage){
+    const row=main.querySelector('[data-message-id="'+CSS.escape(focusMessage)+'"]');
+    (row?.querySelector('[data-reaction-focus="'+CSS.escape(reactionFocus)+'"]:not([hidden] *)')??row?.querySelector('.ch-react-trigger'))?.focus({preventScroll:true});
+   }
    else if(active?.isConnected&&(heldComposer?.contains(active)||active===activePlayback))active.focus({preventScroll:true});
   }
   async function jumpToHistoryRefresh(id,messageId){

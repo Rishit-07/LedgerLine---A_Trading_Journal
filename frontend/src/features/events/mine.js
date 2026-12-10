@@ -25,7 +25,7 @@ export function buildMine(root, { data, request, signal }) {
     let day = '', group;
     for (const e of rows) {
       const k = dayKey(e.startsAt);
-      if (k !== day) { day = k; const l = dayLabel(e.startsAt); group = h('section', { class: 'ev-day' }, h('h2', { text: `${l.main} · ${l.sub}` }), h('div', { class: 'ev-list' })); list.append(group); }
+      if (k !== day) { day = k; const l = dayLabel(e.startsAt); group = h('section', { class: 'ev-day' }, h('h2', {}, l.main, ' ', h('span', { text: l.sub })), h('div', { class: 'ev-list' })); list.append(group); }
       group.lastChild.append(eventRow(e, { coverLoader: covers, href: e.myRole ? `/e/${e.slug}/manage` : '/e/' + e.slug }));
     }
     revealList(list, '.ev-row', { y: 10, stagger: 0.03 });
@@ -37,8 +37,8 @@ export function buildMine(root, { data, request, signal }) {
     chips.append(h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': String(key === role), 'data-key': key, onclick: () => { role = key; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.key === key)); swap(list, fill); } }, label));
   }
   search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); fill(); });
-  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: 'My events' }), h('p', { text: 'Tickets for events you are going to, and the ones you run.' })), h('div', { class: 'ev-actions' }, aLink('/events', 'Discover'), aLink('/events/new', 'Create event', 'btn btn-primary'))),
-    tabs, h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Search' }), h('span', { class: 'n-in' }, search)), chips), list);
+  root.replaceChildren(h('div', { class: 'ev-top ev-mine-top' }, h('div', {}, h('h1', { text: 'My events' }), h('p', { text: 'Tickets for events you are going to, and the ones you run.' })), h('div', { class: 'ev-actions' }, aLink('/events', 'Discover'), aLink('/events/new', 'Create event', 'btn btn-primary'))),
+    h('div', { class: 'ev-mine-switcher' }, tabs), h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Search' }), h('span', { class: 'n-in' }, search)), chips), list);
   fill();
   requestAnimationFrame(() => slidePill(pill, tabs.querySelector('[aria-selected=true]'), { first: true }));
   revealList(root, ':scope > .ev-top', { y: 12 });

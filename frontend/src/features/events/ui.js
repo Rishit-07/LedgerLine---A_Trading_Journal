@@ -34,6 +34,7 @@ const PATHS = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.2 3.5 5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
@@ -61,8 +62,10 @@ export const dayLabel = (iso) => {
 };
 export const timeOf = (iso) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 export const fullWhen = (e) => {
-  const s = new Date(e.startsAt), f = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  return { date: f.format(s), time: timeOf(e.startsAt) + ' to ' + timeOf(e.endsAt) };
+  const s = new Date(e.startsAt), t = new Date(e.endsAt);
+  const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const end = dayKey(e.startsAt) !== dayKey(e.endsAt) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', ...(s.getFullYear() !== t.getFullYear() ? { year: 'numeric' } : {}) }).format(t) + ', ' : '';
+  return { date: date.format(s), time: timeOf(e.startsAt) + ' to ' + end + timeOf(e.endsAt) };
 };
 export const COVERS = { minimal: ['#5b6ee1', '#2a1f80', 'Minimal'], rose: ['#ff8da1', '#a8324e', 'Rose'], lagoon: ['#5fdcea', '#1d5fa8', 'Lagoon'], ember: ['#ffb36b', '#b24a1a', 'Ember'], fern: ['#5be0a0', '#17724a', 'Fern'], orchid: ['#d9a0ff', '#5b2aa0', 'Orchid'] };
 export const coverStyle = (key) => { const [a, b] = COVERS[key] ?? COVERS.minimal; return `background:linear-gradient(150deg,${a},${b})`; };

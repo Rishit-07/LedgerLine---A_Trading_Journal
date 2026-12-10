@@ -83,6 +83,10 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'create': out = await store.create(uid, body, image); break;
           case 'update': out = await store.update(uid, slug, body, image); break;
           case 'cancelEvent': out = await store.cancelEvent(uid, slug); break;
+          case 'deleteEvent': {
+            if (request.method !== 'POST' || body.confirm !== true) throw Object.assign(new Error('Confirm that you want to permanently delete this event.'), { status: 400 });
+            out = await store.deleteEvent(uid, slug); break;
+          }
           case 'register': throttle('register', uid); out = await store.register(uid, slug, body.answers); break;
           case 'confirmOffer': out = await store.confirmOffer(uid, slug); break;
           case 'cancel': out = await store.cancelMine(uid, slug); break;

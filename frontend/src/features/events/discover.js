@@ -17,7 +17,12 @@ export function buildDiscover(root, { data, request, signal }) {
   const events = data.events ?? [];
   const covers = createCoverLoader(request, signal);
   const locationCard = h('div', { class: 'ev-discover-venue', id: 'ev-discover-venue' });
-  let filter = 'all', selected = null;
+  let filter = 'all', selected = null, city = null;
+  const cityBox = h('section', { 'aria-label': 'Explore local events' });
+  const cityGrid = h('div', { class: 'ev-city-list' });
+  const cityReset = h('button', { class: 'ev-text-action', type: 'button', hidden: true, onclick: () => { city = null; paint(false); cityGrid.firstChild?.focus(); } }, 'All cities');
+  cityBox.append(h('div', { class: 'ev-discover-heading' }, h('h2', { text: 'Explore local events' }), cityReset), cityGrid);
+  const cityKey = (e) => `${e.city} · ${e.country ?? ''}`;
   const list = h('div', { class: 'ev-days' });
   const globeRoot = h('div', { class: 'ev-globe' });
   const sel = h('div', { class: 'ev-sel', hidden: true });
@@ -64,9 +69,27 @@ export function buildDiscover(root, { data, request, signal }) {
   }
 
   function paint(animate) {
-    const shown = events.filter(FILTERS[filter]);
+    const filtered = events.filter(FILTERS[filter]);
+    const local = new Map();
+    for (const e of filtered) {
+      if (e.format !== 'in_person' || !e.city) continue;
+      const key = cityKey(e);
+      const entry = local.get(key) ?? { city: e.city, country: e.country, count: 0 };
+      entry.count++;
+      local.set(key, entry);
+    }
+    if (!local.has(city)) city = null;
+    const shown = city ? filtered.filter((e) => e.format === 'in_person' && cityKey(e) === city) : filtered;
+    cityBox.hidden = local.size < 2;
+    cityReset.hidden = city === null;
+    cityGrid.replaceChildren(...[...local].sort((a,b) => b[1].count - a[1].count || a[0].localeCompare(b[0])).map(([key, item]) =>
+      h('button', { type: 'button', class: 'ev-surface', 'aria-pressed': String(city === key), 'data-city': key, onclick: () => {
+        city = city === key ? null : key; paint(false);
+        [...cityGrid.children].find((button) => button.dataset.city === key)?.focus({ preventScroll: true });
+      } }, h('span', { class: 'ev-av' }, icon('pin', 15)), h('span', {}, h('strong', { text: item.city }),
+        h('small', { text: `${item.country ? item.country + ' · ' : ''}${item.count} ${item.count === 1 ? 'event' : 'events'}` })))));
     const pinned = shown.filter((e) => e.pin);
-    const online = shown.filter((e) => e.format === 'online');
+    const online = city ? [] : shown.filter((e) => e.format === 'online');
     const fill = () => {
       list.replaceChildren();
       if (!shown.length) {
@@ -78,7 +101,7 @@ export function buildDiscover(root, { data, request, signal }) {
         const k = dayKey(e.startsAt);
         if (k !== day) {
           day = k; const l = dayLabel(e.startsAt);
-          group = h('section', { class: 'ev-day' }, h('h2', { text: `${l.main} · ${l.sub}` }), h('div', { class: 'ev-list' }));
+          group = h('section', { class: 'ev-day' }, h('h2', {}, l.main, ' ', h('span', { text: l.sub })), h('div', { class: 'ev-list' }));
           list.append(group);
         }
         group.lastChild.append(eventRow(e, { onPick: e.pin ? (slug) => pick(slug, true) : null, coverLoader: covers }));
@@ -101,15 +124,15 @@ export function buildDiscover(root, { data, request, signal }) {
   for (const [key, label] of CHIPS) {
     chips.append(h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': String(key === filter), 'data-key': key, onclick: (ev) => {
       if (filter === key) return;
-      filter = key;
+      filter = key; city = null;
       for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.key === key));
       paint(true);
     } }, label));
   }
 
-  const top = h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: 'Events' }), h('p', { text: 'Meetups and sessions from traders and clubs. Pick a city, or join online.' })),
+  const top = h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: 'Discover events' }), h('p', { text: 'Meetups and sessions from traders and clubs. Pick a city, or join online.' })),
     h('div', { class: 'ev-actions' }, eventIconLink('/events/mine', 'cal', 'My events'), aLink('/events/new', 'Create event', 'btn btn-primary')));
-  root.replaceChildren(top, chips, h('div', { class: 'ev-split' }, h('div', { class: 'ev-main' }, list, tray), h('div', { class: 'ev-side' }, globeRoot)));
+  root.replaceChildren(top, chips, h('div', { class: 'ev-split ev-discovery' }, h('div', { class: 'ev-main' }, h('div', { class: 'ev-discover-heading' }, h('h2', { text: 'Upcoming events' })), list, tray), h('div', { class: 'ev-side' }, cityBox, globeRoot)));
   paint(false);
   revealList(root, ':scope > .ev-top, :scope > .ev-chips', { y: 14, stagger: 0.08 });
   arrive(globeRoot, { y: 28, delay: 0.1 });

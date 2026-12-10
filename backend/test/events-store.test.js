@@ -278,3 +278,80 @@ test('online meeting links and calendar exports require confirmed registration',
   assert.equal((await as((s) => s.view(guest, slug))).event.meetingUrl, meeting);
   assert.ok((await as((s) => s.ics(guest, slug))).text.includes(meeting));
 });
+
+test('host-only delete removes the event and its dependencies across HTTP surfaces', opts, async (t) => {
+  const { createServer } = await import('node:http');
+  const { createEventsApi } = await import('../src/events-api.js');
+  const { notify } = await import('../src/notifications.js');
+  const [host, cohost, staff, guest, outsider] = await Promise.all(Array.from({ length: 5 }, user));
+  const { slug } = await as((s) => s.create(host, base({ form: [{ type: 'short', label: 'Why come?' }] }),
+    { image: Buffer.from('image'), thumbnail: Buffer.from('thumb') }));
+  const { id: eventId } = await as((s) => s.load(slug));
+  const unrelated = await as((s) => s.create(host, base({ title: 'Unrelated event' })));
+  await as((s) => s.setRole(host, slug, { userId: cohost, role: 'co_host' }));
+  await as((s) => s.setRole(host, slug, { userId: staff, role: 'checkin' }));
+  await as((s) => s.setSwitches(host, slug, { cohostCanCancel: true }));
+  await as((s) => s.register(guest, slug, {}));
+  await as((s) => s.message(host, slug, { audience: 'going', body: 'Doors open at 6.' }));
+  const { ticket } = await as((s) => s.view(guest, slug));
+  assert.ok(ticket.token);
+  await pool.query("UPDATE events SET host_google_event_id='host-cal' WHERE id=$1", [eventId]);
+  await pool.query("UPDATE event_registrations SET google_event_id='guest-cal' WHERE event_id=$1 AND user_id=$2", [eventId, guest]);
+  const target = '/e/' + slug;
+  assert.ok(await notify(pool, guest, 'event_updates', { title: 'Before deletion', target, eventId, inAppOnly: true }));
+  const unrelatedNotice = await notify(pool, guest, 'event_updates', { title: 'Different event', target: '/e/' + unrelated.slug, inAppOnly: true });
+  assert.ok(unrelatedNotice);
+  const calendar = [];
+  const app = createEventsApi(pool, async (req) => ({ uid: req.headers['x-test-user'] }), {
+    calendar: { remove: async (...args) => { calendar.push(args); } },
+  });
+  const server = createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const call = (uid, query, body) => fetch(`http://127.0.0.1:${server.address().port}/api/events${query}`, {
+    headers: { 'x-test-user': uid, 'content-type': 'application/json' },
+    ...(body && { method: 'POST', body: JSON.stringify({ slug, ...body }) }),
+  });
+  const event = '?slug=' + slug;
+  const deletion = { action: 'deleteEvent', confirm: true };
+  for (const [uid, status] of [[cohost, 403], [staff, 403], [guest, 404], [outsider, 404]]) {
+    assert.equal((await call(uid, '', deletion)).status, status);
+  }
+  assert.equal((await call(host, '', { action: 'deleteEvent' })).status, 400);
+  const cohostView = await (await call(cohost, event + '&manage=1')).json();
+  assert.equal(cohostView.permissions.cancel, true);
+  assert.equal(cohostView.permissions.delete, false);
+  assert.equal((await (await call(host, event + '&manage=1')).json()).permissions.delete, true);
+  assert.equal((await call(host, event + '&coverImage=thumb')).status, 200);
+  assert.equal((await (await call(host, event + '&ticket=' + ticket.token)).json()).result, 'valid');
+  const done = await call(host, '', deletion);
+  assert.equal(done.status, 200);
+  assert.deepEqual(await done.json(), { status: 'deleted' });
+  assert.deepEqual(calendar.sort(), [[guest, 'guest-cal'], [host, 'host-cal']].sort());
+  for (const query of [event, event + '&manage=1', event + '&coverImage=thumb', event + '&ics=1', event + '&ticket=' + ticket.token]) {
+    assert.equal((await call(host, query)).status, 404, query);
+  }
+  assert.equal((await call(guest, event + '&myTicketStatus=1')).status, 404);
+  assert.equal((await call(host, '', { action: 'scan', token: ticket.token })).status, 404);
+  assert.equal((await call(host, '', deletion)).status, 404);
+  for (const [uid, scope] of [[guest, 'discover'], [guest, 'mine'], [host, 'mine'], [cohost, 'mine'], [staff, 'mine']]) {
+    const list = (await (await call(uid, '?scope=' + scope)).json()).events;
+    assert.ok(!list.some((item) => item.slug === slug), `${uid} ${scope}`);
+  }
+  assert.equal((await call(host, '?slug=' + unrelated.slug)).status, 200);
+  for (const table of ['event_form_fields', 'event_cover_images', 'event_roles', 'event_registrations', 'event_tickets', 'event_messages']) {
+    assert.equal((await pool.query(`SELECT 1 FROM ${table} WHERE event_id=$1`, [eventId])).rowCount, 0, table);
+  }
+  assert.equal((await pool.query('SELECT 1 FROM notifications WHERE target_url=$1', [target])).rowCount, 0);
+  assert.equal((await pool.query('SELECT 1 FROM notifications WHERE id=$1', [unrelatedNotice.id])).rowCount, 1);
+  assert.equal(await notify(pool, guest, 'event_reminders', { title: 'Late reminder', target, eventId, inAppOnly: true }), null);
+});
+
+test('a cancelled event can still be deleted by its host', opts, async () => {
+  const host = await user();
+  const { slug } = await as((s) => s.create(host, base()));
+  assert.equal((await as((s) => s.cancelEvent(host, slug))).status, 'cancelled');
+  assert.equal((await as((s) => s.load(slug))).status, 'cancelled');
+  assert.equal((await as((s) => s.deleteEvent(host, slug))).status, 'deleted');
+  await rejects(as((s) => s.load(slug)), 404);
+});

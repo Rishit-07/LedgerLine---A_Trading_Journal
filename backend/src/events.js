@@ -49,7 +49,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   }
 
   /* ---- notifications and mail, run after COMMIT ---- */
-  const ping = (uid, kind, title, body, e, dedupe = null) => later(async (d) => d.notify?.(uid, kind, { title, body, target: '/e/' + e.slug, dedupe }));
+  const ping = (uid, kind, title, body, e, dedupe = null) => later(async (d) => d.notify?.(uid, kind, { title, body, target: '/e/' + e.slug, dedupe, eventId: e.id }));
   const when = (e) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: e.tz }).format(new Date(e.starts_at));
   const mailGuest = (uid, kind, e, extra = {}) => later(async (d) => d.mailEvent?.(uid, kind, e, extra));
 
@@ -268,7 +268,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const won = await one(`UPDATE event_registrations SET status='checked_in', checked_in_at=now(), updated_at=now() WHERE id=$1 AND status='going' RETURNING checked_in_at`, [t.registration_id]);
     if (won) { await q('UPDATE event_tickets SET used_at=now(), used_by=$2 WHERE id=$1', [t.id, actor]); return { result: 'valid', name, at: iso(won.checked_in_at) }; }
     const now_ = await one('SELECT status, checked_in_at FROM event_registrations WHERE id=$1', [t.registration_id]);
-    return now_.status === 'checked_in' ? { result: 'used', name, at: iso(now_.checked_in_at) } : { result: 'not_on_list' };
+    return now_?.status === 'checked_in' ? { result: 'used', name, at: iso(now_.checked_in_at) } : { result: 'not_on_list' };
   }
 
   async function checkin(actor, slug, registrationId, undo = false) {
@@ -303,7 +303,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const team = await q('SELECT user_id, role FROM event_roles WHERE event_id=$1 ORDER BY role=\'host\' DESC, created_at', [e.id]);
     const tn = await names(team.map((t) => t.user_id));
     const out = { event: shapeEvent(e, { role }), role, counts: c, guests, fullList: full,
-      permissions: Object.fromEntries(Object.keys({ seeAnswers: 1, seeFullList: 1, decide: 1, scan: 1, edit: 1, message: 1, invite: 1, changeRoles: 1, setPermissions: 1, cancel: 1 }).map((a) => [a, can(role, a, e)])) };
+      permissions: Object.fromEntries(Object.keys({ seeAnswers: 1, seeFullList: 1, decide: 1, scan: 1, edit: 1, message: 1, invite: 1, changeRoles: 1, setPermissions: 1, cancel: 1, delete: 1 }).map((a) => [a, can(role, a, e)])) };
     if (can(role, 'edit', e)) {
       out.form = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
       out.club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
@@ -479,6 +479,18 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { status: 'cancelled' };
   }
 
+  async function deleteEvent(actor, slug) {
+    const { e } = await need(slug, actor, 'delete', { lock: true });
+    // Existing FKs cascade to tickets, registrations, team, forms, messages and covers.
+    // Capture synced calendar IDs before cascading (including old registrations left behind).
+    const synced = await q(`SELECT user_id, google_event_id FROM event_registrations WHERE event_id=$1 FOR UPDATE`, [e.id]);
+    if (e.host_google_event_id) synced.push({ user_id: e.host_user_id, google_event_id: e.host_google_event_id });
+    await q('DELETE FROM events WHERE id=$1', [e.id]);
+    await q(`DELETE FROM notifications WHERE target_url=$1 AND kind IN ('event_updates','event_reminders','event_messages','event_hosting')`, ['/e/' + e.slug]);
+    for (const row of synced) if (row.google_event_id) later(async (d) => d.calendar?.remove?.(row.user_id, row.google_event_id));
+    return { status: 'deleted' };
+  }
+
   async function ics(uid, slug) {
     const e = await load(slug);
     const role = await roleOf(e.id, uid), reg = await regOf(e.id, uid);
@@ -488,18 +500,18 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */
 export async function sendEventReminders(pool, notify, now = new Date()) {
-  const { rows } = await pool.query(`SELECT r.id, r.user_id, e.slug, e.title, e.starts_at, e.tz FROM event_registrations r JOIN events e ON e.id=r.event_id
+  const { rows } = await pool.query(`SELECT r.id, r.user_id, e.id AS event_id, e.slug, e.title, e.starts_at, e.tz FROM event_registrations r JOIN events e ON e.id=r.event_id
     WHERE r.status='going' AND e.status='live' AND e.starts_at > $1 AND e.starts_at <= $1::timestamptz + interval '24 hours' LIMIT 1000`, [now]);
   for (const r of rows) {
     const hours = (new Date(r.starts_at) - now) / 36e5;
     const soon = hours <= 1;
     const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone: r.tz }).format(new Date(r.starts_at));
-    await notify(r.user_id, 'event_reminders', { title: soon ? `${r.title} starts within the hour` : `${r.title} is tomorrow`, body: 'Starts at ' + time + '. Have your ticket ready.', target: '/e/' + r.slug, dedupe: (soon ? 'evt-hour:' : 'evt-day:') + r.id });
+    await notify(r.user_id, 'event_reminders', { title: soon ? `${r.title} starts within the hour` : `${r.title} is tomorrow`, body: 'Starts at ' + time + '. Have your ticket ready.', target: '/e/' + r.slug, eventId: r.event_id, dedupe: (soon ? 'evt-hour:' : 'evt-day:') + r.id });
   }
   return rows.length;
 }

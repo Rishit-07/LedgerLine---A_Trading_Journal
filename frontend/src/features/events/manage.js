@@ -1,5 +1,5 @@
 /* Manage one event. Which tabs you see depends on your role; the server decides what each one may do. */
-import { h, icon, say, initials, fullWhen, coverStyle } from './ui.js';
+import { h, icon, iconButton, say, initials, fullWhen, coverStyle } from './ui.js';
 import { aLink, empty } from './parts.js';
 import { formFields } from './event-page.js';
 import { buildScanner } from './scanner.js';
@@ -10,7 +10,7 @@ const STATUS = { going: ['Going', 'go'], checked_in: ['Checked in', 'go'], pendi
 const MATRIX = [
   ['See guest names', 'Yes', 'Yes', 'Yes'], ['Read registration answers', 'Yes', 'Yes', 'No'], ['See the full guest list', 'Yes', 'Yes', 'Switch'],
   ['Approve or decline', 'Yes', 'Yes', 'No'], ['Check guests in', 'Yes', 'Yes', 'Yes'], ['Edit event and form', 'Yes', 'Yes', 'No'],
-  ['Message guests', 'Yes', 'Yes', 'No'], ['Invite team', 'Yes', 'Switch', 'No'], ['Change roles and switches', 'Yes', 'No', 'No'], ['Cancel the event', 'Yes', 'Switch', 'No'],
+  ['Message guests', 'Yes', 'Yes', 'No'], ['Invite team', 'Yes', 'Switch', 'No'], ['Change roles and switches', 'Yes', 'No', 'No'], ['Cancel the event', 'Yes', 'Switch', 'No'], ['Permanently delete the event', 'Yes', 'No', 'No'],
 ];
 
 export function buildManage(root, { data, request, reload, signal }) {
@@ -25,6 +25,44 @@ export function buildManage(root, { data, request, reload, signal }) {
   bar.append(pill);
   const call = (body) => request('/api/events', 'POST', { slug, ...body });
   const guard = async (button, fn) => { button.disabled = true; try { await fn(); } catch (e) { say(e.message); } finally { button.disabled = false; } };
+
+  function deleteConfirmation(trigger) {
+    const error = h('p', { class: 'ev-error', role: 'alert', hidden: true });
+    const back = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => dialog.close() }, 'Keep event');
+    const remove = h('button', { type: 'button', class: 'btn btn-danger', onclick: async () => {
+      back.disabled = remove.disabled = true;
+      remove.textContent = 'Deleting…';
+      error.hidden = true;
+      try {
+        await call({ action: 'deleteEvent', confirm: true });
+        dialog.close();
+        if (!signal?.aborted) location.replace('/events/mine');
+      } catch (e) {
+        if (signal?.aborted) return;
+        error.hidden = false;
+        error.textContent = e.message;
+        back.disabled = remove.disabled = false;
+        remove.textContent = 'Delete permanently';
+        remove.focus();
+      }
+    } }, 'Delete permanently');
+    const dialog = h('dialog', { class: 'n-out dash-dialog ev ev-delete-dialog', 'aria-labelledby': 'event-delete-title', 'aria-describedby': 'event-delete-description' },
+      h('h2', { id: 'event-delete-title', text: 'Delete this event?' }),
+      h('p', { id: 'event-delete-description', text: `“${data.event.title}” will be permanently removed from LedgerLine for everyone. Guest registrations and tickets will be deleted, and shared links will stop working. This can’t be undone.` }),
+      h('p', { class: 'ev-note', text: 'Already-sent emails and copies saved outside LedgerLine can’t be taken back.' }), error,
+      h('div', { class: 'ev-actions' }, back, remove));
+    const abort = () => dialog.close();
+    dialog.addEventListener('cancel', (event) => { if (remove.disabled) event.preventDefault(); });
+    dialog.addEventListener('close', () => {
+      signal?.removeEventListener('abort', abort);
+      dialog.remove();
+      if (!signal?.aborted) trigger.focus();
+    }, { once: true });
+    signal?.addEventListener('abort', abort, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+    back.focus();
+  }
 
   const views = {
     overview() {
@@ -134,7 +172,8 @@ export function buildManage(root, { data, request, reload, signal }) {
   });
 
   const e = data.event, when = fullWhen(e);
-  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('p', { class: 'ev-mono', text: `${when.date} · ${when.time}` }), h('h1', { text: e.title }), h('p', { text: { host: 'You are the host.', co_host: 'You are a co-host.', checkin: 'You are on the check-in team.' }[role] })), h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'Event page'))), bar, panel);
+  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('p', { class: 'ev-mono', text: `${when.date} · ${when.time}` }), h('h1', { text: e.title }), h('p', { text: { host: 'You are the host.', co_host: 'You are a co-host.', checkin: 'You are on the check-in team.' }[role] })), h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'Event page'),
+    p.delete ? iconButton('trash', 'Delete event', (ev) => deleteConfirmation(ev.currentTarget), { class: 'btn btn-secondary ev-ib ev-delete-trigger', 'data-no-icon': '' }) : null)), bar, panel);
   requestAnimationFrame(() => { show(current, false); revealList(root, ':scope > *', { y: 14 }); });
   signal?.addEventListener('abort', () => cleanup?.(), { once: true });
 }
