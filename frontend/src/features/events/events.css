@@ -31,7 +31,7 @@
 .ev-day > h2 { margin: var(--space-3) 0 0; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); font-weight: 600; }
 .ev-list { display: grid; gap: 2px; }
 .ev-row { display: grid; grid-template-columns: 64px 56px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: 10px 8px; border-radius: var(--radius-control); color: inherit; text-decoration: none; border: 0; background: none; text-align: start; font: inherit; cursor: pointer; width: 100%; min-height: 72px; transition: background .2s; }
-.ev-row:hover, .ev-row[aria-current="true"] { background: var(--inset-bg); }
+.ev-row:hover { background: var(--inset-bg); }
 .ev-row:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 .ev-row time { font-family: var(--font-mono); font-size: 12.5px; color: var(--mut); }
 .ev-thumb { width: 56px; height: 56px; border-radius: 14px; display: block; }
@@ -268,8 +268,6 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-section-heading h2 { font-size: 18px; margin: 0; }
 .ev-publish { width: fit-content; justify-self: start; }
 .ev-map iframe { display: block; width: 100%; height: clamp(220px, 35vw, 300px); border: 1px solid var(--edge); border-radius: var(--radius-control); margin-block-start: 6px; background: var(--inset-bg); }
-.ev-discover-venue { display: grid; gap: 4px; padding: 12px; background: var(--inset-bg); border-radius: var(--radius-control); }
-.ev-discover-venue > .btn { justify-self: start; }
 .ev-venue :is(button, a):focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
 @media (max-width: 600px) { .ev-editor > .ev-form { padding-bottom: 64px; } }
 
@@ -365,7 +363,7 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-day > h2 span { margin-inline-start: 3px; color: var(--mut); font-weight: 450; }
 .ev-list { gap: 8px; }
 .ev.ev .ev-row { grid-template-columns: minmax(0, 1fr) clamp(62px, 17vw, 90px); align-items: start; padding: clamp(11px, 2.3vw, 17px); min-height: 96px; border: 1px solid var(--edge); background: var(--raised-bg); border-radius: var(--radius-raised); }
-.ev .ev-row:hover, .ev .ev-row[aria-current="true"] { background: var(--inset-bg); border-color: var(--mut); }
+.ev .ev-row:hover { background: var(--inset-bg); border-color: var(--mut); }
 .ev-row .ev-thumb { width: 100%; height: auto; aspect-ratio: 1; }
 .ev-row-copy { display: grid; gap: 4px; min-width: 0; }
 .ev-row-copy b { font-size: clamp(16px, 2.4vw, 19px); line-height: 1.25; }
@@ -408,7 +406,9 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-search-field input { border: 0; background: transparent; flex: 1; min-width: 0; width: 100%; color: var(--ink); font: inherit; }
 .ev-search-field:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
 .ev-search-field input:focus { outline: 0; }
-.ev-search-field .ev-ib { margin-block: 2px; }
+.ev-search-field .ev-search-mic { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--sub); cursor: pointer; }
+.ev-search-mic:hover { color: var(--ink); }
+.ev-search-mic:focus-visible { outline: 2px solid var(--acc); outline-offset: -3px; }
 .ev-search-field button[aria-pressed="true"] { color: var(--down); }
 .ev-voice-status:empty { display: none; }
 .ev-filter-popover { position: relative; }

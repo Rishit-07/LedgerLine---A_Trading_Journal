@@ -1,7 +1,6 @@
 /* Discover: fixed search controls, a bounded timeline, and the city-level globe. */
 import { h, icon, iconButton, dayKey, dayLabel, timeOf } from './ui.js';
 import { eventRow, empty, aLink, eventIconLink, whereLine, myTag } from './parts.js';
-import { venueMap } from './venue.js';
 import { createCoverLoader } from './cover-image.js';
 import { mountGlobe } from './globe.js';
 import { discoverLocations, discoverResults } from './discover-filters.js';
@@ -12,7 +11,6 @@ const pageSize = 12;
 export function buildDiscover(root, { data, request, signal }) {
   const events = data.events ?? [];
   const covers = createCoverLoader(request, signal);
-  const locationCard = h('div', { class: 'ev-discover-venue', id: 'ev-discover-venue' });
   const isNarrow = window.matchMedia('(max-width: 899px)');
   let view = 'timeline', page = 0, selected = null, pinned = [], globe;
   const list = h('div', { class: 'ev-days' });
@@ -36,7 +34,7 @@ export function buildDiscover(root, { data, request, signal }) {
       return;
     }
     if (!globe) {
-      globe = mountGlobe(globeRoot, { onSelect: (slug) => pick(slug, true) });
+      globe = mountGlobe(globeRoot, { onSelect: (slug) => pick(slug) });
       globeRoot.append(sel, foot);
     }
     globe.setPins(pinned);
@@ -44,20 +42,8 @@ export function buildDiscover(root, { data, request, signal }) {
   }
 
   function paintSelection() {
-    locationCard.remove();
-    for (const b of list.querySelectorAll('button.ev-row')) {
-      const active = b.dataset.slug === selected?.slug;
-      b.setAttribute('aria-expanded', String(active)); b.setAttribute('aria-current', String(active));
-      if (active) b.setAttribute('aria-controls', locationCard.id); else b.removeAttribute('aria-controls');
-    }
     if (!selected) { sel.hidden = true; sel.replaceChildren(); return; }
     const e = selected;
-    const row = [...list.querySelectorAll('.ev-row')].find((el) => el.dataset.slug === e.slug);
-    if (row) {
-      locationCard.replaceChildren(venueMap(e) ?? h('small', { class: 'ev-note', text: whereLine(e) }),
-        eventIconLink('/e/' + e.slug, 'forward', 'Event details'));
-      row.after(locationCard);
-    }
     sel.replaceChildren(
       h('span', { class: 'ev-mono', style: 'color:#b9c2e8', text: `${dayLabel(e.startsAt).main} · ${timeOf(e.startsAt)} · ${whereLine(e)}` }),
       h('b', { text: e.title }),
@@ -65,13 +51,13 @@ export function buildDiscover(root, { data, request, signal }) {
     );
     sel.hidden = false;
   }
-  function pick(slug, fromGlobe) {
-    selected = pinned.find(e => e.slug === slug && (fromGlobe || selected?.slug !== slug)) ?? null;
+  function pick(slug) {
+    selected = pinned.find(e => e.slug === slug) ?? null;
     globe?.select(selected?.slug);
     paintSelection();
   }
 
-  const query = h('input', { type: 'search', maxlength: 100, placeholder: 'Search events, cities or hosts', 'aria-label': 'Search events', autocomplete: 'off' });
+  const query = h('input', { type: 'search', maxlength: 100, placeholder: 'Search events', 'aria-label': 'Search events', autocomplete: 'off' });
   const status = h('p', { class: 'ev-note ev-voice-status', id: 'ev-voice-status', role: 'status' });
   const voice = discoverVoice(query, status, () => update(), { signal });
   const form = h('form', { class: 'ev-search-field n-in', role: 'search', onsubmit: (ev) => { ev.preventDefault(); update(); } }, icon('search', 19), query, voice.button);
@@ -147,7 +133,7 @@ export function buildDiscover(root, { data, request, signal }) {
         group = h('section', { class: 'ev-day' }, h('h3', {}, label.main, ' ', h('span', { text: label.sub })), h('div', { class: 'ev-list' }));
         list.append(group);
       }
-      group.lastChild.append(eventRow(e, { onPick: e.pin ? (slug) => pick(slug, false) : null, coverLoader: covers }));
+      group.lastChild.append(eventRow(e, { coverLoader: covers }));
     }
     foot.replaceChildren(h('span', { text: pinned.length ? `${pinned.length} ${pinned.length === 1 ? 'event pin' : 'event pins'} · drag to turn` : 'No in-person pins match. Switch to Timeline to see online events.' }));
     if (resetScroll) scroller.scrollTop = 0;

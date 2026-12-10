@@ -1,10 +1,10 @@
-import { iconButton } from './ui.js';
+import { h, icon } from './ui.js';
 
 export function discoverVoice(query, status, apply, { signal } = {}) {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Speech) return { button: null, dispose() {} };
   let current = null, ended = false;
-  const button = iconButton('mic', 'Search events by voice', () => {
+  const button = h('button', { type: 'button', class: 'ev-search-mic', 'aria-pressed': 'false', 'aria-label': 'Search events by voice', title: 'Search events by voice', 'aria-describedby': status.id, 'data-no-icon': '', onclick: () => {
     if (current) { try { current.stop(); } catch { dispose(); } return; }
     if (ended) return;
     try {
@@ -43,7 +43,7 @@ export function discoverVoice(query, status, apply, { signal } = {}) {
       restore();
       status.textContent = 'Voice search couldn’t start. You can still type.';
     }
-  }, { 'aria-pressed': 'false', 'aria-describedby': status.id });
+  } }, icon('mic', 19));
 
   function restore() {
     current = null;

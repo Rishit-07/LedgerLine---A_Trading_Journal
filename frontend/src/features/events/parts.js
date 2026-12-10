@@ -11,8 +11,8 @@ export function myTag(e) {
 }
 export const whereLine = (e) => (e.format === 'online' ? 'Online' : e.city ? `${e.city}${e.country ? ', ' + e.country : ''}` : 'In person');
 
-/** One row of a list. A link by default, or a button when `onPick` is given. */
-export function eventRow(e, { onPick, coverLoader, href = '/e/' + e.slug } = {}) {
+/** Each event row is a link, so it opens its page in one action. */
+export function eventRow(e, { coverLoader, href = '/e/' + e.slug } = {}) {
   const thumb = h('span', { class: 'ev-thumb', style: coverStyle(e.cover), 'aria-hidden': 'true' });
   coverLoader?.(thumb, e);
   const inner = [
@@ -24,7 +24,6 @@ export function eventRow(e, { onPick, coverLoader, href = '/e/' + e.slug } = {})
       h('span', { class: 'ev-row-social' }, myTag(e), e.going ? h('small', { text: `${e.going} going` }) : null)),
     thumb,
   ];
-  if (onPick) return h('button', { type: 'button', class: 'ev-row', 'data-slug': e.slug, 'aria-expanded': 'false', onclick: () => onPick(e.slug) }, ...inner);
   return h('a', { class: 'ev-row', href }, ...inner);
 }
 
