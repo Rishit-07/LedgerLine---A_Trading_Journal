@@ -102,6 +102,8 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     };
   }
 
+  const ownedClubs = async (uid) => ({ clubs: await q('SELECT id::text AS id, name FROM clubs WHERE owner_id=$1 ORDER BY name LIMIT 50', [uid]) });
+
   async function mine(uid) {
     const rows = await q(`SELECT e.*, r.status AS my_status, ro.role AS my_role,
         (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count
@@ -195,6 +197,14 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     if (reg.google_event_id) later(async (d) => d.calendar?.remove?.(uid, reg.google_event_id));
     await promote(e);
     return { status: 'cancelled' };
+  }
+
+  async function syncMine(uid, slug) {
+    const e = await load(slug);
+    const reg = await regOf(e.id, uid);
+    if (!reg || !['going', 'checked_in'].includes(reg.status)) throw fail(409, 'Register first, then add it to your calendar.');
+    later(async (d) => d.calendar?.sync?.(uid, e, reg));
+    return { ok: true };
   }
 
   async function decide(actor, slug, registrationId, approve) {
@@ -420,7 +430,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, discover, mine, view, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, syncMine, discover, ownedClubs, mine, view, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

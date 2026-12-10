@@ -28,6 +28,7 @@ import signInMarkup from './pages/sign-in.html?raw';
 import { clearSignup, pendingSignup, rememberSignup, signupAcceptance, signupDisclosure } from './pages/signup-disclosure.js';
 import { showWelcome } from './pages/welcome.js';
 import { roomPath } from './features/community/routes.js';
+import { eventPageKey } from './features/events/routes.js';
 import { adminPages } from './routes.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
@@ -360,7 +361,7 @@ export async function authenticatedRequest(user, path, method, body) {
     return {};
   });
   if (!response.ok) {
-    const error = Object.assign(new Error(data.error ?? 'Account unavailable'), { status: response.status, reason: data.reason, plan: data.plan, feature: data.feature });
+    const error = Object.assign(new Error(data.error ?? 'Account unavailable'), { status: response.status, reason: data.reason, plan: data.plan, feature: data.feature, problems: data.problems });
     // A plan limit is the one error that deserves a notification of its own, in every screen that uses AI.
     if (['limit', 'tokens', 'plan'].includes(data.reason)) showUpgradeNudge({ reason: data.reason, plan: data.plan ?? 'free', message: error.message });
     throw error;
@@ -471,7 +472,7 @@ export async function renderAccountPage(path, landing, appPages) {
     const invite = destination?.startsWith('/dashboard?') ? streakInviteCode(destination.slice('/dashboard'.length)) : '';
     const club = destination==='/clubs'?clubInvitePageHash(destination,location.hash):'';
     const [nextPath, nextQuery] = (destination ?? '').split('?', 2);
-    const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||Object.hasOwn(adminPages,destination)||roomPath(destination)||destination==='/dashboard#streak'
+    const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||Object.hasOwn(adminPages,destination)||roomPath(destination)||eventPageKey(destination.split('?')[0])||destination==='/dashboard#streak'
       ? destination : streakInvitePath('/dashboard',invite));
     if (user?.emailVerified === true && parameters.get('complete') === '1') await enterVerified(landing, user, next);
     else if (user?.emailVerified === true) location.replace(next);
@@ -563,7 +564,7 @@ export async function renderAccountPage(path, landing, appPages) {
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }
-  if ([subscriptionsPath,'/rewards','/streak','/messages','/history','/plan','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach','/calendar'].includes(path)) {
+  if ([subscriptionsPath,'/rewards','/streak','/messages','/history','/plan','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach','/calendar'].includes(path) || eventPageKey(path)) {
     const options = { path, request, uid:user.uid, name:account.displayName || user.displayName, email:user.email, plan:account.plan,
       photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) };
     const { renderWorkspace } = await import('./pages/workspace.js');

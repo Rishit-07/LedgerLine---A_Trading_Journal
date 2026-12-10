@@ -22,16 +22,19 @@ import { calendar } from './workspace-calendar.js';
 import { button } from './workspace-ui.js';
 import { showSkeleton, routeSkeleton } from '../skeleton.js';
 
-const pages = { subscriptions:billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage };
+const pages = { subscriptions:billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage,...eventPages };
 
+const pageKey = (path) => eventPageKey(path) ?? path.slice(1);
 export function workspaceEndpoint(path) {
-  const mode = path.slice(1);
+  const mode = pageKey(path);
+  if (pages[mode].load) return null; // event pages load through their own function
   return pages[mode].endpoint ?? '/api/workspace?' + new URLSearchParams({ page: mode });
 }
 
 export function beginWorkspaceRoute(landing, { path, request, uid, name, email, plan, photoUrl, signOut, signal, morph, prefetched, openWithinWorkspace }) {
-  const mode=path.slice(1);
-  const screen=pages[mode];
+  const key=pageKey(path);
+  const screen=pages[key];
+  const mode=screen.shell??key;
   const endpoint=workspaceEndpoint(path);
   const page=mountWorkspace(landing,{...screen,mode,name,email,plan,photoUrl,signOut,signal,morph});
   page.classList.toggle('learn-page',['coach','mistake','reports','sizing','forecast'].includes(mode));
@@ -52,7 +55,7 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
   const ready = (async () => {
     try {
       const roomId=screen.endpoint && location.pathname.split('/')[2];
-      const reload=()=>request(roomId?endpoint+'?'+new URLSearchParams({id:roomId}):endpoint,'GET');
+      const reload=screen.load?()=>screen.load(request,path):()=>request(roomId?endpoint+'?'+new URLSearchParams({id:roomId}):endpoint,'GET');
       const save=(details)=>request(endpoint,'POST',details);
       const data=await (prefetched ?? reload());
       if (signal?.aborted) return;

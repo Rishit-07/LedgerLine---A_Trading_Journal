@@ -40,6 +40,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       if (request.method === 'GET') {
         if (params.get('scope') === 'discover') out = await store.discover(uid);
         else if (params.get('scope') === 'mine') out = await store.mine(uid);
+        else if (params.get('scope') === 'clubs') out = await store.ownedClubs(uid);
         else if (slug && params.get('manage') === '1') out = await store.manage(uid, slug, { query: params.get('q') ?? '' });
         else if (slug && params.get('ics') === '1') out = await store.ics(uid, slug);
         else if (slug && params.get('ticket')) { throttle('lookup', uid); const t = params.get('ticket'); out = isToken(t) ? await store.scan(uid, slug, { token: t, peek: true }) : { result: 'not_on_list' }; }
@@ -62,6 +63,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'switches': out = await store.setSwitches(uid, slug, body); break;
           case 'message': throttle('message', uid); out = await store.message(uid, slug, body); break;
           case 'googleConnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.connect(q, uid, body.code); break;
+          case 'syncCalendar': out = await store.syncMine(uid, slug); break;
           case 'googleDisconnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.disconnect(q, uid); break;
           default: throw Object.assign(new Error('Unknown action.'), { status: 400 });
         }

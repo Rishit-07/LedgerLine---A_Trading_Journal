@@ -86,6 +86,8 @@ export function createSkeletonMarkup() {
     people: () => div('skel-stack',panel('people-hero',title(),line('mid'),search()),tabs(3),div('skel-people-grid',...repeat(4,()=>panel('person-card',row(true),line('mid'),button())))),
     clubs: () => div('skel-stack',panel('clubs-hero',title(),line('mid'),tabs(2)),tabs(3),
       split('wide-left',stack(panel('club-post-editor',field('textarea'),tabs(2)),...repeat(2,()=>panel('club-post',row(true),line(),line('mid'),tabs(2)))),panel('club-sidebar',title(),entries(4,true)))),
+    events: () => div('skel-stack',tabs(4),split('wide-left',stack(...repeat(3,()=>panel('event-row',row(true),line(),line('mid')))),panel('event-globe',block('feature')))),
+    eventForm: () => form(block('cover'),fields(),field('textarea'),field()),
     spaces: () => div('skel-stack',panel('spaces-hero',title(),line('mid'),tabs(2)),div('skel-people-grid',...repeat(3,()=>panel('space-card',block('cover'),row(true),button())))),
     mentorship: () => div('skel-stack',panel('mentor-hero',title(),line('mid'),tabs(2)),split('wide-left',panel('mentor-list',title(),search(),entries(4,true)),panel('mentor-resources',title(),entries(4)))),
     mentorJoin: () => form(row(true),notice(),field(),field()),
@@ -118,7 +120,7 @@ const routeOverrides = {
   '/billing':'billing','/settings/billing':'billing','/replay':'history','/ai-reports':'reports',
   '/streak/share':'sharedStreak','/streak/invite':'invite','/about':'about','/support':'support',
   '/auth':'auth','/onboarding':'onboarding','/privacy':'article','/terms':'article','/cookies':'article','/legal':'article',
-  '/p/*':'publicPortfolio','/newsletter/*':'article','/clubs/*':'clubs','/spaces/*':'spaces','/community/*':'clubs',
+  '/events':'events','/events/mine':'events','/events/new':'eventForm','/e/*':'events','/p/*':'publicPortfolio','/newsletter/*':'article','/clubs/*':'clubs','/spaces/*':'spaces','/community/*':'clubs',
 };
 
 const appTitles = {...appPages,...adminPages};
@@ -129,7 +131,7 @@ export const routeLayouts = Object.freeze(Object.fromEntries([
       'article','about','support','publicPortfolio','sharedStreak'].includes(layout)?'article':'app',layout,label:{
       billing:'Subscriptions',history:'Trade history',reports:'AI reports',sharedStreak:'Shared streak',invite:'Invitation',
       about:'About',support:'Help center',auth:'Sign in',onboarding:'Setup',article:'Page',publicPortfolio:'Portfolio',
-      clubs:'Clubs',spaces:'Mentor spaces',
+      clubs:'Clubs',spaces:'Mentor spaces',events:'Events',eventForm:'Create event',
     }[layout]??'Ledgerline'}]),
 ]));
 

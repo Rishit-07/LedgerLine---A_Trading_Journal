@@ -1,4 +1,5 @@
 import {clubInvitePageHash} from './features/clubs/invite-route.js';
+import {eventPageKey} from './features/events/routes.js';
 import { applySeo } from './seo.js';
 import {subscriptionRedirect} from './features/billing/route.js';
 import {initConsent} from './consent.js';
@@ -193,7 +194,7 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
 } else if (path === '/streak/invite') {
   landing.hidden = true;
   import('./pages/streak-invite-page.js').then(({ renderStreakInvite }) => renderStreakInvite(landing)).catch(renderLoadError);
-} else if (path === '/auth' || path === '/onboarding' || Object.hasOwn(appPages, path) || roomPath(path)) {
+} else if (path === '/auth' || path === '/onboarding' || Object.hasOwn(appPages, path) || roomPath(path) || eventPageKey(path)) {
   if (path === '/auth') void fetch('/api/health').catch(() => {});
   landing.hidden = true;
   import('./auth.js')

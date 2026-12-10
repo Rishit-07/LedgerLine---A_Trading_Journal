@@ -342,3 +342,12 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Touch interaction polish
 - The workspace menu and mobile checkout sheet can be swiped closed from their handles; their contents still scroll and Close remains available. Closing checkout does not cancel payment. Re-selecting the exact current workspace page from the phone menu scrolls back to the top without reloading. Common mobile form controls use a readable minimum font size without disabling user zoom.
+
+## Events
+- Events is a new section with its own Discover, event page, create, manage, check-in and My events screens. Clubs Discover is unchanged. Nothing in Events shows signals, results or P&L; host messages that look like trade calls are refused.
+- A cover is one of six colour themes, not an uploaded image, in this version. Hosting as a club is limited to clubs the person owns. The city comes from a fixed list, so the globe shows city-level pins only; exact venues and meeting links are returned only to going guests and the team.
+- Times are entered in the host's own time zone and shown to each guest in theirs. Guests also get a short typed code (LL-XXXXXX) besides the QR ticket.
+- A waitlist offer lasts 12 hours and lapses when the event is next opened or changed, not on a timer. There is no separate notifications page for events: they reuse the notification settings and bell, with four new kinds (updates, reminders, messages, hosting).
+- The three event emails (confirmed, request received, approved) are separate from notifications. Their calendar links point to the event page and the calendar file there.
+- Google Calendar is optional and appears only when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set on the server; the .ics file always works. Camera check-in needs https; the code can always be typed.
+- Migration 094 adds the Events tables. It is run by hand like the others, and the Events API reports "unavailable" until it has been applied.

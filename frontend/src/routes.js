@@ -13,6 +13,9 @@ export const appPages = {
   '/calendar': 'Trading calendar',
   '/sizing': 'Sizing lab',
   '/clubs': 'Clubs',
+  '/events': 'Events',
+  '/events/new': 'Create event',
+  '/events/mine': 'My events',
   '/coach': 'AI coach',
   '/plan': 'Plan',
   '/mistake': 'Mistake lab',
@@ -44,6 +47,6 @@ export const adminPages = {
 };
 
 export const publicPages = ['/', '/about', '/support', '/terms', '/privacy', '/cookies', '/legal', '/auth', '/onboarding', '/streak/share', '/streak/invite'];
-export const prefixPages = ['/p/*', '/newsletter/*', '/clubs/*', '/spaces/*', '/community/*'];
+export const prefixPages = ['/p/*', '/newsletter/*', '/clubs/*', '/e/*', '/spaces/*', '/community/*'];
 
 export const legacyPages = ['/billing','/settings/billing'];

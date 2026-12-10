@@ -1,0 +1,70 @@
+/* Small building blocks for the Events pages. Text always goes in as textContent, never as markup. */
+import { toast } from '../notifications/toast.js';
+
+export function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'data') for (const [d, dv] of Object.entries(v)) el.dataset[d] = dv === true ? '' : dv;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+export const say = (message) => toast(message);
+
+const PATHS = {
+  pin: '<path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10l5-3v10l-5-3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8" y="8" width="3" height="3"/><rect x="13" y="8" width="3" height="3"/><rect x="8" y="13" width="3" height="3"/><path d="M14 14h2v2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.2 3.5 5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 8l8 6 8-6"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+};
+export function icon(name, size = 20) {
+  const span = document.createElement('span');
+  span.className = 'ev-ico';
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`; // static markup, no data
+  return span;
+}
+/** A 44px icon button that always has an accessible name and a tooltip. */
+export const iconButton = (name, label, onclick, attrs = {}) => h('button', { type: 'button', class: 'btn btn-secondary ev-ib', 'aria-label': label, title: label, onclick, ...attrs }, icon(name));
+
+const viewerTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const tzName = viewerTz;
+export const dayKey = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: viewerTz() }).format(new Date(iso));
+export const dayLabel = (iso) => {
+  const d = new Date(iso), today = dayKey(new Date().toISOString()), tomorrow = dayKey(new Date(Date.now() + 864e5).toISOString());
+  const key = dayKey(iso);
+  const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d);
+  return { main: key === today ? 'Today' : key === tomorrow ? 'Tomorrow' : date, sub: new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(d) };
+};
+export const timeOf = (iso) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+export const fullWhen = (e) => {
+  const s = new Date(e.startsAt), f = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return { date: f.format(s), time: timeOf(e.startsAt) + ' to ' + timeOf(e.endsAt) };
+};
+export const COVERS = { minimal: ['#5b6ee1', '#2a1f80', 'Minimal'], rose: ['#ff8da1', '#a8324e', 'Rose'], lagoon: ['#5fdcea', '#1d5fa8', 'Lagoon'], ember: ['#ffb36b', '#b24a1a', 'Ember'], fern: ['#5be0a0', '#17724a', 'Fern'], orchid: ['#d9a0ff', '#5b2aa0', 'Orchid'] };
+export const coverStyle = (key) => { const [a, b] = COVERS[key] ?? COVERS.minimal; return `background:linear-gradient(150deg,${a},${b})`; };
+export const initials = (name = '') => name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?';
+export function download(name, text, type = 'text/calendar') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+export const eventLink = (slug) => new URL('/e/' + slug, location.origin).href;
