@@ -154,3 +154,64 @@
 @media (prefers-reduced-motion: reduce) { .ev-skel { animation: none; } .ev * { scroll-behavior: auto; } .ev-chip, .ev-row, .ev-pin i { transition: none; } }
 .ev [hidden] { display: none !important; }
 .ev-form > .btn { justify-self: start; }
+
+/* Door check-in: a camera viewport, an inline result, then a persistent code field. */
+.ev-scan-detail { width: 100%; max-width: 500px; gap: var(--space-3); }
+.ev-scan-detail [hidden] { display: none !important; }
+.ev-scan-detail .ev-video {
+  box-sizing: border-box; aspect-ratio: 4 / 3; border-radius: 18px; min-block-size: 164px; max-block-size: 304px;
+  background: linear-gradient(145deg, #29394e, #152133 65%, #253342);
+  color: #f0f3ff;
+}
+.ev-scan-idle { z-index: 1; display: grid; justify-items: center; gap: var(--space-3); }
+.ev-scan-idle .ev-note { color: #e0e7f7; max-inline-size: 30ch; text-wrap: balance; }
+.ev-scan-camera, .ev-scan-stop { position: absolute; z-index: 1; inset-block-start: var(--space-3); }
+.ev-scan-camera {
+  inset-inline-start: var(--space-3); border-radius: 999px; padding: 5px 10px;
+  background: #101927; color: #e9efff; font: 500 11px var(--font-mono); text-transform: uppercase;
+}
+.ev-scan-stop { inset-inline-end: var(--space-3); min-width: 44px; min-height: 44px; padding: 0; }
+.ev-scan-detail .ev-frame {
+  inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(58%, 190px);
+  max-height: 72%; aspect-ratio: 1; border: 0; border-radius: 0; box-shadow: none; color: #bdc9ff;
+}
+.ev-scan-detail .ev-frame i { position: absolute; width: 20px; height: 20px; border: 0 solid currentColor; filter: drop-shadow(0 0 3px #08152b); }
+.ev-scan-detail .ev-frame i:nth-child(1) { inset: 0 auto auto 0; border-width: 3px 0 0 3px; border-top-left-radius: 4px; }
+.ev-scan-detail .ev-frame i:nth-child(2) { inset: 0 0 auto auto; border-width: 3px 3px 0 0; border-top-right-radius: 4px; }
+.ev-scan-detail .ev-frame i:nth-child(3) { inset: auto auto 0 0; border-width: 0 0 3px 3px; border-bottom-left-radius: 4px; }
+.ev-scan-detail .ev-frame i:nth-child(4) { inset: auto 0 0 auto; border-width: 0 3px 3px 0; border-bottom-right-radius: 4px; }
+.ev-scan-output[data-state="used"] { --ev-result-tone: #815514; }
+:root.dark .ev-scan-output[data-state="used"] { --ev-result-tone: #f0c783; }
+.ev-scan-detail:has([data-state="used"]) .ev-frame { color: #ffda90; }
+.ev-scan-detail .ev-result {
+  --tone: var(--ev-result-tone, var(--sub));
+  min-block-size: 88px; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-3);
+  padding: var(--space-3); border-radius: 14px;
+  border-color: color-mix(in srgb, var(--tone) 32%, var(--edge));
+  background: color-mix(in srgb, var(--tone) 8%, var(--raised-bg)); color: var(--ink);
+}
+.ev-scan-detail .ev-result.valid { --tone: var(--up); }
+.ev-scan-detail .ev-result.none, .ev-scan-detail .ev-result.invalid, .ev-scan-detail .ev-result.error { --tone: var(--down); }
+.ev-scan-detail .ev-result [data-mark] {
+  width: 40px; height: 40px; color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 15%, var(--raised-bg));
+}
+.ev-scan-detail .ev-result b { font-size: 17px; line-height: 1.2; margin-block-end: 4px; }
+.ev-scan-result-copy { min-width: 0; overflow-wrap: anywhere; }
+.ev-scan-result-copy p, .ev-scan-meta { margin: 0; color: var(--sub); font-size: 14px; line-height: 1.35; }
+.ev-scan-meta { display: flex; gap: 0 6px; flex-wrap: wrap; }
+.ev-scan-meta time { font-variant-numeric: tabular-nums; }
+.ev-scan-tally { margin: 0; }
+.ev-scan-manual { display: grid; align-items: end; gap: var(--space-2); grid-template-columns: minmax(0, 1fr) auto; min-width: 0; }
+.ev-scan-manual .ev-f, .ev-scan-manual input { min-width: 0; }
+.ev-scan-manual input { box-sizing: border-box; min-height: 44px; }
+.ev-scan-manual .btn { min-height: 44px; white-space: nowrap; }
+.ev-scan-detail :is(button, input):focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ev-scan-detail .ev-result:is(.valid, .used, .none, .invalid, .error) {
+    animation: ev-scan-feedback 200ms ease-out both;
+  }
+  @keyframes ev-scan-feedback {
+    from { opacity: 0; transform: translateY(5px); }
+  }
+}

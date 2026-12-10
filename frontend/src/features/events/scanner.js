@@ -1,8 +1,25 @@
 /* The door: scan a ticket QR with the camera, or type the code. One result at a time, big and plain. */
 import { h, icon } from './ui.js';
-import { scanResult } from './motion.js';
 
-const TEXT = { valid: ['Valid', 'check'], used: ['Already used', 'clock'], none: ['Not on the list', 'x'] };
+const TEXT = {
+  ready: ['Ready to check in', 'scan'],
+  checking: ['Checking ticket…', 'clock'],
+  valid: ['Checked in', 'check'],
+  used: ['Already checked in', 'clock'],
+  none: ['Not on the list', 'x'],
+  invalid: ['Code not recognized', 'x'],
+  error: ['Could not check the ticket', 'x'],
+};
+
+function checkedAt(at) {
+  if (!at) return null;
+  const date = new Date(at);
+  if (!Number.isFinite(date.getTime())) return null;
+  const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
+  const day = date.toDateString() === new Date().toDateString() ? 'Today' :
+    new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+  return h('time', { datetime: date.toISOString(), text: day + ' at ' + time });
+}
 
 export function parseTicket(text) {
   const t = String(text ?? '').trim();
@@ -16,31 +33,52 @@ export function parseTicket(text) {
 export function buildScanner(box, { request, slug, onCheckedIn }) {
   let stream, timer, detector, busy = false, last = { text: '', at: 0 }, jsqr, alive = true, count = 0;
   const video = h('video', { playsinline: true, muted: true, 'aria-label': 'Camera view', hidden: true });
-  const hint = h('p', { class: 'ev-note', text: 'Point the camera at a guest’s QR code.' });
-  const stage = h('div', { class: 'ev-video' }, video, h('span', { class: 'ev-frame', hidden: true }), hint);
-  const start = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => open() }, icon('scan'), 'Start camera');
-  const stop = h('button', { type: 'button', class: 'btn btn-secondary', hidden: true, onclick: () => close() }, 'Stop camera');
-  const out = h('div', { 'aria-live': 'polite' });
-  const tally = h('p', { class: 'ev-mono', text: '' });
-  const input = h('input', { name: 'code', placeholder: 'LL-ABC123', autocomplete: 'off', autocapitalize: 'characters', maxlength: 24, 'aria-label': 'Ticket code' });
-  const manual = h('form', { class: 'ev-two', style: 'align-items:end', onsubmit: (ev) => { ev.preventDefault(); const p = parseTicket(input.value); if (!p) return show('none', ''); input.value = ''; check(p); } },
-    h('label', { class: 'ev-f' }, h('span', { text: 'Or type the code' }), h('span', { class: 'n-in' }, input)), h('button', { type: 'submit', class: 'btn btn-secondary' }, 'Check code'));
+  const hint = h('p', { class: 'ev-note', role: 'status', text: 'Start the camera to scan, or enter a ticket code below.' });
+  const camera = h('span', { class: 'ev-scan-camera', text: 'Camera on', hidden: true });
+  const stop = h('button', { type: 'button', class: 'btn btn-secondary ev-scan-stop', 'data-no-icon': '', 'aria-label': 'Stop camera', title: 'Stop camera', hidden: true, onclick: () => close(true) }, icon('x', 18));
+  const start = h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', onclick: () => open() }, icon('scan', 18), 'Start camera');
+  const idle = h('div', { class: 'ev-scan-idle' }, start, hint);
+  const frame = h('span', { class: 'ev-frame', 'aria-hidden': 'true', hidden: true }, ...Array.from({ length: 4 }, () => h('i')));
+  const stage = h('div', { class: 'ev-video' }, video, idle, frame, camera, stop);
+  const out = h('div', { class: 'ev-scan-output', role: 'status', 'aria-atomic': 'true' });
+  const tally = h('p', { class: 'ev-mono ev-scan-tally', text: '0 checked in on this device' });
+  const input = h('input', { name: 'code', placeholder: 'LL-ABC123', autocomplete: 'off', autocapitalize: 'characters', maxlength: 24 });
+  const manual = h('form', { class: 'ev-scan-manual', onsubmit: (ev) => {
+    ev.preventDefault();
+    if (busy) return;
+    const p = parseTicket(input.value);
+    if (!p) return show('invalid', { detail: 'Enter the code printed below the ticket QR.' });
+    input.value = '';
+    check(p);
+  } },
+    h('label', { class: 'ev-f' }, h('span', { text: 'Ticket code' }), h('span', { class: 'n-in' }, input)),
+    h('button', { type: 'submit', class: 'btn btn-secondary' }, 'Check code'));
 
-  function show(kind, name, at) {
+  function show(kind, { name, at, detail } = {}) {
     const [label, ic] = TEXT[kind];
-    const card = h('div', { class: 'ev-result ' + kind, role: 'status' }, h('span', { 'data-mark': '' }, icon(ic, 26)), h('div', {}, h('b', { text: label }), name ? h('span', { text: name }) : null, at ? h('small', { class: 'ev-mono', style: 'display:block', text: 'Checked in ' + new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }) : null));
+    const time = checkedAt(at);
+    const meta = name || time ? h('div', { class: 'ev-scan-meta' },
+      name && h('span', { text: name }), time && name && h('span', { 'aria-hidden': 'true', text: '·' }), time) : null;
+    out.dataset.state = kind;
+    const card = h('div', { class: 'ev-result ' + kind },
+      h('span', { 'data-mark': '' }, icon(ic, 24)),
+      h('div', { class: 'ev-scan-result-copy' }, h('b', { text: label }), meta, detail && h('p', { text: detail })));
     out.replaceChildren(card);
-    scanResult(card, kind === 'valid');
-    if (kind === 'valid') navigator.vibrate?.(60); else navigator.vibrate?.([80, 60, 80]);
   }
   async function check(p) {
-    if (busy) return; busy = true;
+    if (busy) return;
+    busy = true;
+    show('checking', { detail: 'Waiting for the check-in result.' });
     try {
       const r = await request('/api/events', 'POST', { action: 'scan', slug, ...p });
-      show(r.result === 'valid' ? 'valid' : r.result === 'used' ? 'used' : 'none', r.name ?? '', r.at);
-      if (r.result === 'valid') { count++; tally.textContent = `${count} checked in on this device`; onCheckedIn?.(); }
-    } catch (error) { out.replaceChildren(h('p', { class: 'ev-error', role: 'alert', text: error.message })); }
-    finally { setTimeout(() => { busy = false; }, 1400); }
+      if (!alive) return;
+      const kind = r.result === 'valid' ? 'valid' : r.result === 'used' ? 'used' : 'none';
+      show(kind, { name: r.name, at: r.at, detail: kind === 'none' ? 'Make sure this ticket is for this event.' : null });
+      if (kind === 'valid') { count++; tally.textContent = count + ' checked in on this device'; onCheckedIn?.(); }
+      navigator.vibrate?.(kind === 'valid' ? 60 : [80, 60, 80]);
+    } catch (error) {
+      if (alive) show('error', { detail: error?.message || 'Try again or enter the ticket code.' });
+    } finally { setTimeout(() => { busy = false; }, 1400); }
   }
 
   async function read() {
@@ -56,33 +94,43 @@ export function buildScanner(box, { request, slug, onCheckedIn }) {
         text = jsqr(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height)?.data ?? '';
       }
     } catch { return; }
-    if (!text || (text === last.text && Date.now() - last.at < 3500)) return;
+    if (!alive || !text || (text === last.text && Date.now() - last.at < 3500)) return;
     last = { text, at: Date.now() };
     const p = parseTicket(text);
-    if (p) check(p); else show('none', '');
+    if (p) check(p); else show('invalid', { detail: 'Scan the QR code on the event ticket.' });
   }
 
   async function open() {
-    if (!navigator.mediaDevices?.getUserMedia || !isSecureContext) { hint.textContent = 'The camera needs a secure page (https). You can still type the code below.'; return; }
+    if (!navigator.mediaDevices?.getUserMedia || !isSecureContext) { hint.textContent = 'The camera needs a secure page (HTTPS). You can still enter a code below.'; return; }
     start.disabled = true;
+    hint.textContent = 'Waiting for camera permission…';
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      const acquired = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (!alive) { acquired.getTracks().forEach((t) => t.stop()); return; }
+      stream = acquired;
       if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code'] });
       else jsqr ??= (await import('jsqr')).default;
+      if (!alive) return;
       video.srcObject = stream; video.hidden = false; await video.play();
-      stage.querySelector('.ev-frame').hidden = false; hint.hidden = true;
-      start.hidden = true; stop.hidden = false;
+      if (!alive) return;
+      idle.hidden = true; frame.hidden = false; camera.hidden = false; stop.hidden = false;
+      if (document.activeElement === start || document.activeElement === document.body) stop.focus();
       timer = setInterval(read, 220);
     } catch (error) {
-      hint.textContent = error?.name === 'NotAllowedError' ? 'Camera access was blocked. Allow it for this site in your browser, or type the code below.' : 'The camera could not start. You can type the code below.';
-      hint.hidden = false;
+      if (alive) {
+        close();
+        hint.textContent = error?.name === 'NotAllowedError' ? 'Camera access was blocked. Allow it in your browser, or enter a code below.' : 'The camera could not start. You can still enter a code below.';
+      }
     } finally { start.disabled = false; }
   }
-  function close() {
+  function close(restoreFocus = false) {
     clearInterval(timer); stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null;
-    video.hidden = true; stage.querySelector('.ev-frame').hidden = true; hint.hidden = false; start.hidden = false; stop.hidden = true;
+    video.hidden = true; frame.hidden = true; camera.hidden = true; stop.hidden = true; idle.hidden = false;
+    hint.textContent = 'Start the camera to scan, or enter a ticket code below.';
+    if (restoreFocus) start.focus();
   }
 
-  box.replaceChildren(h('div', { class: 'ev-scan' }, stage, h('div', { class: 'ev-actions' }, start, stop), out, tally, manual));
+  show('ready', { detail: 'Scan a ticket or enter its code.' });
+  box.replaceChildren(h('div', { class: 'ev-scan ev-scan-detail' }, stage, out, tally, manual));
   return () => { alive = false; close(); };
 }
