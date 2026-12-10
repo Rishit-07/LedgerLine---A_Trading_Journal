@@ -89,12 +89,36 @@
 .ev-lock { display: flex; gap: 10px; align-items: center; color: var(--mut); font-size: 13.5px; }
 .ev-people { display: flex; flex-wrap: wrap; gap: 6px; }
 .ev-av { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--inset-bg); color: var(--sub); font-size: 12px; font-weight: 600; }
-.ev-ticket { position: relative; overflow: hidden; display: grid; gap: var(--space-3); justify-items: center; padding: var(--space-5); border-radius: 22px; background: #fff; color: #101827; border: 1px solid var(--edge); }
-.ev-ticket [data-qr] { width: min(220px, 70%); aspect-ratio: 1; }
-.ev-ticket [data-qr] svg { width: 100%; height: 100%; display: block; }
-.ev-ticket [data-sheen] { position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(100deg, transparent, #5b6ee155, transparent); pointer-events: none; opacity: 0; }
-.ev-ticket .ev-code { font-family: var(--font-mono); font-size: 18px; letter-spacing: .12em; }
-.ev-ticket small { color: #526079; }
+.ev-pass { display: grid; gap: var(--space-4); min-width: 0; }
+.ev-pass-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; padding-bottom: 7px; border-bottom: 1px solid var(--edge); }
+.ev-pass-toolbar h2 { margin: 0 auto 0 0; }
+.ev .ev-pass-toolbar .ev-ib { min-height: 40px; width: 40px; min-width: 40px; }
+.ev-pass-badge { display: inline-flex; gap: 4px; align-items: center; border-radius: 20px; padding: 4px 8px; background: var(--inset-bg); color: var(--ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.ev-pass-badge.is-checked { background: color-mix(in srgb, var(--up) 14%, var(--raised-bg)); color: var(--up); }
+.ev-pass-stage { min-width: 0; padding-top: 14px; overflow: clip; }
+.ev-pass-paper { --pass-edge: #415982; min-width: 0; }
+.ev-pass-head { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--pass-edge); border-bottom: 0; border-radius: 18px 18px 0 0; color: #f7f9ff; background: repeating-radial-gradient(circle at 98% 24%, transparent 0 15px, #89b2f617 15px 16px, transparent 16px 23px) top right / 49% 100% no-repeat, linear-gradient(140deg, #152238, #233c64); overflow-wrap: anywhere; }
+.ev-pass-brand { font: 10px var(--font-mono); color: #d8e2f6; letter-spacing: .1em; }
+.ev-pass-title { font-size: clamp(21px, 1.9vw, 30px); line-height: 1.1; letter-spacing: -.035em; }
+.ev-pass-location { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #e4ecfa; }
+.ev-pass-stub { position: relative; display: grid; justify-items: center; gap: 6px; padding: 12px 10px 14px; border: 1px solid var(--pass-edge); border-top: 1px dashed var(--pass-edge); border-radius: 0 0 18px 18px; background: #fff; color: #17263e; font-size: 13px; transform-origin: left top; }
+.ev-pass-rip { position: absolute; top: -1px; left: 0; right: 0; border-top: 2px dotted #f7f9ff; transform: scaleX(0); transform-origin: left; }
+.ev-pass-stub [data-qr] { width: min(208px, 100%); aspect-ratio: 1; display: grid; place-items: center; }
+.ev-pass-stub [data-qr].is-used { opacity: .17; }
+.ev-pass-stub svg { width: 100%; height: 100%; display: block; }
+.ev-pass-stub .ev-code { font: 15px var(--font-mono); letter-spacing: .12em; background: #eef1f7; padding: 4px 10px; border-radius: 7px; }
+.ev-pass-paper.is-accepted .ev-pass-head { border-radius: 18px 18px 0 0; padding-bottom: 20px;
+  clip-path: polygon(0 0, 100% 0, 100.000% calc(100% - 2px), 96.875% 100%, 93.750% calc(100% - 1px), 90.625% calc(100% - 4px), 87.500% calc(100% - 1px), 84.375% calc(100% - 2px), 81.250% 100%, 78.125% calc(100% - 3px),
+    75.000% 100%, 71.875% calc(100% - 1px), 68.750% calc(100% - 4px), 65.625% calc(100% - 2px), 62.500% 100%, 59.375% calc(100% - 3px), 56.250% calc(100% - 1px), 53.125% calc(100% - 4px),
+    50.000% calc(100% - 2px), 46.875% calc(100% - 1px), 43.750% 100%, 40.625% calc(100% - 3px), 37.500% calc(100% - 1px), 34.375% calc(100% - 2px), 31.250% 100%, 28.125% calc(100% - 3px),
+    25.000% calc(100% - 1px), 21.875% calc(100% - 2px), 18.750% calc(100% - 4px), 15.625% calc(100% - 1px), 12.500% 100%, 9.375% calc(100% - 2px), 6.250% calc(100% - 1px), 3.125% calc(100% - 3px), 0.000% calc(100% - 2px)); }
+.ev-pass-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ev-pass-receipt { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 10px; background: color-mix(in srgb, var(--up) 10%, var(--raised-bg)); border: 1px solid color-mix(in srgb, var(--up) 28%, var(--raised-bg)); padding: 12px; border-radius: 12px; color: var(--ink); }
+.ev-pass-receipt .ev-ico { color: var(--up); }
+.ev-pass-receipt path { stroke-dasharray: 25; }
+.ev-pass-receipt p { font-size: 13px; margin: 2px 0 0; }
+.ev .ev-pass-continue { width: 100%; justify-content: center; }
+.ev .ev-pass-continue[hidden] { display: none; }
 .ev-form { display: grid; gap: var(--space-3); }
 .ev-f { display: grid; gap: 6px; font-size: 14px; }
 .ev-f > span:first-child { font-weight: 600; }

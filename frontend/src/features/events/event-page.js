@@ -1,13 +1,10 @@
 /* One event: what it is, and what you can do about it right now. */
-import QRCode from 'qrcode';
 import { h, icon, say, fullWhen, tzName, coverStyle, initials, download } from './ui.js';
 import { aLink, whereLine } from './parts.js';
-import { arrive, revealList, burst, ticketReveal, swap, press } from './motion.js';
+import { arrive, revealList, burst } from './motion.js';
 
-async function qrNode(text) {
-  const svg = await QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
-  return document.importNode(new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement, true);
-}
+import { buildBoardingPass, watchTicket } from './boarding-pass.js';
+
 const until = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 let gisPromise;
 const loadGis = () => (gisPromise ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = ok; s.onerror = () => { gisPromise = undefined; no(Error('Google sign-in could not load.')); }; document.head.append(s); }));
@@ -43,12 +40,14 @@ export function formFields(fields) {
   };
 }
 
-export function buildEventPage(root, { data, request, reload, config }) {
+export function buildEventPage(root, { data, request, reload, config, signal }) {
   const slug = data.event.slug;
-  const paint = (d) => { data = d; render(); };
+  let stopTicket = () => {};
+  const paint = (d) => { if (!signal?.aborted && root.isConnected) { data = d; render(); } };
   const refresh = async () => paint(await reload());
 
   function render() {
+    stopTicket();
     const { event: e, viewer, form, counts } = data;
     const ended = new Date(e.endsAt) < new Date();
     const when = fullWhen(e);
@@ -67,7 +66,7 @@ export function buildEventPage(root, { data, request, reload, config }) {
 
     const main = h('div', { class: 'ev-main', style: 'display:grid;gap:24px' }, meta, e.about ? h('p', { class: 'ev-about', text: e.about }) : null, hosts, guests);
     const side = h('aside', {}, h('div', { class: 'n-out ev-card', 'data-side': '' }));
-    const cover = h('div', { class: 'ev-cover', style: coverStyle(e.cover) }, h('h1', { text: e.title }));
+    const cover = h('div', { class: 'ev-cover', style: coverStyle(e.cover) }, h('h1', { text: e.title, tabindex: -1, 'data-event-title': '' }));
     root.replaceChildren(h('div', { class: 'ev-hero' }, h('div', { class: 'ev-actions' }, aLink('/events', 'All events')), cover, teamBar), h('div', { class: 'ev-cols' }, main, side));
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
     arrive(cover, { y: 16 });
@@ -118,13 +117,24 @@ export function buildEventPage(root, { data, request, reload, config }) {
   }
 
   async function ticketSide(box, e, fail, act) {
-    const t = data.ticket;
-    const qr = h('div', { 'data-qr': '' });
-    const card = h('div', { class: 'ev-ticket' }, h('span', { 'data-sheen': '' }), qr, h('span', { class: 'ev-code', 'data-after': '', text: t.code }), h('small', { 'data-after': '', text: t.used ? 'Checked in' : 'Show this at the door' }));
-    box.append(h('h2', { text: data.viewer.status === 'checked_in' ? 'You are checked in' : 'You are going' }), card);
-    try { qr.append(await qrNode(t.url)); } catch { qr.textContent = 'The code could not be drawn. Use the code below.'; }
-    ticketReveal(card);
-    const row = h('div', { class: 'ev-actions', 'data-after': '' });
+    const row = h('div', { class: 'ev-actions' });
+    const pass = buildBoardingPass({
+      event: e, ticket: data.ticket, viewer: data.viewer,
+      onContinue: () => {
+        const title = root.querySelector('[data-event-title]');
+        title?.focus({ preventScroll: true });
+        title?.scrollIntoView({ block: 'start' });
+      },
+      onAccepted: () => { leave.remove(); },
+    });
+    box.append(pass.el);
+    const close = e.format === 'online' || Date.now() > Date.parse(e.endsAt) + 2 * 3600_000
+      ? () => {}
+      : watchTicket({ request, slug, viewer: data.viewer, expiresAt: Date.parse(e.endsAt) + 2 * 3600_000,
+          onConfirmed: (at) => pass.accept(at),
+          onChanged: () => refresh(),
+        });
+    stopTicket = () => { close(); pass.dispose(); };
     const ics = h('button', { type: 'button', class: 'btn btn-secondary', onclick: async () => { try { const r = await request(`/api/events?slug=${encodeURIComponent(slug)}&ics=1`, 'GET'); download(r.filename, r.text); } catch (error) { say(error.message); } } }, icon('download'), 'Calendar file');
     row.append(ics);
     if (config?.googleCalendar && config.googleClientId) {
@@ -141,8 +151,9 @@ export function buildEventPage(root, { data, request, reload, config }) {
       row.append(g);
     }
     const leave = h('button', { type: 'button', class: 'btn btn-secondary', 'data-after': '', onclick: () => { if (confirm('Cancel your registration? Your ticket stops working.')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); }); } }, 'Cancel registration');
-    box.append(row, leave, fail);
+    box.append(row, data.viewer.status === 'checked_in' ? null : leave, fail);
   }
 
   render();
+  return () => stopTicket();
 }

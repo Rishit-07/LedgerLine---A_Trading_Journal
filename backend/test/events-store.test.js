@@ -175,3 +175,23 @@ test('guest list is names only and only when the host turned it on', opts, async
   const v = await as((s) => s.view(b, on.slug)); assert.equal(v.guests.length, 1); assert.equal(typeof v.guests[0], 'string');
   assert.equal((await as((s) => s.view(b, off.slug))).guests, undefined);
 });
+
+test('an attendee sees only their own check-in status and its actual timestamp', opts, async () => {
+  const host = await user(), guest = await user(), other = await user();
+  const { slug } = await as((s) => s.create(host, base()));
+  await as((s) => s.register(guest, slug, {}));
+  await rejects(as((s) => s.myTicketStatus(other, slug)), 404);
+  const ready = await as((s) => s.myTicketStatus(guest, slug));
+  assert.deepEqual(ready, { registrationId: ready.registrationId, status: 'going', eventStatus: 'live', checkedInAt: null });
+  const t = (await as((s) => s.view(guest, slug))).ticket;
+  assert.equal((await as((s) => s.scan(host, slug, { token: t.token, peek: true }))).result, 'valid');
+  assert.deepEqual(await as((s) => s.myTicketStatus(guest, slug)), ready);
+  const accepted = await as((s) => s.scan(host, slug, { token: t.token }));
+  assert.equal(accepted.result, 'valid');
+  assert.deepEqual(await as((s) => s.myTicketStatus(guest, slug)),
+    { ...ready, status: 'checked_in', checkedInAt: accepted.at });
+  assert.equal((await as((s) => s.view(guest, slug))).viewer.checkedInAt, accepted.at);
+  assert.equal((await as((s) => s.scan(host, slug, { token: t.token }))).result, 'used');
+  await as((s) => s.checkin(host, slug, ready.registrationId, true));
+  assert.deepEqual(await as((s) => s.myTicketStatus(guest, slug)), ready);
+});

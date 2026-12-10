@@ -8,6 +8,7 @@ import { isToken } from './events-core.js';
 export function createEventsApi(pool, authenticate, deps = {}) {
   const limits = {
     scan: createRateLimiter({ windowMs: 60_000, max: 90 }),
+    ticketStatus: createRateLimiter({ windowMs: 60_000, max: 90 }),
     lookup: createRateLimiter({ windowMs: 60_000, max: 60 }),
     create: createRateLimiter({ windowMs: 3_600_000, max: 12 }),
     register: createRateLimiter({ windowMs: 60_000, max: 20 }),
@@ -41,6 +42,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         if (params.get('scope') === 'discover') out = await store.discover(uid);
         else if (params.get('scope') === 'mine') out = await store.mine(uid);
         else if (params.get('scope') === 'clubs') out = await store.ownedClubs(uid);
+        else if (slug && params.get('myTicketStatus') === '1') { throttle('ticketStatus', uid); out = await store.myTicketStatus(uid, slug); }
         else if (slug && params.get('manage') === '1') out = await store.manage(uid, slug, { query: params.get('q') ?? '' });
         else if (slug && params.get('ics') === '1') out = await store.ics(uid, slug);
         else if (slug && params.get('ticket')) { throttle('lookup', uid); const t = params.get('ticket'); out = isToken(t) ? await store.scan(uid, slug, { token: t, peek: true }) : { result: 'not_on_list' }; }

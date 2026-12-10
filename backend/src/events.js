@@ -114,6 +114,15 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past: new Date(e.ends_at) < now() })) };
   }
 
+  // Only the signed-in attendee’s registration is read; no ticket secret or guest list.
+  async function myTicketStatus(uid, slug) {
+    const row = await one(`SELECT e.status AS event_status, r.id, r.status, r.checked_in_at
+      FROM events e JOIN event_registrations r ON r.event_id=e.id AND r.user_id=$2
+      WHERE e.slug=$1`, [slug, uid]);
+    if (!row) throw fail(404, 'This ticket was not found.');
+    return { eventStatus: row.event_status, registrationId: row.id, status: row.status, checkedInAt: iso(row.checked_in_at) };
+  }
+
   async function view(uid, slug) {
     let e = await load(slug);
     const role = await roleOf(e.id, uid);
@@ -127,7 +136,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const fields = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
     const c = await counts(e.id);
     const out = { event: shapeEvent(e, { role, status: reg?.status }), counts: { going: c.going, waitlist: c.waitlist }, form: fields,
-      viewer: { role, status: reg?.status ?? null, offerExpiresAt: iso(reg?.offer_expires_at), registrationId: reg?.id ?? null } };
+      viewer: { role, status: reg?.status ?? null, offerExpiresAt: iso(reg?.offer_expires_at), registrationId: reg?.id ?? null, checkedInAt: iso(reg?.checked_in_at) } };
     out.event.full = e.capacity != null && await taken(e.id) >= e.capacity;
     const teamRows = await q(`SELECT user_id, role FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host') ORDER BY role='host' DESC, created_at`, [e.id]);
     const club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
@@ -430,7 +439,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, syncMine, discover, ownedClubs, mine, view, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, syncMine, discover, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */
