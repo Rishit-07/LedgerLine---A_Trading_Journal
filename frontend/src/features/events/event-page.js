@@ -1,6 +1,7 @@
 /* One event: what it is, and what you can do about it right now. */
-import { h, icon, say, fullWhen, tzName, coverStyle, initials, download } from './ui.js';
+import { h, icon, iconButton, say, fullWhen, tzName, coverStyle, initials, download } from './ui.js';
 import { aLink, whereLine } from './parts.js';
+import { shareEventButton } from './share-event.js';
 import { venueMap } from './venue.js';
 import { createCoverLoader } from './cover-image.js';
 import { arrive, revealList, burst } from './motion.js';
@@ -57,10 +58,17 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const team = Boolean(viewer.role);
     const going = ['going', 'checked_in'].includes(viewer.status);
 
+    const meetingReady = Boolean(e.meetingUrl);
+    const online = e.format === 'online';
+    const onlineDetail = team && meetingReady
+      ? h('a', { class: 'ev-sub', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', text: 'Open host meeting link' })
+      : going ? null
+        : team ? h('span', { class: 'ev-sub', text: 'Add the meeting link in Edit when it’s ready.' })
+          : h('span', { class: 'ev-lock' }, icon('lock', 16), 'The meeting link appears here once you’re confirmed.');
     const meta = h('ul', { class: 'ev-meta' },
       h('li', {}, icon('clock'), h('div', {}, h('strong', { text: when.date }), h('span', { class: 'ev-sub', text: `${when.time} · your time (${tzName()})` }))),
-      e.format === 'online'
-        ? h('li', {}, icon('video'), h('div', {}, h('strong', { text: 'Online' }), e.meetingUrl ? h('a', { class: 'ev-sub', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', text: 'Open the meeting link' }) : h('span', { class: 'ev-lock' }, icon('lock', 16), 'The link is shared once you are going.')))
+      online
+        ? h('li', {}, icon('video'), h('div', {}, h('strong', { text: 'Online' }), onlineDetail))
         : h('li', {}, icon('pin'), h('div', {}, h('strong', { text: whereLine(e) }), venueMap(e) ?? (e.locked ? h('span', { class: 'ev-lock' }, icon('lock', 16), 'The exact venue is shared once you are going.') : h('span', { class: 'ev-sub', text: 'No venue address added.' })))));
     const hosts = h('div', {}, h('strong', { text: 'Hosted by ' + (data.hosts.map((x) => x.name).join(', ') || 'a Ledgerline member') }), data.club ? h('p', { class: 'ev-note', text: 'Club: ' + data.club.name }) : null);
     const guests = data.guests?.length ? h('section', {}, h('h2', { text: `${counts.going} going`, style: 'font-size:18px;margin:0 0 8px' }), h('div', { class: 'ev-people' }, ...data.guests.slice(0, 40).map((n) => h('span', { class: 'ev-av', title: n, 'aria-label': n, text: initials(n) })))) : null;
@@ -70,7 +78,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const main = h('div', { class: 'ev-main', style: 'display:grid;gap:24px' }, meta, e.about ? h('p', { class: 'ev-about', text: e.about }) : null, hosts, guests);
     const side = h('aside', {}, h('div', { class: 'n-out ev-card', 'data-side': '' }));
     const cover = h('div', { class: 'ev-cover', style: coverStyle(e.cover) }, h('h1', { text: e.title, tabindex: -1, 'data-event-title': '' }));
-    root.replaceChildren(h('div', { class: 'ev-hero' }, h('div', { class: 'ev-actions' }, aLink('/events', 'All events')), cover, teamBar), h('div', { class: 'ev-cols' }, main, side));
+    root.replaceChildren(h('div', { class: 'ev-hero' }, h('div', { class: 'ev-actions' }, aLink('/events', 'All events'), shareEventButton(e)), cover, teamBar), h('div', { class: 'ev-cols' }, main, side));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
     arrive(cover, { y: 16 });
@@ -86,6 +94,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       catch (error) { fail.textContent = error.message; fail.hidden = false; button.disabled = false; return error; }
     };
     if (e.status === 'cancelled') return box.append(h('h2', { text: 'Cancelled' }), h('p', { class: 'ev-note', text: 'The host cancelled this event.' }));
+    if (going && e.format === 'online') return onlineSide(box, e, fail, act);
     if (going && data.ticket) return ticketSide(box, e, fail, act);
     if (team) return box.append(h('h2', { text: 'You run this event' }), h('p', { class: 'ev-note', text: 'Guests, check-in and messages are in Manage.' }), aLink(`/e/${slug}/manage`, 'Open Manage', 'btn btn-primary'));
     if (ended) return box.append(h('h2', { text: 'This event has ended' }));
@@ -120,6 +129,40 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       h('p', { class: 'ev-note', text: (e.capacity ? `${data.counts.going} of ${e.capacity} places taken. ` : `${data.counts.going} going. `) + (e.requireApproval ? 'The host approves each request.' : full && e.waitlist ? 'It is full. You can join the waitlist.' : '') }), f);
   }
 
+  function calendarActions() {
+    const ics = iconButton('download', 'Download calendar file', async () => {
+      try {
+        const r = await request(`/api/events?slug=${encodeURIComponent(slug)}&ics=1`, 'GET');
+        download(r.filename, r.text);
+      } catch (error) { say(error.message); }
+    }, { 'data-no-icon': '' });
+    const actions = [ics];
+    if (config?.googleCalendar && config.googleClientId) {
+      const g = iconButton('cal', 'Add to Google Calendar', async () => {
+        g.disabled = true;
+        try {
+          await loadGis();
+          const code = await new Promise((ok, no) => google.accounts.oauth2.initCodeClient({ client_id: config.googleClientId, scope: 'https://www.googleapis.com/auth/calendar.events', ux_mode: 'popup', callback: (r) => r.code ? ok(r.code) : no(Error('Google did not connect.')), error_callback: () => no(Error('Google did not connect.')) }).requestCode());
+          await request('/api/events', 'POST', { action: 'googleConnect', code });
+          await request('/api/events', 'POST', { action: 'syncCalendar', slug });
+          say('Added to your Google Calendar.');
+        } catch (error) { say(error.message); } finally { g.disabled = false; }
+      }, { 'data-no-icon': '' });
+      actions.push(g);
+    }
+    return actions;
+  }
+
+  function onlineSide(box, e, fail, act) {
+    const leave = h('button', { type: 'button', class: 'ev-text-action', onclick: () => {
+      if (confirm('Cancel your registration?')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); });
+    } }, 'Cancel registration');
+    const join = e.meetingUrl ? h('a', { class: 'btn btn-primary', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('video', 18), 'Join meeting') : null;
+    box.append(h('h2', { text: 'You’re going' }),
+      !join ? h('p', { class: 'ev-note', text: 'The host hasn’t added the meeting link yet. It will appear here when ready.' }) : null,
+      h('div', { class: 'ev-actions' }, join, ...calendarActions()), leave, fail);
+  }
+
   async function ticketSide(box, e, fail, act) {
     const row = h('div', { class: 'ev-actions' });
     const pass = buildBoardingPass({
@@ -139,21 +182,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
           onChanged: () => refresh(),
         });
     stopTicket = () => { close(); pass.dispose(); };
-    const ics = h('button', { type: 'button', class: 'btn btn-secondary', onclick: async () => { try { const r = await request(`/api/events?slug=${encodeURIComponent(slug)}&ics=1`, 'GET'); download(r.filename, r.text); } catch (error) { say(error.message); } } }, icon('download'), 'Calendar file');
-    row.append(ics);
-    if (config?.googleCalendar && config.googleClientId) {
-      const g = h('button', { type: 'button', class: 'btn btn-secondary', onclick: async () => {
-        g.disabled = true;
-        try {
-          await loadGis();
-          const code = await new Promise((ok, no) => google.accounts.oauth2.initCodeClient({ client_id: config.googleClientId, scope: 'https://www.googleapis.com/auth/calendar.events', ux_mode: 'popup', callback: (r) => (r.code ? ok(r.code) : no(Error('Google did not connect.'))), error_callback: () => no(Error('Google did not connect.')) }).requestCode());
-          await request('/api/events', 'POST', { action: 'googleConnect', code });
-          await request('/api/events', 'POST', { action: 'syncCalendar', slug });
-          say('Added to your Google Calendar.');
-        } catch (error) { say(error.message); } finally { g.disabled = false; }
-      } }, icon('cal'), 'Add to Google Calendar');
-      row.append(g);
-    }
+    row.append(...calendarActions());
     const leave = h('button', { type: 'button', class: 'btn btn-secondary', 'data-after': '', onclick: () => { if (confirm('Cancel your registration? Your ticket stops working.')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); }); } }, 'Cancel registration');
     box.append(row, data.viewer.status === 'checked_in' ? null : leave, fail);
   }

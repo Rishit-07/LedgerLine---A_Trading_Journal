@@ -1,7 +1,7 @@
 /* Events: Discover, event pages, registration, waitlist, tickets, door check-in, team roles and messages.
    Every rule is checked here, on the server. The pages only show what these functions return. Process only: no results, no signals. */
 import { randomUUID } from 'node:crypto';
-import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken, newTicket, normaliseCode, randomSuffix, shapeEvent, slugify, ticketToken, ticketUrl, validateAnswers, pinFor } from './events-core.js';
+import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken, newTicket, normaliseCode, randomSuffix, shapeEvent, slugify, ticketToken, ticketUrl, validateAnswers, storedVenuePin, venueCoordinates } from './events-core.js';
 import { cityByKey } from './event-cities.js';
 import { allowedText } from './notifications.js';
 
@@ -99,7 +99,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       WHERE e.visibility='public' AND e.status='live' AND e.ends_at > now() ORDER BY e.starts_at, e.id LIMIT 120`, [uid]);
     const hosts = await names(rows.map((r) => r.host_user_id));
     return {
-      events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), venue: e.venue_public && e.format === 'in_person' ? e.venue_private : undefined, going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null })),
+      events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), venue: e.venue_public && e.format === 'in_person' ? e.venue_private : undefined, venuePin: e.venue_public ? storedVenuePin(e) ?? undefined : undefined, going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null })),
     };
   }
 
@@ -244,7 +244,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     if (full && !e.waitlist) throw fail(409, 'This event is full.');
     if (full) { await q(`UPDATE event_registrations SET status='waitlisted', decided_by=$2, updated_at=now() WHERE id=$1`, [reg.id, actor]); ping(reg.user_id, 'event_updates', 'Approved, on the waitlist', e.title, e); return { status: 'waitlisted' }; }
     const row = await seat(e, reg, actor);
-    ping(reg.user_id, 'event_updates', 'Request approved', `${e.title}, ${when(e)}. Your ticket and the venue are ready.`, e); mailGuest(reg.user_id, 'approved', e); later(async (d) => d.calendar?.sync?.(reg.user_id, e, row));
+    ping(reg.user_id, 'event_updates', 'Request approved', `${e.title}, ${when(e)}. ${e.format === 'online' ? 'Open the event page for meeting details.' : 'Your ticket and venue details are ready.'}`, e); mailGuest(reg.user_id, 'approved', e); later(async (d) => d.calendar?.sync?.(reg.user_id, e, row));
     return { status: 'going' };
   }
 
@@ -400,9 +400,19 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     if (meeting && !/^https:\/\/[^\s]{3,}$/i.test(meeting)) throw fieldError('meetingUrl', 'The meeting link must start with https://.');
     const venue = format === 'in_person' ? (input.venue === undefined ? current?.venue_private ?? '' : cleanLine(input.venue, 300)) : '';
     const venuePublic = format === 'in_person' && visibility === 'public' && flag('venuePublic', 'venue_public', false);
-    if (venuePublic && !venue) throw fieldError('venue', 'Enter the address you want to show.');
+    let venuePin = null;
+    if (format === 'in_person') {
+      if (input.venuePin === undefined) {
+        // Preserve an existing pin on old clients unless the venue or city was changed.
+        if (venue === current?.venue_private && city === current?.city && country === current?.country) venuePin = storedVenuePin(current);
+      } else if (input.venuePin !== null) {
+        venuePin = venueCoordinates(input.venuePin);
+        if (!venuePin) throw fieldError('venuePin', 'Choose a valid venue pin.');
+      }
+    }
+    if (venuePublic && !venue && !venuePin) throw fieldError('venue', 'Add a map pin or the address you want to show.');
     return { title, about: input.about === undefined ? current?.about ?? '' : cleanText(input.about, 4000), cover, format, city, country, lat, lon,
-      venue, venuePublic, meeting,
+      venue, venuePublic, venuePin, meeting,
       starts, ends, tz, capacity, approval: flag('requireApproval', 'require_approval', false), waitlist: flag('waitlist', 'waitlist', true),
       showGuests: flag('showGuests', 'show_guests', false), visibility, hostCalendar: flag('hostCalendar', 'host_calendar', false) };
   }
@@ -426,9 +436,9 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     let row;
     for (let attempt = 0; attempt < 5 && !row; attempt++) {
       row = await one(`INSERT INTO events (slug, host_user_id, host_club_id, title, about, cover, format, city, country, lat, lon, venue_private, meeting_url_private,
-          starts_at, ends_at, tz, capacity, require_approval, waitlist, show_guests, visibility, host_calendar, venue_public, cover_image_version)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) ON CONFLICT (slug) DO NOTHING RETURNING *`,
-      [slugify(f.title, attempt === 0 ? '' : randomSuffix()), actor, clubId, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar, f.venuePublic, image ? randomUUID() : null]);
+          starts_at, ends_at, tz, capacity, require_approval, waitlist, show_guests, visibility, host_calendar, venue_public, cover_image_version, venue_lat, venue_lon)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26) ON CONFLICT (slug) DO NOTHING RETURNING *`,
+      [slugify(f.title, attempt === 0 ? '' : randomSuffix()), actor, clubId, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar, f.venuePublic, image ? randomUUID() : null, f.venuePin?.lat ?? null, f.venuePin?.lon ?? null]);
     }
     if (!row) throw fail(503, 'Could not create the event. Try again.');
     await saveCover(row.id, image);
@@ -444,15 +454,15 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const f = fieldsFrom(input, e);
     if (f.visibility === 'club' && !e.host_club_id) throw clubRequired();
     const row = await one(`UPDATE events SET title=$2, about=$3, cover=$4, format=$5, city=$6, country=$7, lat=$8, lon=$9, venue_private=$10, meeting_url_private=$11, starts_at=$12, ends_at=$13, tz=$14,
-        capacity=$15, require_approval=$16, waitlist=$17, show_guests=$18, visibility=$19, host_calendar=$20, venue_public=$21, cover_image_version=$22, updated_at=now() WHERE id=$1 RETURNING *`,
-    [e.id, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar, f.venuePublic, image === undefined ? e.cover_image_version : image ? randomUUID() : null]);
+        capacity=$15, require_approval=$16, waitlist=$17, show_guests=$18, visibility=$19, host_calendar=$20, venue_public=$21, cover_image_version=$22, venue_lat=$23, venue_lon=$24, updated_at=now() WHERE id=$1 RETURNING *`,
+    [e.id, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar, f.venuePublic, image === undefined ? e.cover_image_version : image ? randomUUID() : null, f.venuePin?.lat ?? null, f.venuePin?.lon ?? null]);
     await saveCover(e.id, image);
     if (input.form !== undefined) await replaceForm(e.id, cleanFormFields(input.form));
-    const changed = +new Date(e.starts_at) !== +f.starts || +new Date(e.ends_at) !== +f.ends || e.venue_private !== f.venue || e.meeting_url_private !== f.meeting || e.city !== f.city;
+    const changed = +new Date(e.starts_at) !== +f.starts || +new Date(e.ends_at) !== +f.ends || e.venue_private !== f.venue || e.meeting_url_private !== f.meeting || e.city !== f.city || JSON.stringify(storedVenuePin(e)) !== JSON.stringify(f.venuePin);
     await promote(row);
     if (changed) {
       for (const r of await q(`SELECT * FROM event_registrations WHERE event_id=$1 AND status IN ('going','checked_in','offered','pending','waitlisted')`, [e.id])) {
-        ping(r.user_id, 'event_updates', 'Event details changed', `${row.title} is now ${when(row)}.`, row, 'chg:' + r.id + ':' + +f.starts + ':' + f.venue.length);
+        ping(r.user_id, 'event_updates', 'Event details changed', `${row.title}: see the latest time and location on the event page.`, row, 'chg:' + r.id + ':' + +new Date(row.updated_at));
         if (r.google_event_id) later(async (d) => d.calendar?.sync?.(r.user_id, row, r));
       }
     }
@@ -493,4 +503,4 @@ export async function sendEventReminders(pool, notify, now = new Date()) {
   }
   return rows.length;
 }
-export { pinFor };
+export { pinFor } from './events-core.js';

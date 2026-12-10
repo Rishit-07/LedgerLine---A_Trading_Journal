@@ -17,5 +17,5 @@ const TABLE = [
 const slug = (name, country) => (name + '-' + country).toLowerCase().replaceAll(' ', '-');
 export const CITIES = TABLE.map(([name, country, lat, lon]) => ({ key: slug(name, country), name, country, lat, lon }));
 const byKey = new Map(CITIES.map((c) => [c.key, c]));
-/** The city for a key such as "mumbai-in", or null. Clients never send coordinates. */
+/** The city for a key such as "mumbai-in", or null. This table, not a client-supplied venue pin, determines the city-level globe pin. */
 export const cityByKey = (key) => byKey.get(String(key ?? '')) ?? null;

@@ -22,11 +22,16 @@ export async function renderEventMail(kind, e, { origin, ticket = null, name = '
   const settings = new URL('/notifications', origin).href;
   const date = fmt(e.starts_at, e.tz, { dateStyle: 'full' });
   const time = fmt(e.starts_at, e.tz, { hour: 'numeric', minute: '2-digit' }) + ' to ' + fmt(e.ends_at, e.tz, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-  const where = c.ticket ? (e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', ')) : (e.city ?? 'Online');
-  const whereSub = c.ticket ? '' : 'The exact venue is shared once the host approves you.';
+  const online = e.format === 'online';
+  const meeting = online && c.ticket ? e.meeting_url_private || '' : '';
+  const where = online ? 'Online' : c.ticket ? [e.venue_private, e.city].filter(Boolean).join(', ') : (e.city ?? '');
+  const whereSub = online
+    ? (c.ticket ? meeting ? '' : 'The meeting link will appear on the event page when the host adds it.' : 'The meeting link will be visible once your registration is confirmed.')
+    : c.ticket ? '' : 'The exact venue is shared once the host approves you.';
+  const note = online && kind === 'approved' ? 'The host approved your request. Open the event page for the meeting and calendar details.' : c.note;
   const attachments = [];
   let qrBlock = '', ticketLine = '';
-  if (c.ticket && ticket) {
+  if (c.ticket && ticket && !online) {
     const url = ticketUrl(origin, e.slug, ticket.token);
     attachments.push({ filename: 'ticket.png', cid: 'ticket-qr', content: await QRCode.toBuffer(url, { margin: 1, width: 264, errorCorrectionLevel: 'M' }), contentType: 'image/png' });
     qrBlock = `<table role="presentation" width="100%" style="background:#f6f7fb;border-radius:16px;margin:18px 0"><tr><td style="padding:18px;width:150px"><img src="cid:ticket-qr" width="132" height="132" alt="Ticket code" style="display:block;background:#fff;padding:8px;border-radius:12px"></td>
@@ -37,19 +42,19 @@ export async function renderEventMail(kind, e, { origin, ticket = null, name = '
   const jsonld = {
     '@context': 'https://schema.org', '@type': 'Event', name: e.title, startDate: new Date(e.starts_at).toISOString(), endDate: new Date(e.ends_at).toISOString(),
     eventStatus: 'https://schema.org/EventScheduled', eventAttendanceMode: e.format === 'online' ? 'https://schema.org/OnlineEventAttendanceMode' : 'https://schema.org/OfflineEventAttendanceMode',
-    location: e.format === 'online' ? { '@type': 'VirtualLocation', url: c.ticket ? e.meeting_url_private : page } : { '@type': 'Place', name: c.ticket ? (e.venue_private || e.city) : e.city, address: e.city },
+    location: e.format === 'online' ? { '@type': 'VirtualLocation', url: meeting || page } : { '@type': 'Place', name: c.ticket ? (e.venue_private || e.city) : e.city, address: e.city },
     url: page,
   };
-  const reservation = c.ticket ? { '@context': 'http://schema.org', '@type': 'EventReservation', reservationNumber: ticket?.code ?? '', reservationStatus: 'http://schema.org/Confirmed', underName: { '@type': 'Person', name: name || 'Guest' }, reservationFor: jsonld, url: page } : null;
+  const reservation = c.ticket ? { '@context': 'http://schema.org', '@type': 'EventReservation', reservationNumber: !online ? ticket?.code ?? '' : '', reservationStatus: 'http://schema.org/Confirmed', underName: { '@type': 'Person', name: name || 'Guest' }, reservationFor: jsonld, url: page } : null;
   const body = `<p style="margin:0 0 4px;font:600 22px ${SANS};color:#7b809c">${esc(c.lead)}</p><p style="margin:0 0 18px;font:800 28px/1.15 ${SANS};letter-spacing:-.03em">${esc(e.title)}</p>
     <p style="margin:0 0 4px;font:800 16px ${SANS}">${esc(date)}</p><p style="margin:0 0 14px;font:500 14px ${SANS};color:#5b6180">${esc(time)}</p>
     <p style="margin:0 0 4px;font:800 16px ${SANS}">${esc(where)}</p>${whereSub ? `<p style="margin:0 0 14px;font:500 14px ${SANS};color:#5b6180">${esc(whereSub)}</p>` : ''}
-    ${button('Event page', page)}${qrBlock}
+    ${button('Event page', page)}${meeting ? button('Join meeting', meeting) : ''}${qrBlock}
     <p style="margin:18px 0 0;padding:14px 16px;background:#f6f7fb;border-radius:14px;font:500 14px/1.6 ${SANS};color:#3a3f5e"><b>${esc(c.noteTitle)}</b> ${esc(c.note)}</p>
     <p style="margin:18px 0 0;font:500 13px/1.6 ${SANS};color:#7b809c">No longer able to attend? <a href="${esc(page)}" style="color:#2a4fb8">Cancel your registration</a>. Ledgerline events are about process only, with no trade signals. <a href="${esc(settings)}" style="color:#7b809c">Manage event notifications</a></p>
     <script type="application/ld+json">${JSON.stringify(reservation ?? jsonld).replace(/</g, '\\u003c')}</script>`;
-  const html = layout({ preheader: `${c.noteTitle} ${c.note}`, title: c.subject(e), body, origin, reason: 'You are getting this because you registered for an event on Ledgerline. Confirmation and approval emails are always sent.' });
-  const text = [c.subject(e), '', `${date}, ${time}`, where, whereSub, '', c.note, ticketLine, '', `Event page: ${page}`, `Cancel or change: ${page}`, `Notification settings: ${settings}`, 'Events are about process only, with no trade signals.'].filter((l) => l !== undefined).join('\n');
+  const html = layout({ preheader: `${c.noteTitle} ${note}`, title: c.subject(e), body, origin, reason: 'You are getting this because you registered for an event on Ledgerline. Confirmation and approval emails are always sent.' });
+  const text = [c.subject(e), '', `${date}, ${time}`, where, whereSub, '', note, meeting ? `Join meeting: ${meeting}` : '', ticketLine, '', `Event page: ${page}`, `Cancel or change: ${page}`, `Notification settings: ${settings}`, 'Events are about process only, with no trade signals.'].filter((l) => l !== undefined).join('\n');
   return { subject: c.subject(e), text, html, attachments };
 }
 

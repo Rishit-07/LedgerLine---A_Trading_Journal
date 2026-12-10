@@ -4,10 +4,13 @@ import { createRateLimiter } from './guard.js';
 import { eventsStore } from './events.js';
 import { CITIES } from './event-cities.js';
 import { eventCoverJsonLimit, prepareEventCover } from './event-cover.js';
+import { eventGeocoder } from './event-geocoder.js';
 import { isToken } from './events-core.js';
 
 export function createEventsApi(pool, authenticate, deps = {}) {
+  const search = deps.geocoder ?? eventGeocoder({ env: deps.env });
   const limits = {
+    geocode: createRateLimiter({ windowMs: 60_000, max: 12 }),
     coverWrite: createRateLimiter({ windowMs: 60_000, max: 5 }),
     coverRead: createRateLimiter({ windowMs: 60_000, max: 180 }),
     scan: createRateLimiter({ windowMs: 60_000, max: 90 }),
@@ -36,6 +39,10 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           return send(response, error ?? 400, { error: 'Check the details and try again.' });
         }
         body = data;
+        if (body.action === 'findVenue' || body.action === 'lookupVenue') {
+          throttle('geocode', uid);
+          return send(response, 200, await search.find(body));
+        }
         if (body.action === 'create') throttle('create', uid);
         if (body.coverImage !== undefined) {
           if (!['create', 'update'].includes(body.action) || (body.coverImage !== null && !upload)) return send(response, 400, { error: 'Invalid cover image upload.' });
@@ -52,7 +59,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         }
       }
       if (request.method === 'GET' && params.get('config') === '1') {
-        return send(response, 200, { cities: CITIES.map(({ key, name, country }) => ({ key, name, country })), googleCalendar: Boolean(deps.calendar?.enabled), googleClientId: deps.calendar?.enabled ? deps.calendar.clientId : null });
+        return send(response, 200, { cities: CITIES, venueSearch: search.enabled, googleCalendar: Boolean(deps.calendar?.enabled), googleClientId: deps.calendar?.enabled ? deps.calendar.clientId : null });
       }
       db = await pool.connect();
       await db.query('BEGIN');

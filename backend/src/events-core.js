@@ -117,6 +117,13 @@ const publicEvent = (e) => ({
   capacity: e.capacity, requireApproval: e.require_approval, waitlist: e.waitlist, showGuests: e.show_guests,
   visibility: e.visibility, status: e.status,
 });
+// Keep outlet coordinates inside the map projection and accept only numeric JSON.
+export function venueCoordinates(value) {
+  if (!Number.isFinite(value?.lat) || !Number.isFinite(value?.lon) || Math.abs(value.lat) > 85.051128 || Math.abs(value.lon) > 180) return null;
+  return { lat: Number(value.lat.toFixed(6)), lon: Number(value.lon.toFixed(6)) };
+}
+export const storedVenuePin = (e) => e.format === 'in_person' && e.venue_lat != null && e.venue_lon != null
+  ? venueCoordinates({ lat: Number(e.venue_lat), lon: Number(e.venue_lon) }) : null;
 /** City-level pin, only for an in-person event someone can see in Discover. */
 export const pinFor = (e) => e.format === 'in_person' && e.lat != null ? { lat: Number(e.lat), lon: Number(e.lon) } : null;
 /** Private venues and all meeting links go to going guests and the team only. */
@@ -126,8 +133,12 @@ export function shapeEvent(e, { role = null, status = null } = {}) {
   const out = publicEvent(e);
   out.pin = pinFor(e);
   const publicVenue = e.format === 'in_person' && e.visibility === 'public' && e.venue_public === true;
-  if (team || attending || publicVenue) out.venue = e.venue_private;
-  if (team) out.venuePublic = publicVenue;
+  if (team || attending || publicVenue) {
+    out.venue = e.venue_private;
+    const exact = storedVenuePin(e);
+    if (exact) out.venuePin = exact;
+  }
+  if (team || publicVenue) out.venuePublic = publicVenue;
   if (team || attending) out.meetingUrl = e.meeting_url_private;
   else out.locked = !publicVenue;
   return out;

@@ -23,3 +23,13 @@ test('map URLs use the actual address and never treat it as markup, a URL, or a 
   assert.equal(venueMapUrls({ ...base, format: 'online' }), null);
   assert.equal(venueMapUrls({ ...base, venue: undefined }), null);
 });
+
+test('the selected venue pin overrides address inference without requiring address text', () => {
+  const e = { ...base, city: 'Bengaluru', country: 'IN', venue: '', venuePublic: true, venuePin: { lat: 12.123456, lon: 77.234567 } };
+  assert.deepEqual(eventFormProblems(e), {});
+  const urls = venueMapUrls(e);
+  assert.equal(urls.address, 'Pinned venue in Bengaluru');
+  assert.equal(new URL(urls.embed).searchParams.get('q'), '12.123456,77.234567');
+  assert.equal(new URL(urls.directions).searchParams.get('destination'), '12.123456,77.234567');
+  assert.equal(venueMapUrls({ ...e, venuePin: { lat: 100, lon: 0 } }), null);
+});

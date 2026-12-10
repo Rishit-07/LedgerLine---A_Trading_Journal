@@ -242,3 +242,39 @@ test('a bad registration question never partially saves an event edit', opts, as
   await assert.rejects(as((s) => s.update(host, slug, { title: 'Would leak', form: [{ type: 'choice', label: 'One?', options: ['one'] }] })), (e) => Boolean(e.problems?.['q0-options']));
   assert.equal((await as((s) => s.view(host, slug))).event.title, 'QA');
 });
+
+test('a precise venue pin is opt-in and independent of Discover’s city globe', opts, async () => {
+  const host = await user(), guest = await user();
+  const pin = { lat: 19.08123, lon: 72.883456 };
+  const { slug } = await as((s) => s.create(host, base({ title: 'Pin privacy', venue: '', venuePin: pin, requireApproval: true })));
+  const get = (uid) => as((s) => s.view(uid, slug)).then((r) => r.event);
+  const listed = () => as((s) => s.discover(guest)).then((r) => r.events.find((e) => e.slug === slug));
+  assert.deepEqual((await get(host)).venuePin, pin);
+  assert.equal((await get(guest)).venuePin, undefined);
+  assert.equal((await listed()).venuePin, undefined);
+  await as((s) => s.update(host, slug, { venuePublic: true }));
+  assert.deepEqual((await get(guest)).venuePin, pin);
+  assert.deepEqual((await listed()).venuePin, pin);
+  assert.deepEqual((await listed()).pin, { lat: 19.076, lon: 72.8777 });
+  await as((s) => s.update(host, slug, { venuePublic: false }));
+  assert.equal((await listed()).venuePin, undefined);
+  await as((s) => s.update(host, slug, { visibility: 'unlisted', venuePublic: true }));
+  assert.equal((await get(guest)).venuePin, undefined);
+  await assert.rejects(as((s) => s.update(host, slug, { venuePin: { lat: 90, lon: 0 } })), (e) => Boolean(e.problems?.venuePin));
+  await as((s) => s.update(host, slug, { format: 'online', meetingUrl: 'https://example.com/room' }));
+  assert.equal((await get(host)).venuePin, undefined);
+  assert.equal((await get(guest)).meetingUrl, undefined);
+});
+
+test('online meeting links and calendar exports require confirmed registration', opts, async () => {
+  const host = await user(), guest = await user();
+  const meeting = 'https://example.com/online-room';
+  const { slug } = await as((s) => s.create(host, base({ title: 'Online RSVP', format: 'online', meetingUrl: meeting, requireApproval: true })));
+  await as((s) => s.register(guest, slug, {}));
+  assert.equal((await as((s) => s.view(guest, slug))).event.meetingUrl, undefined);
+  await rejects(as((s) => s.ics(guest, slug)), 403);
+  const pending = (await as((s) => s.manage(host, slug))).guests[0];
+  await as((s) => s.decide(host, slug, pending.id, true));
+  assert.equal((await as((s) => s.view(guest, slug))).event.meetingUrl, meeting);
+  assert.ok((await as((s) => s.ics(guest, slug))).text.includes(meeting));
+});

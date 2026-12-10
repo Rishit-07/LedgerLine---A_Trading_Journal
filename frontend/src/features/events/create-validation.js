@@ -7,7 +7,7 @@ export function eventFormProblems(input) {
   else if (input.ends <= input.starts) out.endsAt = 'End time must be after the start.';
   else if (input.ends - input.starts > 14 * 864e5) out.endsAt = 'An event can run for up to 14 days.';
   if (input.format === 'in_person' && !input.city) out.cityKey = 'Choose a city.';
-  if (input.venuePublic && !input.venue.replace(/[<>]/g, '').trim()) out.venue = 'Enter the address you want to show.';
+  if (input.venuePublic && !input.venuePin && !input.venue.replace(/[<>]/g, '').trim()) out.venue = 'Add a map pin or the address you want to show.';
   if (input.format === 'online' && input.meeting && !/^https:\/\/[^\s]{3,}$/i.test(input.meeting)) out.meetingUrl = 'Enter a link starting with https://.';
   if (input.capacityBad || (input.capacity !== '' && (!Number.isInteger(Number(input.capacity)) || Number(input.capacity) < 1 || Number(input.capacity) > 10000))) out.capacity = 'Enter a whole number from 1 to 10,000.';
   if (input.visibility === 'club' && !input.hostClub) out.visibility = 'Choose a club as the host.';

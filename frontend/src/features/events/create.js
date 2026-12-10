@@ -146,16 +146,57 @@ export function buildCreate(root, { data, request, signal }) {
   format.value = cur?.format ?? 'in_person';
   const city = h('select', { name: 'cityKey' }, h('option', { value: '', text: 'Choose a city' }), ...data.config.cities.map((c) => h('option', { value: c.key, text: `${c.name}, ${c.country}` })));
   city.value = cityKey ?? '';
+  let venuePin = cur?.venuePin ?? null;
   const venue = h('input', { name: 'venue', maxlength: 300, value: cur?.venue ?? '', placeholder: 'Venue or street address' });
   const meeting = h('input', { name: 'meetingUrl', type: 'url', value: cur?.meetingUrl ?? '', placeholder: 'https://', maxlength: 500 });
-  const publicVenueRow = toggle('venuePublic', 'Show this address in Discover', 'Anyone who can see the public event will see the address and can open its map. Leave off for private venues.', cur?.venuePublic ?? false);
+  const publicVenueRow = toggle('venuePublic', 'Show venue in Discover', 'Anyone who can see the public event can see its exact pin and address. Leave off for a private venue.', cur?.venuePublic ?? false);
   const publicVenue = publicVenueRow.querySelector('input');
-  const inPerson = h('div', { class: 'ev-form' }, h('div', { class: 'ev-two' }, field('City', city, 'Only the city shows on the globe.'), field('Venue address', venue, 'Only going guests see it unless you choose to share it.')), publicVenueRow);
-  const online = h('div', {}, field('Meeting link', meeting, 'Shared only with going guests.'));
+  const pinNote = h('p', { class: 'ev-note', 'aria-live': 'polite', id: 'ev-pin-note' });
+  const editPin = iconButton('pin', 'Pick location on map', async () => {
+    editPin.disabled = true;
+    try {
+      const { openVenuePicker } = await import('./venue-picker.js');
+      if (signal?.aborted) return;
+      openVenuePicker({
+        city: data.config.cities.find((c) => c.key === city.value), currentPin: venuePin, currentAddress: venue.value,
+        searchEnabled: data.config.venueSearch, request, signal, onClose: () => editPin.focus(),
+        onSelect: ({ pin, address }) => {
+          venuePin = pin;
+          if (address) venue.value = address;
+          syncPin();
+          validation.get('venue')?.show(); validation.get('venuePin')?.show();
+        },
+      });
+    } catch {
+      validation.get('venuePin')?.show('The map couldn’t load. Try again or enter an address.');
+    } finally { editPin.disabled = false; }
+  }, { 'aria-describedby': pinNote.id, 'data-no-icon': '' });
+  const removePin = iconButton('x', 'Remove map pin', () => { venuePin = null; syncPin(); editPin.focus(); }, { 'data-no-icon': '' });
+  const pinRow = h('div', { class: 'ev-picker-entry' }, editPin, pinNote, removePin);
+  const pinField = h('div', { class: 'ev-f' }, pinRow);
+  setupError('venuePin', editPin, pinRow, pinField);
+  function syncPin() {
+    pinNote.textContent = venuePin ? 'Exact map pin selected. Tap to adjust it.' : 'Drop a pin for the exact venue.';
+    const label = venuePin ? 'Adjust location on map' : 'Pick location on map';
+    editPin.setAttribute('aria-label', label); editPin.title = label;
+    removePin.hidden = !venuePin;
+  }
+  syncPin();
+  let priorCity = city.value;
+  city.addEventListener('change', () => {
+    if (venuePin && priorCity && priorCity !== city.value) {
+      venuePin = null; syncPin();
+      pinNote.textContent = 'City changed. Drop a new pin and check the address.';
+    }
+    priorCity = city.value;
+  });
+  const inPerson = h('div', { class: 'ev-form' }, field('City', city, 'The globe shows the city, not the exact pin.'), pinField,
+    field('Venue address', venue, 'Optional if you have a pin. Add entrance details if needed.'), publicVenueRow);
+  const online = h('div', {}, field('Meeting link', meeting, 'Guests see this only after they’re confirmed. You can add it later. Share the event page for RSVPs.'));
   const syncFormat = () => {
     inPerson.hidden = format.value !== 'in_person'; online.hidden = format.value !== 'online';
     publicVenueRow.hidden = visibility.value !== 'public'; publicVenue.disabled = inPerson.hidden || publicVenueRow.hidden;
-    for (const key of inPerson.hidden ? ['cityKey', 'venue'] : ['meetingUrl']) validation.get(key)?.show();
+    for (const key of inPerson.hidden ? ['cityKey', 'venue', 'venuePin'] : ['meetingUrl']) validation.get(key)?.show();
     if (publicVenue.disabled) publicVenue.checked = false;
   };
   format.addEventListener('change', syncFormat);
@@ -207,14 +248,14 @@ export function buildCreate(root, { data, request, signal }) {
     const dates = { starts: new Date(starts.value), ends: new Date(ends.value) };
     const shareVenue = !publicVenue.disabled && publicVenue.checked;
     const problems = eventFormProblems({
-      title: title.value, ...dates, format: format.value, city: city.value, venue: venue.value, venuePublic: shareVenue,
+      title: title.value, ...dates, format: format.value, city: city.value, venue: venue.value, venuePin: format.value === 'in_person' ? venuePin : null, venuePublic: shareVenue,
       meeting: meeting.value.trim(), capacity: capacity.value, capacityBad: capacity.validity.badInput,
       visibility: visibility.value, hostClub: editing ? data.current?.club?.id : host.value, questions, coverProblem,
     });
     if (highlight(problems, form)) return;
     const body = {
       action: editing ? 'update' : 'create', slug: cur?.slug, title: title.value.trim(), about: about.value, cover, format: format.value,
-      cityKey: format.value === 'in_person' ? city.value : undefined, venue: venue.value, venuePublic: shareVenue,
+      cityKey: format.value === 'in_person' ? city.value : undefined, venue: venue.value, venuePin: format.value === 'in_person' ? venuePin : null, venuePublic: shareVenue,
       meetingUrl: format.value === 'online' ? meeting.value.trim() : '',
       startsAt: dates.starts.toISOString(), endsAt: dates.ends.toISOString(), tz: tzName(),
       capacity: capacity.value ? Number(capacity.value) : null, visibility: visibility.value, form: questions.map((q) => ({ ...q })),
