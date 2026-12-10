@@ -14,7 +14,11 @@ let pending, timer, playingUntil = 0;
 const recent = new Map();
 
 export function hapticsEnabled(storage) {
-  try { return (storage ?? globalThis.localStorage).getItem(HAPTIC_PREFERENCE) === 'on'; }
+  try {
+    const saved = (storage ?? globalThis.localStorage).getItem(HAPTIC_PREFERENCE);
+    // The default applies only when the user has not set a preference.
+    return saved === null || saved === 'on';
+  }
   catch { return false; }
 }
 

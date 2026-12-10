@@ -1,24 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HAPTIC_PATTERNS, hapticsEnabled, setHapticsEnabled, playHaptic, responseHaptics, queueMilestone } from '../src/haptics.js';
+import { HAPTIC_PATTERNS, HAPTIC_PREFERENCE, hapticsEnabled, setHapticsEnabled, playHaptic, responseHaptics, queueMilestone } from '../src/haptics.js';
 
 const store = () => {
   const data = new Map();
   return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k,v) };
 };
 
-test('haptics are opt-in, persistent in this browser, and all patterns respect off', () => {
+test('haptics are on by default, preserve explicit choices, and all patterns respect off', () => {
   const storage = store(), pulses = [];
   const device = { vibrate(value) { pulses.push(value); return true; } };
   const opt = { storage, device };
-  assert.equal(hapticsEnabled(storage), false);
-  for (const kind of Object.keys(HAPTIC_PATTERNS)) assert.equal(playHaptic(kind,opt),false);
-  setHapticsEnabled(true,storage);
+  assert.equal(hapticsEnabled(storage), true);
+  assert.equal(storage.getItem(HAPTIC_PREFERENCE), null);
   for (const kind of Object.keys(HAPTIC_PATTERNS)) assert.equal(playHaptic(kind,opt),true);
   assert.deepEqual(pulses,Object.values(HAPTIC_PATTERNS));
   setHapticsEnabled(false,storage);
-  assert.equal(playHaptic('reward',opt),false);
-  assert.equal(hapticsEnabled(storage),false);
+  assert.equal(storage.getItem(HAPTIC_PREFERENCE), 'off');
+  assert.equal(hapticsEnabled({ getItem: storage.getItem }), false); // new reader, same saved choice
+  for (const kind of Object.keys(HAPTIC_PATTERNS)) assert.equal(playHaptic(kind,opt),false);
+  assert.deepEqual(pulses,Object.values(HAPTIC_PATTERNS));
+  setHapticsEnabled(true,storage);
+  assert.equal(hapticsEnabled(storage),true);
+});
+
+test('unreadable storage does not override a potentially saved opt-out', () => {
+  const storage = { getItem() { throw new Error('storage blocked'); } };
+  assert.equal(hapticsEnabled(storage), false);
+  assert.equal(playHaptic('reward', { storage, device: { vibrate: assert.fail } }), false);
 });
 
 test('hidden, unactivated and unsupported browsers do not buzz', () => {

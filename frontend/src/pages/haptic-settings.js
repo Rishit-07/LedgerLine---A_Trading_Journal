@@ -1,7 +1,7 @@
 import { HAPTIC_PREFERENCE, hapticsEnabled, playHaptic, setHapticsEnabled, stopHaptics } from '../haptics.js';
 
 export const hapticSettingsMarkup = `<div class="account-panel-divider">
-  <div class="lb-setting"><div><strong>Haptic feedback</strong><small id="haptic-help">Feel streaks, unlocks and key actions on supported devices. Off by default. This setting applies to this browser.</small></div>
+  <div class="lb-setting"><div><strong>Haptic feedback</strong><small id="haptic-help">Feel streaks, unlocks and key actions on supported devices. On by default. You can turn it off for this browser.</small></div>
     <button type="button" class="n-switch n-in" role="switch" aria-checked="false" aria-label="Haptic feedback" aria-describedby="haptic-help" data-haptic-switch><span class="n-knob"></span></button>
   </div>
   <button class="btn btn-secondary" type="button" data-haptic-test disabled>Test vibration</button>
