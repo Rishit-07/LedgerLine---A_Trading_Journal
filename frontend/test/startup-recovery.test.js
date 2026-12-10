@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const boot = html.match(/<script>\s*([\s\S]*?showStartupRecovery[\s\S]*?)<\/script>/)?.[1];
 
-function load(page, { statusExists = true } = {}) {
+function load(page, { statusExists = true, online = true } = {}) {
   const attributes = new Set(['data-page-loading']);
   const root = {
     classList: { toggle() {} },
@@ -14,13 +14,13 @@ function load(page, { statusExists = true } = {}) {
     removeAttribute: name => attributes.delete(name),
     hasAttribute: name => attributes.has(name),
   };
-  const status = { hidden: true }, retry = { href: '' };
+  const status = { hidden: true }, wait = { hidden: true }, retry = { href: '' };
   const listens = new Map(), timers = [];
   const document = {
     documentElement: root,
     readyState: statusExists ? 'complete' : 'loading',
     querySelector: () => null,
-    getElementById: id => !statusExists ? null : id === 'startup-status' ? status : retry,
+    getElementById: id => !statusExists ? null : id === 'startup-status' ? status : id === 'startup-wait' ? wait : retry,
     addEventListener: (type, cb) => listens.set('document:' + type, cb),
   };
   runInNewContext(boot, {
@@ -28,11 +28,12 @@ function load(page, { statusExists = true } = {}) {
     Date: { now: () => 1234 },
     location: new URL(page),
     document,
+    navigator: { onLine: online },
     window: { addEventListener: (type, cb) => listens.set('window:' + type, cb) },
     localStorage: { getItem: () => null },
     setTimeout: (cb, duration) => timers.push({ cb, duration }),
   });
-  return { root, status, retry, listens, timers, ready: () => {
+  return { root, status, wait, retry, listens, timers, ready: () => {
     statusExists = true;
     document.readyState = 'complete';
     listens.get('document:DOMContentLoaded')?.();
@@ -43,8 +44,12 @@ test('stalled auth offers a native navigation with a fresh document URL and pres
   assert.match(html, /<a[^>]*id="startup-retry"[^>]*href=""/);
   const p = load('https://ledgerline.test/auth?next=%2Fclubs&mode=signup&_ll_reload=9#invite=ABC');
   assert.equal(p.status.hidden, true);
-  assert.equal(p.timers[0].duration, 8000);
+  assert.equal(p.timers[0].duration, 4000);
   p.timers[0].cb();
+  assert.equal(p.wait.hidden, false);
+  assert.equal(p.status.hidden, true);
+  assert.equal(p.timers[1].duration, 20000);
+  p.timers[1].cb();
   assert.equal(p.status.hidden, false);
   assert.equal(p.root.hasAttribute('data-startup-failed'), true);
   const url = new URL(p.retry.href);
@@ -67,10 +72,11 @@ test('an early module error waits for recovery markup rather than losing the fir
 test('the watchdog never shows recovery when startup completed or the public home is visible', () => {
   const ready = load('https://ledgerline.test/auth');
   ready.root.removeAttribute('data-page-loading');
-  ready.timers[0].cb();
+  ready.timers.forEach(timer => timer.cb());
+  assert.equal(ready.wait.hidden, true);
   assert.equal(ready.status.hidden, true);
   const home = load('https://ledgerline.test/');
-  home.timers[0].cb();
+  home.timers.forEach(timer => timer.cb());
   assert.equal(home.status.hidden, true);
 });
 
@@ -79,4 +85,10 @@ test('the recovery panel includes hard-refresh shortcuts and a mobile fallback',
   assert.match(panel, /<kbd>Ctrl\+Shift\+R<\/kbd>/);
   assert.match(panel, /<kbd>Cmd\+Shift\+R<\/kbd>/);
   assert.match(panel, /On a phone or tablet, close this tab/);
+});
+
+test('an offline connection offers recovery immediately rather than waiting for timeout', () => {
+  const p = load('https://ledgerline.test/auth', { online: false });
+  assert.equal(p.status.hidden, false);
+  assert.equal(p.wait.hidden, true);
 });

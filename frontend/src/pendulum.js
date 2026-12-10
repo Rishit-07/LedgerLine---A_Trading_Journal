@@ -2,6 +2,8 @@
    left of it shows an answer, right of it shows the next question. Drag the tile and let go to throw it.
    Three.js loads only when the section is near the screen. Without WebGL the same physics drives a CSS tile. */
 
+import { isConstrainedConnection } from './network-quality.js';
+
 const PAIRS = [
   { q: 'Only tracking wins?', a: 'Score the process.', href: '#score', hue: '#7fd1ae', text: 'How the score works' },
   { q: 'Won by breaking your rules?', a: 'We count the rules.', href: '#score', hue: '#7db8e8', text: 'How the score works' },
@@ -202,7 +204,7 @@ export function initPendulum(root = document.querySelector('#pendulum'), { pause
 
   let loading = false;
   async function loadThree() {
-    if (loading) return;
+    if (loading || isConstrainedConnection()) return;
     loading = true;
     try {
       const mod = await import('./pendulum-3d.js');

@@ -24,18 +24,13 @@ import { startSiteAnalytics } from './site-analytics.js';
 startErrorCapture();
 import { installTwoStep } from './mfa.js';
 import { installDeviceSession } from './device-session.js';
-import { initLetterPortal } from './letter-portal.js';
 import './pendulum.css';
-import { initLandingPricing } from './landing-pricing.js';
-import { paintPageTheme, togglePageTheme } from './pages/shared.js';
+import { paintPageTheme } from './pages/shared.js';
 import { clearVisitTheme, currentTheme } from './theme-preference.js';
 import { bindBrowserThemeColor } from './browser-theme.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
-import { resolveLandingVariant, useBentoHero } from './pages/landing-variant.js';
-import { mountEditorialLanding, mountNotebookHero } from './pages/editorial-landing.js';
-import { mountPendulumHero } from './pages/pendulum-hero.js';
 
 initControls();
 initMicrointeractions();
@@ -50,18 +45,6 @@ const appCheckReady = import.meta.env.VITE_APPCHECK_SITE_KEY
 const landing = document.querySelector('#landing');
 const root = document.documentElement;
 bindBrowserThemeColor(root, document.querySelector('meta[name="theme-color"]'));
-let themeToggle = document.querySelector('[data-action="toggleTheme"]');
-
-function paintLandingTheme() {
-  const dark = root.classList.contains('dark');
-  for (const button of [themeToggle, landing.querySelector('[data-letter-theme]')].filter(Boolean)) {
-    button.textContent = dark ? 'Light mode' : 'Dark mode';
-    button.setAttribute('aria-pressed', String(dark));
-  }
-}
-
-paintLandingTheme();
-root.addEventListener('ledgerline:theme-changed', paintLandingTheme);
 addEventListener('pageshow', (event) => {
   if (event.persisted) paintPageTheme(currentTheme() === 'dark');
 });
@@ -107,65 +90,9 @@ if (!communityDestination && !subscriptionDestination && !['/replay','/ai-report
 if(subscriptionDestination){location.replace(subscriptionDestination);}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
 } else if (path === '/') {
-  let smoothScroll;
-  const variant = resolveLandingVariant(location.search);
-  const editorial = variant === 'editorial' && mountEditorialLanding(landing);
-  const landingParams = new URLSearchParams(location.search);
-  const usePendulumOpening = variant === 'notebook' && landingParams.get('hero') !== 'notebook';
-  if (variant === 'notebook') mountNotebookHero(landing, { classicChapters: usePendulumOpening, bento: useBentoHero(location.search) });
-  const pendulumHero = usePendulumOpening && mountPendulumHero(landing);
-  if (editorial) {
-    themeToggle = landing.querySelector('[data-action="toggleTheme"]');
-    paintLandingTheme();
-  }
-  for(const link of landing.querySelectorAll('a[href^="/billing"]')){
-    const target=new URL(link.href);
-    const subscription=subscriptionRedirect(target.pathname,target.search,target.hash);
-    if(subscription)link.href=subscription;
-    if(link.textContent.trim()==='Open Billing')link.textContent='Open Subscriptions';
-  }
-  void fetch('/api/health').catch(() => {});
-  animatePageEntry(landing);
-  bindPublicAccount(landing);
-  const toggleLandingTheme = togglePageTheme;
-  themeToggle.addEventListener('click', toggleLandingTheme);
-
-  const questions = [...document.querySelectorAll('.lp-faq button')];
-  questions.forEach((button) =>
-    button.addEventListener('click', () => {
-      const open = button.getAttribute('aria-expanded') === 'false';
-      questions.forEach((question) => {
-        const expanded = question === button && open;
-        question.setAttribute('aria-expanded', String(expanded));
-        document.getElementById(question.getAttribute('aria-controls')).hidden = !expanded;
-      });
-    }),
-  );
-
-  initLandingPricing();
-  if ((editorial || pendulumHero) && location.hash.length > 1) {
-    try {
-      const id = decodeURIComponent(location.hash.slice(1));
-      document.getElementById(pendulumHero && id === 'lp-hero' ? 'trade-book' : id)
-        ?.scrollIntoView({ behavior: 'instant', block: 'start' });
-    } catch { /* malformed fragment */ }
-  }
-  if (editorial && new URLSearchParams(location.search).get('intro') !== '0') {
-    initLetterPortal(landing, null, toggleLandingTheme);
-    paintLandingTheme();
-  }
-  if (!editorial) {
-    if (variant !== 'notebook' || landingParams.get('intro') !== '0') {
-      initLetterPortal(landing, { scrollTo(target, options) {
-        if (smoothScroll) smoothScroll.scrollTo(target, options);
-        else window.scrollTo({top:target,behavior:'instant'});
-      } }, toggleLandingTheme);
-    }
-    paintLandingTheme();
-    void import('./classic-landing.js').then(({ initClassicLanding }) => {
-      smoothScroll = initClassicLanding(landing, { bindPendulum: !pendulumHero });
-    }).catch((error) => console.warn('Classic landing enhancements unavailable', error));
-  }
+  // The homepage HTML and sign-in links work before decorative code arrives.
+  void import('./landing-start.js').then(({ enhanceLanding }) => enhanceLanding(landing))
+    .catch((error) => console.warn('Landing enhancements unavailable', error));
 } else if (Object.hasOwn(adminPages, path)) {
   import('./features/admin/console.js').then(({ renderAdminConsole }) => renderAdminConsole(path, landing)).catch(renderLoadError);
 } else if (path === '/about') {
@@ -195,7 +122,6 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   landing.hidden = true;
   import('./pages/streak-invite-page.js').then(({ renderStreakInvite }) => renderStreakInvite(landing)).catch(renderLoadError);
 } else if (path === '/auth' || path === '/onboarding' || Object.hasOwn(appPages, path) || roomPath(path) || eventPageKey(path)) {
-  if (path === '/auth') void fetch('/api/health').catch(() => {});
   landing.hidden = true;
   import('./auth.js')
     .then(({ renderAccountPage }) => renderAccountPage(path, landing, { ...appPages, ...adminPages }))

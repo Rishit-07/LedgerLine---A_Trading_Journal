@@ -1,5 +1,6 @@
 import { responseHaptics } from './haptics.js';
 import { authEmail, hasExistingAccount, passwordProblem } from './auth-input.js';
+import { isConstrainedConnection } from './network-quality.js';
 import { offlineError } from './connectivity.js';
 import { showUpgradeNudge } from './components/upgrade-nudge.js';
 import { workspaceMorphPath } from './pages/workspace-soft-path.js';
@@ -468,7 +469,14 @@ export async function renderAccountPage(path, landing, appPages) {
   await auth.authStateReady();
   const user = auth.currentUser;
   if (path === '/auth') {
-    void import('./features/ledger-bot/index.js').then(({ startWelcome }) => startWelcome()).catch(() => {});
+    if (!isConstrainedConnection()) {
+      const extras = () => {
+        if (document.visibilityState === 'hidden' || !navigator.onLine) return;
+        void fetch('/api/health', { signal: AbortSignal.timeout(7000) }).catch(() => {});
+        void import('./features/ledger-bot/index.js').then(({ startWelcome }) => startWelcome()).catch(() => {});
+      };
+      setTimeout(extras, 2500);
+    }
     const parameters = new URLSearchParams(location.search);
     const destination = parameters.get('next');
     const invite = destination?.startsWith('/dashboard?') ? streakInviteCode(destination.slice('/dashboard'.length)) : '';

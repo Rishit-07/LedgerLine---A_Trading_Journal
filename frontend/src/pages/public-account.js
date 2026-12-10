@@ -3,7 +3,6 @@ export function bindPublicAccount(page) {
     const label = link.querySelector('[data-account-label]') ?? link;
     return { link, label, guestText: label.textContent.trim(), guestHref: link.getAttribute('href') };
   });
-  page.setAttribute('data-account-loading', '');
   void import('../firebase-session.js').then(({ auth }) => {
     auth.onIdTokenChanged((user) => {
       const signedIn = user?.emailVerified === true;
@@ -12,7 +11,6 @@ export function bindPublicAccount(page) {
         label.textContent = signedIn ? link.dataset.publicAccount : guestText;
       }
       for (const item of page.querySelectorAll('[data-guest-only]')) item.hidden = signedIn;
-      page.removeAttribute('data-account-loading');
     });
-  }).catch(() => { page.removeAttribute('data-account-loading'); });
+  }).catch(() => { /* Leave the working guest links in place. */ });
 }
