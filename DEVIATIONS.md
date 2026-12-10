@@ -354,3 +354,5 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 
 ## Events editor: intentionally visible error feedback
 Invalid fields use the existing error color with a short, localized outline glow and shake when submitted. Reduced motion keeps the outline and inline message without the shake.
+- The event page, timeline lists and create screen follow the layout conventions of Luma-style event apps (cover and people on the left, registration card on the right, a dated timeline, option rows when creating). Colours, type and the blue accent stay Ledgerline's. The cover shows the event's day on a colour theme rather than a photo.
+- Insights for hosts and co-hosts: signed-in viewers counted once per day (team excluded), sign-ups over 30 days, where everyone stands, conversion, check-in rate, places filled, and totals for choice questions. It needs migration 095 (`event_views`); without it the view count shows n/a and everything else still works. Guest CSV export is for people who may read answers.

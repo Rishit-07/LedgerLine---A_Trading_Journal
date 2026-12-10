@@ -87,6 +87,33 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return row;
   }
 
+  /** Runs optional work (a table the host may not have created yet) without letting a failure abort the request's transaction. */
+  async function safely(fn) {
+    try { await q('SAVEPOINT optional'); const r = await fn(); await q('RELEASE SAVEPOINT optional'); return r; }
+    catch { await q('ROLLBACK TO SAVEPOINT optional').catch(() => {}); return null; }
+  }
+
+  /** What the host can learn about interest in the event. Counts and shares only; answers are tallied, never listed. */
+  async function insights(e, fields) {
+    const rows = await q('SELECT status, answers, created_at FROM event_registrations WHERE event_id=$1 ORDER BY created_at LIMIT 5000', [e.id]);
+    const views = await safely(async () => (await one('SELECT count(DISTINCT user_id)::int AS n FROM event_views WHERE event_id=$1', [e.id])).n);
+    const funnel = {};
+    for (const r of rows) funnel[r.status] = (funnel[r.status] ?? 0) + 1;
+    const live = rows.filter((r) => !['cancelled', 'declined'].includes(r.status));
+    const byDay = new Map();
+    for (const r of rows) { const d = new Date(r.created_at).toISOString().slice(0, 10); byDay.set(d, (byDay.get(d) ?? 0) + 1); }
+    const days = [], today = new Date(now()); today.setUTCHours(0, 0, 0, 0);
+    let running = rows.filter((r) => +new Date(r.created_at) < +today - 29 * 864e5).length;
+    for (let i = 29; i >= 0; i--) { const d = new Date(+today - i * 864e5).toISOString().slice(0, 10); running += byDay.get(d) ?? 0; days.push({ day: d, n: byDay.get(d) ?? 0, total: running }); }
+    const choices = fields.filter((f) => f.type === 'choice').map((f) => ({ label: f.label, options: f.options.map((o) => ({ option: o, n: live.filter((r) => (r.answers ?? []).some((a) => a.id === f.id && a.value === o)).length })) }));
+    const going = (funnel.going ?? 0) + (funnel.checked_in ?? 0);
+    return { views, signups: rows.length, funnel, days, choices, rates: {
+      conversion: views ? Math.min(1, live.length / views) : null,
+      checkIn: going ? (funnel.checked_in ?? 0) / going : null,
+      fill: e.capacity ? going / e.capacity : null,
+    } };
+  }
+
   /* ---- reading ---- */
   async function counts(eventId) {
     const rows = await q(`SELECT status, count(*)::int AS n FROM event_registrations WHERE event_id=$1 GROUP BY status`, [eventId]);
@@ -218,6 +245,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       await promote(e);
       reg = await regOf(e.id, uid);
     }
+    if (!role && e.status === 'live') await safely(() => q('INSERT INTO event_views (event_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [e.id, uid]));
     const fields = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
     const c = await counts(e.id);
     const out = { event: shapeEvent(e, { role, status: reg?.status }), counts: { going: c.going, waitlist: c.waitlist }, form: fields,
@@ -404,6 +432,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     if (role === 'host' || role === 'co_host') {
       out.team = team.map((t) => ({ userId: t.user_id, name: tn.get(t.user_id), role: t.role }));
       out.switches = { cohostCanInvite: e.cohost_can_invite, cohostCanCancel: e.cohost_can_cancel, staffSeeList: e.staff_see_list };
+      out.insights = await insights(e, out.form ?? await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]));
       out.perDay = await q(`SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, count(*)::int AS n FROM event_registrations WHERE event_id=$1 AND created_at > now()-interval '10 days' GROUP BY 1 ORDER BY 1`, [e.id]);
     }
     return out;

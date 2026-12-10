@@ -611,3 +611,21 @@ test('manual meeting link is host-controlled, privacy-gated, validated and safe 
   await as((s) => s.cancelEvent(host, slug));
   await rejects(as((s) => s.setMeetingLink(host, slug, body)), 409);
 });
+
+test('insights: views count signed-in viewers once, the team is not counted, rates and answer tallies are right, staff never see them', opts, async () => {
+  const host = await user(), staff = await user(), a = await user(), b = await user();
+  const { slug } = await as((s) => s.create(host, base({ title: 'Insights night', form: [{ type: 'choice', label: 'Experience', options: ['New', 'Seasoned'], required: true }], capacity: 4 })));
+  await as((s) => s.setRole(host, slug, { userId: staff, role: 'checkin' }));
+  const fieldId = (await as((s) => s.view(a, slug))).form[0].id;
+  await as((s) => s.view(a, slug)); await as((s) => s.view(b, slug)); await as((s) => s.view(host, slug));
+  await as((s) => s.register(a, slug, { [fieldId]: 'New' })); await as((s) => s.register(b, slug, { [fieldId]: 'Seasoned' }));
+  const guest = (await as((s) => s.manage(host, slug))).guests.find((g) => g.status === 'going');
+  await as((s) => s.checkin(host, slug, guest.id));
+  const m = await as((s) => s.manage(host, slug));
+  assert.equal(m.insights.views, 2); assert.equal(m.insights.signups, 2);
+  assert.equal(m.insights.funnel.going + m.insights.funnel.checked_in, 2);
+  assert.equal(m.insights.rates.conversion, 1); assert.equal(m.insights.rates.checkIn, 0.5); assert.equal(m.insights.rates.fill, 0.5);
+  assert.equal(m.insights.days.length, 30); assert.equal(m.insights.days.at(-1).total, 2);
+  assert.deepEqual(m.insights.choices[0].options.map((o) => o.n), [1, 1]);
+  assert.equal((await as((s) => s.manage(staff, slug))).insights, undefined);
+});
