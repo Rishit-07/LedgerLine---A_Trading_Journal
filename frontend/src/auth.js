@@ -472,7 +472,7 @@ export async function renderAccountPage(path, landing, appPages) {
     const invite = destination?.startsWith('/dashboard?') ? streakInviteCode(destination.slice('/dashboard'.length)) : '';
     const club = destination==='/clubs'?clubInvitePageHash(destination,location.hash):'';
     const [nextPath, nextQuery] = (destination ?? '').split('?', 2);
-    const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||Object.hasOwn(adminPages,destination)||roomPath(destination)||eventPageKey(destination.split('?')[0])||destination==='/dashboard#streak'
+    const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||Object.hasOwn(adminPages,destination)||roomPath(destination)||eventPageKey(nextPath)||destination==='/dashboard#streak'
       ? destination : streakInvitePath('/dashboard',invite));
     if (user?.emailVerified === true && parameters.get('complete') === '1') await enterVerified(landing, user, next);
     else if (user?.emailVerified === true) location.replace(next);
