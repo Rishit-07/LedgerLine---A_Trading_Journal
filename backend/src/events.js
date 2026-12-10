@@ -1,5 +1,6 @@
 /* Events: Discover, event pages, registration, waitlist, tickets, door check-in, team roles and messages.
    Every rule is checked here, on the server. The pages only show what these functions return. Process only: no results, no signals. */
+import { randomUUID } from 'node:crypto';
 import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken, newTicket, normaliseCode, randomSuffix, shapeEvent, slugify, ticketToken, ticketUrl, validateAnswers, pinFor } from './events-core.js';
 import { cityByKey } from './event-cities.js';
 import { allowedText } from './notifications.js';
@@ -98,7 +99,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       WHERE e.visibility='public' AND e.status='live' AND e.ends_at > now() ORDER BY e.starts_at, e.id LIMIT 120`, [uid]);
     const hosts = await names(rows.map((r) => r.host_user_id));
     return {
-      events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null })),
+      events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), venue: e.venue_public && e.format === 'in_person' ? e.venue_private : undefined, going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null })),
     };
   }
 
@@ -112,6 +113,20 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       ORDER BY e.starts_at DESC, e.id LIMIT 200`, [uid]);
     const hosts = await names(rows.map((r) => r.host_user_id));
     return { events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past: new Date(e.ends_at) < now() })) };
+  }
+
+  async function coverImage(uid, slug, size, version = null) {
+    // Read bytes and visibility in one snapshot, including during a cover/visibility edit.
+    const row = await one(`SELECT i.${size === 'thumb' ? 'thumbnail' : 'image'} AS bytes
+      FROM events e JOIN event_cover_images i ON i.event_id=e.id
+      WHERE e.slug=$1 AND e.cover_image_version IS NOT NULL
+        AND ($3::text IS NULL OR e.cover_image_version::text=$3)
+        AND (e.visibility <> 'club'
+          OR EXISTS (SELECT 1 FROM event_roles r WHERE r.event_id=e.id AND r.user_id=$2)
+          OR EXISTS (SELECT 1 FROM event_registrations r WHERE r.event_id=e.id AND r.user_id=$2)
+          OR EXISTS (SELECT 1 FROM club_members m WHERE m.club_id=e.host_club_id AND m.user_id=$2))`, [slug, uid, version]);
+    if (!row) throw fail(404, 'No cover image.');
+    return { type: 'image/jpeg', data: row.bytes.toString('base64') };
   }
 
   // Only the signed-in attendee’s registration is read; no ticket secret or guest list.
@@ -289,7 +304,10 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const tn = await names(team.map((t) => t.user_id));
     const out = { event: shapeEvent(e, { role }), role, counts: c, guests, fullList: full,
       permissions: Object.fromEntries(Object.keys({ seeAnswers: 1, seeFullList: 1, decide: 1, scan: 1, edit: 1, message: 1, invite: 1, changeRoles: 1, setPermissions: 1, cancel: 1 }).map((a) => [a, can(role, a, e)])) };
-    if (can(role, 'edit', e)) out.form = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
+    if (can(role, 'edit', e)) {
+      out.form = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
+      out.club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
+    }
     if (role === 'host' || role === 'co_host') {
       out.team = team.map((t) => ({ userId: t.user_id, name: tn.get(t.user_id), role: t.role }));
       out.switches = { cohostCanInvite: e.cohost_can_invite, cohostCanCancel: e.cohost_can_cancel, staffSeeList: e.staff_see_list };
@@ -323,11 +341,16 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { ok: true };
   }
 
+  async function replaceForm(eventId, clean) {
+    const current = await q('SELECT position, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [eventId]);
+    if (JSON.stringify(current) === JSON.stringify(clean)) return;
+    await q('DELETE FROM event_form_fields WHERE event_id=$1', [eventId]); // answers already given keep their own copy
+    for (const f of clean) await q('INSERT INTO event_form_fields (event_id, position, type, label, options, required) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [eventId, f.position, f.type, f.label, JSON.stringify(f.options), f.required]);
+  }
+
   async function saveForm(actor, slug, fields) {
     const { e } = await need(slug, actor, 'edit', { lock: true });
-    const clean = cleanFormFields(fields);
-    await q('DELETE FROM event_form_fields WHERE event_id=$1', [e.id]); // answers already given keep their own copy of each question
-    for (const f of clean) await q('INSERT INTO event_form_fields (event_id, position, type, label, options, required) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [e.id, f.position, f.type, f.label, JSON.stringify(f.options), f.required]);
+    await replaceForm(e.id, cleanFormFields(fields));
     return { ok: true };
   }
 
@@ -345,70 +368,86 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   }
 
   /* ---- creating and editing ---- */
+  const fieldError = (key, message, status = 400) => fail(status, message, { problems: { [key]: message } });
+  const clubRequired = () => fieldError('visibility', 'Club-only events need a club as the host.');
   function fieldsFrom(input, current = null) {
     const text = (k, max, dflt) => (input[k] === undefined ? (current?.[k] ?? dflt) : cleanLine(input[k], max));
     const format = input.format ?? current?.format ?? 'in_person';
-    if (!['in_person', 'online'].includes(format)) throw fail(400, 'Choose in person or online.');
+    if (!['in_person', 'online'].includes(format)) throw fieldError('format', 'Choose in person or online.');
     const title = text('title', 120, '');
-    if (!title) throw fail(400, 'Give the event a name.');
+    if (!title) throw fieldError('title', 'Give the event a name.');
     const visibility = input.visibility ?? current?.visibility ?? 'public';
-    if (!VISIBILITY.includes(visibility)) throw fail(400, 'Choose who can see this event.');
+    if (!VISIBILITY.includes(visibility)) throw fieldError('visibility', 'Choose who can see this event.');
     const cover = input.cover ?? current?.cover ?? 'minimal';
-    if (!COVERS.includes(cover)) throw fail(400, 'Pick one of the themes.');
+    if (!COVERS.includes(cover)) throw fieldError('cover', 'Pick one of the themes.');
     const starts = new Date(input.startsAt ?? current?.starts_at), ends = new Date(input.endsAt ?? current?.ends_at);
-    if (Number.isNaN(+starts) || Number.isNaN(+ends) || ends <= starts) throw fail(400, 'Check the start and end time.');
-    if (ends - starts > 14 * 864e5) throw fail(400, 'An event can run for up to 14 days.');
+    if ((!input.startsAt && !current) || Number.isNaN(+starts)) throw fieldError('startsAt', 'Enter a start date and time.');
+    if ((!input.endsAt && !current) || Number.isNaN(+ends)) throw fieldError('endsAt', 'Enter an end date and time.');
+    if (ends <= starts) throw fieldError('endsAt', 'End time must be after the start.');
+    if (ends - starts > 14 * 864e5) throw fieldError('endsAt', 'An event can run for up to 14 days.');
     const tz = cleanLine(input.tz ?? current?.tz ?? 'UTC', 64);
-    try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { throw fail(400, 'Unknown time zone.'); }
+    try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { throw fieldError('startsAt', 'Unknown time zone.'); }
     let city = null, country = null, lat = null, lon = null;
     if (format === 'in_person') {
       const c = cityByKey(input.cityKey) ?? (current?.city && input.cityKey === undefined ? { name: current.city, country: current.country, lat: Number(current.lat), lon: Number(current.lon) } : null);
-      if (!c) throw fail(400, 'Pick a city from the list.');
+      if (!c) throw fieldError('cityKey', 'Pick a city from the list.');
       ({ name: city, country, lat, lon } = c);
     }
-    const capacity = input.capacity === undefined ? current?.capacity ?? null : (input.capacity === null || input.capacity === 0 ? null : Number(input.capacity));
-    if (capacity !== null && !(Number.isInteger(capacity) && capacity >= 1 && capacity <= 10000)) throw fail(400, 'Capacity must be between 1 and 10000.');
+    const capacity = input.capacity === undefined ? current?.capacity ?? null : (input.capacity === null ? null : Number(input.capacity));
+    if (capacity !== null && !(Number.isInteger(capacity) && capacity >= 1 && capacity <= 10000)) throw fieldError('capacity', 'Enter a whole number from 1 to 10,000.');
     const flag = (k, col, d) => (typeof input[k] === 'boolean' ? input[k] : current?.[col] ?? d);
     const meeting = format === 'online' ? cleanLine(input.meetingUrl ?? current?.meeting_url_private ?? '', 500) : '';
-    if (meeting && !/^https:\/\/[^\s]{3,}$/i.test(meeting)) throw fail(400, 'The meeting link must start with https://');
+    if (meeting && !/^https:\/\/[^\s]{3,}$/i.test(meeting)) throw fieldError('meetingUrl', 'The meeting link must start with https://.');
+    const venue = format === 'in_person' ? (input.venue === undefined ? current?.venue_private ?? '' : cleanLine(input.venue, 300)) : '';
+    const venuePublic = format === 'in_person' && visibility === 'public' && flag('venuePublic', 'venue_public', false);
+    if (venuePublic && !venue) throw fieldError('venue', 'Enter the address you want to show.');
     return { title, about: input.about === undefined ? current?.about ?? '' : cleanText(input.about, 4000), cover, format, city, country, lat, lon,
-      venue: format === 'in_person' ? (input.venue === undefined ? current?.venue_private ?? '' : cleanLine(input.venue, 300)) : '', meeting,
+      venue, venuePublic, meeting,
       starts, ends, tz, capacity, approval: flag('requireApproval', 'require_approval', false), waitlist: flag('waitlist', 'waitlist', true),
       showGuests: flag('showGuests', 'show_guests', false), visibility, hostCalendar: flag('hostCalendar', 'host_calendar', false) };
   }
 
-  async function create(actor, input) {
+  async function saveCover(eventId, image) {
+    if (image === undefined) return;
+    if (image === null) return q('DELETE FROM event_cover_images WHERE event_id=$1', [eventId]);
+    return q(`INSERT INTO event_cover_images (event_id, image, thumbnail) VALUES ($1,$2,$3)
+      ON CONFLICT (event_id) DO UPDATE SET image=EXCLUDED.image, thumbnail=EXCLUDED.thumbnail`, [eventId, image.image, image.thumbnail]);
+  }
+  async function create(actor, input, image) {
     const f = fieldsFrom(input);
     let clubId = null;
     if (input.hostClubId) {
       const club = await one('SELECT id FROM clubs WHERE id=$1 AND owner_id=$2', [String(input.hostClubId), actor]);
-      if (!club) throw fail(403, 'You can host as a club only when you own it.');
+      if (!club) throw fieldError('hostClubId', 'You can host as a club only when you own it.', 403);
       clubId = club.id;
     }
-    if (f.visibility === 'club' && !clubId) throw fail(400, 'Club only events need a club as the host.');
+    if (f.visibility === 'club' && !clubId) throw clubRequired();
     const fields = input.form === undefined ? [] : cleanFormFields(input.form);
     let row;
     for (let attempt = 0; attempt < 5 && !row; attempt++) {
       row = await one(`INSERT INTO events (slug, host_user_id, host_club_id, title, about, cover, format, city, country, lat, lon, venue_private, meeting_url_private,
-          starts_at, ends_at, tz, capacity, require_approval, waitlist, show_guests, visibility, host_calendar)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) ON CONFLICT (slug) DO NOTHING RETURNING *`,
-      [slugify(f.title, attempt === 0 ? '' : randomSuffix()), actor, clubId, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar]);
+          starts_at, ends_at, tz, capacity, require_approval, waitlist, show_guests, visibility, host_calendar, venue_public, cover_image_version)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) ON CONFLICT (slug) DO NOTHING RETURNING *`,
+      [slugify(f.title, attempt === 0 ? '' : randomSuffix()), actor, clubId, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar, f.venuePublic, image ? randomUUID() : null]);
     }
     if (!row) throw fail(503, 'Could not create the event. Try again.');
+    await saveCover(row.id, image);
     await q(`INSERT INTO event_roles (event_id, user_id, role) VALUES ($1,$2,'host')`, [row.id, actor]);
     for (const x of fields) await q('INSERT INTO event_form_fields (event_id, position, type, label, options, required) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [row.id, x.position, x.type, x.label, JSON.stringify(x.options), x.required]);
     if (f.hostCalendar) later(async (d) => d.calendar?.syncHost?.(actor, row));
     return { slug: row.slug };
   }
 
-  async function update(actor, slug, input) {
+  async function update(actor, slug, input, image) {
     const { e } = await need(slug, actor, 'edit', { lock: true });
     if (e.status === 'cancelled') throw fail(409, 'A cancelled event cannot be edited.');
     const f = fieldsFrom(input, e);
-    if (f.visibility === 'club' && !e.host_club_id) throw fail(400, 'Club only events need a club as the host.');
+    if (f.visibility === 'club' && !e.host_club_id) throw clubRequired();
     const row = await one(`UPDATE events SET title=$2, about=$3, cover=$4, format=$5, city=$6, country=$7, lat=$8, lon=$9, venue_private=$10, meeting_url_private=$11, starts_at=$12, ends_at=$13, tz=$14,
-        capacity=$15, require_approval=$16, waitlist=$17, show_guests=$18, visibility=$19, host_calendar=$20, updated_at=now() WHERE id=$1 RETURNING *`,
-    [e.id, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar]);
+        capacity=$15, require_approval=$16, waitlist=$17, show_guests=$18, visibility=$19, host_calendar=$20, venue_public=$21, cover_image_version=$22, updated_at=now() WHERE id=$1 RETURNING *`,
+    [e.id, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar, f.venuePublic, image === undefined ? e.cover_image_version : image ? randomUUID() : null]);
+    await saveCover(e.id, image);
+    if (input.form !== undefined) await replaceForm(e.id, cleanFormFields(input.form));
     const changed = +new Date(e.starts_at) !== +f.starts || +new Date(e.ends_at) !== +f.ends || e.venue_private !== f.venue || e.meeting_url_private !== f.meeting || e.city !== f.city;
     await promote(row);
     if (changed) {
@@ -439,7 +478,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, syncMine, discover, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

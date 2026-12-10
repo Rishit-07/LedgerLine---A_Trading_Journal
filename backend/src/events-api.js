@@ -3,10 +3,13 @@ import { readJson, send } from './http.js';
 import { createRateLimiter } from './guard.js';
 import { eventsStore } from './events.js';
 import { CITIES } from './event-cities.js';
+import { eventCoverJsonLimit, prepareEventCover } from './event-cover.js';
 import { isToken } from './events-core.js';
 
 export function createEventsApi(pool, authenticate, deps = {}) {
   const limits = {
+    coverWrite: createRateLimiter({ windowMs: 60_000, max: 5 }),
+    coverRead: createRateLimiter({ windowMs: 60_000, max: 180 }),
     scan: createRateLimiter({ windowMs: 60_000, max: 90 }),
     ticketStatus: createRateLimiter({ windowMs: 60_000, max: 90 }),
     lookup: createRateLimiter({ windowMs: 60_000, max: 60 }),
@@ -23,11 +26,30 @@ export function createEventsApi(pool, authenticate, deps = {}) {
     const params = new URL(request.url, 'http://localhost').searchParams;
     let db;
     try {
-      let body = {};
+      let body = {}, image;
       if (request.method === 'POST') {
-        const { error, data } = await readJson(request, 32_768);
-        if (error || !data || typeof data !== 'object' || Array.isArray(data)) return send(response, error ?? 400, { error: 'Check the details and try again.' });
+        const upload = params.get('coverUpload') === '1';
+        if (upload) throttle('coverWrite', uid);
+        const { error, data } = await readJson(request, upload ? eventCoverJsonLimit : 32_768);
+        if (error || !data || typeof data !== 'object' || Array.isArray(data)) {
+          if (upload && error === 413) return send(response, 413, { error: 'Cover image is too large.', problems: { coverImage: 'Choose an image up to 2 MB.' } });
+          return send(response, error ?? 400, { error: 'Check the details and try again.' });
+        }
         body = data;
+        if (body.action === 'create') throttle('create', uid);
+        if (body.coverImage !== undefined) {
+          if (!['create', 'update'].includes(body.action) || (body.coverImage !== null && !upload)) return send(response, 400, { error: 'Invalid cover image upload.' });
+          if (body.coverImage !== null) {
+            // Check update permission before processing or sending the image for screening.
+            // The transaction checks it again under the event lock before writing.
+            if (body.action === 'update') {
+              const found = await pool.query(`SELECT 1 FROM events e JOIN event_roles r ON r.event_id=e.id
+                WHERE e.slug=$1 AND e.status='live' AND r.user_id=$2 AND r.role IN ('host','co_host')`, [params.get('slug') ?? body.slug, uid]);
+              if (!found.rowCount) return send(response, 404, { error: 'This event was not found.' });
+            }
+            image = await (deps.prepareCover ?? prepareEventCover)(body.coverImage, uid);
+          } else image = null;
+        }
       }
       if (request.method === 'GET' && params.get('config') === '1') {
         return send(response, 200, { cities: CITIES.map(({ key, name, country }) => ({ key, name, country })), googleCalendar: Boolean(deps.calendar?.enabled), googleClientId: deps.calendar?.enabled ? deps.calendar.clientId : null });
@@ -42,6 +64,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         if (params.get('scope') === 'discover') out = await store.discover(uid);
         else if (params.get('scope') === 'mine') out = await store.mine(uid);
         else if (params.get('scope') === 'clubs') out = await store.ownedClubs(uid);
+        else if (slug && params.has('coverImage')) { throttle('coverRead', uid); out = await store.coverImage(uid, slug, params.get('coverImage'), params.get('v')); }
         else if (slug && params.get('myTicketStatus') === '1') { throttle('ticketStatus', uid); out = await store.myTicketStatus(uid, slug); }
         else if (slug && params.get('manage') === '1') out = await store.manage(uid, slug, { query: params.get('q') ?? '' });
         else if (slug && params.get('ics') === '1') out = await store.ics(uid, slug);
@@ -50,8 +73,8 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         else throw Object.assign(new Error('Not found.'), { status: 404 });
       } else {
         switch (body.action) {
-          case 'create': throttle('create', uid); out = await store.create(uid, body); break;
-          case 'update': out = await store.update(uid, slug, body); break;
+          case 'create': out = await store.create(uid, body, image); break;
+          case 'update': out = await store.update(uid, slug, body, image); break;
           case 'cancelEvent': out = await store.cancelEvent(uid, slug); break;
           case 'register': throttle('register', uid); out = await store.register(uid, slug, body.answers); break;
           case 'confirmOffer': out = await store.confirmOffer(uid, slug); break;

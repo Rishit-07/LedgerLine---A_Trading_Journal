@@ -25,10 +25,10 @@ jobs:
       - run: npm test --workspace @ledgerline/backend
         env:
           RUN_LOCAL_ENCRYPTION_DB_TEST: '1'
-      - name: Verify imports, paid access, monthly badges and Ledger bot against migrated Postgres
+      - name: Verify product flows against migrated Postgres
         run: |
           node backend/src/migrate.js
-          node --test backend/test/metatrader-deal-csv.test.js backend/test/monthly-quest.test.js backend/test/ledger-bot.test.js backend/test/report-sources.test.js backend/test/report-entitlement.test.js backend/test/billing-flow.test.js backend/test/mentor-student-view.test.js
+          node --test backend/test/events-store.test.js backend/test/metatrader-deal-csv.test.js backend/test/monthly-quest.test.js backend/test/ledger-bot.test.js backend/test/report-sources.test.js backend/test/report-entitlement.test.js backend/test/billing-flow.test.js backend/test/mentor-student-view.test.js
         env:
           DATABASE_URL_UNPOOLED: postgresql://postgres:local-ci-only@127.0.0.1:55432/ledgerline_encryption_test
           STREAK_TEST_DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:55432/ledgerline_encryption_test

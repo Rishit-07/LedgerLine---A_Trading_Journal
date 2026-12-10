@@ -31,23 +31,26 @@ export const cleanLine = (value, max) => clean(value, max).replace(/\s*\n+\s*/g,
 
 export function slugify(title, suffix = '') {
   const base = String(title ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-  return ((base.length >= 2 ? base : 'event') + (suffix ? '-' + suffix : '')).slice(0, 80);
+  return ((base.length >= 3 ? base : base ? 'event-' + base : 'event') + (suffix ? '-' + suffix : '')).slice(0, 80);
 }
 export const randomSuffix = () => randomBytes(3).toString('hex');
 
 /* ---- Registration form ---- */
 export const FIELD_TYPES = ['short', 'long', 'choice', 'checkbox', 'link'];
 const LIMITS = { short: 200, long: 1500, link: 300, choice: 100, checkbox: 5 };
+function formProblem(position, key, message) {
+  return Object.assign(new Error(message), { status: 400, problems: { [`q${position}-${key}`]: message } });
+}
 export function cleanFormFields(input) {
   if (!Array.isArray(input) || input.length > 12) throw Object.assign(new Error('A form can have up to 12 questions.'), { status: 400 });
   return input.map((raw, position) => {
     const type = raw?.type;
     const label = cleanLine(raw?.label, 200);
-    if (!FIELD_TYPES.includes(type) || !label) throw Object.assign(new Error('Each question needs a type and a label.'), { status: 400 });
+    if (!FIELD_TYPES.includes(type) || !label) throw formProblem(position, 'label', 'Enter a question.');
     let options = [];
     if (type === 'choice') {
       options = [...new Set((Array.isArray(raw.options) ? raw.options : []).map((o) => cleanLine(o, 80)).filter(Boolean))].slice(0, 8);
-      if (options.length < 2) throw Object.assign(new Error('A choice question needs at least two options.'), { status: 400 });
+      if (options.length < 2) throw formProblem(position, 'options', 'Enter at least two different options.');
     }
     return { position, type, label, options, required: raw.required === true };
   });
@@ -109,20 +112,23 @@ export function icsFor(event, { where = '', url = '', now = new Date() } = {}) {
 
 /* ---- What a viewer may see ---- */
 const publicEvent = (e) => ({
-  id: e.id, slug: e.slug, title: e.title, about: e.about, cover: e.cover, format: e.format, city: e.city, country: e.country,
+  id: e.id, slug: e.slug, title: e.title, about: e.about, cover: e.cover, coverImageVersion: e.cover_image_version ?? null, format: e.format, city: e.city, country: e.country,
   startsAt: new Date(e.starts_at).toISOString(), endsAt: new Date(e.ends_at).toISOString(), tz: e.tz,
   capacity: e.capacity, requireApproval: e.require_approval, waitlist: e.waitlist, showGuests: e.show_guests,
   visibility: e.visibility, status: e.status,
 });
 /** City-level pin, only for an in-person event someone can see in Discover. */
 export const pinFor = (e) => e.format === 'in_person' && e.lat != null ? { lat: Number(e.lat), lon: Number(e.lon) } : null;
-/** The event as one viewer may see it. The exact venue and the meeting link go to going guests and the team only. */
+/** Private venues and all meeting links go to going guests and the team only. */
 export function shapeEvent(e, { role = null, status = null } = {}) {
   const team = role !== null;
   const attending = status === 'going' || status === 'checked_in';
   const out = publicEvent(e);
   out.pin = pinFor(e);
-  if (team || attending) { out.venue = e.venue_private; out.meetingUrl = e.meeting_url_private; }
-  else out.locked = true;
+  const publicVenue = e.format === 'in_person' && e.visibility === 'public' && e.venue_public === true;
+  if (team || attending || publicVenue) out.venue = e.venue_private;
+  if (team) out.venuePublic = publicVenue;
+  if (team || attending) out.meetingUrl = e.meeting_url_private;
+  else out.locked = !publicVenue;
   return out;
 }

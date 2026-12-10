@@ -195,3 +195,50 @@ test('an attendee sees only their own check-in status and its actual timestamp',
   await as((s) => s.checkin(host, slug, ready.registrationId, true));
   assert.deepEqual(await as((s) => s.myTicketStatus(guest, slug)), ready);
 });
+
+test('opt-in addresses are discoverable, private addresses and online links are not', opts, async () => {
+  const host = await user(), guest = await user();
+  const address = '200 Test Road';
+  const { slug } = await as((s) => s.create(host, base({ title: 'Meet in town', venue: address, venuePublic: true, requireApproval: true })));
+  await as((s) => s.register(guest, slug, {}));
+  assert.equal((await as((s) => s.discover(guest))).events.find((e) => e.slug === slug).venue, address);
+  assert.equal((await as((s) => s.view(guest, slug))).event.venue, address);
+  await as((s) => s.update(host, slug, { visibility: 'unlisted' }));
+  assert.equal((await as((s) => s.view(guest, slug))).event.venue, undefined);
+  await as((s) => s.update(host, slug, { visibility: 'public' }));
+  assert.equal((await as((s) => s.view(guest, slug))).event.venue, undefined);
+  await as((s) => s.update(host, slug, { format: 'online', meetingUrl: 'https://example.com/meeting', venuePublic: true }));
+  const online = (await as((s) => s.view(guest, slug))).event;
+  assert.equal(online.venue, undefined);
+  assert.equal(online.meetingUrl, undefined);
+  await assert.rejects(as((s) => s.create(host, base({ venue: '', venuePublic: true }))), (e) => Boolean(e.problems?.venue));
+});
+
+test('covers are separate from listing data, can be replaced or removed, and respect access', opts, async () => {
+  const host = await user(), guest = await user();
+  const cover = { image: Buffer.from('image'), thumbnail: Buffer.from('thumbnail') };
+  const { slug } = await as((s) => s.create(host, base({ title: 'Covers' }), cover));
+  const event = (await as((s) => s.discover(guest))).events.find((e) => e.slug === slug);
+  assert.ok(event.coverImageVersion && !event.coverImage);
+  assert.equal((await as((s) => s.coverImage(guest, slug, 'thumb'))).data, cover.thumbnail.toString('base64'));
+  await rejects(as((s) => s.update(guest, slug, {}, null)), 404);
+  await as((s) => s.update(host, slug, { title: 'Updated title' }));
+  assert.equal((await as((s) => s.view(guest, slug))).event.coverImageVersion, event.coverImageVersion);
+  await as((s) => s.update(host, slug, {}, { ...cover, image: Buffer.from('replacement') }));
+  assert.notEqual((await as((s) => s.view(guest, slug))).event.coverImageVersion, event.coverImageVersion);
+  await as((s) => s.update(host, slug, {}, null));
+  await rejects(as((s) => s.coverImage(guest, slug, 'full')), 404);
+  const club = (await pool.query("INSERT INTO clubs(owner_id,name,description) VALUES($1,'Cover privacy test','test') RETURNING id", [host])).rows[0].id;
+  try {
+    const privateEvent = await as((s) => s.create(host, base({ visibility: 'club', hostClubId: club }), cover));
+    await rejects(as((s) => s.coverImage(guest, privateEvent.slug, 'full')), 404);
+    assert.equal((await as((s) => s.coverImage(host, privateEvent.slug, 'full'))).data, cover.image.toString('base64'));
+  } finally { await pool.query('DELETE FROM clubs WHERE id=$1', [club]); }
+});
+
+test('a bad registration question never partially saves an event edit', opts, async () => {
+  const host = await user();
+  const { slug } = await as((s) => s.create(host, base({ title: 'QA' })));
+  await assert.rejects(as((s) => s.update(host, slug, { title: 'Would leak', form: [{ type: 'choice', label: 'One?', options: ['one'] }] })), (e) => Boolean(e.problems?.['q0-options']));
+  assert.equal((await as((s) => s.view(host, slug))).event.title, 'QA');
+});

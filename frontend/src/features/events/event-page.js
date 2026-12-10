@@ -1,6 +1,8 @@
 /* One event: what it is, and what you can do about it right now. */
 import { h, icon, say, fullWhen, tzName, coverStyle, initials, download } from './ui.js';
 import { aLink, whereLine } from './parts.js';
+import { venueMap } from './venue.js';
+import { createCoverLoader } from './cover-image.js';
 import { arrive, revealList, burst } from './motion.js';
 
 import { buildBoardingPass, watchTicket } from './boarding-pass.js';
@@ -42,6 +44,7 @@ export function formFields(fields) {
 
 export function buildEventPage(root, { data, request, reload, config, signal }) {
   const slug = data.event.slug;
+  const covers = createCoverLoader(request, signal);
   let stopTicket = () => {};
   const paint = (d) => { if (!signal?.aborted && root.isConnected) { data = d; render(); } };
   const refresh = async () => paint(await reload());
@@ -58,7 +61,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       h('li', {}, icon('clock'), h('div', {}, h('strong', { text: when.date }), h('span', { class: 'ev-sub', text: `${when.time} · your time (${tzName()})` }))),
       e.format === 'online'
         ? h('li', {}, icon('video'), h('div', {}, h('strong', { text: 'Online' }), e.meetingUrl ? h('a', { class: 'ev-sub', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', text: 'Open the meeting link' }) : h('span', { class: 'ev-lock' }, icon('lock', 16), 'The link is shared once you are going.')))
-        : h('li', {}, icon('pin'), h('div', {}, h('strong', { text: whereLine(e) }), e.venue ? h('span', { class: 'ev-sub', text: e.venue }) : h('span', { class: 'ev-lock' }, icon('lock', 16), 'The exact venue is shared once you are going.'))));
+        : h('li', {}, icon('pin'), h('div', {}, h('strong', { text: whereLine(e) }), venueMap(e) ?? (e.locked ? h('span', { class: 'ev-lock' }, icon('lock', 16), 'The exact venue is shared once you are going.') : h('span', { class: 'ev-sub', text: 'No venue address added.' })))));
     const hosts = h('div', {}, h('strong', { text: 'Hosted by ' + (data.hosts.map((x) => x.name).join(', ') || 'a Ledgerline member') }), data.club ? h('p', { class: 'ev-note', text: 'Club: ' + data.club.name }) : null);
     const guests = data.guests?.length ? h('section', {}, h('h2', { text: `${counts.going} going`, style: 'font-size:18px;margin:0 0 8px' }), h('div', { class: 'ev-people' }, ...data.guests.slice(0, 40).map((n) => h('span', { class: 'ev-av', title: n, 'aria-label': n, text: initials(n) })))) : null;
 
@@ -68,6 +71,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const side = h('aside', {}, h('div', { class: 'n-out ev-card', 'data-side': '' }));
     const cover = h('div', { class: 'ev-cover', style: coverStyle(e.cover) }, h('h1', { text: e.title, tabindex: -1, 'data-event-title': '' }));
     root.replaceChildren(h('div', { class: 'ev-hero' }, h('div', { class: 'ev-actions' }, aLink('/events', 'All events')), cover, teamBar), h('div', { class: 'ev-cols' }, main, side));
+    covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
     arrive(cover, { y: 16 });
     revealList(main, ':scope > *', { delay: 0.1 });

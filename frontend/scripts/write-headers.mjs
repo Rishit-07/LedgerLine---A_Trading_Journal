@@ -22,7 +22,7 @@ const policy = [
   "media-src 'self' blob: data:",
   "font-src 'self' data:",
   "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://firebaseappcheck.googleapis.com https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://lumberjack.razorpay.com",
-  'frame-src https://ledger-line-d2e8c.firebaseapp.com https://accounts.google.com https://www.google.com/recaptcha/ https://recaptcha.google.com https://challenges.cloudflare.com',
+  'frame-src https://ledger-line-d2e8c.firebaseapp.com https://accounts.google.com https://www.google.com/recaptcha/ https://recaptcha.google.com https://challenges.cloudflare.com https://www.google.com/maps',
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

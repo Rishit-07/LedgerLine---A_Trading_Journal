@@ -239,3 +239,38 @@
     from { opacity: 0; transform: translateY(5px); }
   }
 }
+
+/* Event creation and venue discovery */
+.ev [hidden] { display: none; }
+.ev-cover-photo { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; display: block; }
+.ev-thumb { position: relative; overflow: hidden; }
+.ev-cover::after { background: linear-gradient(180deg, transparent 18%, #000b 100%); pointer-events: none; }
+.ev-image-controls { display: flex; align-items: center; gap: var(--space-2); padding: 4px 6px; border-radius: var(--radius-control); border: 1px solid var(--edge); background: var(--raised-bg); }
+.ev-cover-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.ev-editor > aside { min-width: 0; }
+@media (max-width: 899px) { .ev-editor > aside { grid-row: 1; } }
+.ev-editor .ev-f > label { font-weight: 600; }
+.ev-editor .ev-input-shell { min-width: 0; border-radius: var(--radius-inset); }
+.ev-editor .ev-invalid { --field-border: var(--down); outline: 1px solid var(--down); outline-offset: 1px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--down) 21%, transparent); }
+.ev-editor .ev-invalid:focus-within { outline-width: 2px; }
+html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
+  border-color: var(--down);
+  box-shadow: var(--surface-inset), 0 0 0 5px color-mix(in srgb, var(--down) 30%, transparent);
+}
+.ev-editor .ev-field-error { font-weight: 600; }
+.ev-editor .ev-switch { display: grid; grid-template-columns: minmax(0, 1fr) 22px; }
+.ev-editor .ev-switch[hidden] { display: none; }
+.ev-venue { display: grid; gap: 6px; min-width: 0; }
+.ev-address { margin: 0; color: var(--sub); overflow-wrap: anywhere; }
+.ev-venue-line { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.ev-map summary { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: var(--radius-control); background: var(--raised-bg); color: var(--ink); cursor: pointer; list-style: none; }
+.ev-map summary::-webkit-details-marker { display: none; }
+.ev-map[open] summary { background: var(--inset-bg); color: var(--acc); }
+.ev-section-heading { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.ev-section-heading h2 { font-size: 18px; margin: 0; }
+.ev-publish { width: fit-content; justify-self: start; }
+.ev-map iframe { display: block; width: 100%; height: clamp(220px, 35vw, 300px); border: 1px solid var(--edge); border-radius: var(--radius-control); margin-block-start: 6px; background: var(--inset-bg); }
+.ev-discover-venue { display: grid; gap: 4px; padding: 12px; background: var(--inset-bg); border-radius: var(--radius-control); }
+.ev-discover-venue > .btn { justify-self: start; }
+.ev-venue :is(summary, a):focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+@media (max-width: 600px) { .ev-editor > .ev-form { padding-bottom: 64px; } }

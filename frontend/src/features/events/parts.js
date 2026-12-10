@@ -1,5 +1,5 @@
 /* Pieces shared by the Events pages. */
-import { h, timeOf, coverStyle } from './ui.js';
+import { h, icon, timeOf, coverStyle } from './ui.js';
 
 const TAGS = { going: ['Going', 'go'], checked_in: ['Checked in', 'go'], pending: ['Pending', 'wait'], waitlisted: ['Waitlist', 'wait'], offered: ['Seat offered', 'wait'], declined: ['Declined', 'stop'] };
 const ROLES = { host: 'Hosting', co_host: 'Co-host', checkin: 'Check-in' };
@@ -12,14 +12,16 @@ export function myTag(e) {
 export const whereLine = (e) => (e.format === 'online' ? 'Online' : e.city ? `${e.city}${e.country ? ', ' + e.country : ''}` : 'In person');
 
 /** One row of a list. A link by default, or a button when `onPick` is given. */
-export function eventRow(e, { onPick, href = '/e/' + e.slug } = {}) {
+export function eventRow(e, { onPick, coverLoader, href = '/e/' + e.slug } = {}) {
+  const thumb = h('span', { class: 'ev-thumb', style: coverStyle(e.cover), 'aria-hidden': 'true' });
+  coverLoader?.(thumb, e);
   const inner = [
     h('time', { datetime: e.startsAt, text: timeOf(e.startsAt) }),
-    h('span', { class: 'ev-thumb', style: coverStyle(e.cover), 'aria-hidden': 'true' }),
-    h('span', {}, h('b', { text: e.title }), h('small', { text: whereLine(e) + (e.going ? ` · ${e.going} going` : '') })),
+    thumb,
+    h('span', {}, h('b', { text: e.title }), h('small', { text: whereLine(e) + (e.going ? ` · ${e.going} going` : '') }), e.venue && e.format === 'in_person' ? h('small', { text: e.venue }) : null),
     myTag(e) ?? h('span'),
   ];
-  if (onPick) return h('button', { type: 'button', class: 'ev-row', 'data-slug': e.slug, onclick: () => onPick(e.slug) }, ...inner);
+  if (onPick) return h('button', { type: 'button', class: 'ev-row', 'data-slug': e.slug, 'aria-expanded': 'false', onclick: () => onPick(e.slug) }, ...inner);
   return h('a', { class: 'ev-row', href }, ...inner);
 }
 
@@ -29,3 +31,8 @@ export const empty = (title, text, action) => h('div', { class: 'ev-empty' }, h(
 
 export const go = (path) => location.assign(path);
 export const aLink = (href, text, cls = 'btn btn-secondary') => h('a', { class: cls, href, text });
+
+// Secondary navigation stays compact while keeping its full accessible name.
+export const eventIconLink = (href, name, label, attrs = {}) => h('a', {
+  class: 'btn btn-secondary ev-ib', href, 'aria-label': label, title: label, 'data-no-icon': '', ...attrs,
+}, icon(name, 18));

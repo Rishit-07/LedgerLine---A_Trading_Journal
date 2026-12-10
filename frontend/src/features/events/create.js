@@ -1,6 +1,8 @@
 /* Create an event, or edit one you run. */
-import { h, icon, say, tzName, COVERS, coverStyle } from './ui.js';
-import { aLink, go } from './parts.js';
+import { h, icon, iconButton, say, tzName, COVERS, coverStyle } from './ui.js';
+import { eventIconLink, go } from './parts.js';
+import { COVER_ACCEPT, coverFileProblem, createCoverLoader, encodeCover } from './cover-image.js';
+import { eventFormProblems } from './create-validation.js';
 import { revealList, press, gsap, calm } from './motion.js';
 
 const TYPES = [['short', 'Short answer'], ['long', 'Long answer'], ['choice', 'Choice'], ['link', 'Link'], ['checkbox', 'Checkbox']];
@@ -17,10 +19,9 @@ export async function loadCreate(request) {
   return { config, clubs: owned.clubs, edit, current };
 }
 
-const field = (label, control, hint) => h('label', { class: 'ev-f' }, h('span', { text: label }), h('span', { class: 'n-in' }, control), hint ? h('small', { class: 'ev-note', text: hint }) : null);
 const toggle = (name, label, sub, on) => h('label', { class: 'ev-switch' }, h('span', {}, label, sub ? h('small', { text: sub }) : null), h('input', { type: 'checkbox', name, checked: on, style: 'width:22px;height:22px' }));
 
-export function buildCreate(root, { data, request }) {
+export function buildCreate(root, { data, request, signal }) {
   const cur = data.current?.event;
   const editing = Boolean(cur);
   const start = cur ? new Date(cur.startsAt) : (() => { const d = new Date(Date.now() + 2 * 864e5); d.setMinutes(0, 0, 0); return d; })();
@@ -37,34 +38,152 @@ export function buildCreate(root, { data, request }) {
     } }));
   }
 
+  const validation = new Map();
+  function setupError(key, control, surface, parent) {
+    const note = h('small', { class: 'ev-error ev-field-error', id: 'ev-error-' + key, hidden: true });
+    parent.append(note);
+    const descriptions = control.getAttribute('aria-describedby');
+    const show = (message) => {
+      parent.classList.toggle('bad', Boolean(message));
+      surface.classList.toggle('ev-invalid', Boolean(message));
+      if (message) {
+        control.setAttribute('aria-invalid', 'true');
+        control.setAttribute('aria-describedby', [descriptions, note.id].filter(Boolean).join(' '));
+      } else {
+        control.removeAttribute('aria-invalid');
+        if (descriptions) control.setAttribute('aria-describedby', descriptions);
+        else control.removeAttribute('aria-describedby');
+      }
+      note.textContent = message || ''; note.hidden = !message;
+    };
+    validation.set(key, { show, surface, control });
+    control.addEventListener('input', () => show());
+    control.addEventListener('change', () => show());
+    return show;
+  }
+  function field(label, control, hint, key = control.name) {
+    const id = 'ev-create-' + key;
+    control.id = id;
+    const wrap = h('span', { class: 'n-in ev-input-shell' }, control);
+    const desc = hint ? h('small', { id: id + '-help', class: 'ev-note', text: hint }) : null;
+    if (desc) control.setAttribute('aria-describedby', desc.id);
+    const row = h('div', { class: 'ev-f' }, h('label', { for: id, text: label }), wrap, desc);
+    setupError(key, control, wrap, row);
+    return row;
+  }
+  function highlight(problems, form) {
+    const invalid = [];
+    for (const [key, v] of validation) {
+      v.show(problems[key]);
+      if (problems[key] && form.contains(v.control) && !v.control.closest('[hidden]')) invalid.push(v);
+    }
+    invalid.sort((a, b) => a.control.compareDocumentPosition(b.control) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    for (const { surface } of invalid) {
+      if (!calm() && surface.animate) surface.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 280 });
+    }
+    const first = invalid[0]?.control;
+    if (first) {
+      first.focus({ preventScroll: true });
+      first.scrollIntoView({ block: 'center', behavior: calm() ? 'instant' : 'smooth' });
+    }
+    return Boolean(first);
+  }
+
+  let coverDraft, localUrl = '', coverProblem = '', revision = 0;
+  const fileInput = h('input', { type: 'file', accept: COVER_ACCEPT, hidden: true });
+  const pickImage = iconButton('image', 'Add cover image', () => fileInput.click(), { 'aria-describedby': 'ev-cover-help' });
+  const removeImage = iconButton('x', 'Remove cover image', () => {
+    if (!coverProblem) coverDraft = null;
+    coverProblem = ''; fileInput.value = ''; setCoverError(); showPreview(); pickImage.focus();
+  }, { hidden: true });
+  const coverName = h('span', { class: 'ev-cover-name', text: 'Cover image', 'aria-live': 'polite' });
+  const coverControls = h('div', { class: 'ev-image-controls' }, pickImage, coverName, removeImage, fileInput);
+  const coverField = h('div', { class: 'ev-f' }, coverControls,
+    h('small', { class: 'ev-note', id: 'ev-cover-help', text: 'Optional. JPG, PNG or WebP, up to 2 MB.' }));
+  const setCoverError = setupError('coverImage', pickImage, coverControls, coverField);
+  const loadCover = createCoverLoader(request, signal);
+  function showPreview() {
+    revision++;
+    if (localUrl) URL.revokeObjectURL(localUrl);
+    preview.querySelector('img')?.remove();
+    localUrl = coverDraft ? URL.createObjectURL(coverDraft) : '';
+    const hasCover = Boolean(coverDraft || (coverDraft === undefined && cur?.coverImageVersion));
+    coverName.textContent = coverDraft?.name || (hasCover ? 'Current cover image' : 'Add a cover image');
+    removeImage.hidden = !hasCover;
+    removeImage.title = 'Remove cover image'; removeImage.setAttribute('aria-label', removeImage.title);
+    const label = hasCover ? 'Replace cover image' : 'Add cover image';
+    pickImage.setAttribute('aria-label', label); pickImage.title = label;
+    if (localUrl) {
+      const img = h('img', { class: 'ev-cover-photo', src: localUrl, alt: '', 'aria-hidden': 'true' });
+      img.addEventListener('error', () => {
+        if (img.parentNode !== preview) return;
+        coverProblem = 'Could not read that image. Choose another file.';
+        coverDraft = undefined; showPreview();
+        removeImage.hidden = false; removeImage.title = 'Dismiss invalid image'; removeImage.setAttribute('aria-label', removeImage.title);
+        setCoverError(coverProblem);
+      }, { once: true });
+      preview.prepend(img);
+    } else if (hasCover) {
+      const rev = revision;
+      loadCover(preview, cur, 'full', () => revision === rev);
+    }
+  }
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0]; if (!file) return;
+    const problem = coverFileProblem(file);
+    if (!problem) { coverDraft = file; showPreview(); }
+    coverProblem = problem;
+    if (problem) {
+      removeImage.hidden = false; removeImage.title = 'Dismiss invalid image'; removeImage.setAttribute('aria-label', removeImage.title);
+    }
+    setCoverError(problem); fileInput.value = '';
+  });
+  signal?.addEventListener('abort', () => { if (localUrl) URL.revokeObjectURL(localUrl); }, { once: true });
+
   const title = h('input', { name: 'title', maxlength: 120, required: true, value: cur?.title ?? '', placeholder: 'Event name' });
-  title.addEventListener('input', () => { preview.firstChild.textContent = title.value || 'Your event'; });
+  title.addEventListener('input', () => { preview.querySelector('h1').textContent = title.value || 'Your event'; });
   const format = h('select', { name: 'format' }, h('option', { value: 'in_person', text: 'In person' }), h('option', { value: 'online', text: 'Online' }));
   format.value = cur?.format ?? 'in_person';
   const city = h('select', { name: 'cityKey' }, h('option', { value: '', text: 'Choose a city' }), ...data.config.cities.map((c) => h('option', { value: c.key, text: `${c.name}, ${c.country}` })));
   city.value = cityKey ?? '';
-  const venue = h('input', { name: 'venue', maxlength: 300, value: cur?.venue ?? '', placeholder: 'Address, shared only with going guests' });
+  const venue = h('input', { name: 'venue', maxlength: 300, value: cur?.venue ?? '', placeholder: 'Venue or street address' });
   const meeting = h('input', { name: 'meetingUrl', type: 'url', value: cur?.meetingUrl ?? '', placeholder: 'https://', maxlength: 500 });
-  const inPerson = h('div', { class: 'ev-two' }, field('City', city, 'Only the city shows on the globe.'), field('Venue', venue, 'Private until someone is going.'));
+  const publicVenueRow = toggle('venuePublic', 'Show this address in Discover', 'Anyone who can see the public event will see the address and can open its map. Leave off for private venues.', cur?.venuePublic ?? false);
+  const publicVenue = publicVenueRow.querySelector('input');
+  const inPerson = h('div', { class: 'ev-form' }, h('div', { class: 'ev-two' }, field('City', city, 'Only the city shows on the globe.'), field('Venue address', venue, 'Only going guests see it unless you choose to share it.')), publicVenueRow);
   const online = h('div', {}, field('Meeting link', meeting, 'Shared only with going guests.'));
-  const syncFormat = () => { inPerson.hidden = format.value !== 'in_person'; online.hidden = format.value !== 'online'; };
+  const syncFormat = () => {
+    inPerson.hidden = format.value !== 'in_person'; online.hidden = format.value !== 'online';
+    publicVenueRow.hidden = visibility.value !== 'public'; publicVenue.disabled = inPerson.hidden || publicVenueRow.hidden;
+    for (const key of inPerson.hidden ? ['cityKey', 'venue'] : ['meetingUrl']) validation.get(key)?.show();
+    if (publicVenue.disabled) publicVenue.checked = false;
+  };
   format.addEventListener('change', syncFormat);
+  publicVenue.addEventListener('change', () => validation.get('venue')?.show());
 
   const starts = h('input', { name: 'startsAt', type: 'datetime-local', required: true, value: local(start) });
   const ends = h('input', { name: 'endsAt', type: 'datetime-local', required: true, value: local(end) });
   const about = h('textarea', { name: 'about', maxlength: 4000, rows: 5, placeholder: 'What is it, who is it for, what to bring. Keep it to logistics and ideas; no signals or results.' });
   about.value = cur?.about ?? '';
   const capacity = h('input', { name: 'capacity', type: 'number', min: 1, max: 10000, value: cur?.capacity ?? '', placeholder: 'No limit' });
-  const visibility = h('select', { name: 'visibility' }, h('option', { value: 'public', text: 'Public, shown in Discover' }), h('option', { value: 'unlisted', text: 'Unlisted, only people with the link' }), ...(data.clubs.length ? [h('option', { value: 'club', text: 'Club only' })] : []));
+  const visibility = h('select', { name: 'visibility' }, h('option', { value: 'public', text: 'Public, shown in Discover' }), h('option', { value: 'unlisted', text: 'Unlisted, only people with the link' }), ...(data.clubs.length || data.current?.club ? [h('option', { value: 'club', text: 'Club only' })] : []));
   visibility.value = cur?.visibility ?? 'public';
+  visibility.addEventListener('change', syncFormat);
   const host = h('select', { name: 'hostClubId', disabled: editing }, h('option', { value: '', text: 'Me' }), ...data.clubs.map((c) => h('option', { value: c.id, text: 'Club: ' + c.name })));
+  if (editing && data.current?.club) {
+    const { id, name } = data.current.club;
+    if (![...host.options].some((o) => o.value === id)) host.append(h('option', { value: id, text: 'Club: ' + name }));
+    host.value = id;
+  }
+  host.addEventListener('change', () => validation.get('visibility')?.show());
   const toggles = h('div', {}, toggle('requireApproval', 'Approve each guest', 'People request to join and you decide.', cur?.requireApproval ?? false), toggle('waitlist', 'Waitlist when full', 'The oldest waiting guest gets the next free place.', cur?.waitlist ?? true), toggle('showGuests', 'Show who is going', 'Names only, never answers.', cur?.showGuests ?? false), data.config.googleCalendar && !editing ? toggle('hostCalendar', 'Add to my Google Calendar', null, false) : null);
 
   // The registration form
   let questions = (data.current?.form ?? []).map((q) => ({ type: q.type, label: q.label, options: q.options ?? [], required: q.required }));
   const qBox = h('div', { class: 'ev-form' });
-  const addQ = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => { if (questions.length >= 12) return; questions.push({ type: 'short', label: '', options: [], required: false }); paintQ(); const last = qBox.lastChild; if (!calm()) gsap.from(last, { y: 12, opacity: 0, duration: 0.4, ease: 'power3.out', clearProps: 'transform,opacity' }); last.querySelector('input')?.focus(); } }, icon('plus'), 'Add a question');
+  const addQ = h('button', { type: 'button', class: 'btn btn-secondary ev-ib', title: 'Add a question', 'aria-label': 'Add a question', 'data-no-icon': '', onclick: () => { if (questions.length >= 12) return; questions.push({ type: 'short', label: '', options: [], required: false }); paintQ(); const last = qBox.lastChild; if (!calm()) gsap.from(last, { y: 12, opacity: 0, duration: 0.4, ease: 'power3.out', clearProps: 'transform,opacity' }); last.querySelector('input')?.focus(); } }, icon('plus'));
   function paintQ() {
+    for (const key of validation.keys()) if (key.startsWith('q')) validation.delete(key);
     qBox.replaceChildren(...questions.map((q, i) => {
       const type = h('select', { 'aria-label': 'Question type' }, ...TYPES.map(([v, t]) => h('option', { value: v, text: t })));
       type.value = q.type; type.addEventListener('change', () => { q.type = type.value; paintQ(); });
@@ -72,35 +191,58 @@ export function buildCreate(root, { data, request }) {
       const req = h('input', { type: 'checkbox', checked: q.required }); req.addEventListener('change', () => { q.required = req.checked; });
       const opts = h('textarea', { rows: 2, placeholder: 'One option per line', 'aria-label': 'Options' }); opts.value = q.options.join('\n'); opts.addEventListener('input', () => { q.options = opts.value.split('\n').map((s) => s.trim()).filter(Boolean); });
       const rm = h('button', { type: 'button', class: 'btn btn-secondary ev-ib', 'aria-label': 'Remove question', title: 'Remove question', onclick: () => { questions.splice(i, 1); paintQ(); } }, icon('x'));
-      return h('div', { class: 'ev-fq' }, h('div', { class: 'ev-two' }, h('span', { class: 'n-in' }, label), h('span', { class: 'n-in' }, type)), q.type === 'choice' ? h('span', { class: 'n-in' }, opts) : null, h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px' }, h('label', { class: 'ev-check' }, req, 'Required'), rm));
+      return h('div', { class: 'ev-fq' }, h('div', { class: 'ev-two' }, field('Question ' + (i + 1), label, null, `q${i}-label`), h('span', { class: 'n-in' }, type)), q.type === 'choice' ? field('Options', opts, null, `q${i}-options`) : null, h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px' }, h('label', { class: 'ev-check' }, req, 'Required'), rm));
     }));
     addQ.hidden = questions.length >= 12;
   }
   paintQ();
 
-  const status = h('p', { class: 'ev-error', role: 'alert', hidden: true });
-  const submit = h('button', { type: 'submit', class: 'btn btn-primary' }, editing ? 'Save changes' : 'Create event');
+  const status = h('p', { class: 'ev-error', role: 'alert', tabindex: -1, hidden: true });
+  const submit = h('button', { type: 'submit', class: 'btn btn-primary ev-publish' }, editing ? 'Save changes' : 'Create event');
   const form = h('form', { class: 'ev-form', novalidate: true, onsubmit: async (ev) => {
-    ev.preventDefault(); status.hidden = true;
+    ev.preventDefault();
+    if (submit.disabled) return;
+    status.hidden = true;
     const fd = new FormData(form), on = (k) => fd.get(k) === 'on';
+    const dates = { starts: new Date(starts.value), ends: new Date(ends.value) };
+    const shareVenue = !publicVenue.disabled && publicVenue.checked;
+    const problems = eventFormProblems({
+      title: title.value, ...dates, format: format.value, city: city.value, venue: venue.value, venuePublic: shareVenue,
+      meeting: meeting.value.trim(), capacity: capacity.value, capacityBad: capacity.validity.badInput,
+      visibility: visibility.value, hostClub: editing ? data.current?.club?.id : host.value, questions, coverProblem,
+    });
+    if (highlight(problems, form)) return;
     const body = {
       action: editing ? 'update' : 'create', slug: cur?.slug, title: title.value.trim(), about: about.value, cover, format: format.value,
-      cityKey: format.value === 'in_person' ? city.value : undefined, venue: venue.value, meetingUrl: format.value === 'online' ? meeting.value.trim() : '',
-      startsAt: new Date(starts.value).toISOString(), endsAt: new Date(ends.value).toISOString(), tz: tzName(),
-      capacity: capacity.value ? Number(capacity.value) : null, visibility: visibility.value,
+      cityKey: format.value === 'in_person' ? city.value : undefined, venue: venue.value, venuePublic: shareVenue,
+      meetingUrl: format.value === 'online' ? meeting.value.trim() : '',
+      startsAt: dates.starts.toISOString(), endsAt: dates.ends.toISOString(), tz: tzName(),
+      capacity: capacity.value ? Number(capacity.value) : null, visibility: visibility.value, form: questions.map((q) => ({ ...q })),
       requireApproval: on('requireApproval'), waitlist: on('waitlist'), showGuests: on('showGuests'),
     };
-    if (!editing) { body.hostClubId = host.value || undefined; body.hostCalendar = on('hostCalendar'); body.form = questions; }
-    if (Number.isNaN(+new Date(starts.value)) || Number.isNaN(+new Date(ends.value))) { status.textContent = 'Check the start and end time.'; status.hidden = false; return; }
-    submit.disabled = true;
+    if (!editing) { body.hostClubId = host.value || undefined; body.hostCalendar = on('hostCalendar'); }
+    submit.disabled = true; pickImage.disabled = true; removeImage.disabled = true;
+    const isUpload = Boolean(coverDraft);
+    const submitText = editing ? 'Save changes' : 'Create event';
+    submit.textContent = isUpload ? 'Checking cover…' : editing ? 'Saving…' : 'Creating…';
     try {
-      const r = await request('/api/events', 'POST', body);
-      if (editing) await request('/api/events', 'POST', { action: 'form', slug: cur.slug, fields: questions });
+      if (coverDraft !== undefined) body.coverImage = isUpload ? await encodeCover(coverDraft) : null;
+      if (signal?.aborted) return;
+      const r = await request('/api/events' + (isUpload ? '?coverUpload=1' : ''), 'POST', body);
+      if (signal?.aborted) return;
       say(editing ? 'Saved.' : 'Event created.');
       go('/e/' + (r.slug ?? cur.slug));
-    } catch (error) { status.textContent = error.message; status.hidden = false; submit.disabled = false; }
+    } catch (error) {
+      if (signal?.aborted) return;
+      pickImage.disabled = false; removeImage.disabled = false;
+      if (!highlight(error.problems ?? {}, form)) {
+        status.textContent = error.message; status.hidden = false; status.focus();
+      }
+      submit.disabled = false; submit.textContent = submitText;
+    }
   } },
   field('Name', title),
+  coverField,
   h('div', { class: 'ev-f' }, h('span', { text: 'Theme' }), covers),
   h('div', { class: 'ev-two' }, field('Starts', starts), field('Ends', ends)),
   h('p', { class: 'ev-note', text: `Times are in your time zone (${tzName()}). Guests see them in theirs.` }),
@@ -108,10 +250,12 @@ export function buildCreate(root, { data, request }) {
   inPerson, online, field('About', about),
   h('div', { class: 'ev-two' }, field('Capacity', capacity, 'Leave empty for no limit.'), field('Who can see it', visibility, 'Club only needs a club you own as host.')),
   toggles,
-  h('h2', { text: 'Registration questions', style: 'font-size:18px;margin:8px 0 0' }),
-  h('p', { class: 'ev-note', text: 'Asked before someone registers. Up to 12.' }), qBox, addQ,
-  status, h('div', { class: 'ev-actions' }, submit, aLink(editing ? '/e/' + cur.slug : '/events', 'Cancel')));
+  h('div', { class: 'ev-section-heading' }, h('h2', { text: 'Registration questions' }), addQ),
+  h('p', { class: 'ev-note', text: 'Asked before someone registers. Up to 12.' }), qBox,
+  status, h('div', { class: 'ev-actions' }, submit, eventIconLink(editing ? '/e/' + cur.slug : '/events', 'x', 'Cancel')));
+  setupError('cover', covers.firstElementChild, covers, covers.parentElement);
   syncFormat();
-  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: editing ? 'Edit event' : 'Create event' }), h('p', { text: 'Venue and meeting link stay private until someone is going.' }))), h('div', { class: 'ev-cols' }, form, h('aside', {}, preview)));
+  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: editing ? 'Edit event' : 'Create event' }), h('p', { text: 'Choose what guests can see before they RSVP.' }))), h('div', { class: 'ev-cols ev-editor' }, form, h('aside', { 'aria-hidden': 'true' }, preview)));
+  showPreview();
   revealList(form, ':scope > *', { stagger: 0.03, y: 12 });
 }

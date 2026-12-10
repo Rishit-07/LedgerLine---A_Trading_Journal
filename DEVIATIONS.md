@@ -351,3 +351,6 @@ The mentorship checklist reused `.mt-step`, which the streak track also styles (
 - The three event emails (confirmed, request received, approved) are separate from notifications. Their calendar links point to the event page and the calendar file there.
 - Google Calendar is optional and appears only when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set on the server; the .ics file always works. Camera check-in needs https; the code can always be typed.
 - Migration 094 adds the Events tables. It is run by hand like the others, and the Events API reports "unavailable" until it has been applied.
+
+## Events editor: intentionally visible error feedback
+Invalid fields use the existing error color with a short, localized outline glow and shake when submitted. Reduced motion keeps the outline and inline message without the shake.

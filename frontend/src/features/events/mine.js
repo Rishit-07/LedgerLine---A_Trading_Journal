@@ -1,9 +1,11 @@
 /* My events: what you are going to and what you run. */
 import { h, dayKey, dayLabel } from './ui.js';
 import { eventRow, empty, aLink } from './parts.js';
+import { createCoverLoader } from './cover-image.js';
 import { swap, revealList, slidePill } from './motion.js';
 
-export function buildMine(root, { data }) {
+export function buildMine(root, { data, request, signal }) {
+  const covers = createCoverLoader(request, signal);
   const all = data.events ?? [];
   let tab = 'upcoming', role = 'all', q = '';
   const list = h('div');
@@ -24,7 +26,7 @@ export function buildMine(root, { data }) {
     for (const e of rows) {
       const k = dayKey(e.startsAt);
       if (k !== day) { day = k; const l = dayLabel(e.startsAt); group = h('section', { class: 'ev-day' }, h('h2', { text: `${l.main} · ${l.sub}` }), h('div', { class: 'ev-list' })); list.append(group); }
-      group.lastChild.append(eventRow(e, { href: e.myRole ? `/e/${e.slug}/manage` : '/e/' + e.slug }));
+      group.lastChild.append(eventRow(e, { coverLoader: covers, href: e.myRole ? `/e/${e.slug}/manage` : '/e/' + e.slug }));
     }
     revealList(list, '.ev-row', { y: 10, stagger: 0.03 });
   }
