@@ -32,3 +32,20 @@ export function discoverResults(events, { query = '', format = '', location = ''
     return terms.every((t) => content.includes(t));
   });
 }
+
+/** One map pin per city. The timeline below it shows only the matching events. */
+export function groupDiscoverPins(events) {
+  const cities = new Map();
+  for (const event of events) {
+    const key = cityKey(event);
+    if (!key || !event.pin) continue;
+    if (!cities.has(key)) cities.set(key, { slug: key, city: event.city, country: event.country, pin: event.pin, events: [] });
+    cities.get(key).events.push(event);
+  }
+  for (const group of cities.values()) {
+    group.events.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+    const n = group.events.length;
+    group.title = `${n} ${n === 1 ? 'event' : 'events'} in ${group.city}`;
+  }
+  return cities;
+}

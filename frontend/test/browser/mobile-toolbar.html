@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile app toolbar fixture</title>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/landing.css';
+import '../../src/styles/controls.css';
+import '../../src/pages/dashboard.css';
+import '../../src/pages/workspace.css';
+import '../../src/pages/nav.css';
+import '../../src/pages/nav-dock.css';
+import '../../src/pages/account-menu.css';
+import {bindWorkspaceSearch} from '../../src/pages/workspace-search.js';
+import {streakChip} from '../../src/pages/streak-chip.js';
+import markup from '../../src/pages/dashboard.html?raw';
+const template=document.createElement('template');
+template.innerHTML=markup;
+const app=template.content.querySelector('.dashboard-page');
+app.classList.add('workspace-page');
+app.dataset.workspaceMode='calendar';
+const pane=app.querySelector('.dash-pane');
+pane.classList.add('dash-pane-workspace');
+const content=app.querySelector('.dash-content');
+content.classList.add('workspace-content');
+content.innerHTML='';
+for(let i=0;i<20;i++){
+  const card=document.createElement('section');
+  card.className='n-out ws-card';
+  card.style.minHeight='100px';
+  card.textContent='Workspace section '+i;
+  content.append(card);
+}
+const actions=pane.querySelector('.dash-actions');
+actions.insertAdjacentHTML('afterbegin',streakChip);
+actions.insertAdjacentHTML('afterbegin','<button type="button" class="btn btn-secondary" aria-label="Notifications">♧</button>');
+actions.querySelector('[data-account-slot]').innerHTML='<div class="am"><button type="button" class="btn btn-secondary am-trigger" aria-label="Account"><span class="am-avatar">A</span></button><div class="dash-account-popover" hidden><a href="/subscriptions">Subscriptions</a></div></div>';
+document.documentElement.dataset.navDock='';
+document.body.append(template.content);
+bindWorkspaceSearch(app);
+document.documentElement.dataset.fixtureReady='';
+</script>

@@ -474,3 +474,15 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-ring { border-color: #f5d2a0; }
 .ev-gtag { background: #0e1c2bef; border-color: #a8c8e94d; }
 .ev-globe-foot { color: #bacde1; }
+
+/* The globe stays geographic; city results reuse the normal timeline below it. */
+.ev-city-timeline { min-width: 0; }
+.ev-city-timeline[hidden] { display: none; }
+.ev-city-timeline h2 { scroll-margin-block-start: 115px; }
+.ev-city-timeline .ev-discover-heading { align-items: center; }
+.ev-city-timeline .ev-discover-scroll { max-height: min(440px, 53svh); }
+@media (max-width: 899px) {
+  .ev-discover-shell { gap: 10px; }
+  /* Mask the scrollport seam when the map slides under the pinned toolbar. */
+  .ev-discover-controls { gap: 6px; box-shadow: 0 -12px 0 var(--bg); }
+}

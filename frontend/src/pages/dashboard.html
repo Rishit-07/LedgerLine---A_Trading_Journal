@@ -40,7 +40,7 @@
   </aside>
   <div class="dash-pane">
     <header class="dash-toolbar">
-      <button class="btn btn-secondary dash-jump" type="button" data-dash-jump><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search or jump to…</span><kbd class="n-out">Ctrl K</kbd></button>
+      <button class="btn btn-secondary dash-jump" type="button" data-dash-jump data-no-icon aria-label="Search or jump to a page" aria-haspopup="dialog" aria-controls="dash-search-dialog" title="Search or jump to a page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search or jump to…</span><kbd class="n-out">Ctrl K</kbd></button>
       <div class="dash-actions"><div data-account-slot></div></div>
     </header>
   <main class="dash-content" tabindex="0" aria-label="Page content">
@@ -244,5 +244,5 @@
       <div data-calendar-agenda aria-live="polite"></div>
     </section>
   </dialog>
-  <dialog class="n-out dash-dialog dash-search-dialog" data-search-dialog data-motion-grow aria-labelledby="dash-search-title"><div class="dash-dialog-header"><h2 id="dash-search-title">Jump to a page</h2><button type="button" class="btn btn-secondary" aria-label="Close search" data-close-jump>×</button></div><label class="dash-closed-field">Search pages<input class="n-in" type="search" data-search-links placeholder="Journal, Calendar, Settings…" /></label><div class="dash-search-links" data-search-results></div></dialog>
+  <dialog class="n-out dash-dialog dash-search-dialog" id="dash-search-dialog" data-search-dialog data-motion-grow aria-labelledby="dash-search-title"><div class="dash-dialog-header"><h2 id="dash-search-title">Jump to a page</h2><button type="button" class="btn btn-secondary" aria-label="Close search" data-close-jump>×</button></div><label class="dash-closed-field">Search pages<input class="n-in" type="search" data-search-links placeholder="Journal, Calendar, Settings…" /></label><div class="dash-search-links" data-search-results></div></dialog>
 </div>

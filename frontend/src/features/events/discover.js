@@ -1,9 +1,9 @@
 /* Discover: fixed search controls, a bounded timeline, and the city-level globe. */
-import { h, icon, iconButton, dayKey, dayLabel, timeOf } from './ui.js';
-import { eventRow, empty, aLink, eventIconLink, whereLine, myTag } from './parts.js';
+import { h, icon, iconButton, dayKey, dayLabel } from './ui.js';
+import { eventRow, empty, aLink, eventIconLink } from './parts.js';
 import { createCoverLoader } from './cover-image.js';
 import { mountGlobe } from './globe.js';
-import { discoverLocations, discoverResults } from './discover-filters.js';
+import { discoverLocations, discoverResults, groupDiscoverPins } from './discover-filters.js';
 import { discoverVoice } from './discover-voice.js';
 
 const pageSize = 12;
@@ -12,7 +12,7 @@ export function buildDiscover(root, { data, request, signal }) {
   const events = data.events ?? [];
   const covers = createCoverLoader(request, signal);
   const isNarrow = window.matchMedia('(max-width: 899px)');
-  let view = 'timeline', page = 0, selected = null, pinned = [], globe;
+  let view = 'timeline', page = 0, selectedCity = null, cities = new Map(), globe;
   const list = h('div', { class: 'ev-days' });
   const scroller = h('div', { class: 'ev-discover-scroll', role: 'region', tabindex: 0, 'aria-label': 'Upcoming events list' }, list);
   const count = h('p', { class: 'ev-note', 'aria-live': 'polite', 'aria-atomic': 'true' });
@@ -22,9 +22,14 @@ export function buildDiscover(root, { data, request, signal }) {
   const timeline = h('section', { class: 'ev-main ev-discover-timeline', id: 'ev-timeline' },
     h('div', { class: 'ev-discover-heading' }, h('h2', { text: 'Upcoming events' }), count, pager), scroller);
   const globeRoot = h('div', { class: 'ev-globe' });
-  const sel = h('div', { class: 'ev-sel', hidden: true });
+  const cityTitle = h('h2', { id: 'ev-city-timeline-title', tabindex: -1 });
+  const cityCount = h('p', { class: 'ev-note' });
+  const cityDays = h('div', { class: 'ev-days' });
+  const cityScroll = h('div', { class: 'ev-discover-scroll', role: 'region', tabindex: 0, 'aria-labelledby': cityTitle.id }, cityDays);
+  const cityTimeline = h('section', { class: 'ev-city-timeline', id: 'ev-city-timeline', 'aria-labelledby': cityTitle.id, hidden: true },
+    h('div', { class: 'ev-discover-heading' }, cityTitle, cityCount), cityScroll);
   const foot = h('p', { class: 'ev-globe-foot' });
-  const globeSide = h('section', { class: 'ev-side ev-discover-globe', id: 'ev-globe-view', 'aria-label': 'Globe view' }, globeRoot);
+  const globeSide = h('section', { class: 'ev-side ev-discover-globe', id: 'ev-globe-view', 'aria-label': 'Globe view' }, globeRoot, cityTimeline);
   const layout = h('div', { class: 'ev-discover-layout', 'data-view': view }, timeline, globeSide);
   const wideView = () => !isNarrow.matches || view === 'globe';
 
@@ -35,26 +40,43 @@ export function buildDiscover(root, { data, request, signal }) {
     }
     if (!globe) {
       globe = mountGlobe(globeRoot, { onSelect: (slug) => pick(slug) });
-      globeRoot.append(sel, foot);
+      globeRoot.append(foot);
     }
-    globe.setPins(pinned);
-    if (selected) globe.select(selected.slug);
+    globe.setPins(cities.values());
+    if (selectedCity) globe.select(selectedCity, { turn: false });
   }
 
-  function paintSelection() {
-    if (!selected) { sel.hidden = true; sel.replaceChildren(); return; }
-    const e = selected;
-    sel.replaceChildren(
-      h('span', { class: 'ev-mono', style: 'color:#b9c2e8', text: `${dayLabel(e.startsAt).main} · ${timeOf(e.startsAt)} · ${whereLine(e)}` }),
-      h('b', { text: e.title }),
-      h('div', { class: 'ev-actions' }, myTag(e), eventIconLink('/e/' + e.slug, 'forward', 'Event details')),
-    );
-    sel.hidden = false;
+  function renderCity(resetScroll = false) {
+    const selection = cities.get(selectedCity);
+    cityTimeline.hidden = !selection;
+    if (!selection) { cityDays.replaceChildren(); return; }
+    const n = selection.events.length;
+    cityTitle.textContent = 'Events in ' + [selection.city, selection.country].filter(Boolean).join(', ');
+    cityCount.textContent = `${n} ${n === 1 ? 'event' : 'events'}`;
+    paintDays(cityDays, selection.events);
+    if (resetScroll) cityScroll.scrollTop = 0;
   }
-  function pick(slug) {
-    selected = pinned.find(e => e.slug === slug) ?? null;
-    globe?.select(selected?.slug);
-    paintSelection();
+  function pick(key) {
+    if (!cities.has(key)) return;
+    selectedCity = key;
+    globe?.select(key);
+    renderCity(true);
+    // Announce the result for keyboard users and reveal it without jumping to the full event page.
+    cityTitle.focus({ preventScroll: true });
+    cityTitle.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+  function paintDays(target, rows) {
+    target.replaceChildren();
+    let day = '', group;
+    for (const e of rows) {
+      const k = dayKey(e.startsAt);
+      if (k !== day) {
+        day = k; const label = dayLabel(e.startsAt);
+        group = h('section', { class: 'ev-day' }, h('h3', {}, label.main, ' ', h('span', { text: label.sub })), h('div', { class: 'ev-list' }));
+        target.append(group);
+      }
+      group.lastChild.append(eventRow(e, { coverLoader: covers }));
+    }
   }
 
   const query = h('input', { type: 'search', maxlength: 100, placeholder: 'Search events', 'aria-label': 'Search events', autocomplete: 'off' });
@@ -108,8 +130,8 @@ export function buildDiscover(root, { data, request, signal }) {
   function paint(resetScroll) {
     const options = { query: query.value, format: format.value, location: city.value, week: week.checked, going: going.checked, from: from.value, through: through.value };
     const shown = discoverResults(events, options);
-    pinned = shown.filter((e) => e.pin);
-    if (selected && !shown.includes(selected)) selected = null;
+    cities = groupDiscoverPins(shown);
+    if (!cities.has(selectedCity)) selectedCity = null;
     const maxPage = Math.max(0, Math.ceil(shown.length / pageSize) - 1);
     page = Math.max(0, Math.min(page, maxPage));
     const first = page * pageSize, last = Math.min(first + pageSize, shown.length);
@@ -125,20 +147,12 @@ export function buildDiscover(root, { data, request, signal }) {
         filtered ? 'Try another search or filter.' : 'Be the first to host one.',
         filtered ? null : aLink('/events/new', 'Create event', 'btn btn-primary')));
     }
-    let day = '', group;
-    for (const e of shown.slice(first, last)) {
-      const k = dayKey(e.startsAt);
-      if (k !== day) {
-        day = k; const label = dayLabel(e.startsAt);
-        group = h('section', { class: 'ev-day' }, h('h3', {}, label.main, ' ', h('span', { text: label.sub })), h('div', { class: 'ev-list' }));
-        list.append(group);
-      }
-      group.lastChild.append(eventRow(e, { coverLoader: covers }));
-    }
-    foot.replaceChildren(h('span', { text: pinned.length ? `${pinned.length} ${pinned.length === 1 ? 'event pin' : 'event pins'} · drag to turn` : 'No in-person pins match. Switch to Timeline to see online events.' }));
+    if (shown.length) paintDays(list, shown.slice(first, last));
+    const n = cities.size;
+    foot.replaceChildren(h('span', { text: n ? `${n} ${n === 1 ? 'city pin' : 'city pins'} · tap a pin to see its timeline` : 'No cities match. Switch to Timeline to see online events.' }));
     if (resetScroll) scroller.scrollTop = 0;
     syncGlobe();
-    paintSelection();
+    renderCity(resetScroll);
   }
 
   const top = h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: 'Discover events' }), h('p', { text: 'Find trader meetups, club sessions and online events.' })),
@@ -146,6 +160,7 @@ export function buildDiscover(root, { data, request, signal }) {
   const outerScroll = root.closest('.dash-content') ?? window;
   const topButton = iconButton('up', 'Back to top', () => {
     scroller.scrollTo({ top: 0, behavior: 'instant' });
+    cityScroll.scrollTo({ top: 0, behavior: 'instant' });
     outerScroll.scrollTo({ top: 0, behavior: 'instant' });
     topHeading.focus({ preventScroll: true });
     refreshTopButton();
@@ -153,11 +168,12 @@ export function buildDiscover(root, { data, request, signal }) {
   const topHeading = top.querySelector('h1');
   topHeading.tabIndex = -1;
   function refreshTopButton() {
-    topButton.hidden = Math.max(scroller.scrollTop, outerScroll === window ? window.scrollY : outerScroll.scrollTop) < 220;
+    topButton.hidden = Math.max(scroller.scrollTop, cityScroll.scrollTop, outerScroll === window ? window.scrollY : outerScroll.scrollTop) < 220;
   }
   const controls = h('div', { class: 'ev-discover-controls' },
     h('div', { class: 'ev-discover-tools' }, form, h('div', { class: 'ev-actions ev-discover-utility' }, filters, topButton)), status, toggle);
   root.replaceChildren(top, h('div', { class: 'ev-discover-shell' }, controls, layout));
+  cityScroll.addEventListener('scroll', refreshTopButton, { passive: true });
   scroller.addEventListener('scroll', refreshTopButton, { passive: true });
   outerScroll.addEventListener('scroll', refreshTopButton, { passive: true });
   document.addEventListener('pointerdown', outside);
@@ -167,6 +183,7 @@ export function buildDiscover(root, { data, request, signal }) {
   return () => {
     voice.dispose(); globe?.destroy();
     isNarrow.removeEventListener('change', syncGlobe);
+    cityScroll.removeEventListener('scroll', refreshTopButton);
     scroller.removeEventListener('scroll', refreshTopButton);
     outerScroll.removeEventListener('scroll', refreshTopButton);
     document.removeEventListener('pointerdown', outside);

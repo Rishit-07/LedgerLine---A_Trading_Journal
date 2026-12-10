@@ -301,3 +301,47 @@
 .cash-help summary { cursor: pointer; font-weight: 650; color: var(--acc); width: fit-content; }
 .cash-help p { margin: 8px 0 0; max-width: 72ch; }
 .cash-help strong { color: var(--ink); }
+
+
+/* The toolbar sits outside the page scrollport. Keep its phone controls on one
+   line and open the existing finder near the top, clear of the keyboard. */
+@media screen and (max-width: 760px) {
+  .dashboard-page .dash-pane > .dash-toolbar {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding-block-start: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+  }
+  .dashboard-page .dash-toolbar > .dash-actions {
+    gap: var(--space-2);
+    margin-inline-start: 0;
+  }
+  .dashboard-page .dash-toolbar .dash-jump {
+    box-sizing: border-box;
+    flex: none;
+    inline-size: 44px;
+    min-inline-size: 44px;
+    block-size: 44px;
+    min-block-size: 44px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  .dashboard-page .dash-toolbar .dash-jump :is(span, kbd) { display: none; }
+  .dashboard-page .dash-search-dialog {
+    box-sizing: border-box;
+    inset-block: calc(56px + env(safe-area-inset-top, 0px)) auto;
+    margin: 0 auto;
+    inline-size: min(calc(100% - 24px), 340px);
+    max-block-size: min(320px, max(132px, calc(100dvh - 76px - env(safe-area-inset-top, 0px))));
+    padding: var(--space-3);
+    border-radius: var(--radius-parent);
+  }
+  .dashboard-page .dash-search-dialog[open] { display: flex; flex-direction: column; }
+  .dash-search-dialog .dash-dialog-header h2 { font-size: 1rem; }
+  .dash-search-dialog .dash-dialog-header button { min-inline-size: 44px; min-block-size: 44px; }
+  .dash-search-dialog .dash-closed-field { margin: 0 0 var(--space-2); gap: var(--space-1); }
+  .dash-search-dialog .dash-closed-field input { min-height: 44px; padding: 8px 12px; font-size: 16px; }
+  .dash-search-dialog .dash-search-links { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .dash-search-dialog .dash-search-links a { min-height: 44px; padding-block: 8px; }
+}

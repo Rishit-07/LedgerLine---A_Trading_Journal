@@ -80,7 +80,7 @@ export function mountGlobe(root, { onSelect }) {
       if (!e.pin) continue;
       const ring = h('b', { class: 'ev-ring' });
       const dot = h('i');
-      const el = h('button', { type: 'button', class: 'ev-pin', 'aria-label': `${e.title}, ${e.city}`, 'data-slug': e.slug, onclick: () => onSelect(e.slug), onmouseenter: () => showTag(e), onfocus: () => showTag(e), onmouseleave: () => { tag.hidden = true; }, onblur: () => { tag.hidden = true; } }, ring, dot);
+      const el = h('button', { type: 'button', class: 'ev-pin', 'aria-label': e.events ? e.title : `${e.title}, ${e.city}`, 'data-slug': e.slug, 'aria-pressed': 'false', onclick: () => onSelect(e.slug), onmouseenter: () => showTag(e), onfocus: () => showTag(e), onmouseleave: () => { tag.hidden = true; }, onblur: () => { tag.hidden = true; } }, ring, dot);
       layer.append(el);
       pins.push({ slug: e.slug, lat: e.pin.lat, lon: e.pin.lon, el, ring, title: e.title, city: e.city, shown: true });
     }
@@ -97,7 +97,10 @@ export function mountGlobe(root, { onSelect }) {
   /** Marks one pin and, unless told otherwise, turns the globe to face it. */
   function select(slug, { turn = true } = {}) {
     selected = slug; stopPulse();
-    for (const p of pins) p.el.classList.toggle('sel', p.slug === slug);
+    for (const p of pins) {
+      p.el.classList.toggle('sel', p.slug === slug);
+      p.el.setAttribute('aria-pressed', String(p.slug === slug));
+    }
     const p = pins.find((x) => x.slug === slug);
     if (!p) return;
     stopPulse = pulseRing(p.ring);

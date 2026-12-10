@@ -557,3 +557,10 @@
 .sz-plan-board .sz-plan-actions .btn:nth-child(3) { grid-column: 1 / -1; min-height: 44px; }
 
 .workspace-content[data-surface-morph] > :not(dialog) { animation: none; }
+
+
+@media screen and (max-width: 760px) {
+  /* Keep the seam with the fixed dashboard toolbar compact, without changing
+     the inter-section spacing inside individual mobile routes. */
+  .dashboard-page .dash-pane > .workspace-content { padding-block-start: var(--space-2); }
+}

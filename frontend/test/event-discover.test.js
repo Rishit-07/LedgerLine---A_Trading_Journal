@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { discoverLocations, discoverResults } from '../src/features/events/discover-filters.js';
+import { discoverLocations, discoverResults, groupDiscoverPins } from '../src/features/events/discover-filters.js';
 
 const now = Date.parse('2026-12-10T18:00Z');
 const rows = [
@@ -27,4 +27,16 @@ test('calendar supports single days and inclusive date ranges in the viewer’s 
   assert.deepEqual(ids({from:'2026-12-11',through:'2026-12-13'}),['a','c']);
   assert.deepEqual(ids({through:'2026-12-13',query:'market'}),['c']);
   assert.deepEqual(ids({from:'2026-12-14',through:'2026-12-17'}),[]);
+});
+
+test('globe groups overlapping city pins into one chronological timeline without online events',()=>{
+  const pin={lat:12.9,lon:77.6};
+  const groups=groupDiscoverPins([
+    {...rows[1],pin},{...rows[0],slug:'first-city',city:'Bengaluru',country:'IN',pin}, {...rows[2],pin},
+    {...rows[0],slug:'other-city',pin:{lat:-23.55,lon:-46.63}}
+  ]);
+  assert.equal(groups.size,2);
+  assert.deepEqual(groups.get('Bengaluru|IN').events.map(e=>e.slug),['first-city','b']);
+  assert.equal(groups.get('Bengaluru|IN').title,'2 events in Bengaluru');
+  assert.equal(groups.get('São Paulo|BR').events.length,1);
 });
