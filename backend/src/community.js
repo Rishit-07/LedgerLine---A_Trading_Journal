@@ -18,7 +18,16 @@ export function communityApi(query) {
       CASE WHEN (w.sections->>'streak')='true' THEN coalesce(s.current,0) END AS streak
       FROM portfolios w JOIN user_profile p USING(user_id) LEFT JOIN streak_state s USING(user_id)
       WHERE w.visibility='public' AND w.user_id<>$1 AND p.onboarded_at IS NOT NULL ORDER BY lower(coalesce(nullif(w.display_name,''),p.display_name)),w.slug`,[uid]);
-    return { profiles };
+    // People who were checked in at the same event as you. Only people with a public portfolio can appear here, the same list as above.
+    let met = [];
+    try {
+      met = await query(`SELECT DISTINCT ON (b.user_id) w.slug::text AS slug, e.title FROM event_registrations a
+        JOIN event_registrations b ON b.event_id=a.event_id AND b.user_id<>a.user_id AND b.status='checked_in'
+        JOIN events e ON e.id=a.event_id JOIN portfolios w ON w.user_id=b.user_id AND w.visibility='public'
+        WHERE a.user_id=$1 AND a.status='checked_in' ORDER BY b.user_id, e.starts_at DESC`,[uid]);
+    } catch { /* Events tables may not be installed yet; the page works without them. */ }
+    const metBy = new Map(met.map(m => [m.slug, m.title]));
+    return { profiles: profiles.map(p => (metBy.has(p.slug) ? { ...p, metAt: metBy.get(p.slug) } : p)) };
   }
   return {people};
 }

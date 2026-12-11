@@ -706,3 +706,23 @@ test('agenda and links for guests, recap after the event, series link, waitlist 
   const stats = (await as((s) => s.mine(host))).hostStats;
   assert.equal(stats.events, 2); assert.equal(stats.showRate, 1);
 });
+
+test('People lists only public-portfolio members who were checked in at the same event', opts, async () => {
+  const { communityApi } = await import('../src/community.js');
+  const host = await user(), a = await user(), b = await user(), c = await user();
+  for (const [id, vis] of [[a, 'public'], [b, 'public'], [c, 'private']]) {
+    await pool.query(`INSERT INTO user_profile (user_id, display_name, onboarded_at) VALUES ($1,$2,now())`, [id, 'Member ' + id.slice(-4)]);
+    await pool.query(`INSERT INTO portfolios (user_id, visibility) VALUES ($1,$2)`, [id, vis]);
+  }
+  const { slug } = await as((s) => s.create(host, base({ title: 'Meet and review' })));
+  for (const id of [a, b, c]) {
+    await as((s) => s.register(id, slug, {}));
+    const rid = (await as((s) => s.view(id, slug))).viewer.registrationId;
+    await as((s) => s.checkin(host, slug, rid));
+  }
+  const q = async (sql, p) => (await pool.query(sql, p)).rows;
+  const seenByA = (await communityApi(q).people(a)).profiles;
+  const bRow = seenByA.find((p) => p.name === 'Member ' + b.slice(-4));
+  assert.equal(bRow.metAt, 'Meet and review');
+  assert.equal(seenByA.some((p) => p.name === 'Member ' + c.slice(-4)), false); // private portfolio never appears
+});
