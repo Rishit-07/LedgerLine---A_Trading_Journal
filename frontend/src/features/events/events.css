@@ -565,3 +565,21 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-cal-day:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 .ev-cal-list { display: grid; gap: var(--space-2); min-width: 0; }
 .ev-cal-list h2 { margin: 0 0 4px; font-size: 16px; }
+
+/* Laptop density: tighter rows and controls for fine pointers, two-column lists where the page has no side panel. */
+@media (min-width: 1024px) {
+  .ev { gap: var(--space-5); }
+  .ev-top h1 { font-size: 30px; }
+  .ev-detail-intro > h1 { font-size: clamp(32px, 3.4vw, 44px); }
+  .ev.ev .ev-row { min-height: 76px; padding: 12px 14px; grid-template-columns: minmax(0, 1fr) 64px; }
+  .ev-row-copy b { font-size: 16px; }
+  .ev-cover.ev-cover-square { width: min(100%, 320px); }
+  .ev-detail-layout > .ev-cover { align-self: start; }
+  .ev-detail-register .ev-card h2 { font-size: 18px; }
+  .ev:not(:has(.ev-split)) .ev-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ev-cal-day { min-height: 44px; }
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  .ev .btn, .ev-chip, .ev-tabs button { min-height: 40px; }
+  .ev .ev-ib { width: 40px; min-width: 40px; }
+}

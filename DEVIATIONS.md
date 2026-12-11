@@ -359,3 +359,5 @@ Invalid fields use the existing error color with a short, localized outline glow
 - Guest CSV export is built on the server from every confirmed registration (not just the page on screen) and only for people who may read answers. The globe gained a count on cities with several events and a Pause spin / Reset view control, so the idle motion can always be stopped.
 
 - Events, My events: added a List/Calendar month toggle and "Live now" / "Starts in N min|h" tags on event rows. Both are computed in the browser at render time from the event's start and end, so they update on the next render, not live.
+
+- Events: laptop density pass (smaller headings, rows and controls at 1024px and up, two-column lists where there is no side panel). CSS only.
