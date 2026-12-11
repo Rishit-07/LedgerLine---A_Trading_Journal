@@ -1,5 +1,6 @@
 /* Pieces shared by the Events pages. */
 import { h, icon, timeOf, coverStyle } from './ui.js';
+import { timeState } from './calendar-core.js';
 
 const TAGS = { going: ['Going', 'go'], checked_in: ['Checked in', 'go'], pending: ['Pending', 'wait'], waitlisted: ['Waitlist', 'wait'], offered: ['Seat offered', 'wait'], declined: ['Declined', 'stop'] };
 const ROLES = { host: 'Hosting', co_host: 'Co-host', checkin: 'Check-in' };
@@ -8,6 +9,11 @@ export function myTag(e) {
   if (e.myRole) return h('span', { class: 'ev-tag go', text: ROLES[e.myRole] });
   const t = TAGS[e.myStatus];
   return t ? h('span', { class: 'ev-tag ' + t[1], text: t[0] }) : null;
+}
+/** "Live now" or "Starts in 2 h", only when it is true at the moment the list is drawn. */
+export function stateTag(e) {
+  const s = timeState(e);
+  return s ? h('span', { class: 'ev-tag ev-' + s.kind, text: s.text }) : null;
 }
 export const whereLine = (e) => (e.format === 'online' ? 'Online' : e.city ? `${e.city}${e.country ? ', ' + e.country : ''}` : 'In person');
 
@@ -21,7 +27,7 @@ export function eventRow(e, { coverLoader, href = '/e/' + e.slug } = {}) {
       h('b', { text: e.title }),
       h('small', { class: 'ev-row-location' }, icon(e.format === 'online' ? 'video' : 'pin', 14), h('span', { text: whereLine(e) })),
       e.venue && e.format === 'in_person' ? h('small', { text: e.venue }) : null,
-      h('span', { class: 'ev-row-social' }, myTag(e), e.going ? h('small', { text: `${e.going} going` }) : null)),
+      h('span', { class: 'ev-row-social' }, stateTag(e), myTag(e), e.going ? h('small', { text: `${e.going} going` }) : null)),
     thumb,
   ];
   return h('a', { class: 'ev-row', href }, ...inner);

@@ -1,5 +1,6 @@
 /* My events: what you are going to and what you run. */
-import { h, dayKey, dayLabel } from './ui.js';
+import { h, icon, iconButton, dayKey, dayLabel } from './ui.js';
+import { monthGrid, shiftMonth, keyOf } from './calendar-core.js';
 import { eventRow, empty, aLink, eventIconLink } from './parts.js';
 import { createCoverLoader } from './cover-image.js';
 import { swap, revealList, slidePill } from './motion.js';
@@ -32,15 +33,54 @@ export function buildMine(root, { data, request, signal }) {
     }
     revealList(list, '.ev-row', { y: 10, stagger: 0.03 });
   }
+  // Month view: one cell per day, a dot per event, and the chosen day's events listed underneath.
+  let mode = 'list', cursor = (() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() }; })(), picked = null;
+  const firstDay = (() => { try { return new Intl.Locale(navigator.language).weekInfo?.firstDay ?? 1; } catch { return 1; } })();
+  const calendar = h('div', { class: 'ev-cal', hidden: true });
+  const filtered = () => all.filter((e) => (role === 'all' || (role === 'hosting' ? Boolean(e.myRole) : !e.myRole)) && (!q || e.title.toLowerCase().includes(q)));
+  function paintCalendar(animate) {
+    const byDay = new Map();
+    for (const e of filtered()) { const k = dayKey(e.startsAt); (byDay.get(k) ?? byDay.set(k, []).get(k)).push(e); }
+    const title = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(cursor.year, cursor.month, 1));
+    const go = (by) => () => { cursor = shiftMonth(cursor, by); picked = null; paintCalendar(true); };
+    const today = (() => { const d = new Date(); return keyOf(d.getFullYear(), d.getMonth(), d.getDate()); })();
+    const names = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, firstDay === 7 ? 7 + i : firstDay + i))));
+    const grid = h('div', { class: 'ev-cal-grid', role: 'grid', 'aria-label': title },
+      h('div', { class: 'ev-cal-week', role: 'row' }, ...names.map((n) => h('span', { role: 'columnheader', text: n }))),
+      ...monthGrid(cursor.year, cursor.month, firstDay).map((week) => h('div', { class: 'ev-cal-week', role: 'row' }, ...week.map((d) => {
+        const rows = byDay.get(d.key) ?? [];
+        const cell = h('button', { type: 'button', role: 'gridcell', class: 'ev-cal-day', 'data-out': String(!d.inMonth), 'aria-current': d.key === today ? 'date' : null, 'aria-pressed': String(picked === d.key),
+          'aria-label': `${d.key}${rows.length ? `, ${rows.length} ${rows.length === 1 ? 'event' : 'events'}` : ''}`,
+          onclick: () => { picked = picked === d.key ? null : d.key; paintCalendar(false); } },
+          h('span', { text: String(d.day) }), rows.length ? h('i', { 'aria-hidden': 'true', text: rows.length > 1 ? String(rows.length) : '' }) : null);
+        return cell;
+      }))));
+    const chosen = picked ? byDay.get(picked) ?? [] : [...byDay].filter(([k]) => k.startsWith(`${cursor.year}-${String(cursor.month + 1).padStart(2, '0')}`)).sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([, v]) => v);
+    const side = h('div', { class: 'ev-cal-list' }, h('h2', { text: picked ? dayLabel(picked + 'T12:00:00').main + ' ' + dayLabel(picked + 'T12:00:00').sub : 'This month' }),
+      ...(chosen.length ? chosen.map((e) => eventRow(e, { coverLoader: covers, href: e.myRole ? `/e/${e.slug}/manage` : '/e/' + e.slug })) : [empty(picked ? 'Nothing on this day' : 'Nothing this month', 'Pick another day or month.')]));
+    calendar.replaceChildren(h('div', { class: 'ev-cal-head' }, iconButton('back', 'Previous month', go(-1)), h('h2', { text: title, 'aria-live': 'polite' }), iconButton('forward', 'Next month', go(1))), h('div', { class: 'ev-cal-body' }, grid, side));
+    if (animate) revealList(calendar, '.ev-cal-day', { y: 6, stagger: 0.008 });
+  }
+  const viewSwitch = h('div', { class: 'ev-discover-view', role: 'group', 'aria-label': 'Layout' },
+    h('button', { type: 'button', 'aria-pressed': 'true', 'data-mode': 'list', onclick: () => setMode('list') }, icon('timeline', 15), 'List'),
+    h('button', { type: 'button', 'aria-pressed': 'false', 'data-mode': 'calendar', onclick: () => setMode('calendar') }, icon('cal', 15), 'Calendar'));
+  function setMode(next) {
+    if (mode === next) return;
+    mode = next;
+    for (const b of viewSwitch.children) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+    list.hidden = mode === 'calendar'; calendar.hidden = mode === 'list'; tabs.parentElement.hidden = mode === 'calendar';
+    if (mode === 'calendar') paintCalendar(true);
+  }
+  const refresh = () => (mode === 'calendar' ? paintCalendar(false) : fill());
   for (const [key, label] of [['upcoming', 'Upcoming'], ['past', 'Past']]) {
     tabs.append(h('button', { type: 'button', role: 'tab', 'data-key': key, 'aria-selected': String(key === tab), onclick: (ev) => { if (tab === key) return; tab = key; for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.key === key)); slidePill(pill, ev.currentTarget); swap(list, fill); } }, label));
   }
   for (const [key, label] of [['all', 'All'], ['hosting', 'Hosting'], ['guest', 'Going']]) {
-    chips.append(h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': String(key === role), 'data-key': key, onclick: () => { role = key; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.key === key)); swap(list, fill); } }, label));
+    chips.append(h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': String(key === role), 'data-key': key, onclick: () => { role = key; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.key === key)); mode === 'calendar' ? paintCalendar(false) : swap(list, fill); } }, label));
   }
-  search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); fill(); });
+  search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); refresh(); });
   root.replaceChildren(h('div', { class: 'ev-top ev-mine-top' }, h('div', {}, h('h1', { text: 'My events' }), h('p', { text: 'Tickets for events you are going to, and the ones you run.' })), h('div', { class: 'ev-actions' }, aLink('/events', 'Discover'), aLink('/events/new', 'Create event', 'btn btn-primary'))),
-    h('div', { class: 'ev-mine-switcher' }, tabs), h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Search' }), h('span', { class: 'n-in' }, search)), chips), list);
+    h('div', { class: 'ev-mine-bar' }, h('div', { class: 'ev-mine-switcher' }, tabs), viewSwitch), h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Search' }), h('span', { class: 'n-in' }, search)), chips), list, calendar);
   fill();
   requestAnimationFrame(() => slidePill(pill, tabs.querySelector('[aria-selected=true]'), { first: true }));
   revealList(root, ':scope > .ev-top', { y: 12 });
