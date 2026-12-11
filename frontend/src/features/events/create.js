@@ -4,6 +4,7 @@ import { eventIconLink, go } from './parts.js';
 import { COVER_ACCEPT, coverFileProblem, createCoverLoader, encodeCover } from './cover-image.js';
 import { eventFormProblems } from './create-validation.js';
 import { revealList, press, gsap, calm } from './motion.js';
+import '../../styles/mobile-form-actions.css';
 
 const TYPES = [['short', 'Short answer'], ['long', 'Long answer'], ['choice', 'Choice'], ['link', 'Link'], ['checkbox', 'Checkbox']];
 const pad = (n) => String(n).padStart(2, '0');
@@ -330,12 +331,13 @@ export function buildCreate(root, { data, request, signal }) {
     h('details', { class: 'ev-editor-section ev-editor-questions', open: questions.length > 0 },
       h('summary', { text: 'Registration questions' }),
       h('p', { class: 'ev-note', text: 'Ask guests up to 12 questions before they register.' }), qBox, addQ),
-    status, h('div', { class: 'ev-actions' }, submit, eventIconLink(editing ? '/e/' + cur.slug : '/events', 'x', 'Cancel'))));
+    status),
+  h('div', { class: 'ev-actions ev-editor-actions mobile-form-actions' }, submit, eventIconLink(editing ? '/e/' + cur.slug : '/events', 'x', 'Cancel')));
   setupError('cover', covers.firstElementChild, covers, covers.parentElement);
   syncFormat();
   root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: editing ? 'Edit event' : 'Create event' }), h('p', { text: copying ? 'A copy of your event. Check the date, then create it.' : 'Choose what guests can see before they RSVP.' }))), form);
   form.classList.add('ev-editor-layout');
   root.firstChild.classList.add('ev-editor-top');
   showPreview();
-  revealList(form, ':scope > *', { stagger: 0.03, y: 12 });
+  revealList(form, ':scope > :not(.ev-editor-actions)', { stagger: 0.03, y: 12 });
 }

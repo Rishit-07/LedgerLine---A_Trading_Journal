@@ -348,10 +348,12 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-editor-questions { border: 1px solid var(--edge); border-radius: var(--radius-control); padding: 13px; }
 .ev-editor-questions summary { cursor: pointer; }
 .ev-editor-questions[open] > :not(summary) { margin-block-start: 12px; }
-.ev-editor-fields .ev-publish { flex: 1; min-width: 160px; }
+.ev-editor-actions { margin-block-start: calc(18px - clamp(24px, 4vw, 52px)); }
+.ev-editor-actions .ev-publish { flex: 1; min-width: 160px; }
 @media (min-width: 830px) {
   .ev-detail-layout, .ev-editor-layout { grid-template-columns: minmax(240px, .74fr) minmax(0, 1fr); }
   .ev-detail-layout > .ev-cover, .ev-editor-artwork { position: sticky; top: 16px; }
+  .ev-editor-actions { grid-column: 2; }
 }
 @media (max-width: 829px) {
   .ev-detail-layout > .ev-cover, .ev-editor-artwork { width: min(100%, 310px, 76vw); }

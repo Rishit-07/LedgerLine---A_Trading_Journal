@@ -1,0 +1,39 @@
+/* Opt in only on long editors. Keep the real submit button in its form,
+   with the desktop layout and form validation unchanged. */
+@media screen and (max-width: 760px) and (min-height: 420px) {
+  .mobile-form-actions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 5;
+    align-items: center;
+    gap: var(--space-2);
+    border-block-start: 1px solid var(--edge);
+    padding: var(--space-2) var(--space-1);
+    background: var(--bg);
+  }
+  .mobile-form-actions > .btn {
+    min-block-size: 44px;
+  }
+  .mobile-form-actions > .btn-primary {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  /* The workspace scrollport already reserves space for the phone navigation. */
+  .ev-editor-actions {
+    flex-wrap: nowrap;
+  }
+  .workspace-content:has(.ev-editor-actions) {
+    scroll-padding-block-end: calc(var(--dash-bottom, 88px) + 64px);
+  }
+
+  .account-edit-dialog {
+    scroll-padding-block-end: 72px;
+  }
+  .account-edit-dialog .mobile-form-actions > [role="status"] {
+    flex-basis: 100%;
+  }
+  .account-edit-dialog .mobile-form-actions > [role="status"]:empty {
+    display: none;
+  }
+}

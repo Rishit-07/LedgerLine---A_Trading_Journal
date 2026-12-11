@@ -371,3 +371,6 @@ Invalid fields use the existing error color with a short, localized outline glow
 - Events details. Migration `101_event_details.sql` adds event_details (agenda, up to 6 https links, host recap) and event_series. Agenda and links are visible only to going guests and the team; the recap only to going or checked-in guests and the team, and only after the event ends. Posting the first recap notifies those guests once (event update setting). Series are a link between separately created events, created together by Repeat. Waitlist position counts waitlisted registrations by sign-up time. My events shows a host strip (events, guests going, show rate, returning guests) computed from your own events only.
 - People: a "From events" tab lists members who were checked in at the same event as you, limited to people with a public portfolio (the same people already in Discover). It needs no migration and is skipped if the Events tables are missing.
 - Clubs: the club page shows up to 6 upcoming events for that club (public, plus club-only for members; unlisted never) with a Host an event link for the owner. Read from the Events API; no migration.
+
+## Mobile form actions
+- On phones, Events Create/Edit and Edit Profile details keep their existing submit controls within reach. Desktop placement and event confirmation stay unchanged.

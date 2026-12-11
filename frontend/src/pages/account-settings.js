@@ -16,6 +16,7 @@ import { metatraderMarkup, bindMetaTrader } from '../features/metatrader/panel.j
 import { accountAction, accountAvatarMarkup, accountIcon, accountInitials, accountTags, animateAccountEntry, bindAccountSignOut } from './account-ui.js';
 import { clockSettingsMarkup, bindClockSettings } from '../features/dashboard/clock-settings.js';
 import './account-pages.css';
+import '../styles/mobile-form-actions.css';
 import { bindAccountDevices, devicesMarkup } from './account-devices.js';
 
 const sections = [
@@ -64,7 +65,7 @@ function editProfileDialog() {
         <form class="ws-form" data-edit="account">
           <label>Display name<input class="n-in" name="displayName" maxlength="100" autocomplete="name" required></label>
           <fieldset class="account-market-choices"><legend>Your markets</legend>${Object.entries(markets).map(([key,label])=>`<label><input name="markets" type="checkbox" value="${key}"><span>${label}</span></label>`).join('')}</fieldset>
-          <div class="account-form-footer"><button type="submit" class="btn btn-primary" disabled>Save changes</button><p role="status"></p></div>
+          <div class="account-form-footer mobile-form-actions"><button type="submit" class="btn btn-primary" disabled>Save changes</button><p role="status"></p></div>
         </form>
         <form class="ws-form account-edit-photo" data-avatar-form>
           <label>Profile picture<input name="picture" type="file" accept="image/jpeg,image/png,image/webp"></label>
