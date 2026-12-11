@@ -628,4 +628,8 @@ test('insights: views count signed-in viewers once, the team is not counted, rat
   assert.equal(m.insights.days.length, 30); assert.equal(m.insights.days.at(-1).total, 2);
   assert.deepEqual(m.insights.choices[0].options.map((o) => o.n), [1, 1]);
   assert.equal((await as((s) => s.manage(staff, slug))).insights, undefined);
+  const csv = await as((s) => s.exportGuests(host, slug));
+  assert.match(csv.text, /^"Name","Status","Registered","Experience"/);
+  assert.equal(csv.text.split('\r\n').length, 3);
+  await rejects(as((s) => s.exportGuests(staff, slug)), 403);
 });

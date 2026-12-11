@@ -48,7 +48,10 @@ export function mountGlobe(root, { onSelect }) {
   const layer = h('div', { class: 'ev-pin-layer' });
   const tag = h('div', { class: 'ev-gtag', 'aria-hidden': 'true', hidden: true });
   sphere.append(canvas, shade, h('div', { class: 'ev-world-lens', 'aria-hidden': 'true' }), layer, tag);
-  root.replaceChildren(stars, head, sphere);
+  const spinButton = h('button', { type: 'button', class: 'ev-gbtn', 'aria-pressed': String(auto), onclick: () => { auto = !auto; spinButton.setAttribute('aria-pressed', String(auto)); spinButton.textContent = auto ? 'Pause spin' : 'Resume spin'; } }, auto ? 'Pause spin' : 'Resume spin');
+  const resetButton = h('button', { type: 'button', class: 'ev-gbtn', onclick: () => turnTo(initial.lon, initial.lat) }, 'Reset view');
+  const tools = h('div', { class: 'ev-globe-tools' }, calm() ? null : spinButton, resetButton);
+  root.replaceChildren(stars, head, sphere, tools);
   const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; }) : null;
   observer?.observe(root);
 
@@ -85,8 +88,10 @@ export function mountGlobe(root, { onSelect }) {
       if (!e.pin) continue;
       const ring = h('b', { class: 'ev-ring' });
       const dot = h('i');
+      const count = e.events?.length ?? 0;
+      const badge = count > 1 ? h('em', { class: 'ev-pin-n', 'aria-hidden': 'true', text: count > 9 ? '9+' : String(count) }) : null;
       const el = h('button', { type: 'button', class: 'ev-pin', 'data-schedule': e.mine ? 'mine' : 'discover',
-        'aria-label': (e.events ? e.title : `${e.title}, ${e.city}`) + (e.mine ? ', on your schedule' : ''), 'data-slug': e.slug, 'aria-pressed': 'false', onclick: () => onSelect(e.slug), onmouseenter: () => showTag(e), onfocus: () => showTag(e), onmouseleave: () => { tag.hidden = true; }, onblur: () => { tag.hidden = true; } }, ring, dot);
+        'aria-label': (e.events ? e.title : `${e.title}, ${e.city}`) + (e.mine ? ', on your schedule' : ''), 'data-slug': e.slug, 'aria-pressed': 'false', onclick: () => onSelect(e.slug), onmouseenter: () => showTag(e), onfocus: () => showTag(e), onmouseleave: () => { tag.hidden = true; }, onblur: () => { tag.hidden = true; } }, ring, dot, badge);
       layer.append(el);
       pins.push({ slug: e.slug, lat: e.pin.lat, lon: e.pin.lon, el, ring, title: e.title, city: e.city, shown: true });
     }
@@ -96,7 +101,8 @@ export function mountGlobe(root, { onSelect }) {
   }
   function showTag(e) {
     const p = pins.find((x) => x.slug === e.slug); if (!p) return;
-    tag.textContent = e.city; tag.hidden = false;
+    const n = e.events?.length ?? 0;
+    tag.textContent = n > 1 ? `${e.city} · ${n} events` : e.city; tag.hidden = false;
     tag.style.left = p.el.style.left; tag.style.top = p.el.style.top;
   }
 

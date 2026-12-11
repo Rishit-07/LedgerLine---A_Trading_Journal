@@ -512,3 +512,28 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-meeting-preview dd { margin: 0 0 8px; color: var(--sub); overflow-wrap: anywhere; }
 .ev-meeting-about { white-space: pre-wrap; max-height: 26dvh; overflow: auto; }
 @media (max-width: 420px) { .ev-meeting-manual { grid-template-columns: minmax(0,1fr); } .ev-meeting-manual > button { justify-self: end; } }
+
+/* Insights */
+.ev-ins { display: grid; gap: var(--space-5); }
+.ev-kpis { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.ev-kpi { display: grid; gap: 2px; padding: 16px; border: 1px solid var(--edge); border-radius: 16px; background: var(--raised-bg); }
+.ev-kpi strong { font-size: 28px; font-family: var(--font-mono); letter-spacing: -.02em; }
+.ev-kpi span { color: var(--mut); font-size: 13px; }
+.ev-ins-sec { display: grid; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--edge); }
+.ev-ins-sec > h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--mut); }
+.ev-chart { width: 100%; height: 150px; display: block; }
+.ev-chart .area { fill: color-mix(in srgb, var(--acc) 16%, transparent); }
+.ev-chart .line { fill: none; stroke: var(--acc); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ev-funnel { display: grid; gap: 10px; }
+.ev-fbar { display: grid; grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) 40px; gap: 12px; align-items: center; font-size: 14px; }
+.ev-fbar > i { display: block; height: 10px; border-radius: 6px; background: var(--inset-bg); overflow: hidden; }
+.ev-fbar > i > u { display: block; height: 100%; border-radius: 6px; background: var(--acc-fill); text-decoration: none; transform-origin: left; }
+.ev-fbar span:last-child { text-align: end; font-family: var(--font-mono); color: var(--sub); }
+
+/* Globe polish: a count on cities with several events, and controls so the idle spin can be stopped. */
+.ev-pin-n { position: absolute; top: 4px; right: 2px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #0b1626; color: #ffe9bd; border: 1px solid #f1bd63; font: 600 10px/14px var(--font-mono); text-align: center; font-style: normal; pointer-events: none; }
+.ev-globe-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-block-start: 10px; }
+.ev-gbtn { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #a9d3ff33; background: #ffffff0f; color: #dcebfa; font: 500 13px var(--font-sans); cursor: pointer; transition: background .2s, border-color .2s; }
+.ev-gbtn:hover { background: #ffffff1c; border-color: #a9d3ff66; }
+.ev-gbtn:focus-visible { outline: 2px solid #a9d4ff; outline-offset: 2px; }
+.ev-sphere::after { content: ''; position: absolute; inset: -3%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, transparent 66%, #5fb0ff1f 70%, transparent 76%); }

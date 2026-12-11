@@ -616,6 +616,18 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { status: 'deleted' };
   }
 
+  /** Every guest with their answers, as CSV text. Only people who may read answers can ask. A cell that starts like a formula is quoted so a spreadsheet never runs it. */
+  async function exportGuests(uid, slug) {
+    const { e } = await need(slug, uid, 'seeAnswers');
+    const rows = await q(`SELECT r.status, r.created_at, r.answers, coalesce(nullif(p.display_name,''),'A Ledgerline member') AS name
+      FROM event_registrations r LEFT JOIN user_profile p ON p.user_id=r.user_id
+      WHERE r.event_id=$1 AND r.status <> 'cancelled' ORDER BY r.created_at, r.id LIMIT 5000`, [e.id]);
+    const labels = [...new Set(rows.flatMap((r) => (r.answers ?? []).map((a) => a.label)))];
+    const cell = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replaceAll('"', '""') + '"'; };
+    const lines = [['Name', 'Status', 'Registered', ...labels], ...rows.map((r) => [r.name, r.status, iso(r.created_at), ...labels.map((l) => { const a = (r.answers ?? []).find((x) => x.label === l); return a?.value === true ? 'Yes' : a?.value === false ? 'No' : a?.value ?? ''; })])];
+    return { filename: `${e.slug}-guests.csv`, text: lines.map((l) => l.map(cell).join(',')).join('\r\n') };
+  }
+
   async function ics(uid, slug) {
     const e = await load(slug);
     const role = await roleOf(e.id, uid), reg = await regOf(e.id, uid);
@@ -625,7 +637,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

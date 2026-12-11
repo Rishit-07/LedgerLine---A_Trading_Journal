@@ -76,6 +76,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         else if (slug && params.get('myTicketStatus') === '1') { throttle('ticketStatus', uid); out = await store.myTicketStatus(uid, slug); }
         else if (slug && params.get('manage') === '1') out = await store.manage(uid, slug, { query: params.get('q') ?? '', page: params.get('page'), filter: params.get('filter') ?? '', guestsOnly: params.get('panel') === 'guests' });
         else if (slug && params.get('ics') === '1') out = await store.ics(uid, slug);
+        else if (slug && params.get('export') === 'guests') out = await store.exportGuests(uid, slug);
         else if (slug && params.get('ticket')) { throttle('lookup', uid); const t = params.get('ticket'); out = isToken(t) ? await store.scan(uid, slug, { token: t, peek: true }) : { result: 'not_on_list' }; }
         else if (slug) out = await store.view(uid, slug);
         else throw Object.assign(new Error('Not found.'), { status: 404 });

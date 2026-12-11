@@ -1,5 +1,5 @@
 /* Manage one event. Which tabs you see depends on your role; the server decides what each one may do. */
-import { h, icon, iconButton, say, initials, fullWhen } from './ui.js';
+import { h, icon, iconButton, say, initials, fullWhen, download } from './ui.js';
 import { aLink, empty } from './parts.js';
 import { buildScanner } from './scanner.js';
 import { buildMeetingPanel } from './meeting-panel.js';
@@ -17,7 +17,7 @@ export function buildManage(root, { data, request, reload, signal }) {
   const slug = data.event.slug, p = data.permissions;
   const role = data.role;
   const lead = role === 'host' || role === 'co_host';
-  const tabs = [lead && ['overview', 'Overview'], ['guests', 'Guests'], p.scan && ['checkin', 'Check-in'], p.edit && ['form', 'Form'], lead && ['permissions', 'Permissions'], p.message && ['messages', 'Messages']].filter(Boolean);
+  const tabs = [lead && ['overview', 'Overview'], ['guests', 'Guests'], p.scan && ['checkin', 'Check-in'], p.edit && ['form', 'Form'], lead && data.insights && ['insights', 'Insights'], lead && ['permissions', 'Permissions'], p.message && ['messages', 'Messages']].filter(Boolean);
   const requested = new URLSearchParams(location.search).get('tab');
   const openCheckIn = requested === 'checkin' && p.scan && data.event.status === 'live' && data.event.format === 'in_person' && Date.parse(data.event.endsAt) >= Date.now();
   let current = openCheckIn ? 'checkin' : tabs[0][0], cleanup = null, requestId = 0, dirtyGuests = false;
@@ -80,6 +80,30 @@ export function buildManage(root, { data, request, reload, signal }) {
         h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'View event page'), p.edit ? aLink('/events/new?edit=' + slug, 'Edit event') : null,
           p.cancel && data.event.status === 'live' ? (() => { const b = h('button', { type: 'button', class: 'btn btn-danger', onclick: () => { if (confirm('Cancel this event? Everyone registered is told.')) guard(b, async () => { await call({ action: 'cancelEvent' }); say('Event cancelled.'); await refresh(); }); } }, 'Cancel event'); return b; })() : null));
     },
+    insights() {
+      const i = data.insights, pct = (v) => (v == null ? 'n/a' : Math.round(v * 100) + '%');
+      const kpi = (label, value) => h('div', { class: 'ev-kpi' }, h('strong', { text: String(value) }), h('span', { text: label }));
+      // Running total of sign-ups over 30 days as a plain SVG line; no chart library needed.
+      const W = 600, H = 150, max = Math.max(1, ...i.days.map((d) => d.total)), x = (k) => (k / (i.days.length - 1)) * W, y = (v) => H - 18 - (v / max) * (H - 36);
+      const pts = i.days.map((d, k) => `${x(k).toFixed(1)},${y(d.total).toFixed(1)}`);
+      const NS = 'http://www.w3.org/2000/svg', mk = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
+      const svg = mk('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'ev-chart' });
+      const area = mk('path', { class: 'area', d: `M0,${H - 18} L${pts.join(' L')} L${W},${H - 18} Z` }), line = mk('path', { class: 'line', d: `M${pts.join(' L')}` });
+      svg.append(area, line);
+      const chart = h('div', { role: 'img', 'aria-label': `Sign-ups over the last 30 days, ${i.signups} in total` }, svg);
+      if (!calm()) { gsap.from(area, { opacity: 0, duration: 0.9, ease: 'power2.out' }); const len = line.getTotalLength?.() ?? 0; if (len) gsap.fromTo(line, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: 1.1, ease: 'power2.out', clearProps: 'strokeDasharray,strokeDashoffset' }); }
+      const order = [['going', 'Going'], ['checked_in', 'Checked in'], ['pending', 'Waiting for approval'], ['waitlisted', 'Waitlist'], ['offered', 'Seat offered'], ['declined', 'Declined'], ['cancelled', 'Cancelled']];
+      const top = Math.max(1, ...order.map(([k]) => i.funnel[k] ?? 0));
+      const bar = (label, n, of) => h('div', { class: 'ev-fbar' }, h('span', { text: label }), h('i', {}, h('u', { style: `width:${Math.max(3, (n / of) * 100)}%` })), h('span', { text: String(n) }));
+      const funnel = h('div', { class: 'ev-funnel' }, ...order.filter(([k]) => i.funnel[k]).map(([k, label]) => bar(label, i.funnel[k], top)));
+      if (!calm()) gsap.from(funnel.querySelectorAll('u'), { scaleX: 0, duration: 0.8, ease: 'power3.out', stagger: 0.06 });
+      return h('div', { class: 'ev-ins' },
+        h('div', { class: 'ev-kpis' }, kpi('People who viewed', i.views ?? 'n/a'), kpi('Sign-ups', i.signups), kpi('Viewed, then signed up', pct(i.rates.conversion)), kpi('Checked in of going', pct(i.rates.checkIn)), data.event.capacity ? kpi('Places filled', pct(i.rates.fill)) : null),
+        h('section', { class: 'ev-ins-sec' }, h('h3', { text: 'Sign-ups, last 30 days' }), chart),
+        Object.keys(i.funnel).length ? h('section', { class: 'ev-ins-sec' }, h('h3', { text: 'Where everyone is' }), funnel) : h('p', { class: 'ev-note', text: 'Nothing to chart yet. Share the link to get the first sign-up.' }),
+        ...i.choices.filter((c) => c.options.some((o) => o.n)).map((c) => h('section', { class: 'ev-ins-sec' }, h('h3', { text: c.label }), h('div', { class: 'ev-funnel' }, ...c.options.map((o) => bar(o.option, o.n, Math.max(1, ...c.options.map((x2) => x2.n))))))),
+        h('p', { class: 'ev-note', text: 'Views count signed-in people once per day and leave out the team. Answers only appear here as totals.' }));
+    },
     guests() {
       const box = h('div', { class: 'ev-form' });
       const list = h('div', { 'aria-live': 'polite' });
@@ -121,7 +145,8 @@ export function buildManage(root, { data, request, reload, signal }) {
       }
       input.addEventListener('input', () => { query.search = input.value; query.page = 1; sequence++; clearTimeout(timer); timer = setTimeout(fetchGuests, 225); });
       filter.addEventListener('change', () => { query.filter = filter.value; query.page = 1; void fetchGuests(); });
-      box.append(h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Find a guest' }), h('span', { class: 'n-in' }, input)),
+      const exportBtn = p.seeAnswers && data.fullList ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => guard(exportBtn, async () => { const r = await request(`/api/events?slug=${encodeURIComponent(slug)}&export=guests`, 'GET'); download(r.filename, r.text, 'text/csv'); }) }, icon('download', 18), 'Export CSV') : null;
+      box.append(exportBtn, h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Find a guest' }), h('span', { class: 'n-in' }, input)),
         data.fullList ? h('label', { class: 'ev-f' }, h('span', { text: 'Status' }), h('span', { class: 'n-in' }, filter)) : null), result, error, list, pages);
       if (dirtyGuests || query.search || query.filter || query.page > 1) void fetchGuests();
       else paint(data);
