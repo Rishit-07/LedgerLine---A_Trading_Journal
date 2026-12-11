@@ -49,6 +49,7 @@ import { createTicketApi } from './support-tickets.js';
 import { createDeviceSessions } from './device-sessions.js';
 import { createChat } from './chat.js';
 import { imageScreeningProbe } from './image-moderation.js';
+import { createHealthHandlers, LIVE_PATH, READY_PATH } from './health.js';
 import { createStreakStore } from './streak-store.js';
 import { createStreakApi } from './streak-api.js';
 import { runStreakMaintenance } from './streak-maintenance.js';
@@ -385,23 +386,19 @@ const limiters = Object.fromEntries(Object.entries(LIMITS).map(([name, options])
 }));
 configureErrorReport();
 
-async function health(request, response) {
-  try {
-    await pool.query('SELECT 1');
-    analyticsHealth = { database: 'ok', checkedAt: new Date().toISOString() };
-    send(response, 200, { status: 'ok', sharedImageScreening: imageScreeningProbe.status() });
-  } catch {
-    analyticsHealth = { database: 'unavailable', checkedAt: new Date().toISOString() };
-    send(response, 503, { status: 'database unavailable' });
-  }
-}
-routes.set('/api/health', { methods: ['GET'], handler: health });
+const health = createHealthHandlers({
+  query: () => pool.query('SELECT 1'),
+  imageScreeningStatus: () => imageScreeningProbe.status(),
+  onCheck: (result) => { analyticsHealth = result; },
+});
+routes.set(LIVE_PATH, { methods: ['GET'], handler: health.live });
+routes.set(READY_PATH, { methods: ['GET'], handler: health.ready });
 siteAnalytics.registerApiRoutes(routes.keys());
 
 const server = createServer(async (request, response) => {
   const url = request.url ?? '/';
   const pathname = url.split('?', 1)[0];
-  if (pathname.startsWith('/api/') && pathname !== '/api/health' &&
+  if (pathname.startsWith('/api/') && pathname !== LIVE_PATH && pathname !== READY_PATH &&
       pathname !== '/api/admin/analytics' && pathname !== '/api/analytics/page-view') {
     const started = performance.now();
     response.once('finish', () => {
@@ -419,7 +416,7 @@ const server = createServer(async (request, response) => {
     send(response, 405, { error: 'Method not available for this route.' });
     return;
   }
-  if (pathname !== '/api/health') {
+  if (pathname !== LIVE_PATH) {
     const cls = limitClassFor(pathname, request.method);
     const verdict = await limiters[cls](cls + ':' + pathname + ':' + clientAddress(request));
     if (!verdict.allowed) {
@@ -437,6 +434,13 @@ server.headersTimeout = 10_000;
 server.keepAliveTimeout = 5_000;
 
 const port = Number(process.env.PORT ?? 8787);
+// Render must not route a new production instance that cannot reach Postgres.
+// Check once before listening, not once per recurring platform probe.
+if (process.env.NODE_ENV === 'production' && (await health.checkDatabase()).database !== 'ok') {
+  console.error('Database startup check failed.');
+  await pool.end();
+  process.exit(1);
+}
 server.listen(port, process.env.HOST ?? '127.0.0.1', () => {
   console.log('Ledgerline account API listening on port ' + port);
   void imageScreeningProbe.check();
