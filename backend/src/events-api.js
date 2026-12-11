@@ -99,6 +99,9 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'setRole': out = await store.setRole(uid, slug, body); break;
           case 'removeRole': out = await store.removeRole(uid, slug, body.userId); break;
           case 'switches': out = await store.setSwitches(uid, slug, body); break;
+          case 'save': out = await store.setSaved(uid, slug, body.on === true); break;
+          case 'follow': out = await store.setFollow(uid, slug, body.target, body.on === true); break;
+          case 'feedback': throttle('message', uid); out = await store.feedback(uid, slug, body); break;
           case 'message': throttle('message', uid); out = await store.message(uid, slug, body); break;
           case 'googleConnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.connect(q, uid, body.code); break;
           case 'setMeetingLink': out = await store.setMeetingLink(uid, slug, body); break;
@@ -148,5 +151,22 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       if (db) await db.query('ROLLBACK').catch(() => {});
       send(response, error.status ?? 503, { error: error.status ? error.message : 'Events are unavailable right now.', problems: error.problems, ...(error.reconnectGoogle ? { reconnectGoogle: true } : {}) });
     } finally { db?.release(); }
+  };
+}
+
+/** Public lookup for link previews. Only a live, public event's title, time and city; never the venue, link, guests or anything for other visibility. */
+export function createEventCardHandler(pool) {
+  const limit = createRateLimiter({ windowMs: 60_000, max: 240 });
+  return async function card(request, response) {
+    const ip = String(request.headers['x-ledgerline-client-ip'] ?? request.socket?.remoteAddress ?? 'x');
+    if (!limit(ip).allowed) return send(response, 429, { error: 'Too many tries.' });
+    const slug = new URL(request.url, 'http://localhost').searchParams.get('slug') ?? '';
+    if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(slug)) return send(response, 404, { error: 'Not found.' });
+    try {
+      const { rows } = await pool.query(`SELECT title, starts_at, tz, format, city, country FROM events WHERE slug=$1 AND visibility='public' AND status='live'`, [slug]);
+      if (!rows[0]) return send(response, 404, { error: 'Not found.' });
+      const e = rows[0];
+      send(response, 200, { title: e.title, startsAt: new Date(e.starts_at).toISOString(), tz: e.tz, format: e.format, place: e.format === 'online' ? 'Online' : [e.city, e.country].filter(Boolean).join(', ') });
+    } catch { send(response, 503, { error: 'Unavailable.' }); }
   };
 }

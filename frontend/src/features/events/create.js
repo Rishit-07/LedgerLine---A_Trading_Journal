@@ -10,22 +10,27 @@ const pad = (n) => String(n).padStart(2, '0');
 const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 export async function loadCreate(request) {
-  const edit = new URLSearchParams(location.search).get('edit');
+  const query = new URLSearchParams(location.search);
+  const edit = query.get('edit'), copy = edit ? null : query.get('copy');
   const [config, owned, current] = await Promise.all([
     request('/api/events?config=1', 'GET'),
     request('/api/events?scope=clubs', 'GET').catch(() => ({ clubs: [] })),
-    edit ? request(`/api/events?slug=${encodeURIComponent(edit)}&manage=1`, 'GET') : null,
+    (edit || copy) ? request(`/api/events?slug=${encodeURIComponent(edit || copy)}&manage=1`, 'GET') : null,
   ]);
-  return { config, clubs: owned.clubs, edit, current };
+  return { config, clubs: owned.clubs, edit, copy, current };
 }
 
 const toggle = (name, label, sub, on) => h('label', { class: 'ev-switch' }, h('span', {}, label, sub ? h('small', { text: sub }) : null), h('input', { type: 'checkbox', name, checked: on, style: 'width:22px;height:22px' }));
 
 export function buildCreate(root, { data, request, signal }) {
   const cur = data.current?.event;
-  const editing = Boolean(cur);
-  const start = cur ? new Date(cur.startsAt) : (() => { const d = new Date(Date.now() + 2 * 864e5); d.setMinutes(0, 0, 0); return d; })();
-  const end = cur ? new Date(cur.endsAt) : new Date(+start + 2 * 36e5);
+  const copying = Boolean(cur) && Boolean(data.copy);
+  const editing = Boolean(cur) && !copying;
+  // A copy starts one week after the original, or the next week that is still ahead.
+  let start = cur ? new Date(cur.startsAt) : (() => { const d = new Date(Date.now() + 2 * 864e5); d.setMinutes(0, 0, 0); return d; })();
+  const length = cur ? +new Date(cur.endsAt) - +new Date(cur.startsAt) : 2 * 36e5;
+  if (copying) { start = new Date(+start + 7 * 864e5); while (start < Date.now()) start = new Date(+start + 7 * 864e5); }
+  const end = new Date(+start + length);
   let cover = cur?.cover ?? 'minimal';
   const cityKey = cur?.city ? data.config.cities.find((c) => c.name === cur.city && c.country === cur.country)?.key : '';
 
@@ -109,7 +114,7 @@ export function buildCreate(root, { data, request, signal }) {
     if (localUrl) URL.revokeObjectURL(localUrl);
     preview.querySelector('img')?.remove();
     localUrl = coverDraft ? URL.createObjectURL(coverDraft) : '';
-    const hasCover = Boolean(coverDraft || (coverDraft === undefined && cur?.coverImageVersion));
+    const hasCover = Boolean(coverDraft || (coverDraft === undefined && editing && cur?.coverImageVersion));
     coverName.textContent = coverDraft?.name || (hasCover ? 'Current cover image' : 'Add a cover image');
     removeImage.hidden = !hasCover;
     removeImage.title = 'Remove cover image'; removeImage.setAttribute('aria-label', removeImage.title);
@@ -213,6 +218,7 @@ export function buildCreate(root, { data, request, signal }) {
   visibility.value = cur?.visibility ?? 'public';
   visibility.addEventListener('change', syncFormat);
   const host = h('select', { name: 'hostClubId', disabled: editing }, h('option', { value: '', text: 'Me' }), ...data.clubs.map((c) => h('option', { value: c.id, text: 'Club: ' + c.name })));
+  if (copying && data.current?.club && data.clubs.some((c) => c.id === data.current.club.id)) host.value = data.current.club.id;
   if (editing && data.current?.club) {
     const { id, name } = data.current.club;
     if (![...host.options].some((o) => o.value === id)) host.append(h('option', { value: id, text: 'Club: ' + name }));
@@ -220,6 +226,14 @@ export function buildCreate(root, { data, request, signal }) {
   }
   host.addEventListener('change', () => validation.get('visibility')?.show());
   const toggles = h('div', {}, toggle('requireApproval', 'Approve each guest', 'People request to join and you decide.', cur?.requireApproval ?? false), toggle('waitlist', 'Waitlist when full', 'The oldest waiting guest gets the next free place.', cur?.waitlist ?? true), toggle('showGuests', 'Show who is going', 'Names only, never answers.', cur?.showGuests ?? false), data.config.googleCalendar && !editing ? toggle('hostCalendar', 'Add to my Google Calendar', null, false) : null);
+
+  // Repeat: separate events are created, one per date. Editing one later never changes the others.
+  const repeatEvery = h('select', { name: 'repeatEvery', 'aria-label': 'Repeat' }, h('option', { value: '', text: 'Does not repeat' }), h('option', { value: 'week', text: 'Every week' }), h('option', { value: 'month', text: 'Every month' }));
+  const repeatCount = h('input', { name: 'repeatCount', type: 'number', min: 2, max: 12, value: 4, 'aria-label': 'Number of events' });
+  const repeatRow = h('div', { class: 'ev-f' }, h('label', { text: 'Repeat' }), h('div', { class: 'ev-two' }, h('span', { class: 'n-in' }, repeatEvery), h('span', { class: 'n-in', hidden: true }, repeatCount)),
+    h('small', { class: 'ev-note', id: 'ev-repeat-note', text: 'Each date becomes its own event with the same details, so you can edit or cancel one without touching the rest.' }));
+  repeatEvery.addEventListener('change', () => { repeatCount.parentElement.hidden = !repeatEvery.value; });
+  setupError('repeat', repeatCount, repeatCount.parentElement, repeatRow);
 
   // The registration form
   let questions = (data.current?.form ?? []).map((q) => ({ type: q.type, label: q.label, options: q.options ?? [], required: q.required }));
@@ -263,6 +277,11 @@ export function buildCreate(root, { data, request, signal }) {
       capacity: capacity.value ? Number(capacity.value) : null, visibility: visibility.value, form: questions.map((q) => ({ ...q })),
       requireApproval: on('requireApproval'), waitlist: on('waitlist'), showGuests: on('showGuests'),
     };
+    if (!editing && repeatEvery.value) {
+      const count = Number(repeatCount.value);
+      if (!Number.isInteger(count) || count < 2 || count > 12) { validation.get('repeat')?.show('Enter a number from 2 to 12.'); repeatCount.focus(); return; }
+      body.repeat = { every: repeatEvery.value, count };
+    }
     if (!editing) { body.hostClubId = host.value || undefined; body.hostCalendar = on('hostCalendar'); }
     submit.disabled = true; pickImage.disabled = true; removeImage.disabled = true;
     const isUpload = Boolean(coverDraft);
@@ -273,8 +292,8 @@ export function buildCreate(root, { data, request, signal }) {
       if (signal?.aborted) return;
       const r = await request('/api/events' + (isUpload ? '?coverUpload=1' : ''), 'POST', body);
       if (signal?.aborted) return;
-      say(editing ? 'Saved.' : 'Event created.');
-      go('/e/' + (r.slug ?? cur.slug));
+      say(editing ? 'Saved.' : r.count > 1 ? `${r.count} events created.` : 'Event created.');
+      go(r.count > 1 ? '/events/mine' : '/e/' + (r.slug ?? cur.slug));
     } catch (error) {
       if (signal?.aborted) return;
       pickImage.disabled = false; removeImage.disabled = false;
@@ -291,7 +310,7 @@ export function buildCreate(root, { data, request, signal }) {
     field('Event name', title),
     h('div', { class: 'ev-editor-when ev-surface' },
       field('Start', starts), field('End', ends),
-      h('p', { class: 'ev-note' }, icon('globe', 16), ` ${tzName()} · Guests see their local time`)),
+      h('p', { class: 'ev-note' }, icon('globe', 16), ` ${tzName()} · Guests see their local time`), editing ? null : repeatRow),
     h('section', { class: 'ev-editor-section ev-surface' },
       h('h2', {}, icon('pin', 18), ' Location'), field('Event format', format), inPerson, online),
     field('About this event', about),
@@ -303,7 +322,7 @@ export function buildCreate(root, { data, request, signal }) {
     status, h('div', { class: 'ev-actions' }, submit, eventIconLink(editing ? '/e/' + cur.slug : '/events', 'x', 'Cancel'))));
   setupError('cover', covers.firstElementChild, covers, covers.parentElement);
   syncFormat();
-  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: editing ? 'Edit event' : 'Create event' }), h('p', { text: 'Choose what guests can see before they RSVP.' }))), form);
+  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: editing ? 'Edit event' : 'Create event' }), h('p', { text: copying ? 'A copy of your event. Check the date, then create it.' : 'Choose what guests can see before they RSVP.' }))), form);
   form.classList.add('ev-editor-layout');
   root.firstChild.classList.add('ev-editor-top');
   showPreview();

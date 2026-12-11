@@ -144,3 +144,16 @@ export function shapeEvent(e, { role = null, status = null } = {}) {
   else out.locked = !publicVenue;
   return out;
 }
+
+/** The same local clock time `n` weeks or months later in `tz`, so a 7pm series stays at 7pm across clock changes. A short month keeps its last day. */
+export function shiftLocal(date, tz, n, unit) {
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const wall = (d) => { const o = {}; for (const p of fmt.formatToParts(d)) o[p.type] = Number(p.value); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second); };
+  const start = new Date(date), w = new Date(wall(start));
+  let y = w.getUTCFullYear(), m = w.getUTCMonth(), d = w.getUTCDate();
+  if (unit === 'month') { m += n; d = Math.min(d, new Date(Date.UTC(y, m + 1, 0)).getUTCDate()); } else d += 7 * n;
+  const target = Date.UTC(y, m, d, w.getUTCHours(), w.getUTCMinutes(), w.getUTCSeconds());
+  let guess = target - (wall(start) - +start);
+  for (let i = 0; i < 2; i++) guess = target - (wall(new Date(guess)) - guess);
+  return new Date(guess);
+}

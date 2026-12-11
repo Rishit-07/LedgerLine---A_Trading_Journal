@@ -1,7 +1,7 @@
 /* Events: Discover, event pages, registration, waitlist, tickets, door check-in, team roles and messages.
    Every rule is checked here, on the server. The pages only show what these functions return. Process only: no results, no signals. */
 import { randomUUID } from 'node:crypto';
-import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken, newTicket, normaliseCode, randomSuffix, shapeEvent, slugify, ticketToken, ticketUrl, validateAnswers, storedVenuePin, venueCoordinates } from './events-core.js';
+import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken, newTicket, normaliseCode, randomSuffix, shapeEvent, slugify, ticketToken, ticketUrl, validateAnswers, storedVenuePin, venueCoordinates, shiftLocal } from './events-core.js';
 import { cityByKey } from './event-cities.js';
 import { allowedText } from './notifications.js';
 import { hostCalendarEventId, meetDetails as meetDetailsOf, sameMeetDetails } from './event-meet.js';
@@ -127,8 +127,9 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       FROM events e LEFT JOIN event_registrations r ON r.event_id=e.id AND r.user_id=$1
       WHERE e.visibility='public' AND e.status='live' AND e.ends_at > now() ORDER BY e.starts_at, e.id LIMIT 120`, [uid]);
     const hosts = await names(rows.map((r) => r.host_user_id));
+    const fl = await flags(uid, rows);
     return {
-      events: rows.map((e) => ({ ...shapeEvent(e, { role: e.my_role, status: e.my_status }), venue: e.venue_public && e.format === 'in_person' ? e.venue_private : undefined, venuePin: e.venue_public ? storedVenuePin(e) ?? undefined : undefined, going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null })),
+      events: rows.map((e) => ({ saved: fl.saved.has(e.id), following: followed(fl, e), ...shapeEvent(e, { role: e.my_role, status: e.my_status }), venue: e.venue_public && e.format === 'in_person' ? e.venue_private : undefined, venuePin: e.venue_public ? storedVenuePin(e) ?? undefined : undefined, going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null })),
     };
   }
 
@@ -141,7 +142,13 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       WHERE (ro.user_id IS NOT NULL OR (r.user_id IS NOT NULL AND r.status NOT IN ('cancelled','declined')))
       ORDER BY e.starts_at DESC, e.id LIMIT 200`, [uid]);
     const hosts = await names(rows.map((r) => r.host_user_id));
-    return { events: rows.map((e) => {
+    const mineIds = new Set(rows.map((r) => r.id));
+    const saved = (await safely(async () => q(`SELECT e.*, (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count
+      FROM event_saves s JOIN events e ON e.id=s.event_id WHERE s.user_id=$1 AND e.status='live' AND e.ends_at > now()
+        AND (e.visibility<>'club' OR EXISTS (SELECT 1 FROM club_members cm WHERE cm.club_id=e.host_club_id AND cm.user_id=$1))
+      ORDER BY e.starts_at, e.id LIMIT 100`, [uid]))) ?? [];
+    const savedHosts = await names(saved.map((r) => r.host_user_id));
+    return { saved: saved.map((e) => ({ ...shapeEvent(e, {}), going: e.going_count, host: savedHosts.get(e.host_user_id), saved: true, alsoMine: mineIds.has(e.id) })), events: rows.map((e) => {
       const past = new Date(e.ends_at) < now();
       return { ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past,
         canOpenCheckIn: !past && e.status === 'live' && e.format === 'in_person' && can(e.my_role, 'scan', e) };
@@ -235,6 +242,72 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { status: result.status, ...(result.status === 'ready' ? { meetingUrl: result.meetingUrl } : {}) };
   }
 
+  /** Saved and followed flags for a list of event rows. Missing tables just mean nothing is saved or followed yet. */
+  async function flags(uid, rows) {
+    const ids = rows.map((r) => r.id);
+    const saved = new Set(ids.length ? (await safely(async () => (await q('SELECT event_id FROM event_saves WHERE user_id=$1 AND event_id = ANY($2::uuid[])', [uid, ids])).map((r) => r.event_id)) ?? []) : []);
+    const f = (await safely(async () => q('SELECT host_user_id, club_id::text AS club_id FROM event_follows WHERE user_id=$1', [uid]))) ?? [];
+    return { saved, hosts: new Set(f.map((x) => x.host_user_id).filter(Boolean)), clubs: new Set(f.map((x) => x.club_id).filter(Boolean)) };
+  }
+  const followed = (fl, e) => fl.hosts.has(e.host_user_id) || (e.host_club_id != null && fl.clubs.has(String(e.host_club_id)));
+
+  async function setSaved(uid, slug, on) {
+    const e = await load(slug);
+    const role = await roleOf(e.id, uid), reg = await regOf(e.id, uid);
+    if (!await canSee(e, uid, role, reg)) throw fail(404, 'This event was not found.');
+    const ok = await safely(async () => {
+      if (on) await q('INSERT INTO event_saves (event_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [e.id, uid]);
+      else await q('DELETE FROM event_saves WHERE event_id=$1 AND user_id=$2', [e.id, uid]);
+      return true;
+    });
+    if (!ok) throw fail(503, 'Saving events is not available yet.');
+    return { saved: Boolean(on) };
+  }
+
+  async function setFollow(uid, slug, target, on) {
+    const e = await load(slug);
+    const role = await roleOf(e.id, uid), reg = await regOf(e.id, uid);
+    if (!await canSee(e, uid, role, reg)) throw fail(404, 'This event was not found.');
+    if (!['host', 'club'].includes(target)) throw fail(400, 'Choose a host or a club to follow.');
+    if (target === 'host' && e.host_user_id === uid) throw fail(400, 'You cannot follow yourself.');
+    if (target === 'club' && !e.host_club_id) throw fail(400, 'This event has no club.');
+    const ok = await safely(async () => {
+      if (target === 'host') {
+        if (on) await q('INSERT INTO event_follows (user_id, host_user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [uid, e.host_user_id]);
+        else await q('DELETE FROM event_follows WHERE user_id=$1 AND host_user_id=$2', [uid, e.host_user_id]);
+      } else if (on) await q('INSERT INTO event_follows (user_id, club_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [uid, e.host_club_id]);
+      else await q('DELETE FROM event_follows WHERE user_id=$1 AND club_id=$2', [uid, e.host_club_id]);
+      return true;
+    });
+    if (!ok) throw fail(503, 'Following is not available yet.');
+    return { following: Boolean(on), target };
+  }
+
+  async function feedback(uid, slug, { rating, comment = '' }) {
+    const e = await load(slug);
+    const reg = await regOf(e.id, uid);
+    if (reg?.status !== 'checked_in') throw fail(403, 'Only guests who checked in can leave feedback.');
+    if (new Date(e.ends_at) > now()) throw fail(409, 'Feedback opens when the event ends.');
+    const n = Number(rating);
+    if (!Number.isInteger(n) || n < 1 || n > 5) throw fail(400, 'Pick a rating from 1 to 5.');
+    const text = cleanText(comment, 301);
+    if (text.length > 300) throw fail(422, 'Keep the comment to 300 characters.');
+    if (text && !allowedText('event_messages', text)) throw fail(422, 'Feedback is about the event: venue, time, format. No trade calls, signals or results.');
+    const ok = await safely(async () => { await q(`INSERT INTO event_feedback (event_id, user_id, rating, comment) VALUES ($1,$2,$3,$4)
+      ON CONFLICT (event_id, user_id) DO UPDATE SET rating=EXCLUDED.rating, comment=EXCLUDED.comment`, [e.id, uid, n, text]); return true; });
+    if (!ok) throw fail(503, 'Feedback is not available yet.');
+    return { rating: n, comment: text };
+  }
+
+  async function feedbackSummary(e) {
+    return await safely(async () => {
+      const rows = await q('SELECT rating, comment, created_at FROM event_feedback WHERE event_id=$1 ORDER BY created_at DESC LIMIT 500', [e.id]);
+      const dist = [1, 2, 3, 4, 5].map((n) => rows.filter((r) => r.rating === n).length);
+      return { count: rows.length, average: rows.length ? rows.reduce((a, r) => a + r.rating, 0) / rows.length : null, distribution: dist,
+        comments: rows.filter((r) => r.comment).slice(0, 10).map((r) => ({ rating: r.rating, text: r.comment, at: iso(r.created_at) })) };
+    });
+  }
+
   async function view(uid, slug) {
     let e = await load(slug);
     const role = await roleOf(e.id, uid);
@@ -251,6 +324,8 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const out = { event: shapeEvent(e, { role, status: reg?.status }), counts: { going: c.going, waitlist: c.waitlist }, form: fields,
       viewer: { role, status: reg?.status ?? null, offerExpiresAt: iso(reg?.offer_expires_at), registrationId: reg?.id ?? null, checkedInAt: iso(reg?.checked_in_at) } };
     out.googleMeet = await googleMeetInfo(e, uid, role);
+    { const fl = await flags(uid, [e]); out.saved = fl.saved.has(e.id); out.follow = { host: e.host_user_id === uid ? null : fl.hosts.has(e.host_user_id), club: e.host_club_id ? fl.clubs.has(String(e.host_club_id)) : null }; }
+    if (reg?.status === 'checked_in' && new Date(e.ends_at) <= now()) out.feedback = { mine: await safely(async () => await one('SELECT rating, comment FROM event_feedback WHERE event_id=$1 AND user_id=$2', [e.id, uid])) ?? null };
     out.event.full = e.capacity != null && await taken(e.id) >= e.capacity;
     const teamRows = await q(`SELECT user_id, role FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host') ORDER BY role='host' DESC, created_at`, [e.id]);
     const club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
@@ -433,6 +508,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       out.team = team.map((t) => ({ userId: t.user_id, name: tn.get(t.user_id), role: t.role }));
       out.switches = { cohostCanInvite: e.cohost_can_invite, cohostCanCancel: e.cohost_can_cancel, staffSeeList: e.staff_see_list };
       out.insights = await insights(e, out.form ?? await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]));
+      out.feedback = await feedbackSummary(e);
       out.perDay = await q(`SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, count(*)::int AS n FROM event_registrations WHERE event_id=$1 AND created_at > now()-interval '10 days' GROUP BY 1 ORDER BY 1`, [e.id]);
     }
     return out;
@@ -557,19 +633,26 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     }
     if (f.visibility === 'club' && !clubId) throw clubRequired();
     const fields = input.form === undefined ? [] : cleanFormFields(input.form);
-    let row;
-    for (let attempt = 0; attempt < 5 && !row; attempt++) {
-      row = await one(`INSERT INTO events (slug, host_user_id, host_club_id, title, about, cover, format, city, country, lat, lon, venue_private, meeting_url_private,
-          starts_at, ends_at, tz, capacity, require_approval, waitlist, show_guests, visibility, host_calendar, venue_public, cover_image_version, venue_lat, venue_lon)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26) ON CONFLICT (slug) DO NOTHING RETURNING *`,
-      [slugify(f.title, attempt === 0 ? '' : randomSuffix()), actor, clubId, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar, f.venuePublic, image ? randomUUID() : null, f.venuePin?.lat ?? null, f.venuePin?.lon ?? null]);
+    const rep = input.repeat ?? null;
+    if (rep !== null && (typeof rep !== 'object' || !['week', 'month'].includes(rep.every) || !Number.isInteger(rep.count) || rep.count < 2 || rep.count > 12)) throw fieldError('repeat', 'Choose weekly or monthly, repeated 2 to 12 times.');
+    const slugs = [];
+    for (let i = 0; i < (rep ? rep.count : 1); i++) {
+      const g = rep && i ? { ...f, starts: shiftLocal(f.starts, f.tz, i, rep.every), ends: shiftLocal(f.ends, f.tz, i, rep.every) } : f;
+      let row;
+      for (let attempt = 0; attempt < 5 && !row; attempt++) {
+        row = await one(`INSERT INTO events (slug, host_user_id, host_club_id, title, about, cover, format, city, country, lat, lon, venue_private, meeting_url_private,
+            starts_at, ends_at, tz, capacity, require_approval, waitlist, show_guests, visibility, host_calendar, venue_public, cover_image_version, venue_lat, venue_lon)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26) ON CONFLICT (slug) DO NOTHING RETURNING *`,
+        [slugify(g.title, attempt === 0 && !i ? '' : randomSuffix()), actor, clubId, g.title, g.about, g.cover, g.format, g.city, g.country, g.lat, g.lon, g.venue, g.meeting, g.starts, g.ends, g.tz, g.capacity, g.approval, g.waitlist, g.showGuests, g.visibility, g.hostCalendar, g.venuePublic, image ? randomUUID() : null, g.venuePin?.lat ?? null, g.venuePin?.lon ?? null]);
+      }
+      if (!row) throw fail(503, 'Could not create the event. Try again.');
+      await saveCover(row.id, image);
+      await q(`INSERT INTO event_roles (event_id, user_id, role) VALUES ($1,$2,'host')`, [row.id, actor]);
+      for (const x of fields) await q('INSERT INTO event_form_fields (event_id, position, type, label, options, required) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [row.id, x.position, x.type, x.label, JSON.stringify(x.options), x.required]);
+      if (g.hostCalendar) later(async (d) => d.calendar?.syncHost?.(actor, row));
+      slugs.push(row.slug);
     }
-    if (!row) throw fail(503, 'Could not create the event. Try again.');
-    await saveCover(row.id, image);
-    await q(`INSERT INTO event_roles (event_id, user_id, role) VALUES ($1,$2,'host')`, [row.id, actor]);
-    for (const x of fields) await q('INSERT INTO event_form_fields (event_id, position, type, label, options, required) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [row.id, x.position, x.type, x.label, JSON.stringify(x.options), x.required]);
-    if (f.hostCalendar) later(async (d) => d.calendar?.syncHost?.(actor, row));
-    return { slug: row.slug };
+    return { slug: slugs[0], slugs, count: slugs.length };
   }
 
   async function update(actor, slug, input, image) {
@@ -637,7 +720,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

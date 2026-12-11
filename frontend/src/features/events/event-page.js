@@ -7,6 +7,7 @@ import { createCoverLoader } from './cover-image.js';
 import { loadEventGoogle, eventGoogleCode } from './event-google-client.js';
 import { buildMeetingPanel } from './meeting-panel.js';
 import { arrive, revealList, burst } from './motion.js';
+import { saveButton, followRow, feedbackBlock } from './event-extras.js';
 
 import { buildBoardingPass, watchTicket } from './boarding-pass.js';
 
@@ -78,7 +79,8 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const hostNames = data.hosts.map((x) => x.name);
     const host = h('p', { class: 'ev-hostline' },
       h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(hostNames[0]) }),
-      h('span', {}, 'Hosted by ', h('strong', { text: hostNames.join(', ') || 'a LedgerLine member' })));
+      h('span', {}, 'Hosted by ', h('strong', { text: hostNames.join(', ') || 'a LedgerLine member' })),
+      followRow(data, request, slug, signal));
     const guests = data.guests?.length
       ? h('section', { class: 'ev-detail-block' }, h('h2', { text: `${counts.going} going` }),
           h('div', { class: 'ev-people ev-stacked-people' },
@@ -94,10 +96,11 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const cover = h('div', { class: 'ev-cover ev-cover-square', style: coverStyle(e.cover), 'aria-hidden': 'true' },
       h('span', { class: 'ev-cover-mark' }, icon(online ? 'video' : 'cal', 48)));
     const edit = data.permissions?.edit ? eventIconLink(`/events/new?edit=${slug}`, 'sliders', 'Edit event') : null;
+    const copy = data.permissions?.edit ? eventIconLink(`/events/new?copy=${slug}`, 'copy', 'Duplicate event') : null;
     const bar = h('div', { class: 'ev-detail-toolbar' }, eventIconLink('/events', 'back', 'All events'),
-      h('div', { class: 'ev-actions' }, edit, shareEventButton(e)));
+      h('div', { class: 'ev-actions' }, edit, copy, !ended && e.status === 'live' ? saveButton(data, request, slug) : null, shareEventButton(e)));
     const ready = going && e.status === 'live' && !ended ? getReady(e) : null;
-    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, about, guests);
+    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, feedbackBlock(data, request, slug, refresh), about, guests);
     root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });

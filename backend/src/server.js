@@ -7,7 +7,7 @@ import {billingProfile} from './billing-profile.js';
 import {startMentorMail} from './mentor-mail.js';
 import {mentorVerification,eligibleReviewer} from './mentor-verification.js';
 import {reportApi} from './reports.js';
-import {createEventsApi} from './events-api.js';
+import {createEventsApi,createEventCardHandler} from './events-api.js';
 import {sendEventReminders} from './events.js';
 import {createEventMailer} from './event-mail.js';
 import {createEventCalendar} from './event-google.js';
@@ -291,6 +291,7 @@ const routes = new Map([
   ['/api/clubs/presence', {methods:['POST'],handler:createClubPresenceHandler(pool,authenticateRequest)}],
   ['/api/clubs', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'club')}],
   ['/api/events', {methods:['GET','POST'],handler:eventsApi}],
+  ['/api/event-card', {methods:['GET'],handler:createEventCardHandler(pool)}],
   ['/api/community-feed', {methods:['GET','POST'],handler:createCommunityFeedHandler(pool,authenticateRequest)}],
   ['/api/spaces', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'space')}],
   ['/api/account', { methods: ['PUT', 'DELETE'], handler: (request, response) => (request.method === 'DELETE' ? accountData.remove : loadAccount)(request, response) }],

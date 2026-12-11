@@ -95,3 +95,12 @@ test('emails: request mail hides the venue, approval mail carries it, the QR hol
   assert.equal(ok.subject, 'Registration approved for Sunday journal review');
   assert.equal((await renderEventMail('confirmed', e, { origin: 'https://app.test', ticket: { token: t.token, code: t.code } })).subject, 'You are confirmed for Sunday journal review');
 });
+
+test('shiftLocal keeps the local clock time across clock changes and clamps short months', async () => {
+  const { shiftLocal } = await import('../src/events-core.js');
+  const kolkata = new Date('2026-12-11T13:30:00Z');
+  assert.equal(+shiftLocal(kolkata, 'Asia/Kolkata', 2, 'week') - +kolkata, 14 * 864e5);
+  const ny = new Date('2027-03-04T00:00:00Z'); // 7pm EST on 3 March, clocks change on 14 March
+  assert.equal(shiftLocal(ny, 'America/New_York', 2, 'week').toISOString(), '2027-03-17T23:00:00.000Z'); // still 7pm, now EDT
+  assert.equal(shiftLocal(new Date('2027-01-31T10:00:00Z'), 'UTC', 1, 'month').toISOString(), '2027-02-28T10:00:00.000Z');
+});

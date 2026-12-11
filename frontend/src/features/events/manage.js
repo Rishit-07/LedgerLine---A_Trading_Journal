@@ -77,7 +77,7 @@ export function buildManage(root, { data, request, reload, signal }) {
       if (!calm() && days.length) gsap.from(bars.children, { scaleY: 0, duration: 0.7, ease: 'power3.out', stagger: 0.04 });
       return h('div', { class: 'ev-form' }, h('div', { class: 'ev-stats' }, stat('Going', c.going), stat('Checked in', c.checkedIn), stat('Waiting for approval', c.pending), stat('On waitlist', c.waitlist)), meeting?.el,
         days.length ? h('div', { class: 'n-out ev-card' }, h('h2', { text: 'New registrations, last 10 days' }), bars) : h('p', { class: 'ev-note', text: 'No registrations yet.' }),
-        h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'View event page'), p.edit ? aLink('/events/new?edit=' + slug, 'Edit event') : null,
+        h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'View event page'), p.edit ? aLink('/events/new?edit=' + slug, 'Edit event') : null, p.edit ? aLink('/events/new?copy=' + slug, 'Duplicate') : null,
           p.cancel && data.event.status === 'live' ? (() => { const b = h('button', { type: 'button', class: 'btn btn-danger', onclick: () => { if (confirm('Cancel this event? Everyone registered is told.')) guard(b, async () => { await call({ action: 'cancelEvent' }); say('Event cancelled.'); await refresh(); }); } }, 'Cancel event'); return b; })() : null));
     },
     insights() {
@@ -102,6 +102,10 @@ export function buildManage(root, { data, request, reload, signal }) {
         h('section', { class: 'ev-ins-sec' }, h('h3', { text: 'Sign-ups, last 30 days' }), chart),
         Object.keys(i.funnel).length ? h('section', { class: 'ev-ins-sec' }, h('h3', { text: 'Where everyone is' }), funnel) : h('p', { class: 'ev-note', text: 'Nothing to chart yet. Share the link to get the first sign-up.' }),
         ...i.choices.filter((c) => c.options.some((o) => o.n)).map((c) => h('section', { class: 'ev-ins-sec' }, h('h3', { text: c.label }), h('div', { class: 'ev-funnel' }, ...c.options.map((o) => bar(o.option, o.n, Math.max(1, ...c.options.map((x2) => x2.n))))))),
+        data.feedback?.count ? h('section', { class: 'ev-ins-sec' }, h('h3', { text: 'Feedback' }),
+          h('p', { class: 'ev-note', text: `${data.feedback.average.toFixed(1)} out of 5 from ${data.feedback.count} ${data.feedback.count === 1 ? 'guest' : 'guests'} who checked in. Shown without names.` }),
+          h('div', { class: 'ev-funnel' }, ...[5, 4, 3, 2, 1].map((n) => bar(`${n} out of 5`, data.feedback.distribution[n - 1], Math.max(1, ...data.feedback.distribution)))),
+          ...data.feedback.comments.map((c) => h('p', { class: 'ev-feedback-note', text: `${c.rating}/5 · ${c.text}` }))) : null,
         h('p', { class: 'ev-note', text: 'Views count signed-in people once per day and leave out the team. Answers only appear here as totals.' }));
     },
     guests() {

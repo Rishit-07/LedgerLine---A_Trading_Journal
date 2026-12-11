@@ -361,3 +361,10 @@ Invalid fields use the existing error color with a short, localized outline glow
 - Events, My events: added a List/Calendar month toggle and "Live now" / "Starts in N min|h" tags on event rows. Both are computed in the browser at render time from the event's start and end, so they update on the next render, not live.
 
 - Events: laptop density pass (smaller headings, rows and controls at 1024px and up, two-column lists where there is no side panel). CSS only.
+
+- Events extras. Migration `100_event_extras.sql` adds event_saves, event_feedback and event_follows; the app tolerates it being unapplied (saving, following and feedback answer "not available yet", Discover and My events simply show none).
+  - Duplicate opens Create with the original's details and a date one week later; the cover image is not copied.
+  - Repeat creates separate events (weekly or monthly, 2 to 12), same local clock time across clock changes, no series link, so each can be edited or cancelled alone.
+  - Feedback: checked-in guests only, after the event ends, rating 1 to 5 plus an optional 300 character comment screened for signals and results. Hosts see it without names in Insights.
+  - Follow works per host and per club from the event page; Discover gets "From people I follow" and "Saved" filters; My events gets a Saved chip.
+  - Share card: public `/api/event-card` returns title, start, time zone and city for live public events only. The Worker now runs first on `/e/<slug>` (not Manage or tickets) and rewrites the page title and description; if the lookup is slow (1.2 s) or fails the normal page is served.

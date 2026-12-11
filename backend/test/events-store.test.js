@@ -633,3 +633,46 @@ test('insights: views count signed-in viewers once, the team is not counted, rat
   assert.equal(csv.text.split('\r\n').length, 3);
   await rejects(as((s) => s.exportGuests(staff, slug)), 403);
 });
+
+test('weekly series, saved events, follows and post-event feedback', opts, async () => {
+  const host = await user(), guest = await user(), other = await user();
+  await rejects(as((s) => s.create(host, base({ repeat: { every: 'day', count: 3 } }))), 400);
+  await rejects(as((s) => s.create(host, base({ repeat: { every: 'week', count: 13 } }))), 400);
+  const made3 = await as((s) => s.create(host, base({ title: 'Weekly review', tz: 'Asia/Kolkata', repeat: { every: 'week', count: 3 } })));
+  assert.equal(made3.count, 3); assert.equal(new Set(made3.slugs).size, 3);
+  const times = (await pool.query('SELECT starts_at FROM events WHERE slug = ANY($1) ORDER BY starts_at', [made3.slugs])).rows.map((r) => +r.starts_at);
+  assert.equal(times[1] - times[0], 7 * 864e5); assert.equal(times[2] - times[1], 7 * 864e5);
+
+  const { slug } = await as((s) => s.create(host, base({ title: 'Feedback night' })));
+  // saving
+  assert.deepEqual(await as((s) => s.setSaved(guest, slug, true)), { saved: true });
+  assert.equal((await as((s) => s.view(guest, slug))).saved, true);
+  assert.ok((await as((s) => s.mine(guest))).saved.some((e) => e.slug === slug));
+  assert.ok((await as((s) => s.discover(guest))).events.find((e) => e.slug === slug).saved);
+  await as((s) => s.setSaved(guest, slug, false));
+  assert.equal((await as((s) => s.view(guest, slug))).saved, false);
+  // following
+  await rejects(as((s) => s.setFollow(host, slug, 'host', true)), 400);
+  await rejects(as((s) => s.setFollow(guest, slug, 'club', true)), 400);
+  await as((s) => s.setFollow(guest, slug, 'host', true));
+  assert.equal((await as((s) => s.view(guest, slug))).follow.host, true);
+  assert.equal((await as((s) => s.discover(guest))).events.find((e) => e.slug === slug).following, true);
+  assert.equal((await as((s) => s.view(other, slug))).follow.host, false);
+  await as((s) => s.setFollow(guest, slug, 'host', false));
+  // feedback: checked-in guests only, after the event ends
+  const reg = await as((s) => s.register(guest, slug, {}));
+  assert.equal(reg.status, 'going');
+  await rejects(as((s) => s.feedback(guest, slug, { rating: 5 })), 403); // not checked in
+  const rid = (await as((s) => s.view(guest, slug))).viewer.registrationId;
+  await as((s) => s.checkin(host, slug, rid));
+  await rejects(as((s) => s.feedback(guest, slug, { rating: 5 })), 409); // not over yet
+  await pool.query(`UPDATE events SET starts_at=now()-interval '3 hours', ends_at=now()-interval '1 hour' WHERE slug=$1`, [slug]);
+  await rejects(as((s) => s.feedback(guest, slug, { rating: 9 })), 400);
+  await rejects(as((s) => s.feedback(guest, slug, { rating: 4, comment: 'You made a profit, buy the dip' })), 422);
+  await as((s) => s.feedback(guest, slug, { rating: 4, comment: 'Good room, started late.' }));
+  await as((s) => s.feedback(guest, slug, { rating: 5, comment: 'Good room, started late.' })); // changing your mind is allowed
+  assert.equal((await as((s) => s.view(guest, slug))).feedback.mine.rating, 5);
+  const m = await as((s) => s.manage(host, slug));
+  assert.equal(m.feedback.count, 1); assert.equal(m.feedback.average, 5); assert.equal(m.feedback.comments[0].text, 'Good room, started late.');
+  assert.equal(m.feedback.comments[0].name, undefined);
+});

@@ -16,7 +16,7 @@ export function localEventDay(iso) {
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((value, i) => String(value).padStart(i === 0 ? 4 : 2, '0')).join('-');
 }
 
-export function discoverResults(events, { query = '', format = '', location = '', week = false, going = false, from = '', through = '' } = {}, now = Date.now()) {
+export function discoverResults(events, { query = '', format = '', location = '', week = false, going = false, following = false, saved = false, from = '', through = '' } = {}, now = Date.now()) {
   const terms = normalize(query).match(/[\p{L}\p{N}]+/gu) ?? [];
   return events.filter((e) => {
     if (format && e.format !== format) return false;
@@ -27,6 +27,8 @@ export function discoverResults(events, { query = '', format = '', location = ''
     }
     if (week && Date.parse(e.startsAt) >= now + 7 * 864e5) return false;
     if (going && !e.myRole && !['going','checked_in','pending','waitlisted','offered'].includes(e.myStatus)) return false;
+    if (following && e.following !== true) return false;
+    if (saved && e.saved !== true) return false;
     // Do not index a venue address that this viewer is not allowed to see.
     const content = normalize([e.title, e.city, e.country, e.host, e.venue, e.format === 'online' ? 'online virtual' : 'in person'].join(' '));
     return terms.every((t) => content.includes(t));

@@ -8,6 +8,7 @@ import { swap, revealList, slidePill } from './motion.js';
 export function buildMine(root, { data, request, signal }) {
   const covers = createCoverLoader(request, signal);
   const all = data.events ?? [];
+  const saved = data.saved ?? [];
   let tab = 'upcoming', role = 'all', q = '';
   const list = h('div');
   const tabs = h('div', { class: 'ev-tabs', role: 'tablist', 'aria-label': 'My events' });
@@ -17,12 +18,12 @@ export function buildMine(root, { data, request, signal }) {
   const chips = h('div', { class: 'ev-chips', role: 'group', 'aria-label': 'Filter by role' });
 
   function fill() {
-    const rows = all.filter((e) => (tab === 'past' ? e.past : !e.past)
+    const rows = role === 'saved' ? saved.filter((e) => !q || e.title.toLowerCase().includes(q)) : all.filter((e) => (tab === 'past' ? e.past : !e.past)
       && (role === 'all' || (role === 'hosting' ? Boolean(e.myRole) : !e.myRole))
       && (!q || e.title.toLowerCase().includes(q)));
-    rows.sort((a, b) => (tab === 'past' ? new Date(b.startsAt) - new Date(a.startsAt) : new Date(a.startsAt) - new Date(b.startsAt)));
+    if (role === 'saved') rows.sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)); else rows.sort((a, b) => (tab === 'past' ? new Date(b.startsAt) - new Date(a.startsAt) : new Date(a.startsAt) - new Date(b.startsAt)));
     list.replaceChildren();
-    if (!rows.length) { list.append(q ? empty('No match', 'Try another word.') : tab === 'past' ? empty('No past events', 'Events you attended or ran show up here.') : empty('Nothing coming up', 'Find something to go to, or host your own.', h('div', { class: 'ev-actions' }, aLink('/events', 'Browse events', 'btn btn-primary'), aLink('/events/new', 'Create event')))); return; }
+    if (!rows.length) { list.append(q ? empty('No match', 'Try another word.') : tab === 'past' && role !== 'saved' ? empty('No past events', 'Events you attended or ran show up here.') : empty('Nothing coming up', 'Find something to go to, or host your own.', h('div', { class: 'ev-actions' }, aLink('/events', 'Browse events', 'btn btn-primary'), aLink('/events/new', 'Create event')))); return; }
     let day = '', group;
     for (const e of rows) {
       const k = dayKey(e.startsAt);
@@ -37,7 +38,7 @@ export function buildMine(root, { data, request, signal }) {
   let mode = 'list', cursor = (() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() }; })(), picked = null;
   const firstDay = (() => { try { return new Intl.Locale(navigator.language).weekInfo?.firstDay ?? 1; } catch { return 1; } })();
   const calendar = h('div', { class: 'ev-cal', hidden: true });
-  const filtered = () => all.filter((e) => (role === 'all' || (role === 'hosting' ? Boolean(e.myRole) : !e.myRole)) && (!q || e.title.toLowerCase().includes(q)));
+  const filtered = () => role === 'saved' ? saved.filter((e) => !q || e.title.toLowerCase().includes(q)) : all.filter((e) => (role === 'all' || (role === 'hosting' ? Boolean(e.myRole) : !e.myRole)) && (!q || e.title.toLowerCase().includes(q)));
   function paintCalendar(animate) {
     const byDay = new Map();
     for (const e of filtered()) { const k = dayKey(e.startsAt); (byDay.get(k) ?? byDay.set(k, []).get(k)).push(e); }
@@ -75,7 +76,7 @@ export function buildMine(root, { data, request, signal }) {
   for (const [key, label] of [['upcoming', 'Upcoming'], ['past', 'Past']]) {
     tabs.append(h('button', { type: 'button', role: 'tab', 'data-key': key, 'aria-selected': String(key === tab), onclick: (ev) => { if (tab === key) return; tab = key; for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.key === key)); slidePill(pill, ev.currentTarget); swap(list, fill); } }, label));
   }
-  for (const [key, label] of [['all', 'All'], ['hosting', 'Hosting'], ['guest', 'Going']]) {
+  for (const [key, label] of [['all', 'All'], ['hosting', 'Hosting'], ['guest', 'Going'], ...(saved.length ? [['saved', 'Saved']] : [])]) {
     chips.append(h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': String(key === role), 'data-key': key, onclick: () => { role = key; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.key === key)); mode === 'calendar' ? paintCalendar(false) : swap(list, fill); } }, label));
   }
   search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); refresh(); });

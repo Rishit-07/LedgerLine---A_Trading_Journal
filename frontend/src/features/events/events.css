@@ -583,3 +583,16 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
   .ev .btn, .ev-chip, .ev-tabs button { min-height: 40px; }
   .ev .ev-ib { width: 40px; min-width: 40px; }
 }
+
+/* Save, follow, feedback */
+.ev-follow { display: inline-flex; gap: 12px; margin-inline-start: 12px; }
+.ev-follow-btn { min-height: 32px; color: var(--acc); font-weight: 600; font-size: 13.5px; }
+.ev-follow-btn[aria-pressed="true"] { color: var(--mut); }
+.ev-hostline { flex-wrap: wrap; }
+.ev .ev-ib[aria-pressed="true"] { color: var(--acc); background: var(--inset-bg); }
+.ev-feedback { display: grid; gap: var(--space-3); }
+.ev-feedback h2 { margin: 0; }
+.ev-rate { display: flex; gap: var(--space-2); }
+.ev-rate .ev-chip { min-width: 44px; padding: 0; }
+.ev-feedback textarea { width: 100%; font: inherit; }
+.ev-feedback-note { margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--edge); color: var(--sub); font-size: 14px; overflow-wrap: anywhere; }

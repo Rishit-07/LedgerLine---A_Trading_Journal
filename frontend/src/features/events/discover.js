@@ -90,17 +90,20 @@ export function buildDiscover(root, { data, request, signal }) {
   const filterField = (name, field) => h('div', { class: 'ev-f' }, h('label', { for: field.id, text: name }), h('span', { class: 'n-in' }, field));
   const week = h('input', { type: 'checkbox' });
   const going = h('input', { type: 'checkbox' });
+  const following = h('input', { type: 'checkbox' });
+  const savedOnly = h('input', { type: 'checkbox' });
   const filterLabel = h('span', { class: 'ev-filter-count', 'aria-hidden': 'true', hidden: true });
   const filterTrigger = h('summary', { class: 'btn btn-secondary ev-ib', 'aria-label': 'Filter events', title: 'Filter events' }, icon('sliders', 18), filterLabel);
   const filters = h('details', { class: 'ev-filter-popover' }, filterTrigger, h('div', { class: 'ev-filter-panel ev-surface' },
     h('div', { class: 'ev-filter-heading' }, h('strong', { text: 'Filters' }), h('button', { type: 'button', class: 'ev-text-action', onclick: () => {
-      format.value = city.value = from.value = through.value = ''; week.checked = going.checked = false; update();
+      format.value = city.value = from.value = through.value = ''; week.checked = going.checked = following.checked = savedOnly.checked = false; update();
     } }, 'Reset')),
     filterField('Event type', format), filterField('Location', city),
     h('fieldset', { class: 'ev-date-filters' }, h('legend', {}, icon('cal', 16), ' Dates'),
       filterField('From', from), filterField('Through', through),
       h('small', { id: 'ev-date-hint', class: 'ev-note', text: 'Pick From only for one day. Add Through for a range. Dates use your time zone.' })),
     h('label', { class: 'ev-check' }, week, 'Next 7 days'), h('label', { class: 'ev-check' }, going, 'My events'),
+    h('label', { class: 'ev-check' }, following, 'From people I follow'), h('label', { class: 'ev-check' }, savedOnly, 'Saved'),
     h('button', { type: 'button', class: 'btn btn-primary', onclick: () => closeFilters(true) }, 'Done')));
   function closeFilters(focus) { filters.open = false; if (focus) filterTrigger.focus(); }
   const outside = (ev) => { if (filters.open && !filters.contains(ev.target)) closeFilters(false); };
@@ -126,16 +129,16 @@ export function buildDiscover(root, { data, request, signal }) {
     paint(true);
   }
   query.addEventListener('input', update);
-  [format, city, from, through, week, going].forEach(el => el.addEventListener('change', update));
+  [format, city, from, through, week, going, following, savedOnly].forEach(el => el.addEventListener('change', update));
   function paint(resetScroll) {
-    const options = { query: query.value, format: format.value, location: city.value, week: week.checked, going: going.checked, from: from.value, through: through.value };
+    const options = { query: query.value, format: format.value, location: city.value, week: week.checked, going: going.checked, following: following.checked, saved: savedOnly.checked, from: from.value, through: through.value };
     const shown = discoverResults(events, options);
     cities = groupDiscoverPins(shown);
     if (!cities.has(selectedCity)) selectedCity = null;
     const maxPage = Math.max(0, Math.ceil(shown.length / pageSize) - 1);
     page = Math.max(0, Math.min(page, maxPage));
     const first = page * pageSize, last = Math.min(first + pageSize, shown.length);
-    const active = [options.format, options.location, options.week, options.going, options.from || options.through].filter(Boolean).length;
+    const active = [options.format, options.location, options.week, options.going, options.following, options.saved, options.from || options.through].filter(Boolean).length;
     filterTrigger.setAttribute('aria-label', active ? `Filter events (${active} active)` : 'Filter events');
     filterLabel.hidden = !active; filterLabel.textContent = active;
     count.textContent = shown.length ? (maxPage ? `${first + 1}–${last} of ${shown.length}` : `${shown.length} ${shown.length === 1 ? 'event' : 'events'}`) : '0 events';
