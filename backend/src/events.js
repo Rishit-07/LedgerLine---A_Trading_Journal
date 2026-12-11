@@ -148,7 +148,8 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
         AND (e.visibility<>'club' OR EXISTS (SELECT 1 FROM club_members cm WHERE cm.club_id=e.host_club_id AND cm.user_id=$1))
       ORDER BY e.starts_at, e.id LIMIT 100`, [uid]))) ?? [];
     const savedHosts = await names(saved.map((r) => r.host_user_id));
-    return { saved: saved.map((e) => ({ ...shapeEvent(e, {}), going: e.going_count, host: savedHosts.get(e.host_user_id), saved: true, alsoMine: mineIds.has(e.id) })), events: rows.map((e) => {
+    const stats = await hostStats(uid);
+    return { hostStats: stats, saved: saved.map((e) => ({ ...shapeEvent(e, {}), going: e.going_count, host: savedHosts.get(e.host_user_id), saved: true, alsoMine: mineIds.has(e.id) })), events: rows.map((e) => {
       const past = new Date(e.ends_at) < now();
       return { ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past,
         canOpenCheckIn: !past && e.status === 'live' && e.format === 'in_person' && can(e.my_role, 'scan', e) };
@@ -308,6 +309,77 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     });
   }
 
+  /* ---- agenda, resources, recap, series ---- */
+  const RESOURCE_MAX = 6;
+  function cleanResources(input) {
+    if (!Array.isArray(input) || input.length > RESOURCE_MAX) throw fieldError('resources', `Add up to ${RESOURCE_MAX} links.`);
+    return input.map((r) => {
+      const label = cleanLine(r?.label, 80), url = cleanLine(r?.url, 500);
+      if (!label || !/^https:\/\/[^\s]{3,}$/i.test(url)) throw fieldError('resources', 'Each link needs a name and an address starting with https://.');
+      return { label, url };
+    });
+  }
+  /** Saves agenda and links when the request carries them. Saying nothing leaves them alone. */
+  async function saveDetails(eventId, input) {
+    if (input.agenda === undefined && input.resources === undefined) return;
+    const agenda = input.agenda === undefined ? undefined : cleanText(input.agenda, 2000);
+    const resources = input.resources === undefined ? undefined : cleanResources(input.resources);
+    if (agenda && !allowedText('event_messages', agenda)) throw fieldError('agenda', 'The agenda covers logistics and topics only. No trade calls, signals or results.');
+    if (resources && !allowedText('event_messages', ...resources.map((r) => r.label))) throw fieldError('resources', 'Link names cannot mention trade calls, signals or results.');
+    const ok = await safely(async () => {
+      await q(`INSERT INTO event_details (event_id, agenda, resources) VALUES ($1, coalesce($2,''), coalesce($3::jsonb,'[]'::jsonb))
+        ON CONFLICT (event_id) DO UPDATE SET agenda=coalesce($2, event_details.agenda), resources=coalesce($3::jsonb, event_details.resources)`, [eventId, agenda ?? null, resources === undefined ? null : JSON.stringify(resources)]);
+      return true;
+    });
+    if (!ok && (agenda || resources?.length)) throw fail(503, 'Agenda and links are not available yet.');
+  }
+  const detailsOf = async (eventId) => (await safely(() => one('SELECT agenda, resources, recap, recap_at FROM event_details WHERE event_id=$1', [eventId]))) ?? { agenda: '', resources: [], recap: '', recap_at: null };
+
+  async function postRecap(actor, slug, text) {
+    const { e } = await need(slug, actor, 'message');
+    if (e.status !== 'live') throw fail(409, 'A cancelled event cannot have a recap.');
+    if (new Date(e.ends_at) > now()) throw fail(409, 'You can post a recap once the event has ended.');
+    const body = cleanText(text, 1501);
+    if (!body) throw fail(400, 'Write the recap first.');
+    if (body.length > 1500) throw fail(422, 'Keep the recap to 1,500 characters.');
+    if (!allowedText('event_messages', body)) throw fail(422, 'A recap covers what was discussed and what is next. No trade calls, signals or results.');
+    const first = !(await detailsOf(e.id)).recap_at;
+    const ok = await safely(async () => {
+      await q(`INSERT INTO event_details (event_id, recap, recap_at) VALUES ($1,$2,now()) ON CONFLICT (event_id) DO UPDATE SET recap=EXCLUDED.recap, recap_at=coalesce(event_details.recap_at, now())`, [e.id, body]);
+      return true;
+    });
+    if (!ok) throw fail(503, 'Recaps are not available yet.');
+    if (first) for (const r of await q(`SELECT user_id FROM event_registrations WHERE event_id=$1 AND status IN ('going','checked_in')`, [e.id])) ping(r.user_id, 'event_updates', 'Recap posted', e.title, e, 'recap:' + e.id + ':' + r.user_id);
+    return { ok: true };
+  }
+
+  /** Where this event sits in a repeating series, and the next session after it. */
+  async function seriesOf(e) {
+    return await safely(async () => {
+      const mate = await one('SELECT series_id FROM event_series WHERE event_id=$1', [e.id]);
+      if (!mate) return null;
+      const rows = await q(`SELECT e.slug, e.starts_at FROM event_series s JOIN events e ON e.id=s.event_id WHERE s.series_id=$1 AND e.status='live' ORDER BY e.starts_at`, [mate.series_id]);
+      const at = rows.findIndex((r) => r.slug === e.slug);
+      if (rows.length < 2 || at < 0) return null;
+      const next = rows.slice(at + 1).find((r) => new Date(r.starts_at) > now());
+      return { position: at + 1, total: rows.length, next: next ? { slug: next.slug, startsAt: iso(next.starts_at) } : null };
+    });
+  }
+
+  async function hostStats(uid) {
+    return await safely(async () => {
+      const r = await one(`SELECT count(DISTINCT e.id)::int AS events,
+          count(*) FILTER (WHERE g.status IN ('going','checked_in'))::int AS guests,
+          count(*) FILTER (WHERE g.status IN ('going','checked_in') AND e.ends_at < now())::int AS past_guests,
+          count(*) FILTER (WHERE g.status='checked_in' AND e.ends_at < now())::int AS came
+        FROM events e LEFT JOIN event_registrations g ON g.event_id=e.id WHERE e.host_user_id=$1 AND e.status='live'`, [uid]);
+      if (!r || !r.events) return null;
+      const repeat = await one(`SELECT count(*)::int AS n FROM (SELECT g.user_id FROM event_registrations g JOIN events e ON e.id=g.event_id
+        WHERE e.host_user_id=$1 AND e.status='live' AND g.status='checked_in' GROUP BY g.user_id HAVING count(*) > 1) t`, [uid]);
+      return { events: r.events, guests: r.guests, showRate: r.past_guests ? r.came / r.past_guests : null, returning: repeat?.n ?? 0 };
+    });
+  }
+
   async function view(uid, slug) {
     let e = await load(slug);
     const role = await roleOf(e.id, uid);
@@ -325,6 +397,13 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       viewer: { role, status: reg?.status ?? null, offerExpiresAt: iso(reg?.offer_expires_at), registrationId: reg?.id ?? null, checkedInAt: iso(reg?.checked_in_at) } };
     out.googleMeet = await googleMeetInfo(e, uid, role);
     { const fl = await flags(uid, [e]); out.saved = fl.saved.has(e.id); out.follow = { host: e.host_user_id === uid ? null : fl.hosts.has(e.host_user_id), club: e.host_club_id ? fl.clubs.has(String(e.host_club_id)) : null }; }
+    if (reg?.status === 'waitlisted') out.viewer.position = (await one(`SELECT count(*)::int AS n FROM event_registrations WHERE event_id=$1 AND status='waitlisted' AND created_at <= (SELECT created_at FROM event_registrations WHERE id=$2)`, [e.id, reg.id])).n;
+    out.series = await seriesOf(e);
+    if (role || ['going', 'checked_in'].includes(reg?.status)) {
+      const d = await detailsOf(e.id);
+      if (d.agenda || d.resources.length) out.details = { agenda: d.agenda, resources: d.resources };
+      if (d.recap) out.recap = { text: d.recap, at: iso(d.recap_at) };
+    }
     if (reg?.status === 'checked_in' && new Date(e.ends_at) <= now()) out.feedback = { mine: await safely(async () => await one('SELECT rating, comment FROM event_feedback WHERE event_id=$1 AND user_id=$2', [e.id, uid])) ?? null };
     out.event.full = e.capacity != null && await taken(e.id) >= e.capacity;
     const teamRows = await q(`SELECT user_id, role FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host') ORDER BY role='host' DESC, created_at`, [e.id]);
@@ -500,6 +579,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       out.form = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
       out.club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
     }
+    { const d = await detailsOf(e.id); out.details = { agenda: d.agenda, resources: d.resources, recap: d.recap, recapAt: iso(d.recap_at) }; }
     if (can(role, 'message', e)) {
       out.messages = (await q('SELECT id, sender_id, audience, body, recipients, created_at FROM event_messages WHERE event_id=$1 ORDER BY created_at DESC, id DESC LIMIT 50', [e.id]))
         .map((m) => ({ id: m.id, sender: tn.get(m.sender_id) ?? 'Former team member', audience: m.audience, body: m.body, recipients: m.recipients, at: iso(m.created_at) }));
@@ -635,7 +715,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const fields = input.form === undefined ? [] : cleanFormFields(input.form);
     const rep = input.repeat ?? null;
     if (rep !== null && (typeof rep !== 'object' || !['week', 'month'].includes(rep.every) || !Number.isInteger(rep.count) || rep.count < 2 || rep.count > 12)) throw fieldError('repeat', 'Choose weekly or monthly, repeated 2 to 12 times.');
-    const slugs = [];
+    const slugs = [], ids = [];
     for (let i = 0; i < (rep ? rep.count : 1); i++) {
       const g = rep && i ? { ...f, starts: shiftLocal(f.starts, f.tz, i, rep.every), ends: shiftLocal(f.ends, f.tz, i, rep.every) } : f;
       let row;
@@ -650,8 +730,11 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       await q(`INSERT INTO event_roles (event_id, user_id, role) VALUES ($1,$2,'host')`, [row.id, actor]);
       for (const x of fields) await q('INSERT INTO event_form_fields (event_id, position, type, label, options, required) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [row.id, x.position, x.type, x.label, JSON.stringify(x.options), x.required]);
       if (g.hostCalendar) later(async (d) => d.calendar?.syncHost?.(actor, row));
+      await saveDetails(row.id, input);
       slugs.push(row.slug);
+      ids.push(row.id);
     }
+    if (ids.length > 1) { const sid = randomUUID(); await safely(async () => { for (const id of ids) await q('INSERT INTO event_series (event_id, series_id) VALUES ($1,$2)', [id, sid]); return true; }); }
     return { slug: slugs[0], slugs, count: slugs.length };
   }
 
@@ -664,6 +747,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
         capacity=$15, require_approval=$16, waitlist=$17, show_guests=$18, visibility=$19, host_calendar=$20, venue_public=$21, cover_image_version=$22, venue_lat=$23, venue_lon=$24, updated_at=now() WHERE id=$1 RETURNING *`,
     [e.id, f.title, f.about, f.cover, f.format, f.city, f.country, f.lat, f.lon, f.venue, f.meeting, f.starts, f.ends, f.tz, f.capacity, f.approval, f.waitlist, f.showGuests, f.visibility, f.hostCalendar, f.venuePublic, image === undefined ? e.cover_image_version : image ? randomUUID() : null, f.venuePin?.lat ?? null, f.venuePin?.lon ?? null]);
     await saveCover(e.id, image);
+    await saveDetails(e.id, input);
     if (input.form !== undefined) await replaceForm(e.id, cleanFormFields(input.form));
     const changed = +new Date(e.starts_at) !== +f.starts || +new Date(e.ends_at) !== +f.ends || e.venue_private !== f.venue || e.meeting_url_private !== f.meeting || e.city !== f.city || JSON.stringify(storedVenuePin(e)) !== JSON.stringify(f.venuePin);
     await promote(row);
@@ -720,7 +804,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

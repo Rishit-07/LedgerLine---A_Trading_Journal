@@ -596,3 +596,8 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-rate .ev-chip { min-width: 44px; padding: 0; }
 .ev-feedback textarea { width: 100%; font: inherit; }
 .ev-feedback-note { margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--edge); color: var(--sub); font-size: 14px; overflow-wrap: anywhere; }
+.ev-links { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.ev-links a, .ev-text-link { color: var(--acc); font-weight: 600; text-decoration: none; }
+.ev-links a:hover, .ev-text-link:hover { text-decoration: underline; }
+.ev-series { margin: 0; }
+.ev-host-strip { margin-block-end: var(--space-2); }

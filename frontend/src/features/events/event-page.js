@@ -7,7 +7,7 @@ import { createCoverLoader } from './cover-image.js';
 import { loadEventGoogle, eventGoogleCode } from './event-google-client.js';
 import { buildMeetingPanel } from './meeting-panel.js';
 import { arrive, revealList, burst } from './motion.js';
-import { saveButton, followRow, feedbackBlock } from './event-extras.js';
+import { saveButton, followRow, feedbackBlock, detailsBlock, recapBlock, seriesLine } from './event-extras.js';
 
 import { buildBoardingPass, watchTicket } from './boarding-pass.js';
 
@@ -90,7 +90,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
 
     const intro = h('section', { class: 'ev-detail-intro' },
       h('h1', { text: e.title, tabindex: -1, 'data-event-title': '' }), host,
-      data.club ? h('p', { class: 'ev-note', text: 'Club: ' + data.club.name }) : null, meta);
+      data.club ? h('p', { class: 'ev-note', text: 'Club: ' + data.club.name }) : null, seriesLine(data), meta);
     const side = h('section', { class: 'ev-detail-register' }, h('div', { class: 'ev-card ev-surface', 'data-side': '' }));
     const about = e.about ? h('section', { class: 'ev-detail-block' }, h('h2', { text: 'About this event' }), h('p', { class: 'ev-about', text: e.about })) : null;
     const cover = h('div', { class: 'ev-cover ev-cover-square', style: coverStyle(e.cover), 'aria-hidden': 'true' },
@@ -100,7 +100,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const bar = h('div', { class: 'ev-detail-toolbar' }, eventIconLink('/events', 'back', 'All events'),
       h('div', { class: 'ev-actions' }, edit, copy, !ended && e.status === 'live' ? saveButton(data, request, slug) : null, shareEventButton(e)));
     const ready = going && e.status === 'live' && !ended ? getReady(e) : null;
-    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, feedbackBlock(data, request, slug, refresh), about, guests);
+    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, recapBlock(data), detailsBlock(data), feedbackBlock(data, request, slug, refresh), about, guests);
     root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
@@ -127,7 +127,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     }
     if (viewer.status === 'waitlisted') {
       const b = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => act(b, { action: 'cancel' }, () => { say('You left the waitlist.'); return refresh(); }) }, 'Leave waitlist');
-      return box.append(h('h2', { text: 'You are on the waitlist' }), h('p', { class: 'ev-note', text: 'If a place opens you get 12 hours to confirm it.' }), b, fail);
+      return box.append(h('h2', { text: 'You are on the waitlist' }), h('p', { class: 'ev-note', text: (viewer.position ? `You are number ${viewer.position} in line. ` : '') + 'If a place opens you get 12 hours to confirm it.' }), b, fail);
     }
     if (viewer.status === 'offered') {
       const yes = h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { const err = await act(yes, { action: 'confirmOffer' }, async () => { await refresh(); }); if (err?.status === 409) refresh().catch(() => {}); } }, 'Confirm my place');

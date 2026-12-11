@@ -213,6 +213,12 @@ export function buildCreate(root, { data, request, signal }) {
   const ends = h('input', { name: 'endsAt', type: 'datetime-local', required: true, value: local(end) });
   const about = h('textarea', { name: 'about', maxlength: 4000, rows: 5, placeholder: 'What is it, who is it for, what to bring. Keep it to logistics and ideas; no signals or results.' });
   about.value = cur?.about ?? '';
+  const det = data.current?.details;
+  const agenda = h('textarea', { name: 'agenda', maxlength: 2000, rows: 4, placeholder: '18:00 Doors open\n18:30 Weekly review round\n19:15 Open discussion' });
+  agenda.value = det?.agenda ?? '';
+  const resources = h('textarea', { name: 'resources', rows: 3, placeholder: 'Worksheet | https://example.com/sheet' });
+  resources.value = (det?.resources ?? []).map((r) => `${r.label} | ${r.url}`).join('\n');
+  const readResources = () => resources.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.lastIndexOf('|'); return { label: (i < 0 ? '' : l.slice(0, i)).trim(), url: (i < 0 ? l : l.slice(i + 1)).trim() }; });
   const capacity = h('input', { name: 'capacity', type: 'number', min: 1, max: 10000, value: cur?.capacity ?? '', placeholder: 'No limit' });
   const visibility = h('select', { name: 'visibility' }, h('option', { value: 'public', text: 'Public, shown in Discover' }), h('option', { value: 'unlisted', text: 'Unlisted, only people with the link' }), ...(data.clubs.length || data.current?.club ? [h('option', { value: 'club', text: 'Club only' })] : []));
   visibility.value = cur?.visibility ?? 'public';
@@ -275,6 +281,7 @@ export function buildCreate(root, { data, request, signal }) {
       meetingUrl: format.value === 'online' ? meeting.value.trim() : '',
       startsAt: dates.starts.toISOString(), endsAt: dates.ends.toISOString(), tz: tzName(),
       capacity: capacity.value ? Number(capacity.value) : null, visibility: visibility.value, form: questions.map((q) => ({ ...q })),
+      agenda: agenda.value, resources: readResources(),
       requireApproval: on('requireApproval'), waitlist: on('waitlist'), showGuests: on('showGuests'),
     };
     if (!editing && repeatEvery.value) {
@@ -316,6 +323,10 @@ export function buildCreate(root, { data, request, signal }) {
     field('About this event', about),
     h('section', { class: 'ev-editor-section' }, h('h2', { text: 'Event options' }),
       h('div', { class: 'ev-surface ev-editor-options' }, field('Capacity', capacity, 'Leave empty for no limit.'), toggles)),
+    h('details', { class: 'ev-editor-section ev-editor-questions', open: Boolean(agenda.value || resources.value) },
+      h('summary', { text: 'Agenda and links for guests' }),
+      h('p', { class: 'ev-note', text: 'Only people who are going, and your team, can see these. One link per line as Name | https://address, up to 6.' }),
+      field('Agenda', agenda), field('Links', resources)),
     h('details', { class: 'ev-editor-section ev-editor-questions', open: questions.length > 0 },
       h('summary', { text: 'Registration questions' }),
       h('p', { class: 'ev-note', text: 'Ask guests up to 12 questions before they register.' }), qBox, addQ),

@@ -102,6 +102,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'save': out = await store.setSaved(uid, slug, body.on === true); break;
           case 'follow': out = await store.setFollow(uid, slug, body.target, body.on === true); break;
           case 'feedback': throttle('message', uid); out = await store.feedback(uid, slug, body); break;
+          case 'recap': throttle('message', uid); out = await store.postRecap(uid, slug, body.text); break;
           case 'message': throttle('message', uid); out = await store.message(uid, slug, body); break;
           case 'googleConnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.connect(q, uid, body.code); break;
           case 'setMeetingLink': out = await store.setMeetingLink(uid, slug, body); break;

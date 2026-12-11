@@ -676,3 +676,33 @@ test('weekly series, saved events, follows and post-event feedback', opts, async
   assert.equal(m.feedback.count, 1); assert.equal(m.feedback.average, 5); assert.equal(m.feedback.comments[0].text, 'Good room, started late.');
   assert.equal(m.feedback.comments[0].name, undefined);
 });
+
+test('agenda and links for guests, recap after the event, series link, waitlist position, host stats', opts, async () => {
+  const host = await user(), g1 = await user(), g2 = await user(), outsider = await user();
+  const { slugs } = await as((s) => s.create(host, base({ title: 'Series night', capacity: 1, agenda: '18:00 doors\n18:30 review round', resources: [{ label: 'Worksheet', url: 'https://example.com/w' }], repeat: { every: 'week', count: 2 } })));
+  const [first, second] = slugs;
+  await rejects(as((s) => s.update(host, first, { resources: [{ label: 'x', url: 'http://insecure.example' }] })), 400);
+  await rejects(as((s) => s.update(host, first, { agenda: 'Buy the dip, profit target 5%' })), 400);
+  // only people who are going (and the team) see the agenda
+  assert.equal((await as((s) => s.view(outsider, first))).details, undefined);
+  await as((s) => s.register(g1, first, {}));
+  const going = await as((s) => s.view(g1, first));
+  assert.equal(going.details.resources[0].label, 'Worksheet'); assert.match(going.details.agenda, /doors/);
+  assert.equal(going.series.position, 1); assert.equal(going.series.total, 2); assert.equal(going.series.next.slug, second);
+  assert.equal((await as((s) => s.view(host, first))).details.agenda.length > 0, true);
+  // waitlist position
+  assert.equal((await as((s) => s.register(g2, first, {}))).status, 'waitlisted');
+  assert.equal((await as((s) => s.view(g2, first))).viewer.position, 1);
+  // recap: not before the end, never for outsiders to post, only going guests read it
+  await rejects(as((s) => s.postRecap(host, first, 'We covered risk rules.')), 409);
+  await rejects(as((s) => s.postRecap(g1, first, 'Hi')), 404);
+  const rid = going.viewer.registrationId;
+  await as((s) => s.checkin(host, first, rid));
+  await pool.query(`UPDATE events SET starts_at=now()-interval '3 hours', ends_at=now()-interval '1 hour' WHERE slug=$1`, [first]);
+  await rejects(as((s) => s.postRecap(host, first, 'You made a profit of 5%')), 422);
+  await as((s) => s.postRecap(host, first, 'We covered risk rules. Next: position sizing.'));
+  assert.match((await as((s) => s.view(g1, first))).recap.text, /risk rules/);
+  assert.equal((await as((s) => s.view(outsider, first))).recap, undefined);
+  const stats = (await as((s) => s.mine(host))).hostStats;
+  assert.equal(stats.events, 2); assert.equal(stats.showRate, 1);
+});

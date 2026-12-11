@@ -1,5 +1,6 @@
 /* Small controls on the event page: save, follow, and post-event feedback. */
 import { h, say, iconButton } from './ui.js';
+import { aLink } from './parts.js';
 
 /** Bookmark toggle. The server keeps the truth; the button only reflects it. */
 export function saveButton(data, request, slug) {
@@ -54,4 +55,26 @@ export function feedbackBlock(data, request, slug, refresh) {
   } }, data.feedback.mine ? 'Update feedback' : 'Send feedback');
   return h('section', { class: 'ev-detail-block ev-feedback' }, h('h2', { text: 'How was it?' }),
     h('p', { class: 'ev-note', text: 'The host sees ratings and comments without names.' }), group, comment, h('div', { class: 'ev-actions' }, send), error);
+}
+
+/** Agenda and links, shown only to people who are going and to the team. */
+export function detailsBlock(data) {
+  const d = data.details;
+  if (!d) return null;
+  return h('section', { class: 'ev-detail-block' }, h('h2', { text: 'Agenda and links' }),
+    d.agenda ? h('p', { class: 'ev-about', text: d.agenda }) : null,
+    d.resources.length ? h('ul', { class: 'ev-links' }, ...d.resources.map((r) => h('li', {}, h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', text: r.label })))) : null);
+}
+
+export function recapBlock(data) {
+  if (!data.recap) return null;
+  return h('section', { class: 'ev-detail-block' }, h('h2', { text: 'Recap from the host' }), h('p', { class: 'ev-about', text: data.recap.text }));
+}
+
+/** "Session 2 of 4" with a link to the next one. */
+export function seriesLine(data) {
+  const s = data.series;
+  if (!s) return null;
+  return h('p', { class: 'ev-note ev-series' }, `Session ${s.position} of ${s.total} in a repeating series. `,
+    s.next ? aLink('/e/' + s.next.slug, 'Next session: ' + new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(s.next.startsAt)), 'ev-text-link') : null);
 }

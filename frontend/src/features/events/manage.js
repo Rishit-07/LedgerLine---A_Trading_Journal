@@ -17,7 +17,7 @@ export function buildManage(root, { data, request, reload, signal }) {
   const slug = data.event.slug, p = data.permissions;
   const role = data.role;
   const lead = role === 'host' || role === 'co_host';
-  const tabs = [lead && ['overview', 'Overview'], ['guests', 'Guests'], p.scan && ['checkin', 'Check-in'], p.edit && ['form', 'Form'], lead && data.insights && ['insights', 'Insights'], lead && ['permissions', 'Permissions'], p.message && ['messages', 'Messages']].filter(Boolean);
+  const tabs = [lead && ['overview', 'Overview'], ['guests', 'Guests'], p.scan && ['checkin', 'Check-in'], p.edit && ['form', 'Form'], lead && data.insights && ['insights', 'Insights'], lead && ['permissions', 'Permissions'], p.message && ['messages', 'Messages'], p.message && new Date(data.event.endsAt) < new Date() && data.event.status === 'live' && ['recap', 'Recap']].filter(Boolean);
   const requested = new URLSearchParams(location.search).get('tab');
   const openCheckIn = requested === 'checkin' && p.scan && data.event.status === 'live' && data.event.format === 'in_person' && Date.parse(data.event.endsAt) >= Date.now();
   let current = openCheckIn ? 'checkin' : tabs[0][0], cleanup = null, requestId = 0, dirtyGuests = false;
@@ -238,6 +238,18 @@ export function buildManage(root, { data, request, reload, signal }) {
         mk('cohostCanInvite', 'Co-hosts can invite team', 'Off by default.'), mk('cohostCanCancel', 'Co-hosts can cancel the event', 'Off by default.'), mk('staffSeeList', 'Check-in staff can see the full list', 'Otherwise they search by name at the door.'),
         !canSwitch ? h('p', { class: 'ev-note', text: 'Only the host can change these.' }) : null,
         h('h2', { text: 'What each role can do', style: 'font-size:18px;margin:12px 0 0' }), h('div', { class: 'ev-matrixwrap' }, table));
+    },
+    recap() {
+      const body = h('textarea', { rows: 6, maxlength: 1500, 'aria-label': 'Recap' });
+      body.value = data.details?.recap ?? '';
+      const note = h('p', { class: 'ev-error', role: 'alert', hidden: true }), info = h('p', { class: 'ev-note', role: 'status' });
+      const send = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(send, async () => {
+        note.hidden = true; info.textContent = '';
+        try { await call({ action: 'recap', text: body.value.trim() }); info.textContent = data.details?.recapAt ? 'Recap updated.' : 'Recap posted. Guests who were going are told.'; data.details = { ...data.details, recap: body.value.trim(), recapAt: new Date().toISOString() }; }
+        catch (e) { note.textContent = e.message; note.hidden = false; }
+      }) }, icon('mail'), data.details?.recapAt ? 'Update recap' : 'Post recap');
+      return h('div', { class: 'ev-form' }, h('p', { class: 'ev-note', text: 'What you covered and what comes next. Guests who were going can read it on the event page. No trade calls, signals or results.' }),
+        h('label', { class: 'ev-f' }, h('span', { text: 'Recap' }), h('span', { class: 'n-in' }, body)), note, info, h('div', { class: 'ev-actions' }, send));
     },
     messages() {
       const labels = { going: 'Going', waitlist: 'Waitlist', pending: 'Pending approval' };

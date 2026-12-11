@@ -80,7 +80,12 @@ export function buildMine(root, { data, request, signal }) {
     chips.append(h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': String(key === role), 'data-key': key, onclick: () => { role = key; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.key === key)); mode === 'calendar' ? paintCalendar(false) : swap(list, fill); } }, label));
   }
   search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); refresh(); });
+  const hs = data.hostStats;
+  const stat = (n, label) => h('div', { class: 'ev-kpi' }, h('strong', { text: String(n) }), h('span', { text: label }));
+  const hostStrip = hs ? h('div', { class: 'ev-kpis ev-host-strip', 'aria-label': 'Your hosting so far' }, stat(hs.events, 'Events hosted'), stat(hs.guests, 'Guests going'),
+    stat(hs.showRate == null ? 'n/a' : Math.round(hs.showRate * 100) + '%', 'Showed up'), stat(hs.returning, 'Came to more than one')) : null;
   root.replaceChildren(h('div', { class: 'ev-top ev-mine-top' }, h('div', {}, h('h1', { text: 'My events' }), h('p', { text: 'Tickets for events you are going to, and the ones you run.' })), h('div', { class: 'ev-actions' }, aLink('/events', 'Discover'), aLink('/events/new', 'Create event', 'btn btn-primary'))),
+    hostStrip,
     h('div', { class: 'ev-mine-bar' }, h('div', { class: 'ev-mine-switcher' }, tabs), viewSwitch), h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Search' }), h('span', { class: 'n-in' }, search)), chips), list, calendar);
   fill();
   requestAnimationFrame(() => slidePill(pill, tabs.querySelector('[aria-selected=true]'), { first: true }));
