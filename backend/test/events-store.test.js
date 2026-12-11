@@ -726,3 +726,18 @@ test('People lists only public-portfolio members who were checked in at the same
   assert.equal(bRow.metAt, 'Meet and review');
   assert.equal(seenByA.some((p) => p.name === 'Member ' + c.slice(-4)), false); // private portfolio never appears
 });
+
+test('club page events: public ones for anyone, club-only for members, unlisted never', opts, async () => {
+  const host = await user(), member = await user(), outsider = await user();
+  const club = (await pool.query(`INSERT INTO clubs(owner_id,name,description) VALUES($1,'Cal club','x') RETURNING id`, [host])).rows[0].id;
+  await pool.query('INSERT INTO club_members(user_id,club_id) VALUES($1,$2)', [member, club]);
+  try {
+    await as((s) => s.create(host, base({ title: 'Open night', hostClubId: club })));
+    await as((s) => s.create(host, base({ title: 'Members night', visibility: 'club', hostClubId: club })));
+    await as((s) => s.create(host, base({ title: 'Hidden night', visibility: 'unlisted', hostClubId: club })));
+    const titles = async (uid) => (await as((s) => s.clubEvents(uid, club))).events.map((e) => e.title).sort();
+    assert.deepEqual(await titles(member), ['Members night', 'Open night']);
+    assert.deepEqual(await titles(outsider), ['Open night']);
+    await rejects(as((s) => s.clubEvents(member, 'nope')), 400);
+  } finally { await pool.query('DELETE FROM clubs WHERE id=$1', [club]); }
+});

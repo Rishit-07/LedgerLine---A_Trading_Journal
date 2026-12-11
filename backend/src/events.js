@@ -380,6 +380,16 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     });
   }
 
+  /** Upcoming public and club-only events for one club. Club-only events show only to its members; unlisted events never appear. */
+  async function clubEvents(uid, clubId) {
+    if (!/^[0-9a-f-]{36}$/i.test(String(clubId))) throw fail(400, 'Choose a club.');
+    const rows = await q(`SELECT e.*, (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count
+      FROM events e WHERE e.host_club_id=$2 AND e.status='live' AND e.ends_at > now() AND e.visibility IN ('public','club')
+        AND (e.visibility='public' OR EXISTS (SELECT 1 FROM club_members cm WHERE cm.club_id=e.host_club_id AND cm.user_id=$1))
+      ORDER BY e.starts_at, e.id LIMIT 6`, [uid, clubId]);
+    return { events: rows.map((e) => ({ ...shapeEvent(e, {}), going: e.going_count })) };
+  }
+
   async function view(uid, slug) {
     let e = await load(slug);
     const role = await roleOf(e.id, uid);
@@ -804,7 +814,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

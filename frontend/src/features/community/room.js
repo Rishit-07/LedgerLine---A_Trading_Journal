@@ -172,7 +172,29 @@ export function bindRoom(page,{data,save,uid,request,signal},{label,plural,title
     if(!rows.length)list.append(message(term?'No matches. Try another name or location.':view===mine?'Join or create a '+label+' to see it here.':'No '+plural+' match this view.'));
     paginate(list,title,6,view+term+reach.value);
   }
+  let eventsFor=null;
+  /** Upcoming events for this club, next to its members and rules. Hidden when there are none and the viewer is not the host. */
+  async function paintClubEvents(group){
+    const box=find('[data-club-events]'),list=find('[data-club-events-list]');
+    if(!box)return;
+    if(!clubUI||!group?.joined||!request){box.hidden=true;return;}
+    eventsFor=group.id;
+    let events=[];
+    try{events=(await request('/api/events?scope=club&clubId='+encodeURIComponent(group.id),'GET')).events??[];}catch{events=[];}
+    if(eventsFor!==group.id||signal?.aborted)return;
+    list.replaceChildren();
+    const when=new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+    for(const e of events){
+      const a=node('a','','club-event-link');a.href='/e/'+encodeURIComponent(e.slug);
+      a.append(node('strong',e.title),node('small',[when.format(new Date(e.startsAt)),e.going?e.going+' going':''].filter(Boolean).join(' · ')));
+      list.append(a);
+    }
+    if(!events.length)list.append(node('p','No events planned yet.'));
+    if(group.owner){const host=node('a','Host an event','btn btn-secondary');host.href='/events/new';list.append(host);}
+    box.hidden=!events.length&&!group.owner;
+  }
   function clubContext(group,roster){
+    paintClubEvents(group);
     const context=find('[data-club-context]');
     const mark=find('[data-club-mark]');
     const meta=find('[data-club-meta]');

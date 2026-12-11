@@ -144,6 +144,7 @@ const room = `<section class="club-room" data-room aria-labelledby="club-room-he
       <nav class="n-out ws-card club-context club-shortcuts" aria-label="Club shortcuts"><h3>Club shortcuts</h3>
         <div class="club-shortcut-list">${[['Feed','M5 4h14v16H5zM9 9h6M9 13h6M9 17h3'],['Forum','M20 12a8 8 0 0 1-8 7.5 8.7 8.7 0 0 1-3.5-.8L4 20l1.1-4.2A7.4 7.4 0 0 1 4 12a8 8 0 0 1 16 0z'],['Challenges','M5 21V4M5 4h12l-2 4 2 4H5'],['Leaderboard','M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z'],['Members','M4 20v-1a5 5 0 0 1 10 0v1M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1a5 5 0 0 0-3-4.6']].map(([label,path])=>`<button type="button" class="btn btn-secondary" data-club-room-shortcut="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${label}</button>`).join('')}</div></nav>
       <section class="n-out ws-card club-context" data-club-context hidden></section>
+      <section class="n-out ws-card club-context club-events" data-club-events hidden><h3>Club events</h3><div data-club-events-list></div></section>
       <section class="n-out ws-card club-context">
         <h3>Club rules</h3><div data-club-room-rules></div>
       </section>

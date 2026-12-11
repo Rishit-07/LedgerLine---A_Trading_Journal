@@ -601,3 +601,6 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-links a:hover, .ev-text-link:hover { text-decoration: underline; }
 .ev-series { margin: 0; }
 .ev-host-strip { margin-block-end: var(--space-2); }
+.club-events .club-event-link { display: grid; gap: 2px; padding: 8px 0; text-decoration: none; color: inherit; border-top: 1px solid var(--edge); }
+.club-events .club-event-link:first-child { border-top: 0; }
+.club-events .club-event-link small { color: var(--sub); }
