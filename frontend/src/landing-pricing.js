@@ -4,7 +4,7 @@ import { subscriptionWithTerm } from './features/billing/route.js';
 
 const PRICES = {
   free: { monthly: 0, yearly: 0 },
-  pro: { monthly: 11.11, yearly: 59, intro: 7.78 },
+  pro: { monthly: 15, yearly: 59, intro: 10.5 },
   mentor: { monthly: 17.99, yearly: 179, intro: 12.59 },
 };
 const money = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
