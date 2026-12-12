@@ -250,7 +250,11 @@ test('reviewed payments and complimentary grants are claimed once by the recipie
     assert.equal(revoke.status,200,JSON.stringify(revoke.body));
     assert.equal(await next(),null);
   } finally {
-    await pool.query('DELETE FROM ledgerline_accounts WHERE firebase_uid IN ($1,$2)',[uid,other]);
-    await pool.end();
+    try {
+      await pool.query('DELETE FROM mentor_entitlements WHERE user_id IN ($1,$2)',[uid,other]);
+      await pool.query('DELETE FROM ledgerline_accounts WHERE firebase_uid IN ($1,$2)',[uid,other]);
+    } finally {
+      await pool.end();
+    }
   }
 });
