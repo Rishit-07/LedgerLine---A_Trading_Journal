@@ -2,13 +2,20 @@
   display: grid; min-width: 0; gap: var(--space-5);
   padding: clamp(14px,2.2vw,32px); border-radius: 26px;
 }
-.bill-board[hidden], .bill-board [data-bill=notice]:empty, [data-bill-panel][hidden] { display: none; }
-.bill-board [data-bill=notice] { color: var(--acc); font-weight: 650; }
+.bill-board[hidden], [data-bill-panel][hidden] { display: none; }
+.bill-feedback {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin: 0; color: var(--sub); font-weight: 650; line-height: 1.5;
+}
+.bill-feedback:empty { display: none; }
+.bill-feedback[data-tone=warning] { color: var(--down); }
+.bill-feedback svg { flex: 0 0 auto; margin-top: .12em; }
+[data-bill=invoices] > .bill-feedback:not(:empty) { margin-top: 8px; }
 [data-bill-panel] { display: grid; min-width: 0; gap: clamp(20px,3vw,34px); }
 [data-workspace-mode=subscriptions] .workspace-heading h1 {
   font-family: 'Instrument Serif', serif; font-weight: 400;
 }
-.bill-topbar, .bill-summary, .bill-head, .bill-plan header, .bill-invoice {
+.bill-topbar, .bill-summary, .bill-head, .bill-plan header {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
 }
 .bill-topbar { padding-bottom: 16px; border-bottom: 1px solid var(--track); }
@@ -107,11 +114,30 @@
 .bill-questions a, .bill-payment a:not(.btn) { color: var(--acc); text-underline-offset: 3px; }
 .bill-questions [data-bill=faq] > a { display: inline-block; margin-top: 12px; font-size: .85rem; }
 
-.bill-columns > aside { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
 .bill-board .bill-section { min-width: 0; box-shadow: none; padding: 0; }
 .bill-section h2 { margin: 0 0 10px; font-size: 1.04rem; }
 .bill-free { margin: 0; padding: 16px; border-radius: 16px; }
-.bill-invoice { padding: .7rem 0; justify-content: flex-start; overflow-wrap: anywhere; }
+[data-bill-panel=invoices] .bill-section + .bill-section { border-top: 1px solid var(--track); padding-top: var(--space-5); }
+[data-bill=profile] .ws-form { max-width: 42rem; }
+.bill-invoice-list { list-style: none; padding: 0; margin: 0; }
+.bill-invoice {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+  gap: 6px 16px; padding: 12px 0; overflow-wrap: anywhere;
+}
+.bill-invoice + .bill-invoice { border-top: 1px solid var(--track); }
+.bill-invoice-identity { display: grid; gap: 4px; min-width: 0; }
+.bill-invoice-identity small, .bill-payment-empty { color: var(--sub); }
+.bill-invoice-amount { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.bill-payment-total { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bill-payment-badge { padding: 3px 9px; border-radius: 999px; color: var(--sub); background: var(--inset-bg); font-size: .8rem; font-weight: 650; }
+.bill-payment-badge[data-state=paid] { color: var(--up); }
+.bill-payment-badge:is([data-state=failed],[data-state=underpaid]) { color: var(--down); }
+.bill-receipt-actions { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 460px) {
+  .bill-invoice { grid-template-columns: minmax(0,1fr); }
+  .bill-invoice-amount { justify-content: flex-start; }
+  .bill-receipt-actions .btn { min-height: 44px; }
+}
 .bill-usage-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; margin: 8px 0; }
 .bill-usage-row progress { grid-column: 1/-1; width: 100%; }
 .bill-usage-note { font-size: 13px; color: var(--sub); }
@@ -134,14 +160,13 @@
 .bill-payment-steps { margin: 12px 0; padding-inline-start: 1.25rem; line-height: 1.6; }
 .bill-payment .bill-pay-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .bill-payment .bill-pay-actions:empty { display: none; }
-.bill-payment [data-bill=payment-message] { display: block; }
 .bill-payment [data-bill=confirm-payment], .bill-payment [data-bill=payment-status] { margin-top: 12px; }
 .bill-payment-grip { display: none; }
 .bill-board .btn:is(:hover,:active) { transform:none; }
 .bill-board .btn-primary::before { content:none; }
 @media (max-width: 1040px) { .bill-hero { gap: 20px; } }
 @media (max-width: 760px) {
-  .bill-plans, .bill-hero, .bill-columns > aside, .bill-questions { grid-template-columns: minmax(0,1fr); }
+  .bill-plans, .bill-hero, .bill-questions { grid-template-columns: minmax(0,1fr); }
   .bill-hero { padding: 16px; }
   .bill-hero-copy { gap: 10px; }
   .bill-hero h2 { max-width: 19ch; }

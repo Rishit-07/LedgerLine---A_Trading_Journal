@@ -1,4 +1,5 @@
 import {node,button,formatDate} from '../../pages/workspace-ui.js';
+import {renderBillingFeedback} from './feedback.js';
 import './receipt.css';
 
 const names={pro:'Pro',mentor:'Mentor'};
@@ -9,11 +10,19 @@ const period=months=>months===1?'1 month':months+' months';
 
 export function downloadReceipt(request,payment,onError){
  return request('/api/billing/invoice?id='+payment.invoice_id,'GET').then(({pdf})=>{
-  const a=node('a');a.download='Ledgerline-receipt-'+receiptNumber(payment.invoice_id)+'.pdf';a.href='data:application/pdf;base64,'+pdf;a.click();
+  if(typeof pdf!=='string'||!pdf)throw new Error('The receipt PDF is unavailable. Try again.');
+  const bytes=Uint8Array.from(atob(pdf),c=>c.charCodeAt(0));
+  const a=node('a');
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  a.download='Ledgerline-receipt-'+receiptNumber(payment.invoice_id)+'.pdf';
+  a.href=url;
+  document.body.append(a);
+  try{a.click();}
+  finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  }).catch(e=>onError?.(e.message));
 }
 
-export function receiptSheet(payment,{request,onClose,note}={}){
+export function receiptSheet(payment,{request,onClose}={}){
  const dialog=node('dialog','','rc-dialog');dialog.setAttribute('aria-label','Receipt');
  const sheet=node('article','','rc-sheet');
  const rows=[
@@ -36,10 +45,17 @@ export function receiptSheet(payment,{request,onClose,note}={}){
  sheet.append(total);
  const actions=node('div','','rc-actions');
  const close=()=>dialog.close();
- const pdf=button('Download PDF',async()=>{pdf.disabled=true;await downloadReceipt(request,payment,note);pdf.disabled=false;});
+ const feedback=node('p','','bill-feedback');
+ feedback.setAttribute('role','status');
+ const pdf=button('Download PDF',async()=>{
+  pdf.disabled=true;renderBillingFeedback(feedback);
+  try{await downloadReceipt(request,payment,message=>{
+   renderBillingFeedback(feedback,message||'Couldn’t download the receipt. Try again.','warning');
+  });}finally{pdf.disabled=false;}
+ });
  pdf.classList.add('btn','btn-secondary');
  const done=button('Done',close);done.classList.add('btn','btn-primary');
- actions.append(pdf,done);sheet.append(actions);dialog.append(sheet);
+ actions.append(pdf,done);sheet.append(actions,feedback);dialog.append(sheet);
  dialog.addEventListener('close',()=>{dialog.remove();onClose?.();});
  document.body.append(dialog);dialog.showModal();done.focus({preventScroll:true});
  return dialog;

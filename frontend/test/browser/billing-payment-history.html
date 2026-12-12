@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Billing history fixture</title>
+<main id="page" data-workspace-mode="subscriptions"></main>
+<script type="module">
+  import '../../src/styles/tokens.css';
+  import { billing } from '../../src/features/billing/page.js';
+  const params = new URLSearchParams(location.search);
+  if (params.has('dark')) document.documentElement.classList.add('dark');
+  const states = ['failed', 'waiting', 'paid', 'paid', 'expired'];
+  const created_at = '2026-12-12T18:30:00Z';
+  const payments = states.map((payment_state, i) => ({
+    id: String(i), payment_state, created_at, plan: 'pro', months: 1, price_usd_cents: 1111,
+    invoice_id: i === 2 || i === 3 ? i + 100 : null, refunded: i === 3,
+    paid_until: '2027-01-12T18:30:00Z',
+  }));
+  const limits = Object.fromEntries(['replay','mistake','coach','replay_review','mistake_insight','mt_import']
+    .map(key => [key, { free: 1, pro: 2, mentor: 3 }]));
+  limits.ai_tokens = { free: { day: 10 }, pro: { month: 100, hour: 20 }, mentor: { month: 200, hour: 40 } };
+  const data = {
+    current: 'free', ready: false, profile: { email: 'tester@example.test' }, tools: [], limits,
+    plans: {free:{monthly:0,yearly:0},pro:{monthly:11.11,yearly:100},mentor:{monthly:20,yearly:200}},
+    payments: params.has('empty') ? [] : payments,
+    pendingCheckout: params.has('state') ? { id:'1', plan:'pro', months:1 } : null,
+  };
+  const page = document.querySelector('#page');
+  page.innerHTML = billing.content;
+  window.billingRequests = [];
+  await billing.bind(page, { data, uid: 'fixture', signal: new AbortController().signal, request: async (path, method) => {
+    window.billingRequests.push([path, method]);
+    if (path === '/api/billing/overview') return {...data, payments:payments.map(row => row.id === '1' ? {...row, payment_state:'failed'} : row)};
+    if (path === '/api/billing/status?id=1') return { payment_state:params.get('state'), plan:'pro', months:1 };
+    if (params.has('error')) throw new Error('Could not load this receipt.');
+    if (path.startsWith('/api/billing/invoice?id=')) return {pdf: window.fixtureReceipt};
+    throw new Error('Unexpected request: ' + path);
+  } });
+  document.body.dataset.ready = 'true';
+</script>
+</html>

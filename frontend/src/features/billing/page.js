@@ -9,6 +9,7 @@ import {planReadyScreen} from './plan-ready.js';
 import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
 import {billingReturnDestination,billingSuccessPath,subscriptionTerm} from './route.js';
 import {checkoutPointer, recoverCheckout, checkoutSheetHistory, checkoutPolling} from './recovery.js';
+import {renderBillingFeedback} from './feedback.js';
 import './page.css';
 
 const limitRows=(l)=>{const cell=(k,unit)=>[String(l[k].free)+unit,String(l[k].pro)+unit,String(l[k].mentor)+unit];
@@ -17,10 +18,11 @@ const limitRows=(l)=>{const cell=(k,unit)=>[String(l[k].free)+unit,String(l[k].p
   ['AI reports and monthly reviews',0,1,1],['MetaTrader report import',l.mt_import.free+' trades a month','Unlimited','Unlimited'],['MetaTrader live sync',0,1,1],
   ['Create private mentor spaces',0,0,1],['Announcements and cohort view',0,0,1]];};
 const cents=(v,cur)=>(cur==='USD'?'$':'₹')+(v/100).toFixed(2);
+const paymentLabels={waiting:'Pending',confirming:'Confirming',underpaid:'Underpaid',needs_review:'Under review',paid:'Paid',failed:'Failed',expired:'Expired',cancelled:'Cancelled',refunded:'Refunded'};
 const section=(key,title)=>'<section class="ws-card n-out bill-section"><h2>'+title+'</h2><div data-bill="'+key+'"></div></section>';
 export const billing={
  title:'Subscriptions',description:'Your plan, how you pay, and your receipts.',endpoint:'/api/billing/overview',
- content:'<div class="bill-board n-out"><div data-bill="notice" role="status"></div>'
+ content:'<div class="bill-board n-out"><div data-bill="notice" class="bill-feedback" role="status" aria-atomic="true"></div>'
   + '<div class="bill-topbar"><div class="bill-summary" data-bill="summary"></div><nav class="bill-tabs n-in" aria-label="Subscription sections" role="tablist"><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-plans" aria-controls="bill-panel-plans" data-bill-tab="plans" aria-selected="true">Plans</button><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-usage" aria-controls="bill-panel-usage" data-bill-tab="usage" aria-selected="false">Usage</button><button type="button" class="btn btn-ghost" role="tab" id="bill-tab-invoices" aria-controls="bill-panel-invoices" data-bill-tab="invoices" aria-selected="false">Payments &amp; receipts</button></nav></div>'
   + '<div id="bill-panel-plans" role="tabpanel" aria-labelledby="bill-tab-plans" tabindex="0" data-bill-panel="plans">'
   + '<header class="bill-hero"><div class="bill-hero-copy"><p class="bill-kicker">BUILT FOR YOUR REVIEW ROUTINE</p><h2>Turn your trade history into a plan for the next session.</h2><p>Start with a journal and rules. Add deeper review, MT5 sync, or a private space when you need it.</p><button type="button" class="btn btn-secondary" data-bill="jump">Compare plans</button></div>'
@@ -30,8 +32,8 @@ export const billing={
   + '<section class="bill-compare-wrap n-in" aria-labelledby="bill-compare-title"><header class="bill-comparison-head"><div><h2 id="bill-compare-title" tabindex="-1">Compare what’s included</h2><p>Journal, risk controls, and data export are part of Free.</p></div></header><div class="bill-section" data-bill="compare"></div></section>'
   + '<section class="bill-questions" aria-labelledby="bill-faq-title"><div><p class="bill-kicker">GOOD TO KNOW</p><h2 id="bill-faq-title">Before you pay</h2><p>Know what happens after checkout and when your access ends.</p><a href="/support">Get billing help</a></div><div data-bill="faq"></div></section></div>'
   + '<div id="bill-panel-usage" role="tabpanel" aria-labelledby="bill-tab-usage" tabindex="0" data-bill-panel="usage" hidden>'+section('usage','Your usage and limits')+'</div>'
-  + '<div id="bill-panel-invoices" role="tabpanel" aria-labelledby="bill-tab-invoices" tabindex="0" data-bill-panel="invoices" hidden><div class="bill-columns"><aside>'+section('profile','Billing details')+section('invoices','Payments and receipts')+'</aside></div><p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
-  + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title" aria-describedby="bill-payment-summary"><span class="bill-payment-grip" aria-hidden="true"></span><header><h2 id="bill-payment-title">Review payment</h2><button class="btn btn-secondary" type="button" data-close-payment data-hit-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="bill-payment-summary" class="n-in bill-payment-summary"><span data-bill="payment-plan"></span><strong data-bill="payment-total"></strong><small data-bill="payment-explain"></small></div><p class="bill-sample"><a href="/terms" target="_blank" rel="noopener">Read the payment, cancellation and refund terms</a></p><div data-bill="crypto"></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" role="status"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
+  + '<div id="bill-panel-invoices" role="tabpanel" aria-labelledby="bill-tab-invoices" tabindex="0" data-bill-panel="invoices" hidden>'+section('invoices','Payments and receipts')+section('profile','Billing details')+'<p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
+  + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title" aria-describedby="bill-payment-summary"><span class="bill-payment-grip" aria-hidden="true"></span><header><h2 id="bill-payment-title">Review payment</h2><button class="btn btn-secondary" type="button" data-close-payment data-hit-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="bill-payment-summary" class="n-in bill-payment-summary"><span data-bill="payment-plan"></span><strong data-bill="payment-total"></strong><small data-bill="payment-explain"></small></div><p class="bill-sample"><a href="/terms" target="_blank" rel="noopener">Read the payment, cancellation and refund terms</a></p><div data-bill="crypto"></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" class="bill-feedback" role="status" aria-atomic="true"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
  async bind(page,{data,request,uid,signal}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
   const announcePlan=plan=>{if(Object.hasOwn(labels,plan))page.dispatchEvent(new CustomEvent('ledgerline:plan-changed',{detail:plan,bubbles:true}));};
@@ -80,19 +82,26 @@ export const billing={
   el('summary').innerHTML='';
   el('summary').append(node('span','Current plan','bill-summary-label'),node('strong',labels[data.current]??'Free','bill-summary-plan'),...(data.current!=='free'&&data.activeUntil?[node('small','Paid through '+formatDate(data.activeUntil)+' · no automatic renewal')]:[]));
   const paymentStatus=el('payment-status');
-  let latestNote = '';
-  const note=text=>{latestNote=text;const target=payment.open?el('payment-message'):el('notice');if(target.textContent!==text)target.textContent=text;};
+  let latestNote = [];
+  const note=(text,tone='info')=>{
+    latestNote=[text,tone];
+    renderBillingFeedback(payment.open?el('payment-message'):el('notice'),...latestNote);
+  };
+  const warn=text=>note(text,'warning');
   const canCheckout=()=>data.ready&&plan!=='free'&&(plan!=='mentor'||data.verified);
   function openPayment(record=true){
     if(payment.open||(!busy&&!canCheckout()))return;
     if(record){paymentTrigger=document.activeElement;sheet.open();}
-    el('notice').textContent='';payment.showModal();if(busy)note(latestNote);
+    renderBillingFeedback(el('notice'));
+    payment.showModal();
+    if(busy)note(...latestNote);
+    else {latestNote=[];renderBillingFeedback(el('payment-message'));}
   }
   payment.querySelector('[data-close-payment]').onclick=()=>payment.close();
   payment.addEventListener('close',()=>{
     if(payment.open || signal?.aborted || !page.isConnected)return;
     sheet.close();
-    if(busy)note(latestNote);
+    note(...latestNote);
     const focus=paymentTrigger?.isConnected?paymentTrigger:el('actions').querySelector('.bill-start');
     focus?.focus({preventScroll:true});
   });
@@ -198,7 +207,7 @@ export const billing={
       if(payment.open&&transferFocus)link.focus();
     }else note('Your existing payment link is still being prepared…');
     void polling.resume();
-   }catch(e){if(signal?.aborted)return;busy=false;paint();note(e.message);if(payment.open&&transferFocus)el('confirm-payment').querySelector('button')?.focus();}
+   }catch(e){if(signal?.aborted)return;busy=false;paint();warn(e.message);if(payment.open&&transferFocus)el('confirm-payment').querySelector('button')?.focus();}
   }
   const payActions=()=>paymentStatus.querySelector('[data-bill=pay-actions]');
   function cancelButton(){
@@ -207,13 +216,13 @@ export const billing={
       cancelling=true;cancel.disabled=true;
       try{
         await request('/api/billing/cancel','POST',{id});
-        if(id===activeOrder&&!signal?.aborted){reset();note('Payment cancelled. You can start again any time.');}
-      }catch(e){if(id===activeOrder&&!signal?.aborted)note(e.message);}
+        if(id===activeOrder&&!signal?.aborted){reset();updatePaymentState(id,'cancelled');note('Payment cancelled. You can start again any time.');}
+      }catch(e){if(id===activeOrder&&!signal?.aborted)warn(e.message);}
       finally{cancelling=false;cancel.disabled=false;}
     });
     return cancel;
   }
-  function reset(){polling.pause();activeOrder=null;orderCents=null;payActions()?.replaceChildren();el('payment-message').textContent='';pointer.clear();busy=false;paint();}
+  function reset(){polling.pause();activeOrder=null;orderCents=null;payActions()?.replaceChildren();latestNote=[];renderBillingFeedback(el('payment-message'));renderBillingFeedback(el('notice'));pointer.clear();busy=false;paint();}
   async function poll(){
    const id=activeOrder;if(!id||!page.isConnected)return;
    try{
@@ -228,7 +237,7 @@ export const billing={
       showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{
         const fresh=await overview;const go=()=>location.assign(next);
         const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);
-        planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,note,onClose:go}):go(),fresh?.activeUntil??null);
+        planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,onClose:go}):go(),fresh?.activeUntil??null);
       });return;
     }
     if(Object.hasOwn(labels,state.plan)&&[1,3,12].includes(Number(state.months))&&(plan!==state.plan||months!==Number(state.months))){
@@ -239,13 +248,13 @@ export const billing={
      showPaymentLink(state.hosted_url,'Resume secure payment');
      note('Payment not completed. Open NOWPayments in a new tab to continue.');
     }
-    if(['expired','failed','cancelled'].includes(state.payment_state)){reset();note('That payment '+state.payment_state+'. If you already sent funds, they are checked automatically. Otherwise start again.');return;}
+    if(['expired','failed','cancelled'].includes(state.payment_state)){reset();updatePaymentState(id,state.payment_state);note('That payment '+state.payment_state+'. If you already sent funds, they are checked automatically. Otherwise start again.',state.payment_state==='cancelled'?'info':'warning');return;}
     const updates={underpaid:'The amount sent was short. The team will review it. Don’t send another payment while you wait.',
      needs_review:'The team is reviewing this payment. You’ll get an update when the review is complete.',
      confirming:'Payment detected. Waiting for the network to confirm it.'};
     if(Object.hasOwn(updates,state.payment_state)){
      const restore=payActions().contains(document.activeElement);payActions().replaceChildren();
-     note(updates[state.payment_state]);
+     note(updates[state.payment_state],state.payment_state==='confirming'?'info':'warning');
      if(restore&&payment.open)payment.querySelector('[data-close-payment]').focus();
     }
    }catch(e){
@@ -254,9 +263,9 @@ export const billing={
        reset();
        const pending=recoverCheckout(null,data.pendingCheckout,destination);
        if(pending&&pending.id!==id){restore(pending);return;}
-       note('That payment link is no longer available. You can start again.');return;
+       warn('That payment link is no longer available. You can start again.');return;
      }
-     note('Couldn’t check the payment status. Retrying automatically…');
+     warn('Couldn’t check the payment status. Retrying automatically…');
    }
   }
   const polling=checkoutPolling(poll,{eligible:()=>Boolean(activeOrder)&&page.isConnected&&!signal?.aborted&&!document.hidden&&navigator.onLine!==false});
@@ -296,23 +305,65 @@ export const billing={
   el('usage').append(node('p','Reset times vary by tool. Use the countdown beside each limit.','bill-usage-note'));
   const form=node('form','','ws-form');for(const [name,label] of [['billing_name','Name on invoice'],['gstin','GSTIN (optional)'],['address','Billing address']]){const field=node('label',label),input=node('input');input.name=name;input.value=data.profile[name]??'';input.required=name==='billing_name';field.append(input);form.append(field);}
   const save=node('button','Save details','btn btn-secondary');form.append(node('p','Invoices are sent to '+data.profile.email),save);el('profile').append(form);
-  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await request('/api/billing/profile','PUT',Object.fromEntries(new FormData(form)));note('Invoice details saved.');}catch(err){note(err.message);}finally{save.disabled=false;}};
-  const statusText=r=>r.refunded?'Refunded':r.payment_state==='paid'?'Paid':({expired:'Expired',failed:'Failed',cancelled:'Cancelled',underpaid:'Underpaid',needs_review:'Under review',confirming:'Confirming'})[r.payment_state]||'Pending';
-  const invoiceList=node('div','','bill-invoice-list');el('invoices').append(invoiceList);
-  for(const row of data.payments){const entry=node('div','','bill-invoice');const detail=node('span',formatDate(row.created_at)+' · '+labels[row.plan]+' '+row.months+(row.months===1?' month':' months')+(row.discounted?' · 30% off':''));entry.append(node('strong',row.invoice_id?receiptNumber(row.invoice_id):'Pending'),detail,node('span',cents(row.price_usd_cents,'USD')+' · '+statusText(row)));
-   if(row.invoice_id){entry.append(button('View',()=>receiptSheet(row,{request,note})),button('PDF',()=>downloadReceipt(request,row,note)));}
-   invoiceList.append(entry);}
-  paginate(invoiceList,'Payments',5);
-  if(!data.payments.length)el('invoices').append(node('p','Your first receipt appears here after payment.'));
-  if(data.current!=='free'&&data.activeUntil&&Date.parse(data.activeUntil)<=Date.now()&&!saved)note('Your prepaid period ended. Extend during the 3-day grace period to keep paid access.');
-  if(saved)restore(saved);else {paint();if(sheet.isOpen())openPayment(false);}
+  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await request('/api/billing/profile','PUT',Object.fromEntries(new FormData(form)));note('Invoice details saved.');}catch(err){warn(err.message);}finally{save.disabled=false;}};
+  const invoiceList=node('ul','','bill-invoice-list');
+  const empty=node('p','No payments yet. Receipts appear here after a payment is confirmed.','bill-payment-empty');
+  const downloadFeedback=node('p','','bill-feedback');
+  downloadFeedback.setAttribute('role','status');
+  el('invoices').append(invoiceList,empty,downloadFeedback);
+  function renderPayments(){
+    invoiceList.replaceChildren(...data.payments.map(row=>{
+      const entry=node('li','','bill-invoice');
+      const identity=node('div','','bill-invoice-identity');
+      const status=row.refunded?'refunded':row.payment_state;
+      const label=Object.hasOwn(paymentLabels,status)?paymentLabels[status]:'Status unavailable';
+      identity.append(node('strong',(labels[row.plan]??'Subscription')+' · '+periodLabel(row.months)),node('small',formatDate(row.created_at)+(row.discounted?' · 30% off':'')+(row.invoice_id?' · '+receiptNumber(row.invoice_id):'')));
+      const amounts=node('div','','bill-invoice-amount');
+      const badge=node('span',label,'bill-payment-badge');
+      badge.dataset.state=Object.hasOwn(paymentLabels,status)?status:'unknown';
+      amounts.append(node('span',cents(row.price_usd_cents,'USD'),'bill-payment-total'),badge);
+      entry.append(identity,amounts);
+      if(row.invoice_id){
+        const actions=node('div','','bill-receipt-actions');
+        const view=button('View receipt',()=>receiptSheet(row,{request,onClose:()=>view.focus({preventScroll:true})}));
+        view.setAttribute('aria-label','View receipt '+receiptNumber(row.invoice_id));
+        const download=button('Download PDF',async()=>{
+          renderBillingFeedback(downloadFeedback);
+          download.disabled=true;
+          try{await downloadReceipt(request,row,message=>{renderBillingFeedback(downloadFeedback,message||'Couldn’t download the receipt. Try again.','warning');});}
+          finally{download.disabled=false;}
+        });
+        download.setAttribute('aria-label','Download PDF for receipt '+receiptNumber(row.invoice_id));
+        actions.append(view,download);
+        entry.append(actions);
+      }
+      return entry;
+    }));
+    empty.hidden=data.payments.length>0;
+    paginate(invoiceList,'Payments',5);
+  }
+  function replacePayments(payments){
+    if(JSON.stringify(data.payments)===JSON.stringify(payments))return;
+    data.payments=payments;
+    renderPayments();
+  }
+  function updatePaymentState(id,payment_state){
+    replacePayments(data.payments.map(row=>row.id===String(id)?{...row,payment_state}:row));
+    // The checkout may have been created after the current history was loaded.
+    void refreshPlan(true);
+  }
+  renderPayments();
+  if(data.current!=='free'&&data.activeUntil&&Date.parse(data.activeUntil)<=Date.now()&&!saved)warn('Your prepaid period ended. Extend during the 3-day grace period to keep paid access.');
   let checking = false;
-  async function refreshPlan() {
-    if (checking || document.hidden || busy || payment.open || !page.isConnected) return;
+  if(saved)restore(saved);else {paint();if(sheet.isOpen())openPayment(false);}
+  async function refreshPlan(allowWhileOpen=false) {
+    if (checking || document.hidden || busy || (!allowWhileOpen && payment.open) || !page.isConnected) return;
     checking = true;
     try {
       const latest = await request('/api/billing/overview', 'GET');
-      if (!signal?.aborted && !busy && !payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) {
+      if (signal?.aborted || busy || !page.isConnected) return;
+      if (Array.isArray(latest.payments)) replacePayments(latest.payments);
+      if (!payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) {
         announcePlan(latest.current);
         location.reload();
       }
