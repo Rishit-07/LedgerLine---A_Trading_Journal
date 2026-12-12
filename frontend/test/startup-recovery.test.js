@@ -6,9 +6,10 @@ import { runInNewContext } from 'node:vm';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const boot = html.match(/<script>\s*([\s\S]*?showStartupRecovery[\s\S]*?)<\/script>/)?.[1];
 
-function load(page, { statusExists = true, online = true } = {}) {
+function load(page, { statusExists = true, online = true, reducedMotion = false, navigationType = 'navigate' } = {}) {
   const attributes = new Set(['data-page-loading']);
   const root = {
+    dataset: {},
     classList: { toggle() {} },
     setAttribute: name => attributes.add(name),
     removeAttribute: name => attributes.delete(name),
@@ -25,11 +26,23 @@ function load(page, { statusExists = true, online = true } = {}) {
   };
   runInNewContext(boot, {
     URL,
+    URLSearchParams,
+    matchMedia: () => ({
+      matches: reducedMotion,
+      addEventListener: (type, cb) => listens.set('media:' + type, cb),
+    }),
+    performance: { getEntriesByType: type => type === 'navigation' ? [{ type: navigationType }] : [] },
     Date: { now: () => 1234 },
     location: new URL(page),
     document,
     navigator: { onLine: online },
-    window: { addEventListener: (type, cb) => listens.set('window:' + type, cb) },
+    window: {
+      scrollY: 0,
+      addEventListener: (type, cb) => listens.set('window:' + type, cb),
+      removeEventListener: (type, cb) => {
+        if (listens.get('window:' + type) === cb) listens.delete('window:' + type);
+      },
+    },
     localStorage: { getItem: () => null },
     setTimeout: (cb, duration) => timers.push({ cb, duration }),
   });
@@ -77,7 +90,30 @@ test('the watchdog never shows recovery when startup completed or the public hom
   assert.equal(ready.status.hidden, true);
   const home = load('https://ledgerline.test/');
   home.timers.forEach(timer => timer.cb());
+  assert.equal(home.root.hasAttribute('data-page-loading'), false);
+  assert.equal(home.wait.hidden, true);
   assert.equal(home.status.hidden, true);
+});
+
+test('the homepage intro releases on interaction but not on the initial pageshow', () => {
+  const home = load('https://ledgerline.test/');
+  assert.equal(home.root.dataset.introStartup, '');
+  home.listens.get('window:pageshow')({ type: 'pageshow', persisted: false });
+  assert.equal(home.root.dataset.introStartup, '');
+  home.listens.get('window:scroll')({ type: 'scroll' });
+  assert.equal(home.root.dataset.introStartup, undefined);
+  assert.equal(home.listens.has('window:scroll'), false);
+});
+
+test('the homepage intro does not gate reduced motion, opted-out or back/forward visits', () => {
+  for (const home of [
+    load('https://ledgerline.test/', { reducedMotion: true }),
+    load('https://ledgerline.test/?intro=0'),
+    load('https://ledgerline.test/', { navigationType: 'back_forward' }),
+  ]) {
+    assert.equal(home.root.dataset.introStartup, undefined);
+    assert.equal(home.root.hasAttribute('data-page-loading'), false);
+  }
 });
 
 test('the recovery panel includes hard-refresh shortcuts and a mobile fallback', () => {
