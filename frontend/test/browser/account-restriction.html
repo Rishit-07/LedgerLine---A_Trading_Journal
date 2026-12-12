@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Restriction card fixture</title>
+<main><button autofocus>Journal</button></main>
+<script type="module">
+ import '../../src/styles/tokens.css';
+ import '../../src/styles/controls.css';
+ import '@fontsource/instrument-serif/latin-400.css';
+ import {openAccountRestriction} from '../../src/pages/account-restriction-card.js';
+ const kind=new URLSearchParams(location.search).get('kind');
+ window.show=()=>openAccountRestriction({kind,until:'2030-04-28T15:40:00Z',noticeId:'fixture'});
+ window.show();
+</script>

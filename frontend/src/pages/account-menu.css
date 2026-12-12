@@ -58,3 +58,10 @@
 .am-plan[data-account-plan-tier=pro],.am-plan[data-account-plan-tier=mentor] {
   background:var(--acc-fill,var(--acc));color:var(--on-acc-fill,#fff);
 }
+
+/* A visible, quiet Help shortcut alongside the account menu. */
+.am:has(.am-help-shortcut){display:flex;align-items:center;gap:5px}
+.am-help-shortcut{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;color:var(--sub)}
+.am-help-shortcut:is(:focus-visible,:hover){outline:2px solid var(--acc);outline-offset:-3px;color:var(--ink)}
+.am-help-shortcut svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:380px){.am:has(.am-help-shortcut){gap:0}}

@@ -3,7 +3,7 @@ import { node } from '../../pages/workspace-ui.js';
 import { when, input, primary, table, chips, pager, rememberListFocus, restoreListFocus } from './ui.js';
 
 const path = '/api/admin-audit';
-const KINDS = [['', 'All'], ['user_', 'Users'], ['mentor_', 'Mentors'], ['ticket_', 'Tickets'], ['chat_', 'Chat reports'], ['billing_', 'Billing'], ['newsletter_', 'Newsletter']];
+const KINDS = [['', 'All'], ['user_', 'Users'], ['mentor_', 'Mentors'], ['ticket_', 'Tickets'], ['chat_', 'Chat reports'], ['event_', 'Events'], ['billing_', 'Billing'], ['newsletter_', 'Newsletter']];
 
 export const auditPage = {
   title: 'Audit log', description: 'Every action taken in the admin role. Entries cannot be edited or removed.', endpoint: path,

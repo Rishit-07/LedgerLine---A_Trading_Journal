@@ -22,6 +22,7 @@ import { databaseConnectionString } from './database-connection.js';
 import { isEmail, readJson, send } from './http.js';
 import { createAccountDataApi } from './account-data.js';
 import { acceptsSignup, createNewAccount, hasAccount } from './signup.js';
+import { moderationAccount, moderationDenial, activeModerationView } from './account-moderation.js';
 import { LIMITS, clientAddress, createRateLimiter, createSharedLimiter, limitClassFor, safely } from './guard.js';
 import { createDashboardHandler, createTradeHandler } from './dashboard.js';
 import { createBrokerCsvHandler } from './broker-csv.js';
@@ -136,7 +137,8 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
     send(response, 403, { error: 'Verify your email address to continue.' });
     return;
   }
-  if (!allowUnenrolled && !(await hasAccount(pool, claims.uid))) {
+  const accountState = await moderationAccount(pool, claims.uid);
+  if (!allowUnenrolled && !accountState) {
     signupRequired(response);
     return;
   }
@@ -153,6 +155,9 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
       return;
     }
   }
+  const denied = moderationDenial(accountState,request.method,request.url,{skipSecondStep,mfa:claims.mfa});
+  if (denied) { send(response,403,denied); return; }
+  claims.moderation = activeModerationView(accountState);
   if (!skipDevice && !skipSecondStep) {   // the two-step routes must work before a device is registered
     const blocked = await devices.check(claims, request).catch(() => ({
       status: 503, body: { error: 'Device verification is temporarily unavailable. Try again shortly.' },
@@ -176,7 +181,7 @@ async function loadAccount(request, response) {
     const admin=eligibleReviewer(claims);
     const entitlement=!admin&&record?.onboardingCompleted
       ? await activePlan(pool,uid).catch(()=>null) : null;
-    return {...record,admin,plan:entitlement?.plan??null,planActiveUntil:entitlement?.expiresAt??null};
+    return {...record,admin,plan:entitlement?.plan??null,planActiveUntil:entitlement?.expiresAt??null,moderation:claims.moderation};
   }
   try {
     const existing = await pool.query(find, [uid]);

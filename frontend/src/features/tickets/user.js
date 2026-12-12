@@ -31,8 +31,8 @@ export const ticketsPage={title:'My tickets',description:'Follow your support re
   }
   function field(label,control){const wrap=node('label','','ws-stack');wrap.append(node('span',label),control);return wrap;}
   function compose(){
-   const topic=node('select','','n-in');for(const t of ['Bug','Billing','Feature idea','Data request','Grievance'])topic.append(new Option(t,t));
-   const priority=node('select','','n-in');for(const t of ['Low','Normal','Urgent'])priority.append(new Option(t,t));priority.value='Normal';
+   const topic=node('select','','n-in');for(const t of ['Bug','Billing','Feature idea','Data request','Grievance'])topic.append(new Option(({Bug:'Technical issue',Billing:'Billing and subscriptions',Grievance:'Account, safety or appeal'})[t]??t,t));
+   const priority=node('select','','n-in');for(const t of ['Low','Normal','Urgent'])priority.append(new Option(({Bug:'Technical issue',Billing:'Billing and subscriptions',Grievance:'Account, safety or appeal'})[t]??t,t));priority.value='Normal';
    const subject=node('input','','n-in');subject.maxLength=100;subject.required=true;
    const message=node('textarea','','n-in');message.maxLength=1200;message.required=true;message.rows=6;
    const form=node('form','','ws-stack'),row=node('div','','btn-row'),status=node('p'),picker=filePicker(request);status.setAttribute('role','status');

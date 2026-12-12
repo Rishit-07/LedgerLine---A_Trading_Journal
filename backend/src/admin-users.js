@@ -6,6 +6,7 @@ import { readJson, send } from './http.js';
 import { GRACE_DAYS, VOUCHER_CLAIM_DAYS } from './billing-config.js';
 import { invoicePdf } from './billing-ledger.js';
 import { queuePlanCelebration } from './plan-celebrations.js';
+import { MODERATION_ACTIONS, moderationAccount, activeModerationView, moderationChange } from './account-moderation.js';
 import { encryptField, decryptField } from './field-crypto.js';
 
 const PAGE_SIZE = 25;
@@ -19,6 +20,9 @@ const MAX_GRANT_DAYS = 366;
 const PLAN_SQL = `
   WITH u AS (
     SELECT a.firebase_uid AS uid, a.created_at, p.display_name, p.onboarded_at,
+      CASE WHEN to_jsonb(a)->>'moderation_kind'='suspend'
+        AND (to_jsonb(a)->>'moderation_until')::timestamptz<=statement_timestamp()
+        THEN NULL ELSE to_jsonb(a)->>'moderation_kind' END AS moderation_kind,
       CASE
         WHEN EXISTS (SELECT 1 FROM mentor_entitlements m WHERE m.user_id = a.firebase_uid AND m.active AND (m.expires_at IS NULL OR m.expires_at > $1)) THEN 'mentor'
         WHEN EXISTS (SELECT 1 FROM report_subscriptions s WHERE s.user_id = a.firebase_uid AND s.valid_until > $1) THEN 'pro'
@@ -64,7 +68,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)), total,
       counts: { all: byPlan.free + byPlan.pro + byPlan.mentor, ...byPlan },
       items: rows.map((row) => ({
-        uid: row.uid, name: row.display_name, createdAt: row.created_at, onboarded: row.onboarded, plan: row.plan, proUntil: row.pro_until,
+        uid: row.uid, name: row.display_name, createdAt: row.created_at, onboarded: row.onboarded, plan: row.plan, proUntil: row.pro_until, moderationKind:row.moderation_kind,
         email: people.get(row.uid)?.email ?? null, disabled: people.get(row.uid)?.disabled ?? false, lastSignIn: people.get(row.uid)?.lastSignIn ?? null,
       })),
     });
@@ -75,7 +79,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     if (!row) return send(response, 404, { error: 'No account with that id.' });
     const people = await emailsFor([uid]);
     const person = people.get(uid) ?? {};
-    const [orders, stats, mentor, notes, mentorUntil, vouchers] = await Promise.all([
+    const [orders, stats, mentor, notes, mentorUntil, vouchers, restriction] = await Promise.all([
       pool.query(`SELECT c.id::text, c.plan, c.method, c.months, c.price_usd_cents, c.payment_state, c.paid_until, c.created_at, c.intro_months > 0 AS discounted,
                     i.id::text AS invoice_id, i.transaction_id
                   FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id = c.id WHERE c.user_id = $1 ORDER BY c.created_at DESC LIMIT 50`, [uid]),
@@ -88,11 +92,13 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       pool.query('SELECT id::text, author_id, body, created_at FROM admin_user_notes WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30', [uid]),
       pool.query('SELECT expires_at FROM mentor_entitlements WHERE user_id = $1 AND active', [uid]),
       pool.query('SELECT id::text, badge_key, issued_at, expires_at, claimed_at, pro_until FROM reward_vouchers WHERE user_id = $1 ORDER BY issued_at DESC', [uid]),
+      moderationAccount(pool,uid),
     ]);
     send(response, 200, {
       account: {
         uid, email: person.email ?? null, name: row.display_name, createdAt: row.created_at, onboarded: row.onboarded_at != null,
         lastSignIn: person.lastSignIn ?? null, disabled: person.disabled ?? false, verified: person.verified ?? null,
+        moderation: activeModerationView(restriction), moderationAvailable: restriction?.available === true,
       },
       plan: { plan: row.plan, proUntil: row.pro_until, mentorUntil: mentorUntil.rows[0]?.expires_at ?? null },
       stats: stats.rows[0], orders: orders.rows, vouchers: vouchers.rows, mentor: mentor.rows[0] ?? null,
@@ -107,7 +113,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     const uid = clean(data.uid, 128);
     const reason = clean(data.reason, 300);
     const action = data.action;
-    if (!uid || !['grant', 'end_plan', 'end_pro', 'end_mentor', 'grant_voucher', 'revoke_voucher', 'revoke_sessions', 'note', 'suspend', 'unsuspend'].includes(action)) return send(response, 400, { error: 'Choose a valid action.' });
+    if (!uid || !['grant', 'end_plan', 'end_pro', 'end_mentor', 'grant_voucher', 'revoke_voucher', 'revoke_sessions', 'note', 'unsuspend', ...MODERATION_ACTIONS].includes(action)) return send(response, 400, { error: 'Choose a valid action.' });
     if (action === 'note') {
       const body = clean(data.body, 1000);
       if (!body) return send(response, 400, { error: 'Write the note first.' });
@@ -124,15 +130,13 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     if (reason.length < 5) return send(response, 400, { error: 'Write a reason of at least a few words. It goes in the audit log.' });
     if (uid === admin.uid && action !== 'grant') return send(response, 400, { error: 'You cannot do this to your own admin account.' });
 
-    if (action === 'suspend' || action === 'unsuspend') {
+    if (action === 'unsuspend') {
       if (!(await pool.query('SELECT 1 FROM ledgerline_accounts WHERE firebase_uid = $1', [uid])).rowCount) return send(response, 404, { error: 'No account with that id.' });
       // Firebase is the source of truth for sign-in. A disabled account cannot sign in or refresh; revoking tokens ends open sessions
       // (changes are refused straight away, plain page reads stop when the current hour-long token expires).
-      await auth.updateUser(uid, { disabled: action === 'suspend' });
-      if (action === 'suspend') await auth.revokeRefreshTokens(uid);
+      await auth.updateUser(uid, { disabled: false });
       await pool.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_' + action, uid, JSON.stringify({ reason })]);
-      if (action === 'suspend') await tell(uid, 'security', 'Your account was suspended', 'A Ledgerline admin suspended your account. You are signed out and cannot sign in until it is restored. To ask why, email support from the address on your account.');
-      else await tell(uid, 'security', 'Your account was restored', 'A Ledgerline admin restored your account. You can sign in again.');
+      await tell(uid, 'security', 'Your account was restored', 'A Ledgerline admin restored your account. You can sign in again.');
       return send(response, 200, { saved: true });
     }
 
@@ -144,11 +148,21 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       return send(response, 200, { saved: true });
     }
 
+    const isModeration=MODERATION_ACTIONS.has(action);
+    const changedAt=isModeration?now():null;
+    const change=isModeration?moderationChange(action,data.days,changedAt):null;
+    if(isModeration&&!change)return send(response,400,{error:'Choose a suspension of 1 to 365 whole days.'});
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
       if (!(await db.query('SELECT 1 FROM ledgerline_accounts WHERE firebase_uid = $1 FOR UPDATE', [uid])).rowCount) { await db.query('ROLLBACK'); return send(response, 404, { error: 'No account with that id.' }); }
-      if (action === 'grant') {
+      if (isModeration) {
+        const prior=await moderationAccount(db,uid);
+        if(!prior?.available) { await db.query('ROLLBACK'); return send(response,503,{error:'Moderation storage is not active yet.'}); }
+        if(!prior.kind&&!change.kind) { await db.query('ROLLBACK'); return send(response,409,{error:'There is no active restriction to lift.'}); }
+        await db.query('UPDATE ledgerline_accounts SET moderation_kind=$2,moderation_until=$3,moderation_changed_at=$4 WHERE firebase_uid=$1',[uid,change.kind,change.until,changedAt]);
+        await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)',[admin.uid,'user_'+action,uid,JSON.stringify({reason,previous:activeModerationView(prior),kind:change.kind,until:change.until})]);
+      } else if (action === 'grant') {
         const plan = data.plan;
         const days = Number(data.days);
         if (!['pro', 'mentor'].includes(plan) || !Number.isInteger(days) || days < 1 || days > MAX_GRANT_DAYS) { await db.query('ROLLBACK'); return send(response, 400, { error: `Choose Pro or Mentor and 1 to ${MAX_GRANT_DAYS} days.` }); }
@@ -163,7 +177,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
                expires_at = CASE WHEN mentor_entitlements.active AND mentor_entitlements.expires_at > $2 THEN mentor_entitlements.expires_at ELSE $2::timestamptz END + $3 * interval '1 day'
              RETURNING expires_at AS active_until`, [uid, now(), days]);
         await queuePlanCelebration(db, { userId: uid, plan, kind: 'grant', activeUntil: active_until });
-        await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_grant', uid, JSON.stringify({ plan, days, reason })]);
+        await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_grant', uid, JSON.stringify({ plan, days, reason, activeUntil: active_until })]);
       } else if (action === 'grant_voucher') {
         await db.query(`INSERT INTO reward_vouchers(user_id, badge_key, issued_at, expires_at) VALUES($1, $2, $3, $3::timestamptz + $4 * interval '1 day')`,
           [uid, 'admin-' + now().getTime(), now(), VOUCHER_CLAIM_DAYS]);
@@ -181,7 +195,16 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       await db.query('COMMIT');
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
     const planName = (value) => value === 'mentor' ? 'Mentor' : 'Pro';
-    if (action === 'grant') await tell(uid, 'billing', `A ${planName(data.plan)} plan was added to your account`, `A Ledgerline admin added ${Number(data.days)} days of ${planName(data.plan)}. It is active now.`, '/billing');
+    if (isModeration) {
+      const notices={
+        block:['Your community access was restricted','You can still use your private journal. Contact support if you need help.'],
+        suspend:['Your account was temporarily suspended','You can see when the suspension ends on the sign-in notice. Contact support if you need help.'],
+        ban:['Your app access was banned','Contact support if you think this was a mistake. Your journal was not deleted.'],
+        restore_access:['Your app access was restored','The previous app restriction was lifted.'],
+      };
+      const [title,message]=notices[action];
+      await tell(uid,'security',title,message,'/support?topic=account#contact');
+    } else if (action === 'grant') await tell(uid, 'billing', `A ${planName(data.plan)} plan was added to your account`, `A Ledgerline admin added ${Number(data.days)} days of ${planName(data.plan)}. It is active now.`, '/billing');
     else if (action === 'end_plan' || action === 'end_pro' || action === 'end_mentor') await tell(uid, 'billing', 'Your plan was ended', `A Ledgerline admin ended your ${action === 'end_mentor' ? 'Mentor plan' : action === 'end_pro' ? 'Pro plan' : 'plan'}. You can see what is active on the Billing page.`, '/billing');
     else if (action === 'grant_voucher') await tell(uid, 'rewards', 'A free Pro month voucher was added', 'A Ledgerline admin gave you a voucher for one month of Pro. Claim it from Rewards.', '/rewards');
     else if (action === 'revoke_voucher') await tell(uid, 'rewards', 'A voucher was removed', 'A Ledgerline admin removed an unclaimed voucher from your account.', '/rewards');

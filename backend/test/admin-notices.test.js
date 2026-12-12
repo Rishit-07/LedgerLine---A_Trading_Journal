@@ -8,6 +8,7 @@ async function run(body) {
   const notices = [];
   const answer = (sql, params = []) => {
     if (/INSERT INTO notifications/.test(sql)) { notices.push({ kind: params[1], title: params[3], body: params[4], target: params[5] }); return { rows: [{ id: '1', kind: params[1], title: params[3], body: params[4], target_url: params[5], actor_id: null }], rowCount: 1 }; }
+    if (/SELECT\s*CASE WHEN data->>'moderation_kind'/.test(sql)) return {rows:[{available:true,kind:'suspend'}],rowCount:1};
     return { rows: [{ ok: 1 }], rowCount: 1 };
   };
   const client = { query: async (sql, params) => answer(sql, params), release() {} };
@@ -33,8 +34,8 @@ test('granting Pro sends an informational billing notice', async () => {
   assert.match(notices[0].title, /Pro plan was added/);
 });
 test('suspending and restoring an account each send a security notice', async () => {
-  const off = await run({ ...base, action: 'suspend' });
-  const on = await run({ ...base, action: 'unsuspend' });
+  const off = await run({ ...base, action: 'suspend',days:7 });
+  const on = await run({ ...base, action: 'restore_access' });
   assert.equal(off.notices[0].kind, 'security');
   assert.match(off.notices[0].title, /suspended/);
   assert.match(on.notices[0].title, /restored/);
@@ -48,6 +49,6 @@ test('ending a plan, signing out everywhere and vouchers are all announced', asy
   }
 });
 test('the admin reason is never put in the notice', async () => {
-  const { notices } = await run({ ...base, reason: 'Suspected chargeback fraud', action: 'suspend' });
+  const { notices } = await run({ ...base, reason: 'Suspected chargeback fraud', action: 'suspend',days:7 });
   assert.ok(!/fraud|chargeback/i.test(notices[0].title + notices[0].body));
 });

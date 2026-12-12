@@ -1,3 +1,4 @@
+import {moderationAccount,moderationDenial} from './account-moderation.js';
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { clientAddress } from './guard.js';
 
@@ -136,7 +137,7 @@ export function createMetaTraderPairing(pool, { now, plans, address = clientAddr
         'SELECT id,label FROM mt5_pairing_codes WHERE user_id=$1 AND code_hash=$2 AND expires_at>$3',
         [owner.user_id, digest, pairedAt],
       );
-      if (!pending) invalid();
+      if (!pending || moderationDenial(await moderationAccount(db,owner.user_id),'POST','/api/metatrader/pair')) invalid();
       await requirePlan(db, owner.user_id, pairedAt);
       await requireLinkRoom(db, owner.user_id);
       const token = newBridgeToken();

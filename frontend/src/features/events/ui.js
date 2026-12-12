@@ -17,6 +17,7 @@ export function h(tag, attrs = {}, ...kids) {
 export const say = (message) => toast(message);
 
 const PATHS = {
+  flag: '<path d="M5 21V4m0 1c5-5 9 4 14 0v10c-5 4-9-5-14 0"/>',
   mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/>',
   timeline: '<path d="M5 5v14M10 6h9m-9 6h9m-9 6h9"/><circle cx="5" cy="6" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="18" r="1"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',

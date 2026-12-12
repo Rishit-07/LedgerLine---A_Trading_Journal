@@ -33,6 +33,7 @@ export const workspaceGuides = Object.freeze({
   '/admin/mentors': ['Review mentor applications', 'Open an application, check the submitted evidence, and record a decision only after you’ve finished the review.'],
   '/admin/tickets': ['Work from the support queue', 'Find the ticket, read its history and attachments, then reply or update its status as appropriate.'],
   '/admin/chat': ['Review reports in context', 'Open the reported conversation details and review the available context before taking a moderation action.'],
+  '/admin/events': ['Review event reports privately', 'Check the report, then record your decision. Removing a listing from discovery does not cancel registrations or tickets.'],
   '/admin/billing': ['Match payments to the right account', 'Open the payment or claim details and check the account, amount and status before taking an action.'],
   '/admin/newsletter': ['Review newsletter activity', 'Check the intended audience and preview the content before you use any send control.'],
   '/admin/audit': ['Trace an administrative change', 'Use the audit entries to check who acted, what changed, and when. Start with the action you’re investigating.'],

@@ -35,3 +35,45 @@ test('only the order owner gets the authoritative USD total when reopening check
   assert.equal(other.status,404);
   assert.equal('price_usd_cents' in other.body,false);
 });
+
+test('billing overview returns only the authenticated recipient’s complimentary access history', async () => {
+  const grantedAt='2026-12-12T19:00:00.000Z', activeUntil='2027-01-11T19:00:00.000Z';
+  const auditQueries=[];
+  const pool={query:async(sql,args)=>{
+    if(sql.includes(' AS mt_import'))return {rows:[{}],rowCount:1};
+    if(!sql.includes('FROM admin_audit_log'))return {rows:[],rowCount:0};
+    auditQueries.push(args);
+    assert.match(sql,/WHERE target=\$1 AND action='user_grant'/);
+    assert.match(sql,/ORDER BY created_at DESC, id DESC LIMIT 100/);
+    assert.doesNotMatch(sql,/actor_id|reason\b/);
+    return {rows:args[0]==='recipient'?[
+      {plan:'mentor',grantedAt,activeUntil,actor_id:'admin',detail:{reason:'private'}},
+      {plan:'pro',grantedAt,activeUntil:null},
+    ]:[]};
+  }};
+  const {handler}=createBillingApi(pool,{
+    authenticate:async (req,res)=>{
+      if(req.uid) return {uid:req.uid,email:'fixture@example.org'};
+      res.writeHead(401);res.end('{}');return null;
+    },
+    now:()=>new Date(grantedAt),
+  });
+  async function request(uid) {
+    const reply={};
+    await handler({uid,method:'GET',url:'/api/billing/overview?uid=recipient'},{
+      writeHead(code){reply.status=code;},end(data){reply.body=JSON.parse(data);},
+    });
+    return reply;
+  }
+  const owner=await request('recipient');
+  assert.equal(owner.status,200);
+  assert.deepEqual(owner.body.complimentaryAccess,[
+    {plan:'mentor',grantedAt,activeUntil},
+    {plan:'pro',grantedAt,activeUntil:null},
+  ]);
+  assert.deepEqual(owner.body.payments,[]);
+  assert.deepEqual(owner.body.invoices,[]);
+  assert.deepEqual((await request('other')).body.complimentaryAccess,[]);
+  assert.equal((await request(null)).status,401);
+  assert.deepEqual(auditQueries,[['recipient'],['other']]);
+});

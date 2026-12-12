@@ -5,6 +5,8 @@ import { eventsStore } from './events.js';
 import { CITIES } from './event-cities.js';
 import { eventCoverJsonLimit, prepareEventCover } from './event-cover.js';
 import { eventGeocoder } from './event-geocoder.js';
+import { eligibleReviewer } from './mentor-verification.js';
+import { eventReportQueue, reviewEventReport } from './event-moderation.js';
 import { isToken } from './events-core.js';
 
 export function createEventsApi(pool, authenticate, deps = {}) {
@@ -19,6 +21,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
     create: createRateLimiter({ windowMs: 3_600_000, max: 12 }),
     register: createRateLimiter({ windowMs: 60_000, max: 20 }),
     googleMeet: createRateLimiter({ windowMs: 60_000, max: 18 }),
+    report: createRateLimiter({ windowMs: 60_000, max: 6 }),
     message: createRateLimiter({ windowMs: 60_000, max: 6 }),
   };
   const throttle = (name, uid) => { if (!limits[name](uid).allowed) throw Object.assign(new Error('Too many tries. Wait a minute and try again.'), { status: 429 }); };
@@ -28,6 +31,8 @@ export function createEventsApi(pool, authenticate, deps = {}) {
     if (!claims) return;
     const uid = claims.uid;
     const params = new URL(request.url, 'http://localhost').searchParams;
+    const moderating = params.get('scope') === 'moderation';
+    if (moderating && !eligibleReviewer(claims)) return send(response, 403, { error: 'Reviewers only.' });
     let db;
     try {
       let body = {}, image;
@@ -40,12 +45,12 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           return send(response, error ?? 400, { error: 'Check the details and try again.' });
         }
         body = data;
-        if (body.action === 'findVenue' || body.action === 'lookupVenue') {
+        if (!moderating && (body.action === 'findVenue' || body.action === 'lookupVenue')) {
           throttle('geocode', uid);
           return send(response, 200, await search.find(body));
         }
         if (body.action === 'create') throttle('create', uid);
-        if (body.coverImage !== undefined) {
+        if (!moderating && body.coverImage !== undefined) {
           if (!['create', 'update'].includes(body.action) || (body.coverImage !== null && !upload)) return send(response, 400, { error: 'Invalid cover image upload.' });
           if (body.coverImage !== null) {
             // Check update permission before processing or sending the image for screening.
@@ -65,6 +70,11 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       db = await pool.connect();
       await db.query('BEGIN');
       const q = async (sql, values) => (await db.query(sql, values)).rows;
+      if (moderating) {
+        const result = request.method === 'GET' ? await eventReportQueue(q, params) : await reviewEventReport(q, uid, body);
+        await db.query('COMMIT');
+        return send(response, 200, result);
+      }
       const store = eventsStore(q, { identify: deps.identify, lookupUid: deps.lookupUid, origin: deps.origin, env: deps.env });
       const slug = params.get('slug') ?? body.slug;
       let out, calendarTarget, meetTarget;
@@ -90,6 +100,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
             if (request.method !== 'POST' || body.confirm !== true) throw Object.assign(new Error('Confirm that you want to permanently delete this event.'), { status: 400 });
             out = await store.deleteEvent(uid, slug); break;
           }
+          case 'reportEvent': throttle('report', uid); out = await store.report(uid, slug, body); break;
           case 'register': throttle('register', uid); out = await store.register(uid, slug, body.answers); break;
           case 'confirmOffer': out = await store.confirmOffer(uid, slug); break;
           case 'cancel': out = await store.cancelMine(uid, slug); break;
@@ -165,7 +176,7 @@ export function createEventCardHandler(pool) {
     const slug = new URL(request.url, 'http://localhost').searchParams.get('slug') ?? '';
     if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(slug)) return send(response, 404, { error: 'Not found.' });
     try {
-      const { rows } = await pool.query(`SELECT title, starts_at, tz, format, city, country FROM events WHERE slug=$1 AND visibility='public' AND status='live'`, [slug]);
+      const { rows } = await pool.query(`SELECT title, starts_at, tz, format, city, country FROM events e WHERE slug=$1 AND visibility='public' AND status='live' AND (to_jsonb(e)->>'excluded_from_discovery') IS DISTINCT FROM 'true'`, [slug]);
       if (!rows[0]) return send(response, 404, { error: 'Not found.' });
       const e = rows[0];
       send(response, 200, { title: e.title, startsAt: new Date(e.starts_at).toISOString(), tz: e.tz, format: e.format, place: e.format === 'online' ? 'Online' : [e.city, e.country].filter(Boolean).join(', ') });

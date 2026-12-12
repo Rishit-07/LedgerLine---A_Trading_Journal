@@ -1,3 +1,4 @@
+import {moderationAccount,moderationDenial} from './account-moderation.js';
 import { countedTrade } from './trade-count-scope.js';
 /* MetaTrader integration. Two ways in: a saved history report (any plan, limited per month on Free) and an installed read-only bridge
    (Pro). The bridge only sends closed trades, using a token that can be revoked here. Nothing here can place or change an order,
@@ -361,6 +362,7 @@ export function createMetaTraderApi(pool, { authenticate, now = () => new Date()
       const row = token && await one(`SELECT l.id,l.user_id,(to_jsonb(l)->>'paired_at' IS NOT NULL) AS paired,to_jsonb(l)->>'account_login' AS account_login
         FROM mt_links l WHERE l.token_hash=$1 AND l.revoked_at IS NULL`, [hash(token)]);
       if (!row) return send(response, 401, { error: 'This token is not valid. Create a new one in Settings.' });
+      if (moderationDenial(await moderationAccount(pool,row.user_id),'POST','/api/metatrader/ingest')) return send(response,403,{error:'Journal access is restricted.'});
       if (!await plans.hasPlan(pool, row.user_id, 'pro', now())) return send(response, 403, { error: 'Live sync needs an active Pro plan.', reason: 'needs_plan' });
       const { error, data } = await readJson(request, 400_000);
       if (error || !Array.isArray(data?.trades)) return send(response, error ?? 400, { error: 'Send {"trades":[...]}.' });

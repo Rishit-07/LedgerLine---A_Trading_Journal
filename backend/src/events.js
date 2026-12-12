@@ -2,6 +2,7 @@
    Every rule is checked here, on the server. The pages only show what these functions return. Process only: no results, no signals. */
 import { randomUUID } from 'node:crypto';
 import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken, newTicket, normaliseCode, randomSuffix, shapeEvent, slugify, ticketToken, ticketUrl, validateAnswers, storedVenuePin, venueCoordinates, shiftLocal } from './events-core.js';
+import { submitEventReport } from './event-moderation.js';
 import { cityByKey } from './event-cities.js';
 import { allowedText } from './notifications.js';
 import { hostCalendarEventId, meetDetails as meetDetailsOf, sameMeetDetails } from './event-meet.js';
@@ -125,7 +126,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const rows = await q(`SELECT e.*, (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count,
         r.status AS my_status, (SELECT role FROM event_roles x WHERE x.event_id=e.id AND x.user_id=$1) AS my_role
       FROM events e LEFT JOIN event_registrations r ON r.event_id=e.id AND r.user_id=$1
-      WHERE e.visibility='public' AND e.status='live' AND e.ends_at > now() ORDER BY e.starts_at, e.id LIMIT 120`, [uid]);
+      WHERE e.visibility='public' AND e.status='live' AND (to_jsonb(e)->>'excluded_from_discovery') IS DISTINCT FROM 'true' AND e.ends_at > now() ORDER BY e.starts_at, e.id LIMIT 120`, [uid]);
     const hosts = await names(rows.map((r) => r.host_user_id));
     const fl = await flags(uid, rows);
     return {
@@ -358,7 +359,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return await safely(async () => {
       const mate = await one('SELECT series_id FROM event_series WHERE event_id=$1', [e.id]);
       if (!mate) return null;
-      const rows = await q(`SELECT e.slug, e.starts_at FROM event_series s JOIN events e ON e.id=s.event_id WHERE s.series_id=$1 AND e.status='live' ORDER BY e.starts_at`, [mate.series_id]);
+      const rows = await q(`SELECT e.slug, e.starts_at FROM event_series s JOIN events e ON e.id=s.event_id WHERE s.series_id=$1 AND e.status='live' AND (to_jsonb(e)->>'excluded_from_discovery') IS DISTINCT FROM 'true' ORDER BY e.starts_at`, [mate.series_id]);
       const at = rows.findIndex((r) => r.slug === e.slug);
       if (rows.length < 2 || at < 0) return null;
       const next = rows.slice(at + 1).find((r) => new Date(r.starts_at) > now());
@@ -384,7 +385,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   async function clubEvents(uid, clubId) {
     if (!/^[0-9a-f-]{36}$/i.test(String(clubId))) throw fail(400, 'Choose a club.');
     const rows = await q(`SELECT e.*, (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count
-      FROM events e WHERE e.host_club_id=$2 AND e.status='live' AND e.ends_at > now() AND e.visibility IN ('public','club')
+      FROM events e WHERE e.host_club_id=$2 AND e.status='live' AND (to_jsonb(e)->>'excluded_from_discovery') IS DISTINCT FROM 'true' AND e.ends_at > now() AND e.visibility IN ('public','club')
         AND (e.visibility='public' OR EXISTS (SELECT 1 FROM club_members cm WHERE cm.club_id=e.host_club_id AND cm.user_id=$1))
       ORDER BY e.starts_at, e.id LIMIT 6`, [uid, clubId]);
     return { events: rows.map((e) => ({ ...shapeEvent(e, {}), going: e.going_count })) };
@@ -436,6 +437,12 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     }
     if (role) out.permissions = Object.fromEntries(['seeAnswers', 'seeFullList', 'decide', 'scan', 'edit', 'message', 'invite', 'changeRoles', 'setPermissions', 'cancel'].map((a) => [a, can(role, a, e)]));
     return out;
+  }
+
+  async function report(uid, slug, body) {
+    const e = await load(slug, { lock: true });
+    if (!await canSee(e, uid, await roleOf(e.id, uid), await regOf(e.id, uid))) throw fail(404, 'This event was not found.');
+    return submitEventReport(q, e, uid, body);
   }
 
   /* ---- registering ---- */
@@ -814,7 +821,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, report, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

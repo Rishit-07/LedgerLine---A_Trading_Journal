@@ -1,6 +1,6 @@
 import { isWorkspaceMorphRoute, playWorkspaceMorph, workspaceMorphSurface } from './page-morph.js';
 
-const pages = new Set(['/', '/auth', '/about', '/privacy', '/terms', '/cookies', '/legal', '/support', '/onboarding', '/streak/invite', '/dashboard', '/admin', '/admin/users', '/admin/mentors', '/admin/tickets', '/admin/chat', '/admin/billing', '/admin/newsletter', '/admin/audit',
+const pages = new Set(['/', '/auth', '/about', '/privacy', '/terms', '/cookies', '/legal', '/support', '/onboarding', '/streak/invite', '/dashboard', '/admin', '/admin/users', '/admin/mentors', '/admin/tickets', '/admin/chat', '/admin/events', '/admin/billing', '/admin/newsletter', '/admin/audit',
   '/journal','/history','/profile','/settings','/badges','/rewards','/streak','/messages','/calendar','/plan','/subscriptions','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach']);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let workspaceLinkRouter;

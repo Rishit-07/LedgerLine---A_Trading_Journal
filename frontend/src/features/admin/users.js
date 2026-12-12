@@ -5,6 +5,7 @@ import '../../components/route-filters.css';
 import './users-filters.css';
 import { when, day, pill, primary, field, input, select, table, cellWith, pager, actionIcon, confirmAccountChange, rememberListFocus, restoreListFocus, focusHeading } from './ui.js';
 
+const restrictionLabel={block:'Community blocked',suspend:'Suspended',ban:'Banned'};
 const path = '/api/admin-users';
 const usd = (cents) => '$' + (Number(cents) / 100).toFixed(2);
 
@@ -54,7 +55,7 @@ export const usersPage = {
       const rows = data.items.map((u) => [
         cellWith(Object.assign(node('button', u.name || '(no name yet)', 'ad-open'), { type: 'button', onclick: () => open(u.uid).catch(fail), id: 'admin-user-' + u.uid }), u.email ?? 'email unavailable'),
         pill(u.plan, u.plan), day(u.createdAt), u.lastSignIn ? day(u.lastSignIn) : '—',
-        u.disabled ? pill('Suspended', 'bad') : u.onboarded ? pill('Active') : pill('Not set up'),
+        u.disabled ? pill('Sign-in disabled', 'bad') : Object.hasOwn(restrictionLabel,u.moderationKind) ? pill(restrictionLabel[u.moderationKind], 'bad') : u.onboarded ? pill('Active') : pill('Not set up'),
       ]);
       root.replaceChildren(
         bar, rows.length ? table(['Account', 'Plan', 'Joined', 'Last sign-in', 'Status'], rows) : node('p', 'No accounts match.', 'ws-empty'),
@@ -78,6 +79,9 @@ export const usersPage = {
           panel?.querySelector('input[placeholder^="Reason"]')?.focus();
           return;
         }
+        if (body.action === 'suspend' && (!Number.isInteger(body.days)||body.days<1||body.days>365)) {
+          status.textContent='Choose between 1 and 365 whole days.';return;
+        }
         if (body.action === 'grant' && (!Number.isInteger(body.days) || body.days < 1 || body.days > 366)) {
           status.textContent = 'Choose between 1 and 366 whole days.';
           return;
@@ -97,7 +101,7 @@ export const usersPage = {
 
       const account = node('div', '', 'ad-panel'); account.append(node('h3', 'Account'), kv([
         ['Name', a.name], ['Email', a.email], ['Account id', a.uid], ['Joined', when(a.createdAt)], ['Last sign-in', when(a.lastSignIn)],
-        ['Email verified', a.verified == null ? '—' : a.verified ? 'Yes' : 'No'], ['Sign-up finished', a.onboarded ? 'Yes' : 'No'], ['Status', a.disabled ? 'Suspended' : 'Active']]));
+        ['Email verified', a.verified == null ? '—' : a.verified ? 'Yes' : 'No'], ['Sign-up finished', a.onboarded ? 'Yes' : 'No'], ['Status', a.disabled ? 'Sign-in disabled' : (restrictionLabel[a.moderation?.kind]??'Active')]]));
       const use = node('div', '', 'ad-panel'); use.append(node('h3', 'Usage'), kv([
         ['Trades logged', String(d.stats.trades)], ['Support tickets', String(d.stats.tickets)], ['MetaTrader links', String(d.stats.mt_links)], ['AI runs this month', String(d.stats.ai_runs_month)],
         ['Mentor application', d.mentor ? d.mentor.status : 'None']]));
@@ -113,14 +117,23 @@ export const usersPage = {
         button('End all paid plans', () => act({ action: 'end_plan', reason: why.value }, 'End every paid plan on this account right now, with no grace period? This does not refund anything.')));
       plan.append(form, node('small', 'Giving a plan adds days to whatever is left. Ending one does not refund; use Billing for refunds.'));
 
-      const access = node('div', '', 'ad-panel'); access.append(node('h3', 'Sign-in access'));
-      const why2 = input({ type: 'text', maxLength: 300, placeholder: 'Reason (kept in the audit log)' });
-      access.append(field('Reason', why2), a.disabled
-        ? button('Allow sign-in again', () => act({ action: 'unsuspend', reason: why2.value }, 'Let this account sign in again?'))
-        : button('Suspend account', () => act({ action: 'suspend', reason: why2.value }, 'Suspend this account? It cannot sign in, and changes it makes stop straight away.')),
-        button('Sign out everywhere', () => act({ action: 'revoke_sessions', reason: why2.value }, 'End every open session for this account? They sign in again to continue.')),
-        node('small', 'Suspending uses Firebase: the account cannot sign in or refresh, and open sessions stop writing at once. Pages already open can read for up to an hour.'));
-
+      const access = node('div', '', 'ad-panel'); access.append(node('h3', 'Account moderation'));
+      const why2 = input({type:'text',maxLength:300,placeholder:'Reason (kept in the audit log)'});
+      const duration = input({type:'number',min:1,max:365,value:7});
+      access.append(field('Reason',why2));
+      if(a.disabled){
+        access.append(button('Restore legacy sign-in',()=>act({action:'unsuspend',reason:why2.value},'Restore Firebase sign-in for this account? Any separate app restriction remains.')));
+      }
+      if(a.moderationAvailable){
+        access.append(node('p',a.moderation?restrictionLabel[a.moderation.kind]+(a.moderation.until?' until '+when(a.moderation.until):''):'No app restriction.'),
+          button('Block community actions',()=>act({action:'block',reason:why2.value},'Allow private journal access but block community actions until lifted? This replaces any current app restriction.')),
+          field('Suspension (days)',duration),
+          button('Suspend account',()=>act({action:'suspend',days:Number(duration.value),reason:why2.value},'Lock this account out for '+duration.value+' days? This replaces any current app restriction.')),
+          button('Ban account',()=>act({action:'ban',reason:why2.value},'Lock this account out until an admin lifts the ban? Journal data will not be deleted.')));
+        if(a.moderation)access.append(button('Lift app restriction',()=>act({action:'restore_access',reason:why2.value},'Lift the current app restriction?')));
+      }else access.append(node('small','App moderation controls are not available on this server yet.'));
+      access.append(button('Sign out everywhere',()=>act({action:'revoke_sessions',reason:why2.value},'End every open session for this account? They sign in again to continue.')),
+        node('small','Restrictions do not delete journal data, change plans, or issue refunds. Reasons are private to admins.'));
       const receipt = async (id) => { try { const r = await request(path + '?receipt=' + encodeURIComponent(id), 'GET'); const link = node('a'); link.download = 'Ledgerline-receipt-LL-' + String(id).padStart(6, '0') + '.pdf'; link.href = 'data:application/pdf;base64,' + r.pdf; link.click(); } catch (e) { status.textContent = e.message; } };
       const orders = node('div', '', 'ad-panel'); orders.append(node('h3', 'Payments and receipts'));
       orders.append(d.orders.length ? table(['Date', 'Plan', 'Months', 'Price', 'State', 'Receipt'], d.orders.map((o) => [day(o.created_at), o.plan ?? '—', String(o.months ?? '—') + (o.discounted ? ' (30% off)' : ''), usd(o.price_usd_cents), o.payment_state, o.invoice_id ? Object.assign(node('button', 'LL-' + String(o.invoice_id).padStart(6, '0'), 'ad-open'), { type: 'button', onclick: () => receipt(o.invoice_id) }) : '—']), 8) : node('p', 'No orders.', 'ws-empty'));

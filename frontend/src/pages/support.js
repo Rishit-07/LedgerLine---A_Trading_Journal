@@ -209,6 +209,9 @@ export function renderSupport(landing) {
   bindPageTheme(page);
   bindHelpSearch(page);
   bindContactForm(page);
+  const topic = new URLSearchParams(location.search).get('topic');
+  if(topic==='account')page.querySelector('[name=topic][value=Grievance]').checked=true;
+  if(topic==='billing')page.querySelector('[name=topic][value=Billing]').checked=true;
   if (location.hash === '#contact') page.querySelector('#contact').scrollIntoView();
   void attachAccountNavigation(page).catch(()=>{});
   return page;
@@ -221,12 +224,12 @@ async function attachAccountNavigation(page) {
   if(!user?.emailVerified || !page.isConnected)return;
   const email=page.querySelector('.support-form [name=email]');
   if(email&&user.email){email.value=user.email;email.readOnly=true;}
-  const note=page.querySelector('[data-tickets-note]');
-  if(note)note.innerHTML='Every request gets a reference like LL-123. <a href="/tickets">Open My tickets</a> to follow replies.';
   const {authenticatedRequest}=await import('../auth.js');
   const request=(path,method,body)=>authenticatedRequest(user,path,method,body);
   const account=await request('/api/onboarding','GET');
   if(!account.completedAt || !page.isConnected || auth.currentUser!==user)return;
+  const note=page.querySelector('[data-tickets-note]');
+  if(note)note.innerHTML='Every request gets a reference like LL-123. <a href="/tickets">Open My tickets</a> to follow replies.';
   const {mountWorkspace,bindSocialPin,paintTradingShell}=await import('./workspace-shell.js');
   const shell=mountWorkspace(page,{mode:'support',title:'Support',description:'Find an answer fast, or talk to a person.',content:'<div data-account-help></div>',name:account.displayName,email:user.email,plan:account.plan,photoUrl:user.photoURL,signOut:()=>auth.signOut()});
   const content=page.querySelector('.support-content');

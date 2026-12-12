@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<main id="admin"><p role="status"></p></main>
+<script type="module">
+  import '../../src/styles/tokens.css';
+  import '../../src/styles/controls.css';
+  import '../../src/features/admin/console.css';
+  import '../../src/features/events/events.css';
+  import { eventAdminPage } from '../../src/features/admin/events.js';
+  import { reportEventButton } from '../../src/features/events/report-event.js';
+
+  const report = {
+    id:'sample', title:'Reported event', status:'open', category:'misleading', reason:'Private reviewer context',
+    createdAt:'2026-12-12T08:00:00.000Z', eventExists:true, publicSlug:'reported-event', excludedFromDiscovery:false,
+  };
+  const requests = [];
+  const request = async (url, method, body) => {
+    requests.push({url, method, body});
+    if (body?.action === 'reportEvent') return {reported:true,alreadyOpen:false};
+    if (body?.action === 'exclude') report.excludedFromDiscovery = true;
+    if (body?.action === 'restore') report.excludedFromDiscovery = false;
+    if (body?.action === 'dismiss') report.status = 'dismissed';
+    if (method === 'POST') return {ok:true};
+    const wanted = new URL(url, location.origin).searchParams.get('status') ?? 'open';
+    return {reports:report.status === wanted ? [structuredClone(report)] : []};
+  };
+  document.body.prepend(reportEventButton('reported-event', request));
+  const root=document.querySelector('#admin');
+  root.insertAdjacentHTML('beforeend', eventAdminPage.content);
+  eventAdminPage.bind(root, {data:{reports:[structuredClone(report)]},request,status:root.querySelector('[role=status]')});
+  window.requests = requests;
+</script>

@@ -741,3 +741,53 @@ test('club page events: public ones for anyone, club-only for members, unlisted 
     await rejects(as((s) => s.clubEvents(member, 'nope')), 400);
   } finally { await pool.query('DELETE FROM clubs WHERE id=$1', [club]); }
 });
+
+test('event reports enforce visibility, stay private, and allow audited reversible discovery moderation', opts, async () => {
+  const { eventReportQueue, reviewEventReport } = await import('../src/event-moderation.js');
+  const host = await user(), reporter = await user(), stranger = await user(), reviewer = await user();
+  const q = async (sql, params) => (await pool.query(sql, params)).rows;
+  const withReview = async (action, id) => {
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      const result = await reviewEventReport(async (sql, params) => (await db.query(sql, params)).rows, reviewer, { action, id });
+      await db.query('COMMIT');
+      return result;
+    } catch (e) { await db.query('ROLLBACK'); throw e; } finally { db.release(); }
+  };
+  const { slug } = await as(s => s.create(host, base({ title: 'Report moderation test' })));
+  const [event] = await q('SELECT id FROM events WHERE slug=$1', [slug]);
+  const reportIds = [];
+  try {
+    await q("UPDATE events SET visibility='club' WHERE id=$1", [event.id]);
+    await rejects(as(s => s.report(stranger, slug, { category:'spam' })), 404);
+    await q("UPDATE events SET visibility='public' WHERE id=$1", [event.id]);
+    assert.deepEqual(await as(s => s.report(reporter, slug, { category:'other', reason:'Misleading access request' })), { reported:true, alreadyOpen:false });
+    assert.deepEqual(await as(s => s.report(reporter, slug, { category:'spam' })), { reported:true, alreadyOpen:true });
+    const [report] = await q('SELECT id FROM event_reports WHERE event_id=$1', [event.id]);
+    reportIds.push(report.id);
+    const queue = await eventReportQueue(q, new URLSearchParams());
+    const row = queue.reports.find(r => r.id === report.id);
+    assert.equal(row.reason, 'Misleading access request');
+    assert.equal(row.publicSlug, slug);
+    assert.equal(Object.hasOwn(row, 'reporter_id'), false);
+    assert.equal(Object.hasOwn(row, 'venue_private'), false);
+    await withReview('exclude', report.id);
+    assert.ok(!(await as(s => s.discover(reporter))).events.some(e => e.slug === slug));
+    assert.equal((await as(s => s.view(reporter, slug))).event.slug, slug);
+    await withReview('restore', report.id);
+    assert.ok((await as(s => s.discover(reporter))).events.some(e => e.slug === slug));
+    await withReview('dismiss', report.id);
+    await rejects(withReview('resolve', report.id), 409);
+    await as(s => s.deleteEvent(host, slug));
+    const after = await eventReportQueue(q, new URLSearchParams({status:'dismissed'}));
+    const saved = after.reports.find(r => r.id === report.id);
+    assert.equal(saved.eventExists, false);
+    assert.equal(saved.publicSlug, null);
+    const audit = await q('SELECT action,detail FROM admin_audit_log WHERE target=$1 ORDER BY id', [report.id]);
+    assert.deepEqual(audit.map(a => a.action), ['event_report_exclude','event_report_restore','event_report_dismiss']);
+    assert.ok(!JSON.stringify(audit).includes('Misleading access request'));
+  } finally {
+    await q('DELETE FROM event_reports WHERE event_id=$1 OR id = ANY($2::uuid[])', [event.id, reportIds]);
+  }
+});

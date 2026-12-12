@@ -17,7 +17,7 @@ import './account.css';
 
 export const NAV = [
   ['/admin', 'Home'], ['/admin/users', 'Users'], ['/admin/mentors', 'Mentor verification'],
-  ['/admin/tickets', 'Support tickets'], ['/admin/chat', 'Message reports'], ['/admin/billing', 'Billing'], ['/admin/newsletter', 'Newsletter'], ['/admin/audit', 'Audit log'], ['/admin/analytics', 'Site analytics'],
+  ['/admin/tickets', 'Support tickets'], ['/admin/chat', 'Message reports'], ['/admin/events', 'Event reports'], ['/admin/billing', 'Billing'], ['/admin/newsletter', 'Newsletter'], ['/admin/audit', 'Audit log'], ['/admin/analytics', 'Site analytics'],
   ['/admin/profile', 'Admin profile'], ['/admin/settings', 'Admin settings'],
 ];
 
@@ -27,6 +27,7 @@ const screens = {
   '/admin/mentors': () => import('./mentors.js').then((m) => m.mentorsPage),
   '/admin/tickets': () => import('../tickets/admin.js').then((m) => m.ticketAdminPage),
   '/admin/chat': () => import('../chat/admin.js').then((m) => m.chatAdminPage),
+  '/admin/events': () => import('./events.js').then((m) => m.eventAdminPage),
   '/admin/billing': () => import('../billing-admin/page.js').then((m) => m.billingAdminPage),
   '/admin/newsletter': () => import('../newsletter/admin.js').then((m) => m.newsletterAdminPage),
   '/admin/audit': () => import('./audit.js').then((m) => m.auditPage),
@@ -87,7 +88,7 @@ export async function renderAdminConsole(path, landing) {
     failure = error.message || 'The admin console could not load.';
   }
   document.title = screen.title + ' — Ledgerline admin';
-  const groups = [['Workspace', NAV.slice(0, 3)], ['Operations', NAV.slice(3, 7)], ['Governance', NAV.slice(7, 9)], ['Account', NAV.slice(9)]];
+  const groups = [['Workspace', NAV.slice(0, 3)], ['Operations', NAV.slice(3, 8)], ['Governance', NAV.slice(8, 10)], ['Account', NAV.slice(10)]];
   const links = groups.map(([group, entries]) => `<div class="ad-nav-group"><strong>${group}</strong>${entries.map(([href, label]) => `<a href="${href}" class="ad-nav-link"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div>`).join('');
   const mobileLinks = groups.map(([group, entries]) => `<div><p class="dash-label">${esc(group)}</p><div class="dash-nav-collapsible">${entries.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div></div>`).join('');
   const page = mountPage(landing, `<div class="n-root ad-shell" data-admin-shell>

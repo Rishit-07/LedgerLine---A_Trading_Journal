@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { readJson, send } from './http.js';
 import { KINDS, lockedKinds, switchableKinds } from './notification-kinds.js';
 import { deliver, deliveryPlan } from './notification-delivery.js';
+import {moderationAccount,moderationDenial} from './account-moderation.js';
 import { DEFAULTS } from './notification-settings.js';
 
 export const bus = new EventEmitter();
@@ -137,7 +138,14 @@ export function createNotificationApi(pool, authenticate) {
       'X-Content-Type-Options': 'nosniff', 'X-Accel-Buffering': 'no', 'Content-Security-Policy': "default-src 'none'",
     });
     response.write('retry: 5000\n\n');
-    const push = (row) => response.write('event: notification\ndata: ' + JSON.stringify({ ...row, unread: undefined }) + '\n\n');
+    const push = (row) => {
+      // A stream opened before a lockout must not leak its next inbox item.
+      void moderationAccount(pool,claims.uid).then(current=>{
+        if(response.writableEnded||response.destroyed)return;
+        if(!current||moderationDenial(current,'GET','/api/notifications/stream')){response.end();return;}
+        response.write('event: notification\ndata: ' + JSON.stringify({ ...row, unread: undefined }) + '\n\n');
+      }).catch(()=>response.end());
+    };
     bus.on(claims.uid, push);
     const beat = setInterval(() => response.write(': keep-alive\n\n'), 25_000);
     // Tokens last an hour; end the stream before then so the page reconnects with a fresh one.

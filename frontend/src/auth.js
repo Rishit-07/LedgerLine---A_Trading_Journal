@@ -262,6 +262,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
       }
       await enterVerified(page, user, next);
     } catch (error) {
+      if(error?.code==='auth/user-disabled'){await showRestriction(null,{kind:'legacy'});return;}
       if (submittedVersion === editVersion && page.isConnected) {
         showFeedback(errors[error.code] ?? (creating ? 'Unable to create your account right now. Please try again.' : 'Unable to sign in right now. Please try again.'), {
           names: errorFields[error.code], recover: creating && hasExistingAccount(error.code), anchor,
@@ -365,9 +366,20 @@ function renderSignIn(landing, next, startWithSignup = false) {
   updateMode();
 }
 
+function showRestriction(user,notice) {
+  if(location.pathname==='/support')return Promise.resolve();
+  return import('./pages/account-restriction-card.js').then(({openAccountRestriction})=>openAccountRestriction(notice,{
+    uid:user?.uid,leave:()=>signOutCleanly(()=>signOut(auth)),
+  })).catch(()=>{});
+}
+
 export async function authenticatedRequest(user, path, method, body) {
   if (navigator.onLine === false) throw offlineError();
-  const token = await user.getIdToken().catch(error => {
+  const token = await user.getIdToken().catch(async error => {
+    if (error?.code === 'auth/user-disabled') {
+      await showRestriction(user,{kind:'legacy'});
+      throw Object.assign(error,{reason:'account_restricted',status:403});
+    }
     if (navigator.onLine === false) throw offlineError();
     throw error;
   });
@@ -398,6 +410,7 @@ export async function authenticatedRequest(user, path, method, body) {
   });
   if (!response.ok) {
     const error = Object.assign(new Error(data.error ?? 'Account unavailable'), { status: response.status, reason: data.reason, plan: data.plan, feature: data.feature, problems: data.problems });
+    if (data.reason === 'account_restricted' && data.notice) await showRestriction(user,data.notice);
     // A plan limit is the one error that deserves a notification of its own, in every screen that uses AI.
     if (['limit', 'tokens', 'plan'].includes(data.reason)) showUpgradeNudge({ reason: data.reason, plan: data.plan ?? 'free', message: error.message });
     throw error;
@@ -492,10 +505,11 @@ function renderSignupConfirmation(previous, user, next) {
 
 async function enterVerified(page, user, next) {
   const account = await requestAccount(user).catch((error) => {
-    if (error.reason === 'signup_required') return error;
+    if (['signup_required','account_restricted'].includes(error.reason)) return error;
     // Keep existing MFA/device recovery and network retry behavior on the destination.
     return null;
   });
+  if (account?.reason === 'account_restricted') return;
   if (account?.reason === 'signup_required') {
     renderSignupConfirmation(page, user, next);
     return;
@@ -567,9 +581,10 @@ export async function renderAccountPage(path, landing, appPages) {
     wakingNotice.innerHTML = '<main class="auth-shell"><div class="auth-card"><h1>Opening your journal</h1><p class="auth-lead">Waking up the server, just a moment…</p></div></main>';
     document.body.append(wakingNotice);
   }).catch((error) => {
-    if (error.reason === 'signup_required') return error;
+    if (['signup_required','account_restricted'].includes(error.reason)) return error;
     throw error;
   }).finally(() => { wakingNotice?.remove(); });
+  if (account.reason === 'account_restricted') return;
   if (account.reason === 'signup_required') {
     renderSignupConfirmation(landing, user, location.pathname + location.search + location.hash);
     return;
@@ -608,6 +623,7 @@ export async function renderAccountPage(path, landing, appPages) {
   // Once per browser session, over the page while it loads: the opening screen with real counts.
   let opening=Promise.resolve();
   try { if (!sessionStorage.getItem('ledgerline-opened')) opening=import('./features/screens/opening.js').then(({showOpening})=>showOpening(request)).catch(()=>{}); } catch { /* storage blocked: skip it */ }
+  if(account.moderation?.kind==='block')void opening.then(()=>showRestriction(user,account.moderation));
   const startsSoftNavigation = workspaceMorphPath(new URL(location.href), location.origin) === path;
   const startMascot = (route, signal) => {
     void import('./features/ledger-bot/index.js')

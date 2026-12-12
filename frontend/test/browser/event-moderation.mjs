@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox']});
+const url=(process.env.LEDGERLINE_TEST_ORIGIN || 'http://127.0.0.1:5187') + '/test/browser/event-moderation.html';
+try {
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(5000);
+  await page.goto(url);
+  const trigger=page.getByRole('button',{name:'Report event',exact:true});
+  await trigger.click();
+  const dialog=page.getByRole('dialog',{name:'Report event'});
+  await dialog.getByLabel('Reason',{exact:true}).selectOption('other');
+  assert.equal(await dialog.getByLabel('Details').getAttribute('required'),'');
+  await dialog.getByLabel('Details').fill('Evidence entered by the member');
+  await dialog.getByRole('button',{name:'Send report'}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual((await page.evaluate(() => requests[0])).body, { action:'reportEvent',slug:'reported-event',category:'other',reason:'Evidence entered by the member' });
+  assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+  page.on('dialog', dialog => dialog.accept());
+  await page.getByRole('button',{name:'Remove from discovery'}).click();
+  const restore=page.getByRole('button',{name:'Restore to discovery'});
+  await restore.waitFor();
+  assert.match(await page.locator('#admin > [role=status]').textContent(), /Removed/);
+  await restore.click();
+  await page.getByRole('button',{name:'Dismiss report'}).click();
+  await page.getByText('No open event reports', {exact:false}).waitFor();
+  await page.getByRole('button',{name:'Dismissed',exact:true}).click();
+  await page.getByText('Private reviewer context',{exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  console.log('Mobile Chromium passed report dialog, focus restore, discovery removal/restore and queue decisions.');
+}finally { await browser.close(); }

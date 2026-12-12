@@ -20,10 +20,23 @@ export async function rewardDiscount(db,uid){
 export async function verified(db,uid){
  return (await db.query("SELECT 1 FROM mentor_verifications WHERE user_id=$1 AND status='approved'",[uid])).rowCount>0;
 }
+// Project only receipt-safe fields from staff audit. Older rows do not record the
+// resulting expiry, and a grant can extend existing access, so do not infer it.
+export async function complimentaryAccessHistory(db, uid) {
+ const {rows} = await db.query(`SELECT detail->>'plan' AS plan,
+    created_at AS "grantedAt", detail->>'activeUntil' AS "activeUntil"
+   FROM admin_audit_log
+  WHERE target=$1 AND action='user_grant' AND detail->>'plan' IN ('pro','mentor')
+  ORDER BY created_at DESC, id DESC LIMIT 100`, [uid]);
+ return rows.map(({plan,grantedAt,activeUntil}) => ({
+   plan, grantedAt, activeUntil: typeof activeUntil === 'string' && Number.isFinite(Date.parse(activeUntil)) ? activeUntil : null,
+ }));
+}
+
 export async function overview(db,user,now=new Date()){
  const uid=user.uid;
  const cutoff = planGraceCutoff(now);
- const [sub,profile,invoices,replays,orders,intro,mentor,payments,pending]=await Promise.all([
+ const [sub,profile,invoices,replays,orders,intro,mentor,payments,pending,complimentaryAccess]=await Promise.all([
   db.query('SELECT valid_until FROM report_subscriptions WHERE user_id=$1 AND valid_until>$2',[uid,cutoff]),
   db.query('SELECT billing_name,address,gstin FROM billing_profiles WHERE user_id=$1',[uid]),
   db.query('SELECT i.id,i.created_at,i.amount_paise,i.currency,o.method FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE o.user_id=$1 ORDER BY i.id DESC',[uid]),
@@ -39,10 +52,11 @@ export async function overview(db,user,now=new Date()){
     WHERE user_id=$1 AND method='Crypto' AND paid_until IS NULL AND
       ((payment_state='waiting' AND expires_at>$2 AND (hosted_url IS NOT NULL OR created_at>$3))
        OR payment_state IN ('confirming','underpaid','needs_review'))
-    ORDER BY (payment_state <> 'waiting') DESC, created_at DESC, id DESC LIMIT 1`,[uid,now,new Date(now.getTime()-INVOICE_PREPARE_MS)])
+    ORDER BY (payment_state <> 'waiting') DESC, created_at DESC, id DESC LIMIT 1`,[uid,now,new Date(now.getTime()-INVOICE_PREPARE_MS)]),
+  complimentaryAccessHistory(db,uid)
  ]);
  const current=mentor.rowCount?'mentor':sub.rowCount?'pro':'free';
- return {plans,discount:await rewardDiscount(db,uid),verified:await verified(db,uid),current,profile:{...profile.rows[0],address:decryptField(profile.rows[0]?.address),gstin:decryptField(profile.rows[0]?.gstin),email:user.email},invoices:invoices.rows,tools:await toolUsage(db,uid,current),limits:limitTable(),orders:orders.rows,payments:payments.rows,pendingCheckout:pending.rows[0]??null,paidCount:Object.fromEntries(['pro','mentor'].map(k=>[k,intro.rows.find(r=>r.plan===k)?.n??0])),activeUntil:current==='free'?null:(current==='mentor'?mentor.rows[0]?.expires_at:sub.rows[0]?.valid_until)??null};
+ return {plans,discount:await rewardDiscount(db,uid),verified:await verified(db,uid),current,profile:{...profile.rows[0],address:decryptField(profile.rows[0]?.address),gstin:decryptField(profile.rows[0]?.gstin),email:user.email},invoices:invoices.rows,tools:await toolUsage(db,uid,current),limits:limitTable(),orders:orders.rows,payments:payments.rows,complimentaryAccess,pendingCheckout:pending.rows[0]??null,paidCount:Object.fromEntries(['pro','mentor'].map(k=>[k,intro.rows.find(r=>r.plan===k)?.n??0])),activeUntil:current==='free'?null:(current==='mentor'?mentor.rows[0]?.expires_at:sub.rows[0]?.valid_until)??null};
 }
 export async function grant(db,order,until){
  await db.query("INSERT INTO report_subscriptions (user_id,plan,valid_until) VALUES($1,'pro',$2) ON CONFLICT(user_id) DO UPDATE SET valid_until=greatest(report_subscriptions.valid_until,excluded.valid_until)",[order.user_id,until]);

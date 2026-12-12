@@ -33,6 +33,7 @@ export const workspaceGuideTargets = Object.freeze({
   '/admin/mentors': ['[data-reviewer] h2', '[data-reviewer] h3'],
   '/admin/tickets': ['[data-ticket-admin] h2'],
   '/admin/chat': ['[data-chat-admin] h2'],
+  '/admin/events': ['[data-event-admin] h2'],
   '/admin/billing': ['[data-billing-admin] h2'],
   '/admin/newsletter': ['[data-nl-admin] h2', '[data-nl-admin] label'],
   '/admin/audit': ['[data-admin-audit] h2', '[data-admin-audit] .ad-table thead'],

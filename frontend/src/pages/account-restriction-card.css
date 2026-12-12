@@ -1,0 +1,10 @@
+.account-restriction-card .plan-prompt-paper{--print-accent:#963c32;background:#fcf4ed}
+.account-restriction-card[data-kind=ban] .plan-prompt-paper{--print-accent:#81293f;background:#faf0f1}
+.account-restriction-card[data-kind=block] .plan-prompt-paper{--print-accent:#875420;background:#fbf5e8}
+.account-restriction-card .plan-prompt-art{filter:hue-rotate(104deg) saturate(.8)}
+.account-restriction-card[data-kind=ban] .plan-prompt-art{filter:hue-rotate(82deg) saturate(.72)}
+.account-restriction-card [data-restriction-time]{border-block:1px solid var(--print-line);padding:10px 0;font-weight:650;font-size:.88rem}
+@media(prefers-reduced-motion:no-preference){
+ .account-restriction-card[open] .plan-prompt-paper{animation:account-notice-in .38s cubic-bezier(.2,.7,.2,1) both}
+}
+@keyframes account-notice-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}

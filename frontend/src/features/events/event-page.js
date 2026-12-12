@@ -2,6 +2,7 @@
 import { playUiSound } from '../../ui-sounds.js';
 import { h, icon, iconButton, say, fullWhen, tzName, coverStyle, initials, download } from './ui.js';
 import { aLink, eventIconLink, whereLine } from './parts.js';
+import { reportEventButton } from './report-event.js';
 import { shareEventButton } from './share-event.js';
 import { venueMap, venueMapUrls } from './venue.js';
 import { createCoverLoader } from './cover-image.js';
@@ -99,7 +100,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const edit = data.permissions?.edit ? eventIconLink(`/events/new?edit=${slug}`, 'sliders', 'Edit event') : null;
     const copy = data.permissions?.edit ? eventIconLink(`/events/new?copy=${slug}`, 'copy', 'Duplicate event') : null;
     const bar = h('div', { class: 'ev-detail-toolbar' }, eventIconLink('/events', 'back', 'All events'),
-      h('div', { class: 'ev-actions' }, edit, copy, !ended && e.status === 'live' ? saveButton(data, request, slug) : null, shareEventButton(e)));
+      h('div', { class: 'ev-actions' }, edit, copy, !ended && e.status === 'live' ? saveButton(data, request, slug) : null, shareEventButton(e), reportEventButton(slug, request, signal)));
     const ready = going && e.status === 'live' && !ended ? getReady(e) : null;
     const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, recapBlock(data), detailsBlock(data), feedbackBlock(data, request, slug, refresh), about, guests);
     root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));

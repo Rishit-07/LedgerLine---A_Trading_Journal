@@ -33,7 +33,7 @@ export const billing={
   + '<section class="bill-compare-wrap n-in" aria-labelledby="bill-compare-title"><header class="bill-comparison-head"><div><h2 id="bill-compare-title" tabindex="-1">Compare what’s included</h2><p>Journal, risk controls, and data export are part of Free.</p></div></header><div class="bill-section" data-bill="compare"></div></section>'
   + '<section class="bill-questions" aria-labelledby="bill-faq-title"><div><p class="bill-kicker">GOOD TO KNOW</p><h2 id="bill-faq-title">Before you pay</h2><p>Know what happens after checkout and when your access ends.</p><a href="/support">Get billing help</a></div><div data-bill="faq"></div></section></div>'
   + '<div id="bill-panel-usage" role="tabpanel" aria-labelledby="bill-tab-usage" tabindex="0" data-bill-panel="usage" hidden>'+section('usage','Your usage and limits')+'</div>'
-  + '<div id="bill-panel-invoices" role="tabpanel" aria-labelledby="bill-tab-invoices" tabindex="0" data-bill-panel="invoices" hidden>'+section('invoices','Payments and receipts')+section('profile','Billing details')+'<p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
+  + '<div id="bill-panel-invoices" role="tabpanel" aria-labelledby="bill-tab-invoices" tabindex="0" data-bill-panel="invoices" hidden>'+section('invoices','Payments and receipts')+section('profile','Billing details')+section('complimentary','Complimentary access history')+'<p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
   + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title" aria-describedby="bill-payment-summary"><span class="bill-payment-grip" aria-hidden="true"></span><header><h2 id="bill-payment-title">Review payment</h2><button class="btn btn-secondary" type="button" data-close-payment data-hit-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="bill-payment-summary" class="n-in bill-payment-summary"><span data-bill="payment-plan"></span><strong data-bill="payment-total"></strong><small data-bill="payment-explain"></small></div><p class="bill-sample"><a href="/terms" target="_blank" rel="noopener">Read the payment, cancellation and refund terms</a></p><div data-bill="crypto"></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" class="bill-feedback" role="status" aria-atomic="true"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
  async bind(page,{data,request,uid,signal}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
@@ -85,7 +85,7 @@ export const billing={
   });
   selectTab(location.hash.slice(1));
   el('summary').innerHTML='';
-  el('summary').append(node('span','Current plan','bill-summary-label'),node('strong',labels[data.current]??'Free','bill-summary-plan'),...(data.current!=='free'&&data.activeUntil?[node('small','Paid through '+formatDate(data.activeUntil)+' · no automatic renewal')]:[]));
+  el('summary').append(node('span','Current plan','bill-summary-label'),node('strong',labels[data.current]??'Free','bill-summary-plan'),...(data.current!=='free'&&data.activeUntil?[node('small','Access through '+formatDate(data.activeUntil)+' · no automatic renewal')]:[]));
   const paymentStatus=el('payment-status');
   let latestNote = [];
   const note=(text,tone='info')=>{
@@ -318,6 +318,23 @@ export const billing={
   const form=node('form','','ws-form');for(const [name,label] of [['billing_name','Name on invoice'],['gstin','GSTIN (optional)'],['address','Billing address']]){const field=node('label',label),input=node('input');input.name=name;input.value=data.profile[name]??'';input.required=name==='billing_name';field.append(input);form.append(field);}
   const save=node('button','Save details','btn btn-secondary');form.append(node('p','Invoices are sent to '+data.profile.email),save);el('profile').append(form);
   form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await request('/api/billing/profile','PUT',Object.fromEntries(new FormData(form)));note('Invoice details saved.');}catch(err){warn(err.message);}finally{save.disabled=false;}};
+  function renderComplimentaryAccess(){
+    const grants=Array.isArray(data.complimentaryAccess)?data.complimentaryAccess:[];
+    const pane=el('complimentary');
+    const summary=node('p','Access granted by Ledgerline. You weren’t charged and no invoice was issued.','bill-payment-empty');
+    const list=node('ul','','bill-invoice-list');
+    for(const grant of grants){
+      const entry=node('li','','bill-invoice');
+      const identity=node('div','','bill-invoice-identity');
+      identity.append(node('strong',(labels[grant.plan]??'Subscription')+' · Complimentary'),
+        node('small','Granted '+formatDate(grant.grantedAt)));
+      entry.append(identity,node('small',grant.activeUntil?'Access granted through '+formatDate(grant.activeUntil):'Expiry not recorded'));
+      list.append(entry);
+    }
+    pane.replaceChildren(summary, grants.length?list:node('p','No complimentary access grants yet.','bill-payment-empty'));
+    if(grants.length)paginate(list,'Complimentary access',5);
+  }
+  renderComplimentaryAccess();
   const invoiceList=node('ul','','bill-invoice-list');
   const empty=node('p','No payments yet. Receipts appear here after a payment is confirmed.','bill-payment-empty');
   const downloadFeedback=node('p','','bill-feedback');
@@ -375,6 +392,10 @@ export const billing={
       const latest = await request('/api/billing/overview', 'GET');
       if (signal?.aborted || busy || !page.isConnected) return;
       if (Array.isArray(latest.payments)) replacePayments(latest.payments);
+      if (Array.isArray(latest.complimentaryAccess) && JSON.stringify(latest.complimentaryAccess)!==JSON.stringify(data.complimentaryAccess)) {
+        data.complimentaryAccess=latest.complimentaryAccess;
+        renderComplimentaryAccess();
+      }
       if (!payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) {
         announcePlan(latest.current,latest.activeUntil);
         location.reload();
