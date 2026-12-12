@@ -10,6 +10,7 @@ import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
 import {billingReturnDestination,billingSuccessPath,subscriptionTerm} from './route.js';
 import {checkoutPointer, recoverCheckout, checkoutSheetHistory, checkoutPolling} from './recovery.js';
 import {renderBillingFeedback} from './feedback.js';
+import {publishPlanSnapshot} from './plan-snapshot.js';
 import './page.css';
 
 const limitRows=(l)=>{const cell=(k,unit)=>[String(l[k].free)+unit,String(l[k].pro)+unit,String(l[k].mentor)+unit];
@@ -36,8 +37,12 @@ export const billing={
   + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title" aria-describedby="bill-payment-summary"><span class="bill-payment-grip" aria-hidden="true"></span><header><h2 id="bill-payment-title">Review payment</h2><button class="btn btn-secondary" type="button" data-close-payment data-hit-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="bill-payment-summary" class="n-in bill-payment-summary"><span data-bill="payment-plan"></span><strong data-bill="payment-total"></strong><small data-bill="payment-explain"></small></div><p class="bill-sample"><a href="/terms" target="_blank" rel="noopener">Read the payment, cancellation and refund terms</a></p><div data-bill="crypto"></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" class="bill-feedback" role="status" aria-atomic="true"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
  async bind(page,{data,request,uid,signal}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
-  const announcePlan=plan=>{if(Object.hasOwn(labels,plan))page.dispatchEvent(new CustomEvent('ledgerline:plan-changed',{detail:plan,bubbles:true}));};
-  announcePlan(data.current);
+  const announcePlan=(plan,activeUntil)=>{
+    if(!Object.hasOwn(labels,plan))return;
+    publishPlanSnapshot(uid,plan,activeUntil);
+    page.dispatchEvent(new CustomEvent('ledgerline:plan-changed',{detail:plan,bubbles:true}));
+  };
+  announcePlan(data.current,data.activeUntil);
   const params=new URLSearchParams(location.search);
   const destination=billingReturnDestination(params.get('from'));
   const pointer=checkoutPointer(()=>sessionStorage,'ledgerline.billing.'+uid);
@@ -240,7 +245,7 @@ export const billing={
       // Keep this history entry while showing the post-payment confirmation.
       sheet.clear();
       if(payment.open)payment.close();
-      const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current));
+      const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current,fresh?.activeUntil));
       showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{
         const fresh=await overview;const go=()=>location.assign(next);
         const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);
@@ -371,7 +376,7 @@ export const billing={
       if (signal?.aborted || busy || !page.isConnected) return;
       if (Array.isArray(latest.payments)) replacePayments(latest.payments);
       if (!payment.open && (latest.current !== data.current || latest.activeUntil !== data.activeUntil)) {
-        announcePlan(latest.current);
+        announcePlan(latest.current,latest.activeUntil);
         location.reload();
       }
     } catch { /* A later visit to the tab retries. */ }

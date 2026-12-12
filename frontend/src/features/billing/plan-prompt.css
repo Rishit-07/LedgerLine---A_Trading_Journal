@@ -1,0 +1,35 @@
+.plan-prompt{border:0;background:transparent;padding:12px;max-height:100dvh;max-width:100%;color:#202832;overflow:auto}
+.plan-prompt::backdrop{background:#10182771;backdrop-filter:blur(6px)}
+.plan-prompt-paper{--print-line:#c8c3b6;--print-muted:#4b535b;--print-accent:#344dc1;box-sizing:border-box;width:min(calc(100vw - 24px),460px);padding:24px;border:1px solid #d1cdc0;border-radius:5px;background:#f8f6ef;color:#202832;box-shadow:0 10px 30px #151a2631;overflow-wrap:anywhere}
+.plan-prompt-paper[data-ink=pine]{--print-accent:#266054;background:#f5f7ef}
+.plan-prompt-paper[data-ink=oxblood]{--print-accent:#853e46;background:#faf3ef}
+.plan-prompt-paper[data-ink=navy]{--print-accent:#31527b;background:#eff4fa}
+.plan-prompt-paper[data-ink=slate]{--print-accent:#4c5361;background:#f3f3f0}
+.plan-prompt-mast,.plan-prompt-actions,.plan-prompt-expiry{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.plan-prompt-mast{border-bottom:1px solid #99958b;padding-bottom:8px}
+.plan-prompt-brand{display:flex;align-items:center;gap:6px;font-weight:760;letter-spacing:-.03em;font-size:18px}
+.plan-prompt-brand svg,.plan-prompt-actions svg{width:16px;height:16px;flex:none}.plan-prompt-brand svg{color:var(--print-accent)}
+.plan-prompt-close{width:40px;height:40px;padding:8px;border:0;border-radius:5px;background:transparent;color:var(--print-muted);display:grid;place-items:center;cursor:pointer;margin:-6px -4px -4px 0}
+.plan-prompt-close svg{width:18px;height:18px}.plan-prompt-close:hover{background:#2028320c}
+.plan-prompt-hero{display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:8px;align-items:end;margin-top:14px}
+.plan-prompt-meta{font:500 .73rem/1.4 ui-monospace,monospace;color:var(--print-muted);margin:0}
+.plan-prompt h2{font:400 clamp(34px,7vw,43px)/.98 'Instrument Serif',Georgia,serif;letter-spacing:-.01em;margin:6px 0 0}
+.plan-prompt-art{align-self:center;pointer-events:none;width:82px}
+.plan-prompt-art svg{width:100%;height:auto;display:block}.plan-prompt-art svg *{animation:none!important}
+.plan-prompt-details,.plan-prompt-note{color:var(--print-muted);margin:10px 0 14px;line-height:1.42;font-size:.91rem}
+.plan-prompt-note{font-size:.75rem;margin:10px 0 0}.plan-prompt-quote{margin:13px 0 0;padding:9px 12px;border-inline-start:3px solid var(--print-accent);background:color-mix(in srgb,var(--print-accent) 8%,transparent);color:#202832;font:400 1.2rem/1.25 'Instrument Serif',Georgia,serif}
+.plan-prompt-quote strong{display:block;margin-bottom:3px;font:720 .67rem/1.2 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--print-accent)}
+.plan-prompt-table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-size:.76rem;border-top:1px solid var(--print-line)}
+.plan-prompt-table th,.plan-prompt-table td{border-bottom:1px solid var(--print-line);padding:8px 5px 8px 0;line-height:1.35}
+.plan-prompt-table thead th{font-weight:750}.plan-prompt-table th:first-child{width:42%}.plan-prompt-table tbody th{font-weight:550}.plan-prompt-table :is(th,td):last-child{color:var(--print-accent);font-weight:720}
+.plan-prompt-expiry{padding:13px 0;border-block:1px solid var(--print-line);flex-wrap:wrap}
+.plan-prompt-expiry strong{display:block;font:400 clamp(29px,6vw,36px)/1 'Instrument Serif',Georgia,serif;margin-top:4px}
+.plan-prompt-stamp{color:var(--print-accent);border:1px solid var(--print-accent);border-radius:3px;padding:6px 8px;transform:rotate(-5deg);font-size:.76rem;font-weight:730;white-space:nowrap}
+.plan-prompt-actions{flex-wrap:wrap;margin-top:15px}
+.plan-prompt-actions .btn{border-radius:6px;min-height:44px;box-shadow:none;font-size:.85rem;max-width:100%}
+.plan-prompt-actions .btn-ghost{color:var(--print-muted);padding-inline:4px;background:transparent}
+.plan-prompt-actions .btn-primary{background:var(--print-accent);color:#fff;border:1px solid var(--print-accent);display:inline-flex;align-items:center;gap:7px}
+.plan-prompt-actions .btn-primary:before{content:none}
+.plan-prompt :is(button,a):focus-visible{outline:2px solid var(--print-accent);outline-offset:2px}
+@media(max-width:410px){.plan-prompt-paper{padding:16px}.plan-prompt-hero{grid-template-columns:minmax(0,1fr) 62px}.plan-prompt-art{width:62px}}
+@media(prefers-reduced-motion:reduce){.plan-prompt::backdrop{backdrop-filter:none}}

@@ -1,0 +1,6 @@
+@media(prefers-reduced-motion:no-preference){
+  .two-step-welcome[open] .plan-prompt-paper{animation:two-step-paper-in .4s cubic-bezier(.22,.72,.27,1) both}
+  .two-step-welcome[open] .plan-prompt-art{animation:two-step-ledger-in .49s cubic-bezier(.22,.72,.27,1) both}
+}
+@keyframes two-step-paper-in{from{transform:translateY(18px) scale(.99);opacity:.3}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes two-step-ledger-in{from{transform:translateY(6px) rotate(-6deg)}55%{transform:translateY(-1px) rotate(3deg)}to{transform:translateY(0) rotate(0)}}

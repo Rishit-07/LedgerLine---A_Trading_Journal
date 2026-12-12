@@ -8,6 +8,7 @@ import { workspaceMorphPath } from './pages/workspace-soft-path.js';
 import { tourReplayDestination, tourRequestFor } from './tour-replay.js';
 import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
 import {planCelebrationSessionKey} from './features/billing/celebration-flow.js';
+import {completedPlanPromptMoment,recordPlanPromptActivity} from './features/billing/plan-prompt-activity.js';
 import {clubInviteDestination,clubInvitePageHash} from './features/clubs/invite-route.js';
 import {avatarUrl} from './pages/profile-picture.js';
 import {
@@ -31,6 +32,7 @@ import { renderEmailVerification } from './pages/email-verification.js';
 import signInMarkup from './pages/sign-in.html?raw';
 import { clearSignup, pendingSignup, rememberSignup, signupAcceptance, signupDisclosure } from './pages/signup-disclosure.js';
 import { showWelcome } from './pages/welcome.js';
+import { rememberNewAccount } from './two-step-welcome-state.js';
 import { roomPath } from './features/community/routes.js';
 import { eventPageKey } from './features/events/routes.js';
 import { adminPages } from './routes.js';
@@ -401,6 +403,8 @@ export async function authenticatedRequest(user, path, method, body) {
     throw error;
   }
   responseHaptics(user.uid, path, method, body, data);
+  const promptMoment=completedPlanPromptMoment(path,method,body,data);
+  if(promptMoment)recordPlanPromptActivity(user.uid,promptMoment);
   const sound = tradeSound(path, method, body, data);
   if (sound === 'success') void playUiSound(sound);
   if (sound === 'milestone') playMilestoneSound(user.uid, data.streak.milestoneHaptic.key);
@@ -419,7 +423,7 @@ export async function authenticatedRequest(user, path, method, body) {
 
 function requestAccount(user, onWaking, acceptance = pendingSignup(user.uid)) {
   const load = () => authenticatedRequest(user, '/api/account', 'PUT', acceptance)
-    .then((account) => { clearSignup(user.uid); return account; });
+    .then((account) => { rememberNewAccount(user.uid, account); clearSignup(user.uid); return account; });
   // A sleeping free host needs up to a minute to wake: retry server errors and timeouts a few times.
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   return load().catch(async (first) => {
@@ -624,7 +628,7 @@ export async function renderAccountPage(path, landing, appPages) {
   if (startsSoftNavigation) {
     const { startWorkspaceSoftNavigation } = await import('./pages/workspace-soft-nav.js');
     await startWorkspaceSoftNavigation(landing, { path, request, uid:user.uid, name:account.displayName || user.displayName,
-      email:user.email, plan:account.plan, photoUrl:avatarUrl(account.avatar)||user.photoURL,
+      email:user.email, plan:account.plan, planActiveUntil:account.planActiveUntil, photoUrl:avatarUrl(account.avatar)||user.photoURL,
       signOut: () => signOutCleanly(() => signOut(auth)), onRoute:startMascot });
     playPlanUpdate(account,user,request,opening);
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
@@ -652,7 +656,7 @@ export async function renderAccountPage(path, landing, appPages) {
     const { renderDashboard } = await import('./pages/dashboard.js');
     const load = () => authenticatedRequest(user, '/api/dashboard', 'GET');
     renderDashboard(landing, {
-      initial: await load(), load, name: account.displayName || user.displayName, email:user.email, plan:account.plan, photoUrl: avatarUrl(account.avatar)||user.photoURL, request,
+      initial: await load(), load, name: account.displayName || user.displayName, email:user.email, uid:user.uid, plan:account.plan, planActiveUntil:account.planActiveUntil, photoUrl: avatarUrl(account.avatar)||user.photoURL, request,
       save: (trade) => authenticatedRequest(user, '/api/trades', 'POST', trade),
       loadCalendar: () => authenticatedRequest(user, '/api/calendar', 'GET'),
       loadCalendarMonth: (month) => authenticatedRequest(user, '/api/calendar/month?month=' + encodeURIComponent(month), 'GET'),

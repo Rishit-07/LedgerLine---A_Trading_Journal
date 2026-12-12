@@ -14,6 +14,8 @@ import { paintDashboardHeadline } from './dashboard-report-net.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
 import { refreshDashboardMt5Shortcut } from './dashboard-mt5-shortcut.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
+import {bindDashboardPlanPrompt} from '../features/billing/plan-prompt-dashboard.js';
+import {bindDashboardPlanChip} from './dashboard-plan-chip.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu, bindWorkspaceSearch } from './workspace-shell.js';
 import pageMarkup from './dashboard.html?raw';
 import { mountPage } from './shared.js';
@@ -173,11 +175,10 @@ function fillDashboard(page, data, name) {
 }
 
 import { nudgeTwoStep } from '../two-step-nudge.js';
-export function renderDashboard(landing, { initial, load, name, email, plan, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay, signal, morph, widgetLayout, widgetLayoutRequest }) {
+export function renderDashboard(landing, { initial, load, name, email, uid, plan, planActiveUntil, photoUrl, save, signOut, request, loadCalendar, loadCalendarMonth, loadCalendarDay, signal, morph, widgetLayout, widgetLayoutRequest }) {
   document.title = 'Dashboard — Ledgerline';
   const page = mountPage(landing, pageMarkup, { animate: !morph });
   page.insertAdjacentHTML('beforeend', badgeMarkup);
-  void nudgeTwoStep(page.querySelector('.dash-content'));
   bindWorkspaceMenu(page, signal);
 
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -274,5 +275,8 @@ export function renderDashboard(landing, { initial, load, name, email, plan, pho
   signal?.addEventListener('abort', () => dismissTour(), { once: true });
 
   bindWorkspaceSearch(page, signal);
+  bindDashboardPlanChip(page,{uid,plan,activeUntil:planActiveUntil,signal});
+  nudgeTwoStep(page,{uid,request,signal});
+  bindDashboardPlanPrompt(page,{uid,plan,activeUntil:planActiveUntil,signal});
   return page;
 }

@@ -25,6 +25,7 @@ export function bindDashboardTour(page,request){
   const slot=page.querySelector('[data-dashboard-tour]');
   const log=page.querySelector(steps[0].target);
   if(!request||!slot||!log)return ()=>{};
+  slot.dataset.claimingDashboardTour='';
   let dismissed=false,index=0,spotlight=null;
   const tour=node('section','','n-out dashboard-tour');
   tour.setAttribute('aria-labelledby','dashboard-tour-heading');
@@ -33,6 +34,7 @@ export function bindDashboardTour(page,request){
     dismissed=true;
     document.removeEventListener('visibilitychange',whenVisible);
     spotlight?.destroy();
+    delete slot.dataset.claimingDashboardTour;
     slot.replaceChildren();
     if(restore)log.focus({preventScroll:true});
   };
@@ -80,6 +82,7 @@ export function bindDashboardTour(page,request){
       spotlight=mountTourSpotlight(tour,dismiss);
       spotlight.step(()=>log);
     }catch{/* Optional tour, never an error on the dashboard. */}
+    finally { delete slot.dataset.claimingDashboardTour; }
   }
   function whenVisible(){
     if(document.hidden)return;

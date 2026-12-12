@@ -2,6 +2,7 @@
 export const HAPTIC_PREFERENCE = 'ledgerline.haptics.v1';
 export const HAPTIC_PATTERNS = Object.freeze({
   hold: 18,
+  planPrompt: Object.freeze([10, 20, 15]),
   scan: 60,
   scanWarning: Object.freeze([80, 60, 80]),
   tear: Object.freeze([8, 64, 8, 64, 8, 64, 8, 64, 8, 64, 16]),

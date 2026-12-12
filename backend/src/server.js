@@ -176,7 +176,7 @@ async function loadAccount(request, response) {
     const admin=eligibleReviewer(claims);
     const entitlement=!admin&&record?.onboardingCompleted
       ? await activePlan(pool,uid).catch(()=>null) : null;
-    return {...record,admin,plan:entitlement?.plan??null};
+    return {...record,admin,plan:entitlement?.plan??null,planActiveUntil:entitlement?.expiresAt??null};
   }
   try {
     const existing = await pool.query(find, [uid]);
@@ -191,7 +191,7 @@ async function loadAccount(request, response) {
     const welcome = prepareWelcome(mailConfig, claims);
     const created = await createNewAccount(pool, uid, welcome);
     const result = created.rowCount
-      ? { createdAt: created.rows[0].created_at, displayName: null, onboardingCompleted: false }
+      ? { createdAt: created.rows[0].created_at, displayName: null, onboardingCompleted: false, newlyCreated: true }
       : (await pool.query(find, [uid])).rows[0];
     send(response, 200, await accountSummary(result));
     if (created.rowCount && welcome) deliverWelcome();

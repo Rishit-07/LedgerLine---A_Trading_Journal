@@ -1,0 +1,11 @@
+.dash-plan-chip{display:flex;align-items:center;gap:7px 9px;flex-wrap:wrap;width:fit-content;max-width:100%;margin-top:12px;padding:3px 9px 3px 3px;border:1px solid var(--track);border-radius:10px;color:var(--sub);background:var(--inset-bg);font-size:.8rem;line-height:1.25}
+.dash-plan-chip[hidden]{display:none}
+.dash-plan-chip [data-plan-chip-art]{width:26px;height:26px;display:grid;place-items:center;flex:none}
+.dash-plan-chip [data-plan-chip-art] .lb-art{display:block;width:24px;height:24px}
+.dash-plan-chip [data-plan-chip-art] .lb-art *{animation:none!important}
+.dash-plan-chip a{font-weight:720;display:inline-flex;align-items:center;gap:4px;min-height:30px;color:var(--acc);border-radius:3px;text-decoration:none}
+.dash-plan-chip a:hover{text-decoration:underline;text-underline-offset:2px}
+.dash-plan-chip a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.dash-plan-chip a svg{width:13px;height:13px}
+@media(max-width:760px){.dash-plan-chip a{min-height:40px}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.dash-plan-chip [data-plan-chip-art]{transition:transform .26s ease}.dash-plan-chip:is(:hover,:focus-within) [data-plan-chip-art]{transform:rotate(-8deg) translateY(-1px)}}

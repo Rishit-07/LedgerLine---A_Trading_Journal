@@ -1,31 +1,58 @@
-/* A gentle reminder, on the dashboard, for accounts that have not turned on two-step sign-in. Asked again after a week. */
-import { twoStepStatus } from './mfa.js';
+import {claimTwoStepWelcome,hasTwoStepWelcome} from './two-step-welcome-state.js';
 
-const KEY = 'ledgerline-2fa-nudge';
-const WEEK = 7 * 24 * 3600 * 1000;
+export const TWO_STEP_WELCOME_SETTLED = 'ledgerline:two-step-welcome-settled';
 
-export async function nudgeTwoStep(host) {
-  try {
-    const until = Number(localStorage.getItem(KEY) ?? 0);
-    if (until > Date.now()) return;
-  } catch { /* storage unavailable: show it */ }
-  let state;
-  try { state = await twoStepStatus(); } catch { return; }
-  if (!state.available || state.enabled || !host?.isConnected) return;
-  const box = document.createElement('section');
-  box.className = 'n-out';
-  box.setAttribute('role', 'alert');
-  box.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;justify-content:space-between;padding:14px 18px;margin-bottom:16px';
-  const text = document.createElement('div');
-  const title = Object.assign(document.createElement('strong'), { textContent: 'Protect your journal with two-step sign-in' });
-  const body = Object.assign(document.createElement('p'), { textContent: 'It takes a minute: you add an authenticator app, and sign-ins then ask for a 6-digit code.' });
-  body.style.margin = '4px 0 0';
-  text.append(title, body);
-  const row = document.createElement('div'); row.className = 'btn-row';
-  const turnOn = Object.assign(document.createElement('a'), { className: 'btn btn-primary', href: '/settings#security', textContent: 'Turn it on' });
-  const later = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-ghost', textContent: 'Not now' });
-  later.onclick = () => { try { localStorage.setItem(KEY, String(Date.now() + WEEK)); } catch { /* ignore */ } box.remove(); };
-  row.append(turnOn, later);
-  box.append(text, row);
-  host.prepend(box);
+export function nudgeTwoStep(page, {uid, request, signal}) {
+  if (!request || !hasTwoStepWelcome(uid) || signal?.aborted) return;
+  page.dataset.twoStepWelcomePending = '';
+  let checked = false, status, busy = false, finished = false;
+  const selector = 'dialog[open],.ll-pg,.dashboard-tour,[data-claiming-dashboard-tour],.ck.is-open,[data-trade-import-overlay]';
+  const canShow = () => page.isConnected && !signal?.aborted && location.pathname === '/dashboard' &&
+    !document.hidden && !document.documentElement.hasAttribute('data-page-loading') && !document.querySelector(selector) &&
+    !document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
+  const observer = new MutationObserver(() => { void attempt(); });
+  const changed = () => queueMicrotask(attempt);
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    observer.disconnect();
+    document.removeEventListener('focusout', changed);
+    document.removeEventListener('visibilitychange', changed);
+    signal?.removeEventListener('abort', finish);
+    delete page.dataset.twoStepWelcomePending;
+    if (!signal?.aborted) document.dispatchEvent(new Event(TWO_STEP_WELCOME_SETTLED));
+  };
+  async function attempt() {
+    if (finished || busy || !canShow()) return;
+    if (!hasTwoStepWelcome(uid)) { finish(); return; }
+    busy = true;
+    try {
+      if (!checked) {
+        status = await request('/api/mfa/status', 'GET');
+        checked = true;
+      }
+      if (finished || !canShow()) return;
+      if (status?.available !== true || status.enabled !== false) {
+        claimTwoStepWelcome(uid);
+        finish();
+        return;
+      }
+      const {openTwoStepWelcome} = await import('./two-step-welcome-card.js');
+      const show = () => {
+        if (finished || !canShow()) return;
+        if (!claimTwoStepWelcome(uid)) { finish(); return; }
+        if (!openTwoStepWelcome({signal,onClose:finish})) finish();
+      };
+      const lock = 'ledgerline:two-step-welcome:' + uid;
+      if (navigator.locks?.request) await navigator.locks.request(lock, show);
+      else show();
+    } catch { finish(); }
+    finally { busy = false; }
+  }
+  observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,
+    attributeFilter:['open','data-page-loading','data-claiming-dashboard-tour']});
+  document.addEventListener('focusout',changed);
+  document.addEventListener('visibilitychange',changed);
+  signal?.addEventListener('abort',finish,{once:true});
+  changed();
 }

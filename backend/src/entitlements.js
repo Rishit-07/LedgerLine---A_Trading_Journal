@@ -19,10 +19,11 @@ export async function activePlan(pool, userId, now = new Date()) {
   const { rows: [row] } = await pool.query(
     `SELECT
        ${mentorEntitlementExistsSql('$1', '$2')} AS mentor,
+       (SELECT expires_at FROM mentor_entitlements WHERE user_id=$1 AND active AND (expires_at IS NULL OR expires_at>$2)) AS mentor_until,
        (SELECT max(valid_until) FROM report_subscriptions WHERE user_id=$1 AND valid_until>$2) AS pro_until`,
     [userId, cutoff]);
   const plan = row?.mentor ? 'mentor' : row?.pro_until ? 'pro' : 'free';
-  return { plan, validUntil: row?.pro_until ?? null };
+  return { plan, validUntil: row?.pro_until ?? null, expiresAt: (plan === 'mentor' ? row?.mentor_until : row?.pro_until) ?? null };
 }
 
 /** True when the account's plan is at least `needed` ('pro' or 'mentor'). A mentor plan includes Pro. */
