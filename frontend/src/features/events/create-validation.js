@@ -1,3 +1,5 @@
+import { choiceValues } from './choice-values.js';
+
 // Validate before formatting Date objects or touching the network.
 export function eventFormProblems(input) {
   const out = {};
@@ -13,7 +15,7 @@ export function eventFormProblems(input) {
   if (input.visibility === 'club' && !input.hostClub) out.visibility = 'Choose a club as the host.';
   for (const [i, q] of input.questions.entries()) {
     if (!q.label.replace(/[<>]/g, '').trim()) out[`q${i}-label`] = 'Enter a question.';
-    if (q.type === 'choice' && new Set(q.options.map((o) => o.replace(/[<>]/g, '').trim().slice(0, 80)).filter(Boolean)).size < 2) {
+    if (q.type === 'choice' && choiceValues(q.options).length < 2) {
       out[`q${i}-options`] = 'Enter at least two different options.';
     }
   }

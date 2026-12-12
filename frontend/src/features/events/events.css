@@ -134,6 +134,14 @@
 .ev-cv[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--bg) inset; }
 .ev-fq { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: 16px; background: var(--inset-bg); }
 .ev-fq .ev-two { align-items: end; }
+.ev-choice-options { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.ev-choice-options legend { padding: 0; margin-bottom: var(--space-2); font-size: 14px; font-weight: 600; }
+.ev-choice-rows, .ev-choice-actions { display: grid; gap: var(--space-2); }
+.ev-choice-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+.ev-choice-row .n-in, .ev-choice-row input { min-width: 0; width: 100%; }
+.ev-choice-row input { min-height: 44px; font: inherit; }
+.ev-choice-row .ev-invalid { outline: 1px solid var(--down); outline-offset: 1px; }
+.ev-choice-actions { grid-auto-flow: column; justify-content: start; align-items: center; margin-top: var(--space-2); }
 
 /* Manage */
 .ev-tabs { position: relative; display: flex; gap: 4px; overflow-x: auto; padding: 4px; border-radius: 999px; background: var(--inset-bg); width: fit-content; max-width: 100%; }
@@ -464,6 +472,8 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev .ev-manage-tabs { width: auto; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; overflow: visible; border-radius: 18px; align-self: start; }
 .ev .ev-manage-tabs button { flex: 1 1 auto; padding-inline: clamp(9px, 3vw, 16px); }
 .ev .ev-manage-tabs button[aria-selected="true"] { background: var(--acc-fill, var(--acc)); }
+/* The filled pill already marks selection; keep panel motion without painting a second marker. */
+.ev .ev-manage-tabs > .mi-tab-marker { visibility: hidden; }
 .ev-message-history { display: grid; gap: var(--space-2); margin-block-start: var(--space-3); }
 .ev-message-history h2 { font-size: 1rem; margin: 0; }
 .ev-message-history article p { margin: 0; }

@@ -7,6 +7,9 @@ import { eventFormProblems } from './create-validation.js';
 import { revealList, press, gsap, calm } from './motion.js';
 import '../../styles/mobile-form-actions.css';
 
+import { choiceInputs } from './choice-inputs.js';
+import { choiceValues } from './choice-values.js';
+
 const TYPES = [['short', 'Short answer'], ['long', 'Long answer'], ['choice', 'Choice'], ['link', 'Link'], ['checkbox', 'Checkbox']];
 const pad = (n) => String(n).padStart(2, '0');
 const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -251,12 +254,13 @@ export function buildCreate(root, { data, request, signal }) {
     for (const key of validation.keys()) if (key.startsWith('q')) validation.delete(key);
     qBox.replaceChildren(...questions.map((q, i) => {
       const type = h('select', { 'aria-label': 'Question type' }, ...TYPES.map(([v, t]) => h('option', { value: v, text: t })));
-      type.value = q.type; type.addEventListener('change', () => { q.type = type.value; paintQ(); });
+      type.value = q.type; type.addEventListener('change', () => { q.type = type.value; paintQ(); qBox.children[i].querySelector(q.type === 'choice' ? '.ev-choice-row input' : 'select')?.focus(); });
       const label = h('input', { value: q.label, maxlength: 200, placeholder: 'Question', 'aria-label': 'Question' }); label.addEventListener('input', () => { q.label = label.value; });
       const req = h('input', { type: 'checkbox', checked: q.required }); req.addEventListener('change', () => { q.required = req.checked; });
-      const opts = h('textarea', { rows: 2, placeholder: 'One option per line', 'aria-label': 'Options' }); opts.value = q.options.join('\n'); opts.addEventListener('input', () => { q.options = opts.value.split('\n').map((s) => s.trim()).filter(Boolean); });
+      const options = q.type === 'choice' ? choiceInputs(q) : null;
+      if (options) validation.set(`q${i}-options`, options);
       const rm = h('button', { type: 'button', class: 'btn btn-secondary ev-ib', 'aria-label': 'Remove question', title: 'Remove question', onclick: () => { questions.splice(i, 1); paintQ(); } }, icon('x'));
-      return h('div', { class: 'ev-fq' }, h('div', { class: 'ev-two' }, field('Question ' + (i + 1), label, null, `q${i}-label`), h('span', { class: 'n-in' }, type)), q.type === 'choice' ? field('Options', opts, null, `q${i}-options`) : null, h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px' }, h('label', { class: 'ev-check' }, req, 'Required'), rm));
+      return h('div', { class: 'ev-fq' }, h('div', { class: 'ev-two' }, field('Question ' + (i + 1), label, null, `q${i}-label`), h('span', { class: 'n-in' }, type)), options?.el, h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px' }, h('label', { class: 'ev-check' }, req, 'Required'), rm));
     }));
     addQ.hidden = questions.length >= 12;
   }
@@ -282,7 +286,7 @@ export function buildCreate(root, { data, request, signal }) {
       cityKey: format.value === 'in_person' ? city.value : undefined, venue: venue.value, venuePin: format.value === 'in_person' ? venuePin : null, venuePublic: shareVenue,
       meetingUrl: format.value === 'online' ? meeting.value.trim() : '',
       startsAt: dates.starts.toISOString(), endsAt: dates.ends.toISOString(), tz: tzName(),
-      capacity: capacity.value ? Number(capacity.value) : null, visibility: visibility.value, form: questions.map((q) => ({ ...q })),
+      capacity: capacity.value ? Number(capacity.value) : null, visibility: visibility.value, form: questions.map((q) => ({ ...q, options: q.type === 'choice' ? choiceValues(q.options) : [] })),
       agenda: agenda.value, resources: readResources(),
       requireApproval: on('requireApproval'), waitlist: on('waitlist'), showGuests: on('showGuests'),
     };

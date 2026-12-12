@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">
+<title>Events choice fields and scanner</title><div class="ev" id="event"></div>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/controls.css';
+import '../../src/features/events/events.css';
+import { buildManage } from '../../src/features/events/manage.js';
+import { buildCreate } from '../../src/features/events/create.js';
+
+const event = {slug:'test',title:'Test event',format:'online',status:'live',startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString(),tz:'UTC'};
+const form = [{type:'choice',label:'Choose a time',options:['Morning','Afternoon'],required:true}];
+const data={event,form,role:'checkin',permissions:{scan:true,edit:true},guests:[],guestPage:1,guestPageSize:25,guestTotal:0};
+const request=async (_path, method, body)=> {
+  if(method==='POST') {
+    window.saved=body;
+    // Retain the editor rather than navigating to the unmocked event detail page.
+    if(body.action==='update') throw Error('Recorded update in fixture.');
+  }
+  return data;
+};
+const root=document.querySelector('#event');
+if(location.search === '?mode=create') buildCreate(root,{data:{config:{cities:[]},clubs:[],current:data},request});
+else buildManage(root,{data,request});
+document.body.dataset.ready='true';
+</script></html>

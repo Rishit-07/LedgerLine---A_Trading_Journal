@@ -1,5 +1,7 @@
 /* Manage one event. Which tabs you see depends on your role; the server decides what each one may do. */
 import { h, icon, iconButton, say, initials, fullWhen, download } from './ui.js';
+import { choiceInputs } from './choice-inputs.js';
+import { choiceValues } from './choice-values.js';
 import { aLink, empty } from './parts.js';
 import { buildScanner } from './scanner.js';
 import { buildMeetingPanel } from './meeting-panel.js';
@@ -168,13 +170,16 @@ export function buildManage(root, { data, request, reload, signal }) {
       const fields = data.form ?? [];
       const items = formDraft ??= fields.map((f) => ({ ...f }));
       const wrap = h('div', { class: 'ev-form' });
+      const editors = [];
       const paint = () => {
+        editors.length = 0;
         wrap.replaceChildren(...items.map((q, i) => {
           const label = h('input', { value: q.label, maxlength: 200, 'aria-label': 'Question' }); label.addEventListener('input', () => { q.label = label.value; });
-          const type = h('select', { 'aria-label': 'Type' }, ...[['short', 'Short answer'], ['long', 'Long answer'], ['choice', 'Choice'], ['link', 'Link'], ['checkbox', 'Checkbox']].map(([v, t]) => h('option', { value: v, text: t }))); type.value = q.type; type.addEventListener('change', () => { q.type = type.value; if (q.type === 'choice' && !q.options?.length) q.options = ['Yes', 'No']; paint(); });
-          const opts = h('textarea', { rows: 2, 'aria-label': 'Options', placeholder: 'One option per line' }); opts.value = (q.options ?? []).join('\n'); opts.addEventListener('input', () => { q.options = opts.value.split('\n').map((s) => s.trim()).filter(Boolean); });
+          const type = h('select', { 'aria-label': 'Type' }, ...[['short', 'Short answer'], ['long', 'Long answer'], ['choice', 'Choice'], ['link', 'Link'], ['checkbox', 'Checkbox']].map(([v, t]) => h('option', { value: v, text: t }))); type.value = q.type; type.addEventListener('change', () => { q.type = type.value; paint(); wrap.children[i].querySelector(q.type === 'choice' ? '.ev-choice-row input' : 'select')?.focus(); });
+          const options = q.type === 'choice' ? choiceInputs(q) : null;
+          editors[i] = options;
           const req = h('input', { type: 'checkbox', checked: q.required }); req.addEventListener('change', () => { q.required = req.checked; });
-          return h('div', { class: 'ev-fq' }, h('div', { class: 'ev-two' }, h('span', { class: 'n-in' }, label), h('span', { class: 'n-in' }, type)), q.type === 'choice' ? h('span', { class: 'n-in' }, opts) : null,
+          return h('div', { class: 'ev-fq' }, h('div', { class: 'ev-two' }, h('span', { class: 'n-in' }, label), h('span', { class: 'n-in' }, type)), options?.el,
             h('div', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:center' }, h('label', { class: 'ev-check' }, req, 'Required'), h('button', { type: 'button', class: 'btn btn-secondary ev-ib', 'aria-label': 'Remove question', title: 'Remove question', onclick: () => { items.splice(i, 1); paint(); } }, icon('x'))));
         }));
       };
@@ -187,17 +192,20 @@ export function buildManage(root, { data, request, reload, signal }) {
       } }, icon('plus'), 'Add a question');
       const save = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(save, async () => {
         problem.hidden = true; feedback.textContent = '';
-        const invalid = items.findIndex((f) => !f.label.trim() || (f.type === 'choice' && new Set(f.options ?? []).size < 2));
+        for (const editor of editors) editor?.show();
+        const invalid = items.findIndex((f) => !f.label.trim() || (f.type === 'choice' && choiceValues(f.options).length < 2));
         if (invalid >= 0) {
           const f = items[invalid];
           const missingLabel = !f.label.trim();
-          problem.textContent = `Question ${invalid + 1}: ${missingLabel ? 'enter a question' : 'enter at least two different options'}.`;
-          problem.hidden = false;
-          wrap.children[invalid].querySelector(missingLabel ? 'input' : 'textarea').focus();
+          if (missingLabel) {
+            problem.textContent = `Question ${invalid + 1}: enter a question.`;
+            problem.hidden = false;
+          } else editors[invalid]?.show('Enter at least two different options.');
+          (missingLabel ? wrap.children[invalid].querySelector('input') : editors[invalid]?.control)?.focus();
           return;
         }
         try {
-          await call({ action: 'form', fields: items.map(({ type, label, options, required }) => ({ type, label, options, required })) });
+          await call({ action: 'form', fields: items.map(({ type, label, options, required }) => ({ type, label, options: type === 'choice' ? choiceValues(options) : [], required })) });
           feedback.textContent = 'Form saved. Existing answers are unchanged.';
         } catch (e) { problem.textContent = e.message; problem.hidden = false; }
       }) }, 'Save form');

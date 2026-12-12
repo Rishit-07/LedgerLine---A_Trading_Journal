@@ -56,7 +56,7 @@ export function buildScanner(box, { request, slug, onCheckedIn }) {
   const hint = h('p', { class: 'ev-note', role: 'status', text: 'Start the camera to scan, or enter a ticket code below.' });
   const enterCode = h('button', { type: 'button', class: 'ev-scan-use-code', hidden: true, onclick: () => input.focus() }, 'Enter ticket code instead');
   const camera = h('span', { class: 'ev-scan-camera', text: 'Camera on', hidden: true });
-  const stop = h('button', { type: 'button', class: 'btn btn-secondary ev-scan-stop', 'data-no-icon': '', 'aria-label': 'Stop camera', title: 'Stop camera', hidden: true, onclick: () => close(true) }, icon('x', 18));
+  const stop = h('button', { type: 'button', class: 'btn btn-secondary ev-ib ev-scan-stop', 'data-no-icon': '', 'aria-label': 'Stop camera', title: 'Stop camera', hidden: true, onclick: () => close(true) }, icon('x', 18));
   const start = h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', onclick: () => open() }, icon('scan', 18), 'Start camera');
   const idle = h('div', { class: 'ev-scan-idle' }, start, hint, enterCode);
   const frame = h('span', { class: 'ev-frame', 'aria-hidden': 'true', hidden: true }, ...Array.from({ length: 4 }, () => h('i')));
