@@ -2,7 +2,7 @@
   overflow: clip;
 }
 .auth-page .au-root {
-  min-height: max(880px, calc(100svh / var(--ui-zoom, 1)));
+  min-height: calc(100svh / var(--ui-zoom, 1));
   height: auto;
 }
 .auth-page .au-root[inert] {
@@ -19,7 +19,7 @@
 .auth-page .au-right {
   isolation: isolate;
   min-width: 0;
-  padding: 76px 42px 92px;
+  padding: 90px 42px 84px;
 }
 .auth-page .au-ticket-wrap {
   position: relative;
@@ -32,16 +32,22 @@
 .auth-page .au-ticket {
   width: 100%;
   background: var(--bg);
-  height: clamp(698px, calc(100svh / var(--ui-zoom, 1)) - 172px, 780px);
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  padding: 24px 30px 0;
 }
-.au-ticket-body {
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  padding: 0 9px 8px;
-  margin-inline: -9px;
+.au-ticket-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
 }
+.auth-page .au-form [hidden], .auth-page .au-mode-link [hidden] { display: none !important; }
+.auth-page .is-signup .au-auth-method { display: flex; flex-direction: column; }
+.auth-page .is-signup .au-auth-divider { order: -1; }
+.auth-page .au-mode-link {
+  display: flex; justify-content: center; margin-top: 8px;
+}
+.auth-page .au-mode-link button { max-width: 100%; min-height: 44px; white-space: normal; color: var(--acc); }
+
 .auth-page .is-signup .au-ticket-body h1 {
   margin-top: 13px !important;
 }
@@ -191,9 +197,27 @@
   opacity: 0.6;
   cursor: wait;
 }
-.auth-page .auth-message {
-  margin: 12px 0 0;
+.auth-page .au-auth-feedback {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--down) 40%, transparent);
+  border-radius: 12px;
+  color: var(--down);
+  background: color-mix(in srgb, var(--down) 7%, var(--bg));
+  scroll-margin-block: 14px;
 }
+.auth-page .au-auth-feedback[data-tone=info] {
+  color: var(--sub);
+  border-color: var(--track);
+  background: var(--inset-bg);
+}
+.auth-page .au-auth-feedback .auth-message {
+  margin: 0; color: inherit; font-weight: 650; line-height: 1.45;
+}
+.auth-page .au-auth-feedback .auth-message:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.auth-page .au-auth-feedback button { margin-top: 8px; min-height: 40px; }
+.auth-page .signup-disclosure [aria-invalid=true] { outline: 2px solid var(--down); outline-offset: 2px; }
+
 .auth-page .au-form[aria-busy='true'] button[type='submit']::after {
   content: '';
   width: 14px;
@@ -290,42 +314,20 @@
   .auth-page .au-root {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
     align-content: start;
   }
-  .auth-page .au-left {
-    width: 100%;
-  }
-  .auth-page .au-left > [data-par] {
-    right: -18% !important;
-  }
-  .au-topbar,
-  .au-title {
-    left: 24px;
-  }
-  .au-topbar {
-    top: 26px;
-  }
-  .au-title {
-    position: relative;
-    inset: auto;
-    width: min(510px, calc(100% - 48px));
-    margin: 109px auto 26px;
-  }
-  .au-h {
-    font-size: clamp(29px, 7vw, 44px);
-  }
-  .auth-page .au-chart {
-    position: relative;
-    inset: auto;
-    margin: 0 auto;
-    width: min(510px, calc(100% - 48px));
-  }
-  .auth-page .au-chart svg {
-    height: 110px !important;
+  .auth-page .au-left { display: none; }
+  .auth-page .au-topbar {
+    position: static; padding: 14px clamp(12px, 4vw, 24px) 0;
   }
   .auth-page .au-right {
-    padding: 40px 24px 116px;
+    align-items: flex-start;
+    padding: 14px clamp(12px, 4vw, 24px) 20px;
   }
+  .auth-page .au-ticket { padding: 14px clamp(12px, 4vw, 24px) 10px; }
+  .auth-page :is(.au-ticket-heading, .au-ticket-stub, .au-perf) { display: none !important; }
+  .auth-page .au-footer { position: static; }
   .auth-page .in-top {
     inset-inline: 20px;
   }

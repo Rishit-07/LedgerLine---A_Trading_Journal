@@ -89,13 +89,16 @@ function renderSignIn(landing, next, startWithSignup = false) {
   const displayName = form.elements.displayName;
   const google = page.querySelector('[data-google]');
   const modes = [...page.querySelectorAll('[data-auth-mode]')];
-  const message = page.querySelector('.auth-message');
+  const message = form.querySelector('.auth-message');
+  const feedback = message.parentElement;
+  const method = form.querySelector('[data-auth-method]');
+  const submitButton = form.querySelector('button[type="submit"]');
+  const modeLinks = [...page.querySelectorAll('[data-mode-link]')];
   const ticket = page.querySelector('.au-ticket');
-  const ticketBody = ticket.querySelector('.au-ticket-body');
-  const fields = [form.elements.email, password, displayName];
+  const fields = [form.elements.email, password, displayName, adult, consent];
   const resetPassword = form.querySelector('[data-reset-password]');
   const recovery = page.querySelector('[data-auth-recovery]');
-  const actions = [resetPassword, recovery, form.querySelector('button[type="submit"]'), google, ...modes];
+  const actions = [resetPassword, recovery, submitButton, google, ...modes, ...modeLinks];
   const flipTicket = bindTicketMotion(ticket);
   const addCandle = animateSignInChart(page.querySelector('#hero-svg'));
   const meter = form.querySelector('[data-meter]');
@@ -104,8 +107,6 @@ function renderSignIn(landing, next, startWithSignup = false) {
   let submitting = false;
   let accepted = false;
   let editVersion = 0;
-
-  message.id = 'auth-error';
 
   function setPasswordVisibility(visible) {
     const start = password.selectionStart;
@@ -130,20 +131,43 @@ function renderSignIn(landing, next, startWithSignup = false) {
     field.closest('.n-field')?.classList.remove('au-field-error');
   }
 
-  function showError(text, fields = [], recover = false) {
-    const inputs = fields.map((name) => form.elements.namedItem(name));
-    message.textContent = text;
-    message.hidden = false;
+  function clearFeedback() {
+    feedback.hidden = recovery.hidden = true;
+    message.textContent = '';
+    fields.forEach(clearField);
+  }
+
+  function showFeedback(text, { names = [], recover = false, anchor = submitButton, field = false, info = false } = {}) {
+    clearFeedback();
+    const inputs = names.map((name) => form.elements.namedItem(name)).filter(Boolean);
+    const first = inputs[0];
+    const wrapper = first?.closest('.n-field, label');
+    (field && wrapper ? wrapper : anchor).after(feedback);
+    feedback.dataset.tone = info ? 'info' : 'error';
+    feedback.hidden = false;
     recovery.hidden = !recover;
-    inputs.forEach((field) => {
-      const wrapper = field.closest('.n-field');
-      clearField(field);
-      void wrapper.offsetWidth;
-      wrapper.classList.add('au-field-error');
-      field.setAttribute('aria-invalid', 'true');
-      field.setAttribute('aria-describedby', message.id);
-    });
-    inputs[0]?.focus();
+    message.textContent = text;
+    for (const input of inputs) {
+      const shell = input.closest('.n-field');
+      if (shell) {
+        void shell.offsetWidth;
+        shell.classList.add('au-field-error');
+      }
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', message.id);
+    }
+    (field && first ? first : message).focus({ preventScroll: true });
+    feedback.scrollIntoView({ block: 'nearest' });
+  }
+
+  const showError = (text, names) => showFeedback(text, { names, field: true });
+  const consentProblem = (field) => field === adult
+    ? 'Confirm that you are 18 or older to create an account.'
+    : 'Accept the Terms and acknowledge the Privacy Policy to create an account.';
+  function checkConsent() {
+    const missing = [adult, consent].find((input) => !input.checked);
+    if (missing) showError(consentProblem(missing), [missing.name]);
+    return !missing;
   }
 
   function updateMeter() {
@@ -177,13 +201,14 @@ function renderSignIn(landing, next, startWithSignup = false) {
     });
     password.autocomplete = creating ? 'new-password' : 'current-password';
     ticket.classList.toggle('is-signup', creating);
+    if (creating) submitButton.after(method);
+    else form.prepend(method);
     adult.required = consent.required = creating;
     if (!creating) adult.checked = consent.checked = false;
     displayName.required = creating;
     if (creating) password.minLength = 10;
     else password.removeAttribute('minlength');
-    message.hidden = recovery.hidden = true;
-    fields.forEach(clearField);
+    clearFeedback();
     updateMeter();
   }
 
@@ -194,28 +219,30 @@ function renderSignIn(landing, next, startWithSignup = false) {
     if (!address) return showError('Enter your email address to receive a reset link.', ['email']);
     submitting = true;
     actions.forEach(control => { control.disabled = true; });
-    fields.forEach(clearField);
+    clearFeedback();
+    const submittedVersion = editVersion;
+    const resetFeedback = (text, info) => {
+      if (submittedVersion === editVersion && page.isConnected) showFeedback(text, { anchor: resetPassword, info });
+    };
     const confirmation = 'If this address can receive a password reset, check your inbox and spam folder for the link.';
     try {
       await sendPasswordResetEmail(auth, address);
-      message.textContent = confirmation;
+      resetFeedback(confirmation, true);
     } catch (error) {
-      message.textContent = error.code === 'auth/user-not-found' ? confirmation
-        : errors[error.code] ?? 'Unable to send a reset link right now. Please try again.';
+      if (error.code === 'auth/user-not-found') resetFeedback(confirmation, true);
+      else resetFeedback(errors[error.code] ?? 'Unable to send a reset link right now. Please try again.', false);
     } finally {
-      message.hidden = false;
       submitting = false;
       actions.forEach(control => { control.disabled = false; });
     }
   });
 
-  async function authenticate(action) {
+  async function authenticate(action, anchor = submitButton) {
     if (submitting || accepted) return;
     submitting = true;
     const submittedVersion = editVersion;
     const confirmedSignup = creating && adult.checked && consent.checked;
-    message.hidden = recovery.hidden = true;
-    fields.forEach(clearField);
+    clearFeedback();
     actions.forEach((control) => {
       control.disabled = true;
     });
@@ -232,9 +259,10 @@ function renderSignIn(landing, next, startWithSignup = false) {
       }
       await enterVerified(page, user, next);
     } catch (error) {
-      if (submittedVersion === editVersion) {
-        showError(errors[error.code] ?? 'Unable to sign in right now. Please try again.', errorFields[error.code],
-          creating && hasExistingAccount(error.code));
+      if (submittedVersion === editVersion && page.isConnected) {
+        showFeedback(errors[error.code] ?? (creating ? 'Unable to create your account right now. Please try again.' : 'Unable to sign in right now. Please try again.'), {
+          names: errorFields[error.code], recover: creating && hasExistingAccount(error.code), anchor,
+        });
       }
     } finally {
       submitting = false;
@@ -253,9 +281,14 @@ function renderSignIn(landing, next, startWithSignup = false) {
       password.value = '';
       setPasswordVisibility(false);
       updateMode();
-      ticketBody.scrollTop = 0;
       flipTicket(creating);
     });
+  });
+  for (const link of modeLinks) link.addEventListener('click', () => {
+    const mode = modes[Number(link.dataset.modeLink === 'signup')];
+    mode.click();
+    mode.focus({ preventScroll: true });
+    mode.scrollIntoView({ block: 'nearest' });
   });
   recovery.addEventListener('click', () => {
     if (submitting || accepted || !creating) return;
@@ -267,16 +300,13 @@ function renderSignIn(landing, next, startWithSignup = false) {
     editVersion += 1;
     addCandle();
     if (event.target === password) updateMeter();
-    if (event.target.matches('[aria-invalid]') || !recovery.hidden) {
-      fields.forEach(clearField);
-      message.hidden = recovery.hidden = true;
-    }
+    if (!feedback.hidden) clearFeedback();
   });
   form.addEventListener(
     'invalid',
     (event) => {
       const field = event.target;
-      if (!field.matches('.n-input')) return;
+      if (!fields.includes(field)) return;
       event.preventDefault();
       const first = [...form.elements].find((element) => element.willValidate && !element.validity.valid);
       if (first !== field) return;
@@ -287,7 +317,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
             ? field.validity.tooShort
               ? 'Choose a password with at least 10 characters.'
               : 'Enter your password.'
-            : 'Enter your name to create an account.';
+            : field === displayName ? 'Enter your name to create an account.' : consentProblem(field);
       showError(text, [field.name]);
     },
     true,
@@ -311,7 +341,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
       void authenticate(() => signInWithEmailAndPassword(auth, email, secret));
       return;
     }
-    if (!adult.reportValidity() || !consent.reportValidity()) return;
+    if (!checkConsent()) return;
     const name = displayName.value.trim();
     if (!name) {
       showError('Enter your name to create an account.', ['displayName']);
@@ -326,8 +356,8 @@ function renderSignIn(landing, next, startWithSignup = false) {
     });
   });
   google.addEventListener('click', () => {
-    if (creating && (!adult.reportValidity() || !consent.reportValidity())) return;
-    void authenticate(() => signInWithPopup(auth, new GoogleAuthProvider()));
+    if (creating && !checkConsent()) return;
+    void authenticate(() => signInWithPopup(auth, new GoogleAuthProvider()), google);
   });
   updateMode();
 }
@@ -501,7 +531,7 @@ export async function renderAccountPage(path, landing, appPages) {
     if (user?.emailVerified === true && parameters.get('complete') === '1') await enterVerified(landing, user, next);
     else if (user?.emailVerified === true) location.replace(next);
     else if (user) verifyEmail(landing, user, next, false);
-    else renderSignIn(landing, next, Boolean(invite && parameters.get('mode') === 'signup'));
+    else renderSignIn(landing, next, parameters.get('mode') === 'signup');
     return;
   }
 

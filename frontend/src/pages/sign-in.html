@@ -309,8 +309,8 @@
     ><div class="au-right"
       ><div class="au-ticket-wrap"
         ><div class="au-card-plane"
-          ><div class="au-ticket n-out n-beam" style="padding: 26px 30px 0"
-            ><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px"
+          ><div class="au-ticket n-out n-beam"
+            ><div class="au-ticket-heading"
               ><div
                 ><div style="font: 700 10px var(--font-sans); letter-spacing: 0.01em; color: var(--acc)"
                   >Admit one trader</div
@@ -335,13 +335,13 @@
               ><h1
                 class="n-serif"
                 style="margin: 24px 0 4px; font-size: 34px; line-height: 1.08; letter-spacing: -0.02em"
-                ><span data-signin-copy>Welcome back.</span><span data-signup-copy hidden>Get your pass.</span></h1
+                ><span data-signin-copy>Welcome back.</span><span data-signup-copy hidden>Create your account.</span></h1
               ><div
                 class="au-caption"
                 style="color: var(--mut); font-weight: 600; font-size: 14px; margin-bottom: 18px"
-                >Plan it, log it, review the process.</div
+                ><span data-signin-copy>Plan it, log it, review the process.</span><span data-signup-copy hidden>Start with your name, email and password.</span></div
               ><form class="au-form"
-                ><div data-signup-only data-signup-disclosure hidden></div
+                ><div class="au-auth-method" data-auth-method
                 ><p class="signup-signin-note" data-signin-copy>New accounts are 18+. Google may share your email, name and profile picture. <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></p
                 ><button
                 class="btn btn-secondary"
@@ -378,7 +378,7 @@
                     d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"
                   ></path></svg
                 >Continue with Google</button
-              ><div
+              ><div class="au-auth-divider"
                 style="
                   display: flex;
                   align-items: center;
@@ -389,10 +389,10 @@
                   font-weight: 700;
                   letter-spacing: 0.12em;
                 "
-                ><div style="flex: 1; height: 2px; background: var(--track)"></div>OR WITH EMAIL<div
+                ><div style="flex: 1; height: 2px; background: var(--track)"></div><span data-signin-copy>OR WITH EMAIL</span><span data-signup-copy hidden>OR USE GOOGLE</span><div
                   style="flex: 1; height: 2px; background: var(--track)"
                 ></div></div
-                ><label class="au-field-label" for="auth-display-name" data-signup-only hidden>Your name</label><div
+                ></div><label class="au-field-label" for="auth-display-name" data-signup-only hidden>Your name</label><div
                   data-signup-only
                   hidden
                   class="n-in n-field"
@@ -496,7 +496,7 @@
                     ><span data-meter>STRENGTH</span></span
                   ></div
 
-                ><button
+                ><div data-signup-only data-signup-disclosure hidden></div><button
                   class="btn btn-primary"
                   data-mag
                   data-hover="Enter"
@@ -512,7 +512,7 @@
                     font-weight: 700;
                     font-size: 16px;
                   "
-                  ><span data-signin-copy>Continue</span><span data-signup-copy hidden>Stamp my pass</span
+                  ><span data-signin-copy>Continue</span><span data-signup-copy hidden>Create account</span
                   ><svg
                     width="18"
                     height="18"
@@ -523,10 +523,10 @@
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <path d="M5 12h14 M13 6l6 6-6 6"></path></svg></button></form
-              ><p class="auth-message" role="alert" hidden></p><button type="button" class="btn btn-secondary" data-auth-recovery hidden>Switch to sign in</button></div
-            ><div class="au-perf"></div
-            ><div
+                    <path d="M5 12h14 M13 6l6 6-6 6"></path></svg></button><div class="au-auth-feedback" hidden><p id="auth-error" class="auth-message" role="alert" aria-atomic="true" tabindex="-1"></p><button type="button" class="btn btn-secondary" data-auth-recovery hidden>Switch to sign in</button></div></form
+              ><div class="au-mode-link"><button class="btn btn-ghost" type="button" data-mode-link="signup" data-signin-copy>New here? Create an account</button><button class="btn btn-ghost" type="button" data-mode-link="signin" data-signup-copy hidden>Already have an account? Sign in</button></div></div
+            ><div class="au-perf" aria-hidden="true"></div
+            ><div class="au-ticket-stub" aria-hidden="true"
               style="
                 display: grid;
                 grid-template-columns: 1fr 1fr 1fr;
