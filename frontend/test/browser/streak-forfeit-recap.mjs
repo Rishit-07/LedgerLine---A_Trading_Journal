@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox']});
+const host = process.env.TEST_ORIGIN || 'http://127.0.0.1:5173';
+try {
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  const errors=[]; page.on('pageerror', e=>errors.push(e.message));
+  const url=host+'/test/browser/streak-forfeit-recap.html?tab=friends';
+  await page.goto(url);
+  await page.locator('body[data-ready=true]').waitFor();
+  const recap=page.getByRole('dialog',{name:'Good battle',exact:true});
+  assert.equal(await recap.count(),0);
+  await page.getByRole('button',{name:'View battle result with Past opponent',exact:true}).click();
+  await recap.waitFor();
+  await recap.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.evaluate(()=>window.refreshFriends());
+  assert.equal(await recap.count(),0);
+  page.once('dialog',d=>d.accept());
+  await page.getByRole('button',{name:'Forfeit',exact:true}).click();
+  await recap.getByText('Active opponent',{exact:true}).waitFor();
+  await recap.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.evaluate(()=>window.refreshFriends());
+  assert.equal(await recap.count(),0);
+  await page.evaluate(()=>window.completeFromOpponent());
+  const won=page.getByRole('dialog',{name:'Battle won!',exact:true});
+  await won.waitFor();
+  await won.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.evaluate(()=>window.refreshFriends());
+  assert.equal(await won.count(),0);
+  await page.reload();
+  await page.locator('body[data-ready=true]').waitFor();
+  assert.equal(await recap.count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('Friends shows self-forfeit once on action or on demand, never from refresh or revisit. New opponent results still open.');
+} finally { await browser.close(); }

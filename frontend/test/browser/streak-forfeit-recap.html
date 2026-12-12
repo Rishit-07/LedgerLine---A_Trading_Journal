@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="en"><meta name="viewport" content="width=device-width">
+<title>Friends battle recap fixture</title><span id="pin"></span><main id="friends"></main>
+<script type="module">
+import { bindFriends } from '../../src/features/streak/friends.js';
+import '../../src/styles/tokens.css';
+import '../../src/styles/controls.css';
+const past = { id: 'f1', name: 'Past opponent', status: 'completed', forfeited: 'me', result: 'lost', lengthDays: 3, mine: 2, theirs: 0, startedOn: '2026-12-09' };
+const active = { ...past, id: 'f2', name: 'Active opponent', status: 'active', forfeited: null, result: null };
+let battles = [past, active];
+const request = async (path, method, body) => {
+  if (path.startsWith('/api/streak/friends')) return { friends: [], today: '2026-12-12' };
+  if (method === 'GET') return { battles };
+  if (path.endsWith('/forfeit')) battles = battles.map(b => b.id === body.id ? { ...b, status: 'completed', forfeited: 'me', result: 'lost' } : b);
+};
+const friends = bindFriends({ root:document.querySelector('#friends'), pin:document.querySelector('#pin'),
+  state:{ today:'2026-12-12' }, params:new URLSearchParams('tab=friends'), dayNumber:()=>2,
+  uid:'recap-fixture', request });
+window.refreshFriends = friends.load;
+window.completeFromOpponent = () => {
+  battles = [{ ...active, id: 'f3', status: 'completed', forfeited: 'them', result: 'won' }, ...battles];
+  return friends.load();
+};
+await friends.load();
+document.body.dataset.ready = 'true';
+</script></html>

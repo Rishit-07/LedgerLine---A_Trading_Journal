@@ -37,9 +37,9 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
   let data = { friends: [], me: null }, battles = [], panel = null, questFriend = null, momentOpen = false;
   const link = state.inviteCode ? new URL(streakInvitePath('/streak/invite', state.inviteCode), location.origin).href : '';
 
-  const run = (fn, done) => async (event) => {
+  const run = (fn, done, { showForfeit } = {}) => async (event) => {
     const b = event?.currentTarget; if (b) b.disabled = true;
-    try { await fn(); say(done || ''); await load(); } catch (e) { say(e.message); if (b) b.disabled = false; }
+    try { await fn(); say(done || ''); await load(showForfeit); } catch (e) { say(e.message); if (b) b.disabled = false; }
   };
   /* You: your own profile photo (initials if you have none), never the mascot. */
   const ledger = () => { const av = communityAvatar(data.me?.name ?? 'You', data.me?.avatar); av.classList.add('sk-me'); return av; };
@@ -278,7 +278,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
       box.append(top, bar, vs, node('p', line, 'fr-status'));
       if (!done) {
         const acts = node('div', '', 'fr-btns');
-        acts.append(button('Send a cheer', run(() => request('/api/streak/battles/cheer', 'POST', { id: x.id }), 'Cheer sent.')), button('Forfeit', () => { if (confirm('Forfeit this battle? ' + name(x) + ' will be marked the winner. This cannot be undone.')) void run(() => request('/api/streak/battles/forfeit', 'POST', { id: x.id }), 'Battle ended.')(); }));
+        acts.append(button('Send a cheer', run(() => request('/api/streak/battles/cheer', 'POST', { id: x.id }), 'Cheer sent.')), button('Forfeit', () => { if (confirm('Forfeit this battle? ' + name(x) + ' will be marked the winner. This cannot be undone.')) void run(() => request('/api/streak/battles/forfeit', 'POST', { id: x.id }), 'Battle ended.', { showForfeit: x.id })(); }));
         box.append(acts);
       } else {
         const result = button('View result', () => battleResult(x));
@@ -316,7 +316,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
   }
 
   let requestId = 0;
-  async function load() {
+  async function load(showForfeit) {
     const id = ++requestId;
     let f, b;
     try { [f, b] = await Promise.all([request('/api/streak/friends?view=social', 'GET'), request('/api/streak/battles', 'GET')]); } catch { say('Could not load your friends. Reload to try again.'); return; }
@@ -329,6 +329,8 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     paintBattles(); paintQuests();
     const day = data.today ?? data.month?.today ?? state.today;
     if (root.hidden || momentOpen) return;   // full-screen moments wait until the Friends tab is open
+    const justForfeited = showForfeit != null && battles.find((x) => x.id === showForfeit && x.status === 'completed' && x.forfeited === 'me');
+    if (justForfeited) { battleResult(justForfeited); return; }
     let shownMoment = false;   // one full-screen moment at a time; the next one appears on the next refresh
     for (const x of f.friends) if (x.status === 'active' && x.mineToday && x.theirsToday && x.shared > 0 && !seen.has('day:' + x.id + ':' + day)) { seen.add('day:' + x.id + ':' + day); overlay({ title: 'Day complete', count: x.shared, friend: x, note: 'You and ' + name(x) + ' both kept your rules today.', strip: weekStrip(x), more: ['Share this streak', () => { const t = 'We are on a ' + x.shared + '-day shared streak on Ledgerline.'; if (navigator.share) navigator.share({ text: t, url: link }).catch(() => {}); else navigator.clipboard?.writeText(t + ' ' + link).then(() => say('Copied.')).catch(() => {}); }] }); shownMoment = true; break; }
     if (!shownMoment) {

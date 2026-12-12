@@ -61,3 +61,14 @@ test('a browser reload reuses a stored acknowledgment', async (t) => {
   const reloaded = await import('../src/features/streak/battle-moments.js?reloaded');
   assert.equal(reloaded.nextBattleMoment('friend-f', [battle]), undefined);
 });
+
+test('a self-forfeit does not replay, but an opponent’s forfeit still shows once', async (t) => {
+  installStorage(t, 'localStorage', storage());
+  installStorage(t, 'sessionStorage', storage());
+  const self = { ...completed('601'), forfeited: 'me' };
+  const opponent = { ...completed('602'), forfeited: 'them' };
+  assert.equal(nextBattleMoment('friend-g', [self, opponent]), opponent);
+  assert.equal(nextBattleMoment('friend-g', [self, opponent]), undefined);
+  const fresh = await import('../src/features/streak/battle-moments.js?fresh-forfeit');
+  assert.equal(fresh.nextBattleMoment('different-browser', [self]), undefined);
+});

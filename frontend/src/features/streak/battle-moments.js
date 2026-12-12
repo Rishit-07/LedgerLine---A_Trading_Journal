@@ -23,7 +23,9 @@ export function nextBattleMoment(uid, battles) {
   const legacy = completed.findIndex(({ id }) => stored('fr:battle:' + id));
   const migrated = completed.some(({ id }) => stored(key(uid, id)));
   const candidates = !migrated && legacy >= 0 ? completed.slice(0, legacy) : completed;
-  const next = candidates.find(({ id }) => !stored(key(uid, id)));
+  // Ending your own battle is already explicit. Don’t interrupt future visits
+  // with that result, even after browser storage is cleared.
+  const next = candidates.find(({ id, forfeited }) => forfeited !== 'me' && !stored(key(uid, id)));
   // Show only the most recent unseen result in this snapshot, not a backlog
   // of full-screen dialogs every time Friends is reopened or refreshed.
   for (const { id } of completed) {
