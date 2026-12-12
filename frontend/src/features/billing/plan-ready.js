@@ -53,4 +53,5 @@ export function planReadyScreen(plan,features,done,until=null){
  dialog.onclick=e=>{if(actions.inert&&performance.now()-start>1000&&!actions.contains(e.target))timeline.progress(1);};
  card.onpointermove=e=>{if(actions.inert||!matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches)return;const r=card.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;gsap.to(card,{rotationY:-10+(x-.5)*22,rotationX:8-((e.clientY-r.top)/r.height-.5)*14,duration:.4,overwrite:'auto'});card.style.setProperty('--light',Math.round(x*100)+'%');};
  dialog.addEventListener('close',()=>{clearTimeout(deadline);timeline?.kill();float?.kill();dialog.remove();done();},{once:true});play();
+ return dialog;
 }

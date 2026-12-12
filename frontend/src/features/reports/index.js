@@ -144,7 +144,7 @@ export const reports={
           }
           if(status.confirmed){
             history.replaceState(history.state,'','/reports');await load();
-            showConfirmation('payment','Your Pro access is ready.');
+            if(!status.reviewCredited)showConfirmation('payment','Your Pro access is ready.');
             if(data.pro&&data.enabled)await generate('full');return;
           }
           await new Promise(resolve=>setTimeout(resolve,3000));

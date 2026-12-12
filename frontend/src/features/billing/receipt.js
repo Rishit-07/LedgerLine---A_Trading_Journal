@@ -60,3 +60,43 @@ export function receiptSheet(payment,{request,onClose}={}){
  document.body.append(dialog);dialog.showModal();done.focus({preventScroll:true});
  return dialog;
 }
+
+/** A staff access grant is not a transaction and must never offer a paid invoice. */
+export function accessConfirmationSheet(event,{onClose}={}){
+ const gifted=event.kind==='grant';
+ const plan=names[event.plan]??'Pro';
+ const name=gifted?'Complimentary access':'Plan access confirmed';
+ const dialog=node('dialog','','rc-dialog rc-access');
+ dialog.setAttribute('aria-label',name);
+ const sheet=node('article','','rc-sheet');
+ const head=node('header','','rc-head');
+ head.append(node('small','Ledgerline · Access confirmation'),node('h2',name));
+ const list=node('dl','','rc-rows');
+ function row(key,value,index,joke=false){
+  const line=node('div','','rc-row');
+  line.style.setProperty('--rc-i',index);
+  const detail=node('dd');
+  detail.append(joke?node('s',value):document.createTextNode(value));
+  line.append(node('dt',key),detail);list.append(line);
+ }
+ row('Plan',plan,0);
+ if(event.activeUntil)row('Active until',formatDate(event.activeUntil),1);
+ if(gifted){
+  row('Spreadsheet tax','3 coffees',2,true);
+  row('Overthinking fee','500 brain cells',3,true);
+ }
+ const note=node('p',gifted?'Just kidding. '+plan+' is yours, on us.':'An admin approved your plan access after review. This confirmation is not proof of payment.','rc-note');
+ note.style.setProperty('--rc-i',4);
+ sheet.append(head,list,note);
+ if(gifted){
+  const total=node('div','','rc-total');total.style.setProperty('--rc-i',5);
+  total.append(node('span','Charged'),node('strong','$0.00'));
+  sheet.append(total,node('p','Complimentary access. Not a payment receipt.','rc-access-caption'));
+ }
+ const actions=node('footer','','rc-actions');
+ const done=button('Done',()=>dialog.close());done.classList.replace('btn-secondary','btn-primary');
+ actions.append(done);sheet.append(actions);dialog.append(sheet);
+ dialog.addEventListener('close',()=>{dialog.remove();onClose?.();},{once:true});
+ document.body.append(dialog);dialog.showModal();done.focus({preventScroll:true});
+ return dialog;
+}

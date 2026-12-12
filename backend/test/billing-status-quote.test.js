@@ -7,11 +7,11 @@ test('only the order owner gets the authoritative USD total when reopening check
   const record={
     id,plan:'pro',months:3,price_usd_cents:2333,hosted_url:'https://nowpayments.io/fixture',
     payment_state:'waiting',expires_at:'2026-12-09T09:30:00Z',created_at:'2026-12-09T09:12:00Z',
-    provider_payment_id:null,confirmed:false,
+    provider_payment_id:null,confirmed:false,reviewCredited:false,
   };
   const pool={ query:async(sql,params)=>{
     assert.match(sql,/price_usd_cents/);
-    assert.match(sql,/WHERE id::text=\$1 AND user_id=\$2/);
+    assert.match(sql,/WHERE c\.id::text=\$1 AND c\.user_id=\$2/);
     assert.equal(params[0],id);
     return {rows:params[1]==='owner'?[record]:[]};
   }};
@@ -30,6 +30,7 @@ test('only the order owner gets the authoritative USD total when reopening check
   assert.equal(own.status,200);
   assert.equal(own.body.price_usd_cents,2333);
   assert.equal('provider_payment_id' in own.body,false);
+  assert.equal(own.body.reviewCredited,false);
   const other=await status('other');
   assert.equal(other.status,404);
   assert.equal('price_usd_cents' in other.body,false);

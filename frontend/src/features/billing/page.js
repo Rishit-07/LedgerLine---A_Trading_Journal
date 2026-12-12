@@ -228,6 +228,13 @@ export const billing={
    try{
     const state=await request('/api/billing/status?id='+encodeURIComponent(id),'GET');if(id!==activeOrder||signal?.aborted)return;
     if(state.confirmed){
+      if(state.reviewCredited){
+        reset();
+        if(payment.open)payment.close();
+        note('Review complete. Your plan access is active.');
+        void refreshPlan();
+        return;
+      }
       const next=billingSuccessPath(orderDestination);
       reset();
       // Keep this history entry while showing the post-payment confirmation.

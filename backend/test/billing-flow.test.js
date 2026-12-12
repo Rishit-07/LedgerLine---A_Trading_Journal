@@ -6,6 +6,7 @@ import pg from 'pg';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { createBillingApi } from '../src/report-billing.js';
+import { createAdminUsersApi } from '../src/admin-users.js';
 import { createBillingAdminApi } from '../src/billing-admin.js';
 import { signIpn } from '../src/nowpayments.js';
 import { activePlan } from '../src/entitlements.js';
@@ -166,6 +167,90 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
     await pool.query('DELETE FROM mentor_entitlements WHERE user_id=$1', [uid]).catch(() => {});
     await pool.query('DELETE FROM mentor_verifications WHERE user_id=$1', [uid]).catch(() => {});
     await pool.query('DELETE FROM report_subscriptions WHERE user_id=$1', [uid]).catch(() => {});
+    await pool.end();
+  }
+});
+
+
+test('reviewed payments and complimentary grants are claimed once by the recipient', { skip: !url }, async () => {
+  const pool = new pg.Pool({ connectionString:url });
+  const uid='celebration-'+randomUUID(), other=uid+'-other', email=uid+'@example.com';
+  const adminClaims={uid:'test-reviewer',admin:true,mfa:true,email_verified:true,
+    email:process.env.REVIEWER_EMAIL || 'rishitsunku@gmail.com'};
+  const held=new Map();
+  const fetcher=async (u, init)=>{
+    const ok = (data)=>({ok:true,status:200,text:async()=>JSON.stringify(data)});
+    if(init.method==='POST'){
+      const entry=JSON.parse(init.body);
+      const id='inv-'+entry.order_id;
+      return ok({id,invoice_url:'https://nowpayments.io/payment/?iid='+id,price_amount:entry.price_amount});
+    }
+    const data=held.get(u.split('/').pop());
+    return data ? ok(data) : {ok:false,status:404,text:async()=>''};
+  };
+  // Use the real clock for the checkout status query; never use a live payment provider.
+  const as=(user)=>createBillingApi(pool,{authenticate:async()=>({uid:user,email}),env,fetcher}).handler;
+  const customer=as(uid), otherAccount=as(other);
+  const reviewerBilling=createBillingApi(pool,{authenticate:async()=>adminClaims,env,fetcher}).handler;
+  const reviewerUsers=createAdminUsersApi(pool,{authenticate:async()=>adminClaims,auth:{}}).handler;
+  const next=(handler=customer)=>call(handler,'POST','/api/billing/celebration',{}).then(r=>{
+    assert.equal(r.status,200,JSON.stringify(r.body));
+    return r.body.event;
+  });
+  let sequence=0;
+  const heldCheckout=async()=>{
+    const result=await call(customer,'POST','/api/billing/checkout',{plan:'pro',months:1});
+    assert.equal(result.status,201,JSON.stringify(result.body));
+    const { id,cents }=result.body;
+    const pid='9'+String(Date.now())+String(++sequence);
+    const provider={payment_id:pid,order_id:id,price_amount:cents/100,price_currency:'usd',
+      pay_amount:2,pay_currency:'usdttrc20',actually_paid:0,payment_status:'finished'};
+    held.set(pid,provider);
+    const signal={payment_id:pid,order_id:id};
+    const callback=await call(customer,'POST','/api/billing/nowpayments/webhook',signal,{'x-nowpayments-sig':signIpn('secret',signal)});
+    assert.equal(callback.status,200,JSON.stringify(callback.body));
+    return {id,provider,cents};
+  };
+  try {
+    await pool.query('INSERT INTO ledgerline_accounts(firebase_uid) VALUES ($1),($2)',[uid,other]);
+    assert.equal(await next(),null);
+    for (const plan of ['pro','mentor']) {
+      const grant=await call(reviewerUsers,'POST','/api/admin-users',{action:'grant',uid,plan,days:30,reason:'Test complimentary access'});
+      assert.equal(grant.status,200,JSON.stringify(grant.body));
+      assert.equal(await next(otherAccount),null);
+      const claims=(await Promise.all(Array.from({length:4},()=>next()))).filter(Boolean);
+      assert.equal(claims.length,1);
+      assert.equal(claims[0].kind,'grant');
+      assert.equal(claims[0].plan,plan);
+      assert.equal(Object.hasOwn(claims[0],'payment'),false);
+      assert.equal((await pool.query('SELECT i.id FROM billing_invoices i JOIN report_checkouts o ON i.checkout_id=o.id WHERE o.user_id=$1',[uid])).rowCount,0);
+    }
+    for (const real of [false,true]) {
+      const {id,provider,cents}=await heldCheckout();
+      if(real)provider.actually_paid=provider.pay_amount;
+      const review=await call(reviewerBilling,'POST','/api/billing/needs-review',{action:'credit',id});
+      assert.equal(review.status,200,JSON.stringify(review.body));
+      const status=await call(customer,'GET','/api/billing/status?id='+id);
+      assert.equal(status.body.reviewCredited,true);
+      assert.equal(await next(otherAccount),null);
+      const claims=(await Promise.all(Array.from({length:4},()=>next()))).filter(Boolean);
+      assert.equal(claims.length,1);
+      assert.equal(claims[0].kind, real?'paid':'credited');
+      assert.equal(Object.hasOwn(claims[0],'payment'),real);
+      if(real){
+        assert.equal(claims[0].payment.price_usd_cents,cents);
+        assert.equal(claims[0].payment.transaction_id,'np-'+provider.payment_id);
+        assert.equal((await call(otherAccount,'GET','/api/billing/invoice?id='+claims[0].payment.invoice_id)).status,404);
+        assert.equal((await call(customer,'GET','/api/billing/invoice?id='+claims[0].payment.invoice_id)).status,200);
+      }
+    }
+    const grant=await call(reviewerUsers,'POST','/api/admin-users',{action:'grant',uid,plan:'pro',days:30,reason:'Test revoked complimentary access'});
+    assert.equal(grant.status,200,JSON.stringify(grant.body));
+    const revoke=await call(reviewerUsers,'POST','/api/admin-users',{action:'end_pro',uid,reason:'Test stopping plan before login'});
+    assert.equal(revoke.status,200,JSON.stringify(revoke.body));
+    assert.equal(await next(),null);
+  } finally {
+    await pool.query('DELETE FROM ledgerline_accounts WHERE firebase_uid IN ($1,$2)',[uid,other]);
     await pool.end();
   }
 });

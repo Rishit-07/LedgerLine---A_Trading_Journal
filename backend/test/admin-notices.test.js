@@ -24,12 +24,12 @@ async function run(body) {
 
 const base = { uid: 'user1', reason: 'Checked by an admin' };
 
-test('granting Pro tells the person and carries the unlock marker', async () => {
+test('granting Pro sends an informational billing notice', async () => {
   const { status, notices } = await run({ ...base, action: 'grant', plan: 'pro', days: 30 });
   assert.equal(status, 200);
   assert.equal(notices.length, 1);
   assert.equal(notices[0].kind, 'billing');
-  assert.equal(notices[0].target, '/billing?unlock=pro');
+  assert.equal(notices[0].target, '/billing');
   assert.match(notices[0].title, /Pro plan was added/);
 });
 test('suspending and restoring an account each send a security notice', async () => {

@@ -7,6 +7,7 @@ import { showUpgradeNudge } from './components/upgrade-nudge.js';
 import { workspaceMorphPath } from './pages/workspace-soft-path.js';
 import { tourReplayDestination, tourRequestFor } from './tour-replay.js';
 import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
+import {planCelebrationSessionKey} from './features/billing/celebration-flow.js';
 import {clubInviteDestination,clubInvitePageHash} from './features/clubs/invite-route.js';
 import {avatarUrl} from './pages/profile-picture.js';
 import {
@@ -502,7 +503,13 @@ async function enterVerified(page, user, next) {
   const adminNext = tourReplayDestination('/admin', next.split('?')[1]) ?? '/admin';
   const destination = account?.admin === true ? adminNext : account?.onboardingCompleted === false
     ? (club?'/onboarding'+club.slice('/clubs'.length):subscription?'/onboarding?'+new URLSearchParams({next:subscription}):replay?'/onboarding?'+new URLSearchParams({next:replay}):streakInvitePath('/onboarding',invite)) : (subscription??next);
+  try { sessionStorage.removeItem(planCelebrationSessionKey(user.uid)); } catch {}
   showWelcome(page, { displayName: account?.displayName || user.displayName }, destination);
+}
+
+function playPlanUpdate(account,user,request,opening=Promise.resolve()) {
+  if(!['pro','mentor'].includes(account.plan))return;
+  void opening.then(()=>import('./features/notifications/unlock.js')).then(({playPendingPlanCelebration})=>playPendingPlanCelebration({user,request})).catch(()=>{});
 }
 
 export async function renderAccountPage(path, landing, appPages) {
@@ -576,11 +583,14 @@ export async function renderAccountPage(path, landing, appPages) {
     const { renderOnboarding } = await import('./pages/onboarding.js');
     const initial = await authenticatedRequest(user, '/api/onboarding', 'GET');
     if (initial.completedAt) location.replace(dashboardDestination);
-    else renderOnboarding(landing, {
-      initial, user, auth, email: user.email, destination: dashboardDestination,
-      save: (data) => authenticatedRequest(user, '/api/onboarding', 'PUT', data),
-      signOut: () => signOutCleanly(() => signOut(auth)),
-    });
+    else {
+      renderOnboarding(landing, {
+        initial, user, auth, email: user.email, destination: dashboardDestination,
+        save: (data) => authenticatedRequest(user, '/api/onboarding', 'PUT', data),
+        signOut: () => signOutCleanly(() => signOut(auth)),
+      });
+      playPlanUpdate(account,user,(route,method,body)=>authenticatedRequest(user,route,method,body));
+    }
     return;
   }
   if (!account.onboardingCompleted) {
@@ -592,7 +602,8 @@ export async function renderAccountPage(path, landing, appPages) {
 
   const request = tourRequestFor(user, (route, method, body) => authenticatedRequest(user, route, method, body));
   // Once per browser session, over the page while it loads: the opening screen with real counts.
-  try { if (!sessionStorage.getItem('ledgerline-opened')) void import('./features/screens/opening.js').then(({ showOpening }) => showOpening(request)).catch(() => {}); } catch { /* storage blocked: skip it */ }
+  let opening=Promise.resolve();
+  try { if (!sessionStorage.getItem('ledgerline-opened')) opening=import('./features/screens/opening.js').then(({showOpening})=>showOpening(request)).catch(()=>{}); } catch { /* storage blocked: skip it */ }
   const startsSoftNavigation = workspaceMorphPath(new URL(location.href), location.origin) === path;
   const startMascot = (route, signal) => {
     void import('./features/ledger-bot/index.js')
@@ -600,7 +611,7 @@ export async function renderAccountPage(path, landing, appPages) {
       .catch(() => {});
   };
   if (!startsSoftNavigation) startMascot(path);
-  void import('./features/notifications/store.js').then(({ startNotifications }) => { startNotifications(user); void import('./features/notifications/unlock.js').then(({ watchPlanUnlocks }) => watchPlanUnlocks(user)).catch(() => {}); return import('./features/notifications/bell.js'); }).then(({ installBell }) => installBell()).catch(() => {});
+  void import('./features/notifications/store.js').then(({ startNotifications }) => { startNotifications(user); return import('./features/notifications/bell.js'); }).then(({ installBell }) => installBell()).catch(() => {});
   if(roomPath(path)){
     const [,section,id]=path.split('/');
     if(section==='community'){
@@ -615,6 +626,7 @@ export async function renderAccountPage(path, landing, appPages) {
     await startWorkspaceSoftNavigation(landing, { path, request, uid:user.uid, name:account.displayName || user.displayName,
       email:user.email, plan:account.plan, photoUrl:avatarUrl(account.avatar)||user.photoURL,
       signOut: () => signOutCleanly(() => signOut(auth)), onRoute:startMascot });
+    playPlanUpdate(account,user,request,opening);
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }
@@ -623,6 +635,7 @@ export async function renderAccountPage(path, landing, appPages) {
       photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) };
     const { renderWorkspace } = await import('./pages/workspace.js');
     await renderWorkspace(landing, options);
+    playPlanUpdate(account,user,request,opening);
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }
@@ -630,6 +643,7 @@ export async function renderAccountPage(path, landing, appPages) {
   if (['/journal', '/profile', '/badges', '/settings'].includes(path)) {
     const { renderStreakPage } = await import('./pages/streak-pages.js');
     await renderStreakPage(landing, { path, request, uid:user.uid, name: account.displayName || user.displayName, email:user.email, plan:account.plan, photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) });
+    playPlanUpdate(account,user,request,opening);
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }
@@ -645,6 +659,7 @@ export async function renderAccountPage(path, landing, appPages) {
       loadCalendarDay: (day, market) => authenticatedRequest(user, '/api/calendar/day?date=' + encodeURIComponent(day) + (market ? '&view=market' : ''), 'GET'),
       signOut: () => signOutCleanly(() => signOut(auth)),
     });
+    playPlanUpdate(account,user,request,opening);
     addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
     return;
   }
@@ -674,6 +689,7 @@ export async function renderAccountPage(path, landing, appPages) {
   const accountPage = fragment.firstElementChild;
   landing.replaceWith(fragment);
   animatePageEntry(accountPage);
+  playPlanUpdate(account,user,request,opening);
   addEventListener('pageshow', (event) => {
     if (event.persisted) location.reload();
   });

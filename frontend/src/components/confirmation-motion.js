@@ -49,4 +49,5 @@ export function showConfirmation(kind, caption, done = () => {}) {
   }, { once: true });
   document.body.append(dialog);
   dialog.showModal();
+  return dialog;
 }

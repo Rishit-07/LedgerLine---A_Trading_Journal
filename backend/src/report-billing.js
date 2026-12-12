@@ -8,6 +8,7 @@ import {nowpaymentsReady,createInvoice,getPayment,verifyIpn,classify} from './no
 import {eligibleReviewer} from './mentor-verification.js';
 import {notify} from './notifications.js';
 import {activePlan} from './entitlements.js';
+import {claimPlanCelebration,queuePlanCelebration} from './plan-celebrations.js';
 import {readJson,send} from './http.js';
 
 const labelOf=plan=>plan==='mentor'?'Mentor':'Pro';
@@ -135,6 +136,10 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    const url=new URL(req.url,'http://localhost');
    if(url.pathname.endsWith('/webhook'))return await webhook(req,res);
    const claims=await authenticate(req,res);if(!claims)return;
+   if(url.pathname.endsWith('/celebration')){
+    if(req.method!=='POST')return send(res,405,{error:'Method not allowed.'});
+    return send(res,200,{event:await claimPlanCelebration(pool,claims.uid,now())});
+   }
    if(url.pathname.endsWith('/overview'))return send(res,200,{...await overview(pool,claims,now()),ready:nowpaymentsReady(env)});
    if(url.pathname.endsWith('/invoice')){
     const {rows:[row]}=await pool.query('SELECT i.* FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE i.id::text=$1 AND o.user_id=$2',[url.searchParams.get('id'),claims.uid]);
@@ -150,7 +155,12 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     return send(res,200,{cancelled:true});
    }
    if(url.pathname.endsWith('/status')){
-    const look=()=>pool.query('SELECT id,plan,months,price_usd_cents,hosted_url,payment_state,expires_at,created_at,provider_payment_id,coalesce(paid_until>now(),false) confirmed FROM report_checkouts WHERE id::text=$1 AND user_id=$2',[url.searchParams.get('id'),claims.uid]).then(r=>r.rows[0]);
+    const look=()=>pool.query(`SELECT c.id,c.plan,c.months,c.price_usd_cents,c.hosted_url,c.payment_state,c.expires_at,c.created_at,c.provider_payment_id,
+      coalesce(c.paid_until>now(),false) AS confirmed,
+      CASE WHEN c.paid_until IS NULL THEN false ELSE EXISTS (
+        SELECT 1 FROM payment_events e WHERE e.checkout_id=c.id AND e.source='reviewer' AND e.state='paid'
+      ) END AS "reviewCredited"
+      FROM report_checkouts c WHERE c.id::text=$1 AND c.user_id=$2`,[url.searchParams.get('id'),claims.uid]).then(r=>r.rows[0]);
     let order=await look();
     if(!order)return send(res,404,{error:'Checkout not found.'});
     // Coming back to the page asks NOWPayments directly, so a late or missed notification never leaves a paid order waiting.
@@ -168,12 +178,29 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     if(req.method==='GET')return send(res,200,{items:(await pool.query('SELECT id,user_id,plan,months,price_usd_cents,payment_state,review_note,provider_ref,created_at FROM report_checkouts WHERE needs_review ORDER BY created_at DESC LIMIT 100')).rows});
     const {data}=await readJson(req,1024);
     if(!['credit','dismiss'].includes(data?.action))return send(res,400,{error:'Choose credit or dismiss.'});
+    const id=String(data.id);
+    // Verify independently before taking the checkout lock. An offline or short payment can still be
+    // credited by the reviewer, but must not trigger the payment-success animation or an invoice prompt.
+    let evidence=null;
+    if(data.action==='credit'){
+     const {rows:[peek]}=await pool.query(`SELECT id,provider_payment_id FROM report_checkouts
+      WHERE id::text=$1 AND method='Crypto' AND needs_review AND paid_until IS NULL`,[id]);
+     if(peek?.provider_payment_id && env.NOWPAYMENTS_API_KEY){
+      const payment=await getPayment(env,fetcher,peek.provider_payment_id).catch(()=>null);
+      if(payment)evidence={providerId:peek.provider_payment_id,payment};
+     }
+    }
     const db=await pool.connect();let until=null,order;
     try{
      await db.query('BEGIN');
-     ({rows:[order]}=await db.query('SELECT * FROM report_checkouts WHERE id::text=$1 AND needs_review AND paid_until IS NULL FOR UPDATE',[String(data.id)]));
+     ({rows:[order]}=await db.query('SELECT * FROM report_checkouts WHERE id::text=$1 AND needs_review AND paid_until IS NULL FOR UPDATE',[id]));
      if(!order){await db.query('ROLLBACK');return send(res,404,{error:'Nothing to review.'});}
-     if(data.action==='credit')until=await credit(db,order,'manual-'+order.id,now(),'reviewer');
+     if(data.action==='credit'){
+      const verifiedPayment=order.method==='Crypto'&&evidence&&evidence.providerId===order.provider_payment_id
+        && classify(evidence.payment,order.id,order.price_usd_cents).state==='paid';
+      until=await credit(db,order,verifiedPayment?'np-'+evidence.providerId:'manual-'+order.id,now(),'reviewer');
+      await queuePlanCelebration(db,{userId:order.user_id,plan:order.plan,kind:verifiedPayment?'paid':'credited',activeUntil:until,checkoutId:order.id});
+     }
      else{await db.query("UPDATE report_checkouts SET needs_review=false,payment_state='cancelled' WHERE id=$1",[order.id]);await log(db,order.id,'reviewer','cancelled','Dismissed');}
      await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)',[claims.uid,'billing_review_'+data.action,order.id,JSON.stringify({plan:order.plan,months:order.months})]);
      await db.query('COMMIT');

@@ -5,6 +5,7 @@ import { reviewer } from './mentor-verification.js';
 import { readJson, send } from './http.js';
 import { GRACE_DAYS, VOUCHER_CLAIM_DAYS } from './billing-config.js';
 import { invoicePdf } from './billing-ledger.js';
+import { queuePlanCelebration } from './plan-celebrations.js';
 import { encryptField, decryptField } from './field-crypto.js';
 
 const PAGE_SIZE = 25;
@@ -151,18 +152,17 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
         const plan = data.plan;
         const days = Number(data.days);
         if (!['pro', 'mentor'].includes(plan) || !Number.isInteger(days) || days < 1 || days > MAX_GRANT_DAYS) { await db.query('ROLLBACK'); return send(response, 400, { error: `Choose Pro or Mentor and 1 to ${MAX_GRANT_DAYS} days.` }); }
-        if (plan === 'pro') {
-          await db.query(
+        const { rows: [{ active_until }] } = plan === 'pro'
+          ? await db.query(
             `INSERT INTO report_subscriptions(user_id, plan, valid_until) VALUES($1,'pro', $2::timestamptz + $3 * interval '1 day')
-             ON CONFLICT (user_id) DO UPDATE SET valid_until = greatest(report_subscriptions.valid_until, $2::timestamptz) + $3 * interval '1 day'`,
-            [uid, now(), days]);
-        } else {
-          await db.query(
+             ON CONFLICT (user_id) DO UPDATE SET valid_until = greatest(report_subscriptions.valid_until, $2::timestamptz) + $3 * interval '1 day'
+             RETURNING valid_until AS active_until`, [uid, now(), days])
+          : await db.query(
             `INSERT INTO mentor_entitlements(user_id, active, expires_at) VALUES($1, true, $2::timestamptz + $3 * interval '1 day')
              ON CONFLICT (user_id) DO UPDATE SET active = true,
-               expires_at = CASE WHEN mentor_entitlements.active AND mentor_entitlements.expires_at > $2 THEN mentor_entitlements.expires_at ELSE $2::timestamptz END + $3 * interval '1 day'`,
-            [uid, now(), days]);
-        }
+               expires_at = CASE WHEN mentor_entitlements.active AND mentor_entitlements.expires_at > $2 THEN mentor_entitlements.expires_at ELSE $2::timestamptz END + $3 * interval '1 day'
+             RETURNING expires_at AS active_until`, [uid, now(), days]);
+        await queuePlanCelebration(db, { userId: uid, plan, kind: 'grant', activeUntil: active_until });
         await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_grant', uid, JSON.stringify({ plan, days, reason })]);
       } else if (action === 'grant_voucher') {
         await db.query(`INSERT INTO reward_vouchers(user_id, badge_key, issued_at, expires_at) VALUES($1, $2, $3, $3::timestamptz + $4 * interval '1 day')`,
@@ -181,7 +181,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       await db.query('COMMIT');
     } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
     const planName = (value) => value === 'mentor' ? 'Mentor' : 'Pro';
-    if (action === 'grant') await tell(uid, 'billing', `A ${planName(data.plan)} plan was added to your account`, `A Ledgerline admin added ${Number(data.days)} days of ${planName(data.plan)}. It is active now.`, `/billing?unlock=${data.plan}`);
+    if (action === 'grant') await tell(uid, 'billing', `A ${planName(data.plan)} plan was added to your account`, `A Ledgerline admin added ${Number(data.days)} days of ${planName(data.plan)}. It is active now.`, '/billing');
     else if (action === 'end_plan' || action === 'end_pro' || action === 'end_mentor') await tell(uid, 'billing', 'Your plan was ended', `A Ledgerline admin ended your ${action === 'end_mentor' ? 'Mentor plan' : action === 'end_pro' ? 'Pro plan' : 'plan'}. You can see what is active on the Billing page.`, '/billing');
     else if (action === 'grant_voucher') await tell(uid, 'rewards', 'A free Pro month voucher was added', 'A Ledgerline admin gave you a voucher for one month of Pro. Claim it from Rewards.', '/rewards');
     else if (action === 'revoke_voucher') await tell(uid, 'rewards', 'A voucher was removed', 'A Ledgerline admin removed an unclaimed voucher from your account.', '/rewards');
