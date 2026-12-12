@@ -1,5 +1,9 @@
 // Cloudflare Worker entrypoint: forwards /api/* to the Render backend (API_ORIGIN)
 // and serves static assets for all other routes via env.ASSETS.
+import { roomPath, communityRedirect } from './src/features/community/routes.js';
+import { eventPageKey } from './src/features/events/routes.js';
+import { subscriptionRedirect } from './src/features/billing/route.js';
+
 const json = (status, body, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra },
@@ -36,12 +40,25 @@ export default {
       }
       return response;
     }
+    if (!['GET', 'HEAD'].includes(request.method)) return env.ASSETS.fetch(request);
+    const path = url.pathname.replace(/\/$/, '') || '/';
+    if (path === '/legal') return Response.redirect(new URL('/privacy' + url.search, url), 308);
+    // Preserve all legacy entry points, including invite/return query strings and fragments.
+    const legacy = path === '/replay' || path === '/ai-reports' ||
+      Boolean(subscriptionRedirect(path, url.search)) || Boolean(communityRedirect(new URL(path + url.search, url)));
+    const eventPage = eventPageKey(path);
+    if (!legacy && !roomPath(path) && !eventPage && !/^\/(?:p|newsletter)\/.+/.test(path)) return env.ASSETS.fetch(request);
+    const shell = await env.ASSETS.fetch(new Request(new URL('/link-shell', url), { method: request.method }));
+    const headers = new Headers(shell.headers);
+    headers.set('X-Robots-Tag', 'noindex');
+    // Never reuse a generic shell ETag for separately rewritten previews.
+    headers.delete('ETag');
+    const page = new Response(shell.body, { status: shell.status, headers });
     // A pasted event link shows the event's title and date. Only the public page path; tickets and Manage never get here.
-    if (request.method === 'GET' && /^\/e\/[a-z0-9][a-z0-9-]{2,79}$/.test(url.pathname) && env.API_ORIGIN && env.PROXY_KEY) {
-      const page = await env.ASSETS.fetch(request);
-      if (!(page.headers.get('content-type') ?? '').includes('text/html')) return page;
+    if (request.method === 'GET' && eventPage === 'events/view' && env.API_ORIGIN && env.PROXY_KEY && page.ok &&
+      (page.headers.get('content-type') ?? '').includes('text/html')) {
       try {
-        const lookup = new Request(new URL('/api/event-card?slug=' + url.pathname.slice(3), env.API_ORIGIN));
+        const lookup = new Request(new URL('/api/event-card?slug=' + path.slice(3), env.API_ORIGIN));
         lookup.headers.set('x-ledgerline-proxy-key', env.PROXY_KEY);
         const res = await fetch(lookup, { signal: AbortSignal.timeout(1200) });
         if (!res.ok) return page;
@@ -50,17 +67,18 @@ export default {
         const text = (value) => String(value ?? '').slice(0, 200);
         const title = text(card.title) + ' · Ledgerline';
         const description = text(`${when} · ${card.place}`);
-        const set = (name, attr) => ({ element(el) { el.setAttribute('content', attr); } });
+        const set = (value) => ({ element(el) { el.setAttribute('content', value); } });
+        page.headers.delete('Content-Length');
         return new HTMLRewriter()
           .on('title', { element(el) { el.setInnerContent(title); } })
-          .on('meta[property="og:title"]', set('og:title', title))
-          .on('meta[property="og:description"]', set('og:description', description))
-          .on('meta[name="description"]', set('description', description))
-          .on('meta[name="twitter:title"]', set('twitter:title', title))
-          .on('meta[name="twitter:description"]', set('twitter:description', description))
+          .on('meta[property="og:title"]', set(title))
+          .on('meta[property="og:description"]', set(description))
+          .on('meta[name="description"]', set(description))
+          .on('meta[name="twitter:title"]', set(title))
+          .on('meta[name="twitter:description"]', set(description))
           .transform(page);
       } catch { return page; }
     }
-    return env.ASSETS.fetch(request);
+    return page;
   },
 };

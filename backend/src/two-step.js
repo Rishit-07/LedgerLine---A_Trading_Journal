@@ -53,19 +53,22 @@ export function createTwoStepStore(query) {
     },
 
     async begin(uid, account) {
-      const [existing] = await query('SELECT enabled_at FROM user_totp WHERE user_id = $1 FOR UPDATE', [uid]);
-      if (existing?.enabled_at) throw new TwoStepError(409, 'Two-step sign-in is already on.');
       const secret = newSecret();
-      await query(`INSERT INTO user_totp (user_id, secret) VALUES ($1, $2)
-        ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret, failed_attempts = 0, locked_until = NULL, last_step = 0`, [uid, encryptField(secret)]);
+      // An enrollment can finish while another setup request waits. Apply
+      // the pending-only condition when PostgreSQL resolves the conflict.
+      const [pending] = await query(`INSERT INTO user_totp (user_id, secret) VALUES ($1, $2)
+        ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret, failed_attempts = 0, locked_until = NULL, last_step = 0
+        WHERE user_totp.enabled_at IS NULL RETURNING 1`, [uid, encryptField(secret)]);
+      if (!pending) throw new TwoStepError(409, 'Two-step sign-in is already on.');
       return { secret, url: otpauthUrl(secret, account) };
     },
 
     /** Check a 6-digit code or a recovery code. Locks after repeated misses.
         Returns { ok: true } or { ok: false, status, message }. A wrong code does not throw, so the miss is saved with the transaction. */
-    async check(uid, code, { allowPending = false, now = Date.now() } = {}) {
+    async check(uid, code, { pendingOnly = false, now = Date.now() } = {}) {
       const [row] = await query('SELECT secret, enabled_at, last_step, failed_attempts, locked_until FROM user_totp WHERE user_id = $1 FOR UPDATE', [uid]);
-      if (!row || (!row.enabled_at && !allowPending)) throw new TwoStepError(400, 'Two-step sign-in is not set up.');
+      if (!row || (!row.enabled_at && !pendingOnly)) throw new TwoStepError(400, 'Two-step sign-in is not set up.');
+      if (row.enabled_at && pendingOnly) throw new TwoStepError(409, 'Two-step sign-in is already on.');
       if (row.locked_until && new Date(row.locked_until).getTime() > now) {
         return { ok: false, status: 429, message: 'Too many wrong codes. Try again in a few minutes.' };
       }
@@ -90,7 +93,7 @@ export function createTwoStepStore(query) {
     },
 
     async turnOn(uid, code) {
-      const result = await this.check(uid, code, { allowPending: true });
+      const result = await this.check(uid, code, { pendingOnly: true });
       if (!result.ok) return result;
       await query('UPDATE user_totp SET enabled_at = now() WHERE user_id = $1 AND enabled_at IS NULL', [uid]);
       const codes = newRecoveryCodes();

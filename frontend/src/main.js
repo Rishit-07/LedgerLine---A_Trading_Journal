@@ -23,8 +23,6 @@ import { initButtonIcons } from './button-icons.js';
 import { startErrorCapture } from './diagnostics.js';
 import { startSiteAnalytics } from './site-analytics.js';
 startErrorCapture();
-import { installTwoStep } from './mfa.js';
-import { installDeviceSession } from './device-session.js';
 import './pendulum.css';
 import { paintPageTheme } from './pages/shared.js';
 import { clearVisitTheme, currentTheme } from './theme-preference.js';
@@ -39,11 +37,27 @@ initUiSounds();
 installConnectivityNotice();
 if (import.meta.env.PROD) void registerOfflinePage();
 initFilePickers();
-initButtonIcons();
-installTwoStep();
-installDeviceSession();
-const appCheckReady = import.meta.env.VITE_APPCHECK_SITE_KEY
-  ? import('./app-check.js').then((module) => module.startAppCheck()).catch(() => {}) : Promise.resolve();
+const path = location.pathname.replace(/\/$/, '') || '/';
+const landingParams = new URLSearchParams(location.search);
+if (path !== '/' || location.hash || landingParams.get('intro') === '0' ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches) initButtonIcons();
+else {
+  // The opening already has labeled controls. Decorate page buttons when the
+  // visitor starts navigating instead of scanning the whole document at paint.
+  const pending = new AbortController();
+  const start = () => { pending.abort(); initButtonIcons(); };
+  for (const event of ['pointerdown', 'scroll', 'focusin']) {
+    addEventListener(event, start, { passive: true, signal: pending.signal });
+  }
+}
+const marketingPage = ['/', '/about', '/terms', '/privacy', '/cookies', '/legal'].includes(path);
+// Public reading does not need authenticated fetch wrappers. On all other
+// pages, keep the original MFA → device → App Check installation order.
+const accountReady = marketingPage ? Promise.resolve()
+  : import('./account-runtime.js').then(({ installAccountRuntime }) => installAccountRuntime());
+const withAccount = (module) => Promise.all([accountReady, module]).then(([, loaded]) => loaded);
+const appCheckReady = accountReady.then(() => import.meta.env.VITE_APPCHECK_SITE_KEY
+  ? import('./app-check.js').then((module) => module.startAppCheck()).catch(() => {}) : undefined);
 const landing = document.querySelector('#landing');
 const root = document.documentElement;
 bindBrowserThemeColor(root, document.querySelector('meta[name="theme-color"]'));
@@ -53,7 +67,6 @@ addEventListener('pageshow', (event) => {
 
 import { appPages, adminPages } from './routes.js';
 initConsent();
-const path = location.pathname.replace(/\/$/, '') || '/';
 bindPageNavigation();
 
 function renderPending(title, message, recovery) {
@@ -87,7 +100,7 @@ applySeo(path);
 const communityDestination=communityRedirect(new URL(location.href));
 const subscriptionDestination=subscriptionRedirect(path,location.search,location.hash);
 if (!communityDestination && !subscriptionDestination && !['/replay','/ai-reports','/legal'].includes(path)) {
-  void appCheckReady.then(() => startSiteAnalytics());
+  void appCheckReady.then(() => startSiteAnalytics()).catch(() => {});
 }
 if(subscriptionDestination){location.replace(subscriptionDestination);}else if(import.meta.env.DEV&&path==='/motion-preview'){import('./pages/motion-preview.js').then(m=>m.preview(landing)).catch(renderLoadError);}else if(path==='/replay'){location.replace('/history');} else if(path==='/ai-reports'){location.replace('/reports'+location.search+location.hash);} else if(communityDestination) {
   location.replace(communityDestination);
@@ -96,36 +109,36 @@ if(subscriptionDestination){location.replace(subscriptionDestination);}else if(i
   void import('./landing-start.js').then(({ enhanceLanding }) => enhanceLanding(landing))
     .catch((error) => console.warn('Landing enhancements unavailable', error));
 } else if (Object.hasOwn(adminPages, path)) {
-  import('./features/admin/console.js').then(({ renderAdminConsole }) => renderAdminConsole(path, landing)).catch(renderLoadError);
+  withAccount(import('./features/admin/console.js')).then(({ renderAdminConsole }) => renderAdminConsole(path, landing)).catch(renderLoadError);
 } else if (path === '/about') {
   landing.hidden = true;
-  import('./pages/about.js').then(({ renderAbout }) => bindPublicAccount(renderAbout(landing))).catch(renderLoadError);
+  import('./pages/about.js').then(({ renderAbout }) => bindPublicAccount(renderAbout(landing), { defer: true })).catch(renderLoadError);
 } else if (path.startsWith('/newsletter/')) {
   landing.hidden = true;
-  import('./features/newsletter/public.js').then(({ renderNewsletterPublic }) => bindPublicAccount(renderNewsletterPublic(landing, path))).catch(renderLoadError);
+  withAccount(import('./features/newsletter/public.js')).then(({ renderNewsletterPublic }) => bindPublicAccount(renderNewsletterPublic(landing, path))).catch(renderLoadError);
 } else if (path === '/support') {
   landing.hidden = true;
-  import('./pages/support.js').then(({ renderSupport }) => bindPublicAccount(renderSupport(landing))).catch(renderLoadError);
+  withAccount(import('./pages/support.js')).then(({ renderSupport }) => bindPublicAccount(renderSupport(landing))).catch(renderLoadError);
 } else if (path === '/terms' || path === '/privacy' || path === '/cookies' || path === '/legal') {
   landing.hidden = true;
   if (path === '/legal') {
     history.replaceState(null, '', '/privacy' + location.hash);
-    void appCheckReady.then(() => startSiteAnalytics());
+    void appCheckReady.then(() => startSiteAnalytics()).catch(() => {});
   }
-  import('./pages/legal.js').then(({ renderLegal }) => bindPublicAccount(renderLegal(landing))).catch(renderLoadError);
+  import('./pages/legal.js').then(({ renderLegal }) => bindPublicAccount(renderLegal(landing), { defer: true })).catch(renderLoadError);
 } else if (path.startsWith('/p/')) {
   landing.hidden = true;
-  import('./pages/portfolio-public.js').then(({ renderPublicPortfolio }) =>
+  withAccount(import('./pages/portfolio-public.js')).then(({ renderPublicPortfolio }) =>
     renderPublicPortfolio(landing, path.slice(3))).catch(renderLoadError);
 } else if (path === '/streak/share') {
   landing.hidden = true;
-  import('./pages/streak-share.js').then(({ renderSharedStreak }) => renderSharedStreak(landing)).catch(renderLoadError);
+  withAccount(import('./pages/streak-share.js')).then(({ renderSharedStreak }) => renderSharedStreak(landing)).catch(renderLoadError);
 } else if (path === '/streak/invite') {
   landing.hidden = true;
-  import('./pages/streak-invite-page.js').then(({ renderStreakInvite }) => renderStreakInvite(landing)).catch(renderLoadError);
+  withAccount(import('./pages/streak-invite-page.js')).then(({ renderStreakInvite }) => renderStreakInvite(landing)).catch(renderLoadError);
 } else if (path === '/auth' || path === '/onboarding' || Object.hasOwn(appPages, path) || roomPath(path) || eventPageKey(path)) {
   landing.hidden = true;
-  import('./auth.js')
+  withAccount(import('./auth.js'))
     .then(({ renderAccountPage }) => renderAccountPage(path, landing, { ...appPages, ...adminPages }))
     .catch((error) => {
       const status = Number(error?.status) || 0;

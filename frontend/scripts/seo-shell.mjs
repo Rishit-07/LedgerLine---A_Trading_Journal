@@ -11,16 +11,22 @@ export function siteOrigin(value) {
   return url.origin;
 }
 
-export function staticSeo(html, site, path) {
-  const entry = metadata(site, path);
+export function staticSeo(html, site, path, { title, linkPreview = false } = {}) {
+  const entry = title ? null : metadata(site, path);
   const stripped = html.replace(/\s*<title>[^]*?<\/title>/i, '')
-    .replace(/\s*<meta\b[^>]*\b(?:name|property)="(?:description|og:[^"]+|twitter:[^"]+)"[^>]*>/gi, '')
+    .replace(/\s*<meta\b[^>]*\b(?:name|property)="(?:robots|description|og:[^"]+|twitter:[^"]+)"[^>]*>/gi, '')
     .replace(/\s*<link\b[^>]*\brel="canonical"[^>]*>/gi, '');
   // Keep WebApplication structured data on the home page, not on a legal/help document or the 404.
   const shell = path === '/' ? stripped : stripped.replace(/\s*<script type="application\/ld\+json">[^]*?<\/script>/gi, '');
-  if (!entry) return shell.replace('</head>', '  <title>Page not found | Ledgerline</title>\n    <meta name="robots" content="noindex" />\n  </head>');
-  const tags = entry.tags.map(([attr,key,value]) => `    <meta ${attr}="${key}" content="${escape(value)}" />`);
-  tags.unshift(`    <title>${escape(entry.title)}</title>`,`    <link rel="canonical" href="${escape(entry.canonical)}" />`);
+  const shared = linkPreview ? metadata(site, '/') : null;
+  const documentTitle = entry?.title ?? title ?? 'Page not found | Ledgerline';
+  const descriptors = entry?.tags ?? shared?.tags.map(([attr,key,value]) => [
+    attr, key, key === 'og:url' ? '' : key.endsWith('title') ? documentTitle :
+      key.endsWith('description') ? 'Open the shared link in Ledgerline.' : value,
+  ]).filter(([,key]) => key !== 'og:url') ?? [];
+  const tags = descriptors.map(([attr,key,value]) => `    <meta ${attr}="${key}" content="${escape(value)}" />`);
+  tags.unshift(`    <title>${escape(documentTitle)}</title>`);
+  tags.push(entry ? `    <link rel="canonical" href="${escape(entry.canonical)}" />` : '    <meta name="robots" content="noindex" />');
   return shell.replace('</head>', tags.join('\n')+'\n  </head>');
 }
 

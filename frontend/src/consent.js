@@ -73,12 +73,12 @@ function close() {
 
 export function openConsent({ focus = false, trigger = null } = {}) {
   if (trigger) returnFocus = trigger;
-  if (banner) { if (focus) banner.querySelector('button')?.focus(); return; }
+  if (banner) { if (focus) banner.querySelector('[data-ck-customize]')?.click(); return; }
   closingBanner?.remove();
   closingBanner = null;
   const current = getChoice();
   banner = document.createElement('section');
-  banner.className = 'ck n-out';
+  banner.className = 'ck n-out is-open';
   banner.setAttribute('role', 'dialog');
   banner.setAttribute('aria-labelledby', 'ck-title');
   banner.setAttribute('aria-describedby', 'ck-body');
@@ -89,7 +89,7 @@ export function openConsent({ focus = false, trigger = null } = {}) {
   const body = document.createElement('p');
   body.id = 'ck-body';
   body.append(
-    'Ledgerline uses essential storage to sign you in and keep your account safe. A theme you choose stays in this tab for this visit. You can also choose to remember your theme and bot setting for later visits, or share anonymous page counts. Both are optional. ',
+    'Essential storage keeps sign-in working. Preferences and anonymous page counts are optional. ',
   );
   const link = document.createElement('a');
   link.href = '/cookies';
@@ -123,12 +123,36 @@ export function openConsent({ focus = false, trigger = null } = {}) {
   all.textContent = 'Save choices';
   essential.onclick = () => { choose('essential', false); close(); };
   all.onclick = () => { choose(prefs.checked ? 'all' : 'essential', analytics.checked); close(); };
-  actions.append(essential, all);
 
-  banner.append(title, body, prefRow, analyticsRow, analyticsNote, actions);
+  const options = document.createElement('div');
+  options.id = 'ck-options';
+  options.hidden = true;
+  const preferencesNote = document.createElement('p');
+  preferencesNote.textContent = 'Without saved preferences, a theme you choose stays in this tab for this visit.';
+  options.append(prefRow, preferencesNote, analyticsRow, analyticsNote);
+
+  const customize = document.createElement('button');
+  customize.type = 'button';
+  customize.className = 'btn btn-secondary';
+  customize.dataset.ckCustomize = '';
+  customize.textContent = 'Customize';
+  customize.setAttribute('aria-expanded', 'false');
+  customize.setAttribute('aria-controls', options.id);
+  function openOptions(moveFocus = false) {
+    options.hidden = false;
+    all.hidden = false;
+    customize.setAttribute('aria-expanded', 'true');
+    customize.hidden = true;
+    if (moveFocus) prefs.focus();
+  }
+  customize.onclick = () => openOptions(true);
+  all.hidden = true;
+  actions.replaceChildren(essential, customize, all);
+
+  banner.append(title, body, options, actions);
+  if (focus) openOptions();
   banner.addEventListener('keydown', (event) => { if (event.key === 'Escape' && current) close(); });
   document.body.append(banner);
-  requestAnimationFrame(() => banner?.classList.add('is-open'));
   if (focus) all.focus();
 }
 
@@ -142,5 +166,6 @@ export function initConsent() {
     event.preventDefault();
     openConsent({ focus: true, trigger });
   });
-  if (!read()) setTimeout(() => openConsent(), 900);
+  // Render the first-visit choice with the page, not as a second paint after load.
+  if (!read()) openConsent();
 }

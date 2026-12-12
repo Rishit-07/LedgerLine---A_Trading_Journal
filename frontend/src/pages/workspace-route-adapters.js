@@ -1,5 +1,3 @@
-import { beginWorkspaceRoute, workspaceEndpoint } from './workspace.js';
-
 export async function prepareWorkspaceRoute(path, request, { initial = false } = {}) {
   if (path === '/dashboard') {
     const load = () => request('/api/dashboard', 'GET');
@@ -33,10 +31,12 @@ export async function prepareWorkspaceRoute(path, request, { initial = false } =
     return (previous, options) => beginStreakPage(previous, { ...options, prepared });
   }
 
+  const { beginWorkspaceRoute, loadWorkspaceScreen, workspaceEndpoint } = await import('./workspace.js');
+  const screen = await loadWorkspaceScreen(path);
   let prefetched;
   if (!initial) {
-    prefetched = Promise.resolve().then(() => request(workspaceEndpoint(path), 'GET'));
+    prefetched = Promise.resolve().then(() => request(workspaceEndpoint(path, screen), 'GET'));
     await Promise.race([prefetched.catch(() => {}), new Promise(resolve => setTimeout(resolve, 140))]);
   }
-  return (previous, options) => beginWorkspaceRoute(previous, { ...options, prefetched });
+  return (previous, options) => beginWorkspaceRoute(previous, { ...options, prefetched, screen });
 }

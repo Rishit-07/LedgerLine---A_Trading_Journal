@@ -69,3 +69,13 @@ test('a repeated update is acknowledged without doing the work twice', async () 
   const r = await deliver(update(), { seen: true });
   assert.equal(r.status, 200); assert.equal(r.lookups.length, 0);
 });
+
+test('a valid callback remains retryable when the provider lookup has not caught up', async () => {
+  const first = await deliver(update(), { status404: true });
+  assert.equal(first.status, 503);
+  assert.ok(!credited(first.writes));
+  assert.ok(!first.writes.some((x) => x.includes('INSERT INTO webhook_events')));
+  const retry = await deliver(update());
+  assert.equal(retry.status, 200);
+  assert.ok(credited(retry.writes));
+});

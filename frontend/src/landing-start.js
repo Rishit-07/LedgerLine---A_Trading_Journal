@@ -39,7 +39,7 @@ export function enhanceLanding(landing) {
     if(link.textContent.trim()==='Open Billing')link.textContent='Open Subscriptions';
   }
   if (!isConstrainedConnection()) void fetch('/api/health').catch(() => {});
-  bindPublicAccount(landing);
+  bindPublicAccount(landing, { defer: true });
   const toggleLandingTheme = togglePageTheme;
   themeToggle.addEventListener('click', toggleLandingTheme);
 

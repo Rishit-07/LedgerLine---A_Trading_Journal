@@ -1,6 +1,6 @@
 .ck {
   position: fixed; z-index: 60; left: 16px; right: 16px; bottom: 16px; max-width: 460px;
-  padding: 20px 22px; background: var(--bg); color: var(--ink); border-radius: var(--radius-raised);
+  padding: var(--space-3) var(--space-4); background: var(--bg); color: var(--ink); border-radius: var(--radius-raised);
   box-shadow: var(--surface-raised); font-family: var(--font-sans);
   opacity: 0; transform: translateY(16px); transition: opacity .25s ease, transform .25s ease;
 }
@@ -11,7 +11,8 @@
 .ck .ck-now { color: var(--ink); font-weight: 650; }
 .ck .ck-now:empty { display: none; }
 .ck-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
-.ck-actions .btn { flex: 1 1 150px; }
+.ck-actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: var(--space-2); }
+.ck #ck-options { padding-block: var(--space-2); border-block-start: 1px solid var(--edge); }
 .ck a:focus-visible, .ck button:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
 @media (min-width: 640px) { .ck { left: auto; right: 24px; bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { .ck { transition: none; transform: none; } }

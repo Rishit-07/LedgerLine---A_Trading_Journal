@@ -33,3 +33,13 @@ test('canonical build config uses only a public origin',()=>{
   assert.throws(()=>siteOrigin(site+'/review'));
   assert.throws(()=>siteOrigin('https://user:pw@example.com/'));
 });
+
+test('private and shared shells never inherit home metadata', () => {
+  for (const linkPreview of [false, true]) {
+    const page = staticSeo(shell, site, '/streak/share', { title: 'Shared streak | Ledgerline', linkPreview });
+    assert.match(page, /<title>Shared streak \| Ledgerline<\/title>/);
+    assert.match(page, /name="robots" content="noindex"/);
+    assert.doesNotMatch(page, /rel="canonical"|application\/ld\+json|property="og:url"/);
+    assert.equal(page.includes('property="og:title"'), linkPreview);
+  }
+});

@@ -418,7 +418,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   if (pathname !== LIVE_PATH) {
-    const cls = limitClassFor(pathname, request.method);
+    const cls = limitClassFor(pathname, request.method, url.slice(pathname.length));
     const verdict = await limiters[cls](cls + ':' + pathname + ':' + clientAddress(request));
     if (!verdict.allowed) {
       response.setHeader('Retry-After', String(verdict.retryAfter));

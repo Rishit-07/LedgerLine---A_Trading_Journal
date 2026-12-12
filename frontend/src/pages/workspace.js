@@ -1,43 +1,50 @@
 import { bindWorkspaceGuide } from './workspace-guide.js';
-import {billing} from '../features/billing/page.js';
 import { mountWorkspace, paintTradingShell, bindSocialPin } from './workspace-shell.js';
 import { formatResetCountdown } from './workspace-ui.js';
-import { history, mistake } from './workspace-analysis.js';
-import { reports } from '../features/reports/index.js';
-import { sizing, forecast } from './workspace-tools.js';
-import { people } from './community.js';
-import { spaces } from '../features/spaces/index.js';
-import { clubs } from '../features/clubs/index.js';
-import { plan } from './workspace-community.js';
-import { coach } from './coach-page.js';
-import { portfolio } from './workspace-portfolio.js';
-import {application} from '../features/spaces/application.js';
-import {rewardsPage} from '../features/rewards/page.js';
-import {streakHubPage} from '../features/streak/page.js';
-import {messagesPage} from '../features/chat/page.js';
-import {ticketsPage} from '../features/tickets/user.js';
-import {mentorshipPage,mentorJoinPage} from '../features/mentorship/page.js';
-import {notificationsPage} from '../features/notifications/page.js';
-import { calendar } from './workspace-calendar.js';
 import { button } from './workspace-ui.js';
 import { showSkeleton, routeSkeleton } from '../skeleton.js';
-import { eventPages } from '../features/events/index.js';
 import { eventPageKey } from '../features/events/routes.js';
 
-const pages = { subscriptions:billing, history, mistake, reports, sizing, forecast, plan, coach, people, spaces, clubs, portfolio, calendar, "mentor-verification":application,tickets:ticketsPage,rewards:rewardsPage,streak:streakHubPage,messages:messagesPage,notifications:notificationsPage,mentorship:mentorshipPage,"mentor/join":mentorJoinPage,...eventPages };
+const pages = {
+  'subscriptions': () => import('../features/billing/page.js').then(module => module.billing),
+  'history': () => import('./workspace-analysis.js').then(module => module.history),
+  'mistake': () => import('./workspace-analysis.js').then(module => module.mistake),
+  'reports': () => import('../features/reports/index.js').then(module => module.reports),
+  'sizing': () => import('./workspace-tools.js').then(module => module.sizing),
+  'forecast': () => import('./workspace-tools.js').then(module => module.forecast),
+  'plan': () => import('./workspace-community.js').then(module => module.plan),
+  'coach': () => import('./coach-page.js').then(module => module.coach),
+  'people': () => import('./community.js').then(module => module.people),
+  'spaces': () => import('../features/spaces/index.js').then(module => module.spaces),
+  'clubs': () => import('../features/clubs/index.js').then(module => module.clubs),
+  'portfolio': () => import('./workspace-portfolio.js').then(module => module.portfolio),
+  'calendar': () => import('./workspace-calendar.js').then(module => module.calendar),
+  'mentor-verification': () => import('../features/spaces/application.js').then(module => module.application),
+  'tickets': () => import('../features/tickets/user.js').then(module => module.ticketsPage),
+  'rewards': () => import('../features/rewards/page.js').then(module => module.rewardsPage),
+  'streak': () => import('../features/streak/page.js').then(module => module.streakHubPage),
+  'messages': () => import('../features/chat/page.js').then(module => module.messagesPage),
+  'notifications': () => import('../features/notifications/page.js').then(module => module.notificationsPage),
+  'mentorship': () => import('../features/mentorship/page.js').then(module => module.mentorshipPage),
+  'mentor/join': () => import('../features/mentorship/page.js').then(module => module.mentorJoinPage),
+};
 
 const pageKey = (path) => eventPageKey(path) ?? path.slice(1);
-export function workspaceEndpoint(path) {
-  const mode = pageKey(path);
-  if (pages[mode].load) return null; // event pages load through their own function
-  return pages[mode].endpoint ?? '/api/workspace?' + new URLSearchParams({ page: mode });
+export function loadWorkspaceScreen(path) {
+  const event = eventPageKey(path);
+  return event ? import('../features/events/index.js').then(module => module.eventPages[event]) : pages[pageKey(path)]();
 }
 
-export function beginWorkspaceRoute(landing, { path, request, uid, name, email, plan, photoUrl, signOut, signal, morph, prefetched, openWithinWorkspace }) {
+export function workspaceEndpoint(path, screen) {
+  const mode = pageKey(path);
+  if (screen.load) return null; // event pages load through their own function
+  return screen.endpoint ?? '/api/workspace?' + new URLSearchParams({ page: mode });
+}
+
+export function beginWorkspaceRoute(landing, { path, request, uid, name, email, plan, photoUrl, signOut, signal, morph, prefetched, openWithinWorkspace, screen }) {
   const key=pageKey(path);
-  const screen=pages[key];
   const mode=screen.shell??key;
-  const endpoint=workspaceEndpoint(path);
+  const endpoint=workspaceEndpoint(path, screen);
   const page=mountWorkspace(landing,{...screen,mode,name,email,plan,photoUrl,signOut,signal,morph});
   page.classList.toggle('learn-page',['coach','mistake','reports','sizing','forecast'].includes(mode));
   bindSocialPin(page,request,signal);
@@ -97,5 +104,6 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
 }
 
 export async function renderWorkspace(landing, options) {
-  await beginWorkspaceRoute(landing, options).ready;
+  const screen = await loadWorkspaceScreen(options.path);
+  await beginWorkspaceRoute(landing, { ...options, screen }).ready;
 }

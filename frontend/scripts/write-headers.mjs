@@ -3,7 +3,7 @@
    By default the policy is sent as Report-Only, so nothing breaks while you check the browser console.
    Set CSP_MODE=enforce when building to turn it on. On other hosts, copy these headers into the host's settings. */
 import { createHash } from 'node:crypto';
-import { access, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { publicSeo } from '../src/public-seo.js';
 import { publicSitemap, siteOrigin, staticSeo } from './seo-shell.mjs';
 
@@ -35,7 +35,7 @@ const policy = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  'upgrade-insecure-requests',
+  ...(process.env.CSP_MODE === 'enforce' ? ['upgrade-insecure-requests'] : []),
 ].join('; ');
 
 const header = process.env.CSP_MODE === 'enforce' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only';
@@ -63,29 +63,37 @@ const rules = [
 ].join('\n');
 await writeFile(new URL('_headers', dist), rules);
 
-// Real 404 status. Known pages are rewritten to index.html with a 200; there is deliberately NO catch-all rule, so any other address gets
-// 404.html (a copy of the app shell that draws the "not in the book" page) with a genuine 404 status. Netlify and Cloudflare Pages both work this way.
-// On Cloudflare Workers Static Assets (dist/client), _redirects rewriting to /index.html triggers html_handling 307 -> /, so Workers rely on not_found_handling: "single-page-application" instead.
+// Public pages and authenticated shells are static on Workers; unknown routes use
+// 404.html rather than a copy of the home page with a 200. Dynamic links use the Worker.
 import { appPages, adminPages, publicPages, prefixPages, legacyPages } from '../src/routes.js';
 const site = siteOrigin(process.env.SITE_URL ?? 'https://ledgerline.ledgerline-team.workers.dev');
-const known = [...new Set([...Object.keys(appPages), ...Object.keys(adminPages), ...legacyPages, ...publicPages.filter((p) => p !== '/'), ...prefixPages])];
+const nonIndexable = {
+  ...appPages, ...adminPages, '/auth': 'Sign in', '/onboarding': 'Get started',
+  '/streak/share': 'Shared streak', '/streak/invite': 'Streak invitation',
+};
 if (dist === rootDist) {
-  const redirectPages = known.filter((p) => !p.endsWith('/*'));
-  const routes = redirectPages.map(p => `${p} ${site && Object.hasOwn(publicSeo,p) ? p+'.html' : '/index.html'} 200`);
-  await writeFile(new URL('_redirects', dist), routes.join('\n') + '\n');
-  console.log(`Wrote dist/_redirects (${known.length} pages) and dist/404.html.`);
-} else {
-  console.log('Cloudflare Workers build (dist/client): skipped _redirects (handled by single-page-application).');
+  const redirectPages = [...Object.keys(nonIndexable), ...publicPages.filter(p => p !== '/'), ...legacyPages];
+  const routes = [...new Set(redirectPages)].map(p => `${p} ${Object.hasOwn(publicSeo,p) || Object.hasOwn(nonIndexable,p) ? p+'.html' : '/link-shell.html'} 200`);
+  await writeFile(new URL('_redirects', dist), routes.concat(prefixPages.map(p => `${p} /link-shell.html 200`)).join('\n') + '\n');
 }
-// Search engines and link unfurlers read the initial HTML, not just the JavaScript after it loads.
-const robots = ['User-agent: *', 'Allow: /', ...Object.keys(appPages).concat(Object.keys(adminPages), ['/auth', '/onboarding']).map((p) => `Disallow: ${p}`), ...(site ? [`Sitemap: ${site}/sitemap.xml`] : []), ''].join('\n');
+// Crawl access allows engines to see noindex. Auth remains the privacy boundary.
+const robots = ['User-agent: *', 'Allow: /', ...(site ? [`Sitemap: ${site}/sitemap.xml`] : []), ''].join('\n');
 await writeFile(new URL('robots.txt', dist), robots);
 const font = (await readdir(new URL('assets/', dist))).find(f => /^schibsted-grotesk-latin-wght-normal.*\.woff2$/.test(f));
 const shell = font ? html.replace('</head>', `    <link rel="preload" href="/assets/${font}" as="font" type="font/woff2" crossorigin />\n  </head>`) : html;
-await writeFile(new URL('404.html',dist),staticSeo(shell,site,null));
+const writePage = async (path, content) => {
+  const file = new URL(path === '/' ? 'index.html' : path.slice(1) + '.html', dist);
+  await mkdir(new URL('./', file), { recursive: true });
+  await writeFile(file, content);
+};
+await writePage('/404', staticSeo(shell, site, null));
 if (site) {
   await writeFile(new URL('sitemap.xml', dist), publicSitemap(site));
-  await Promise.all(Object.keys(publicSeo).map(path => writeFile(new URL(path==='/'?'index.html':path.slice(1)+'.html',dist),staticSeo(shell,site,path))));
+  await Promise.all(Object.keys(publicSeo).map(path => writePage(path, staticSeo(shell, site, path))));
   console.log('Wrote sitemap and static metadata for', site);
-} else await writeFile(new URL('index.html', dist), shell);
-console.log(`Wrote dist/_headers (${header}).`);
+} else await writePage('/', shell);
+await Promise.all(Object.entries(nonIndexable).map(([path, title]) =>
+  writePage(path, staticSeo(shell, site, path, { title: title + ' | Ledgerline', linkPreview: Boolean(site) && path === '/streak/share' })),
+));
+await writePage('/link-shell', staticSeo(shell, site, null, { title: 'Shared link | Ledgerline', linkPreview: Boolean(site) }));
+console.log(`Wrote SEO shells and dist/_headers (${header}).`);

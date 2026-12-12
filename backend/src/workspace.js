@@ -70,17 +70,23 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
     return { feature: FEATURE_NAMES[feature], plan, used: n, limit: limitFor(plan, feature), window: feature === 'coach' ? '3 days' : 'month', resetsAt: featureResetAt(feature).toISOString() };
   }
   const aiBusy = new Set();
-  /** Check the allowance, run the AI, and only then record the run, so a failed call is never charged. One run at a time per user. */
-  async function aiRun(uid, feature, tool, ref, prompt, payload, notes) {
-    const currentUsage = await spend(uid, feature);
+  // All workspace AI shares a token wallet. Acquire one process-local slot
+  // before checking allowance, and release only after usage has been persisted.
+  async function withAiSlot(uid, run) {
     if (aiBusy.has(uid)) throw fail(429, 'Your last AI request is still running.');
-    const fallback = () => ({output:notes(payload), fallback:true, usage:currentUsage});
-    if (!coachConfig) {
-      if (notes) return fallback();
-      throw fail(503, 'AI is not connected.');
-    }
     aiBusy.add(uid);
-    try {
+    try { return await run(); }
+    finally { aiBusy.delete(uid); }
+  }
+  /** Check the allowance, run the AI, and only then record the run, so a failed call is never charged. */
+  async function aiRun(uid, feature, tool, ref, prompt, payload, notes) {
+    return withAiSlot(uid, async () => {
+      const currentUsage = await spend(uid, feature);
+      const fallback = () => ({output:notes(payload), fallback:true, usage:currentUsage});
+      if (!coachConfig) {
+        if (notes) return fallback();
+        throw fail(503, 'AI is not connected.');
+      }
       await aiGate(uid);
       const tokens = { tokens: 0 };
       let output;
@@ -96,7 +102,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
       await chargeTokens(uid, tokens.tokens);
       const [row] = await query('INSERT INTO ai_tool_runs(user_id,tool,ref,output) VALUES($1,$2,$3,$4) RETURNING created_at AS "createdAt"', [uid, tool, ref, output]);
       return { output, createdAt: row.createdAt, usage: await usage(uid, feature) };
-    } finally { aiBusy.delete(uid); }
+    });
   }
   const lastRun = async (uid, tool, ref = '') => (await query('SELECT output,created_at AS "createdAt" FROM ai_tool_runs WHERE user_id=$1 AND tool=$2 AND ref=$3 ORDER BY id DESC LIMIT 1', [uid, tool, ref]))[0] ?? null;
   /** Throws a 403 with reason 'limit' when this month's allowance is spent. Free accounts are pointed at Pro; paid accounts are told when it renews. */
@@ -109,7 +115,6 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
       : `You have reached your ${FEATURE_NAMES[feature]} limit (${period}). ${resetText}`), { status: 403, reason: 'limit', feature: u.feature, plan: u.plan });
     return u;
   }
-  const coaching = new Set();
   const planOf = async (uid) => (await activePlan(pool, uid)).plan;
   const dbq = { query: pool.query.bind(pool) };
   async function coachBalance(uid) {
@@ -416,8 +421,6 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
         return chat;
       }
       if (!coachConfig) throw fail(503,'AI chat is not connected.');
-      await spend(uid,'coach');
-      const plan = await planOf(uid), allowance = walletAllowance(plan);
       const rawAttachments = Array.isArray(data.attachments) ? data.attachments.slice(0, 3) : [];
       const attachments = rawAttachments.map((item) => {
         if (!item || typeof item !== 'object') throw fail(400, 'Invalid attachment.');
@@ -438,9 +441,9 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
         ? data.question
         : attachments.length ? 'Analyze the attached file(s).' : '';
       requireValue(string(rawQuestion,600,true),'Enter a question of up to 600 characters.');
-      if (coaching.has(uid)) throw fail(429,'Your last question is still being answered.');
-      coaching.add(uid);
-      try {
+      return withAiSlot(uid, async () => {
+        const { plan } = await spend(uid,'coach');
+        const allowance = walletAllowance(plan);
         await aiGate(uid);
         const usage={tokens:0};
         const [existing] = await query('SELECT id FROM coach_chats WHERE user_id=$1 AND id=$2',[uid,data.chatId]);
@@ -479,7 +482,7 @@ export function createWorkspaceApi(pool, authenticate, {coachConfig = configured
         if (!record) throw fail(409,'This conversation changed. Reopen it and try again.');
         await recordTokens(dbq,uid,usage.tokens);
         return record;
-      } finally { coaching.delete(uid); }
+      });
     },
   };
 

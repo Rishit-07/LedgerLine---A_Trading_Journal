@@ -215,3 +215,5 @@
   color: var(--ink);
   padding: 0 18px;
 }
+
+.ab-values-marquee span { color: var(--mut); -webkit-text-stroke: 0; }

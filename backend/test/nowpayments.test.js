@@ -27,6 +27,14 @@ test('only a finished payment for our order, at our price, paid in full, is cred
   assert.equal(classify({ ...done, actually_paid: 9 }, 'o1', 499).state, 'needs_review');
   assert.equal(classify({ ...done, actually_paid: 12 }, 'o1', 499).state, 'paid', 'paying a little more is fine');
 });
+test('a finished payment with incomplete accounting is held for review', () => {
+  for (const fields of [
+    { pay_amount: undefined }, { pay_amount: 0 }, { pay_amount: true },
+    { actually_paid: undefined }, { actually_paid: 'unavailable' },
+    { price_amount: '4.989' },
+  ]) assert.equal(classify({ ...done, ...fields }, 'o1', 499).state, 'needs_review');
+  assert.equal(classify({ ...done, price_amount: '4.99', pay_amount: '10', actually_paid: '10.0' }, 'o1', 499).state, 'paid');
+});
 test('every other status moves the order along but never credits it', () => {
   for (const [status, state] of [['waiting', 'waiting'], ['confirming', 'confirming'], ['confirmed', 'confirming'], ['sending', 'confirming'], ['partially_paid', 'underpaid'], ['expired', 'expired'], ['failed', 'failed'], ['refunded', 'needs_review'], ['mystery', 'needs_review']]) assert.equal(classify({ ...done, payment_status: status }, 'o1', 499).state, state, status);
 });
@@ -49,6 +57,7 @@ test('a payment lookup returns null for an unknown payment and throws when NOWPa
   assert.equal(reply.last.url, 'https://api.nowpayments.io/v1/payment/5');
   assert.equal(await getPayment(env, reply({ message: 'not found' }, 404), 5), null);
   await assert.rejects(getPayment(env, reply({}, 503), 5));
+  await assert.rejects(getPayment(env, reply({ ...done, payment_id: 6 }), 5), /different payment ID/);
 });
 test('checkout needs both keys and an https address; the update address follows the public address', () => {
   assert.equal(nowpaymentsReady(env), true);

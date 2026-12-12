@@ -60,11 +60,11 @@
       var themeColor = document.querySelector('meta[name="theme-color"]');
       if (savedTheme === 'dark' && themeColor) themeColor.content = themeColor.dataset.darkColor;
       // The build injects the exact hashed assets from this release. Start
-      // sign-in downloads in parallel with the shared entry instead of after it.
+      // each route entry download in parallel with the shared entry.
       var startupPath = location.pathname.replace(/\/+$/, '') || '/';
-      if (startupPath === '/auth') {
-        var signInAssets = /* __LEDGERLINE_SIGN_IN_ASSETS__ */ [];
-        for (var asset of signInAssets) {
+      var startupAssets = /* __LEDGERLINE_ROUTE_ASSETS__ */ {};
+      if (Object.hasOwn(startupAssets, startupPath)) {
+        for (var asset of startupAssets[startupPath]) {
           var preload = document.createElement('link');
           preload.rel = asset.endsWith('.css') ? 'preload' : 'modulepreload';
           if (asset.endsWith('.css')) preload.as = 'style';

@@ -4,6 +4,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const API = 'https://api.nowpayments.io';
+const amount = (value) => typeof value === 'number' || (typeof value === 'string' && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value))
+  ? Number(value) : NaN;
+const matchesUsd = (value, cents) => Number.isSafeInteger(cents) && cents > 0 && amount(value) === cents / 100;
 export const nowpaymentsReady = (env) => Boolean(env.NOWPAYMENTS_API_KEY && env.NOWPAYMENTS_IPN_SECRET && /^https:\/\//.test(env.PUBLIC_APP_URL ?? ''));
 export const ipnUrl = (env) => env.NOWPAYMENTS_IPN_URL || new URL('/api/billing/nowpayments/webhook', env.PUBLIC_APP_URL).href;
 const appUrl = (env, path) => new URL(path, env.APP_URL || env.PUBLIC_APP_URL).href;
@@ -33,13 +36,19 @@ export async function createInvoice(env, fetcher, { order, cents, title }) {
   let host = ''; try { const u = new URL(r.invoice_url); host = u.protocol === 'https:' ? u.hostname : ''; } catch { /* bad link */ }
   if (!r.id || !/(^|\.)nowpayments\.io$/.test(host)) throw new Error('Invalid invoice');
   // Never hand out a checkout whose total differs from the price we set.
-  if (r.price_amount !== undefined && Math.round(Number(r.price_amount) * 100) !== cents) throw new Error('Invoice total does not match the price');
+  if (r.price_amount !== undefined && !matchesUsd(r.price_amount, cents)) throw new Error('Invoice total does not match the price');
+  if (r.price_currency !== undefined && String(r.price_currency).toLowerCase() !== 'usd') throw new Error('Invoice currency does not match the order');
+  if (r.order_id !== undefined && String(r.order_id) !== String(order)) throw new Error('Invoice order does not match');
   return { id: String(r.id), link: r.invoice_url };
 }
 
 /** The payment as NOWPayments holds it. Returns null when NOWPayments has no such payment. */
 export async function getPayment(env, fetcher, paymentId) {
-  try { return await call(env, fetcher, 'GET', '/v1/payment/' + encodeURIComponent(paymentId)); }
+  try {
+    const payment = await call(env, fetcher, 'GET', '/v1/payment/' + encodeURIComponent(paymentId));
+    if (String(payment.payment_id) !== String(paymentId)) throw new Error('Payment lookup returned a different payment ID');
+    return payment;
+  }
   catch (error) { if (error.status === 404) return null; throw error; }
 }
 
@@ -59,9 +68,10 @@ export function classify(payment, orderId, expectedCents) {
   if (!payment || String(payment.order_id) !== String(orderId)) return { state: 'ignore' };
   const status = String(payment.payment_status ?? '').toLowerCase();
   if (status === 'finished') {
-    const price = Number(payment.price_amount), paid = Number(payment.actually_paid), due = Number(payment.pay_amount);
-    if (String(payment.price_currency ?? '').toLowerCase() !== 'usd' || !Number.isFinite(price) || Math.round(price * 100) !== expectedCents) return { state: 'needs_review', note: 'Payment price does not match the order.' };
-    if (Number.isFinite(paid) && Number.isFinite(due) && due > 0 && paid < due) return { state: 'needs_review', note: 'Paid less than the amount due.' };
+    const paid = amount(payment.actually_paid), due = amount(payment.pay_amount);
+    if (String(payment.price_currency ?? '').toLowerCase() !== 'usd' || !matchesUsd(payment.price_amount, expectedCents)) return { state: 'needs_review', note: 'Payment price does not match the order.' };
+    if (!Number.isFinite(paid) || !Number.isFinite(due) || due <= 0 || paid < 0) return { state: 'needs_review', note: 'Payment amounts are missing or invalid.' };
+    if (paid < due) return { state: 'needs_review', note: 'Paid less than the amount due.' };
     const coin = String(payment.pay_currency ?? '').toUpperCase().slice(0, 12);
     return { state: 'paid', paid: Number.isFinite(paid) && coin ? `${paid} ${coin}` : null };
   }

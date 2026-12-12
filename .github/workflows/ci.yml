@@ -34,6 +34,8 @@ jobs:
           STREAK_TEST_DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:55432/ledgerline_encryption_test
           BILLING_TEST_DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:55432/ledgerline_encryption_test
       - run: npm run build
+      - name: Verify frontend routes and metadata
+        run: node --test frontend/test/*.test.js
       - name: Dependency audit (fails on critical)
         run: npm audit --omit=dev --audit-level=critical
   secrets:

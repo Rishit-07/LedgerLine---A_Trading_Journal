@@ -69,7 +69,11 @@ export const LIMITS = {
   costly: { windowMs: 60_000, max: 20 },
   general: { windowMs: 60_000, max: 240 },
 };
-export function limitClassFor(pathname, method) {
+const workspaceAiPages = new Set(['coach', 'replay', 'mistake']);
+export function limitClassFor(pathname, method, query = '') {
+  // The current Coach, trade reviews and mistake insights are workspace POST actions.
+  // Keep ordinary workspace navigation and writes on the existing general limit.
+  if (pathname === '/api/workspace' && method === 'POST' && workspaceAiPages.has(new URLSearchParams(query).get('page'))) return 'costly';
   if (pathname === '/api/newsletter' || pathname === '/api/support') return 'strict';
   if (pathname.endsWith('/webhook')) return 'general';
   if (pathname === '/api/ai/report' || pathname.startsWith('/api/billing/checkout') || pathname === '/api/mentor-verification'

@@ -39,12 +39,17 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
   if(!peek||peek.paid_until)return null;
   const pid=String(paymentId??peek.provider_payment_id??'');
   if(!pid)return 'waiting';   // nothing has been paid yet, so there is nothing to check
-  const result=classify(await getPayment(env,fetcher,pid),orderId,peek.price_usd_cents);
+  const payment=await getPayment(env,fetcher,pid);
+  // A signed callback can arrive before the payment is visible to the lookup endpoint.
+  // Do not acknowledge or deduplicate that callback until the lookup succeeds.
+  if(!payment&&source==='webhook')throw new Error('Payment is not yet available from NOWPayments');
+  const result=classify(payment,orderId,peek.price_usd_cents);
   if(result.state==='ignore')return null;
   const db=await pool.connect();let until=null,order;
   try{
    await db.query('BEGIN');
    ({rows:[order]}=await db.query("SELECT * FROM report_checkouts WHERE id=$1 FOR UPDATE",[orderId]));
+   if(!order||order.method!=='Crypto'){await db.query('COMMIT');return null;}
    if(order.paid_until){await db.query('COMMIT');return 'paid';}   // another delivery got here first
    if(order.provider_payment_id!==pid)await db.query('UPDATE report_checkouts SET provider_payment_id=$2 WHERE id=$1',[order.id,pid]);
    if(result.state==='paid')until=await credit(db,order,'np-'+pid,now(),source,result.paid?` · payment ${pid} · ${result.paid}`:` · payment ${pid}`);

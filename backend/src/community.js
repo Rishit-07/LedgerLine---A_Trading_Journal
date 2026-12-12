@@ -67,11 +67,14 @@ export function groupStore(query,kind){
   async function addSocial(uid,topics){
     const posts=topics.filter(t=>t.kind==='discussion');
     const postIds=posts.map(t=>t.id), replyIds=posts.flatMap(t=>t.replies.map(r=>r.id));
+    // Keep bigint IDs as strings in JavaScript, but cast the bound arrays rather than
+    // the indexed columns so PostgreSQL can use the existing primary-key indexes.
+    const load = (ids, sql) => ids.length ? query(sql,[uid,ids]) : [];
     const [pv,rv,pr,rr]=await Promise.all([
-      query(`SELECT topic_id::text AS id,coalesce(sum(value),0)::int AS score,max(value) FILTER(WHERE user_id=$1) AS mine FROM club_post_votes WHERE topic_id::text=ANY($2::text[]) GROUP BY topic_id`,[uid,postIds]),
-      query(`SELECT reply_id::text AS id,coalesce(sum(value),0)::int AS score,max(value) FILTER(WHERE user_id=$1) AS mine FROM club_reply_votes WHERE reply_id::text=ANY($2::text[]) GROUP BY reply_id`,[uid,replyIds]),
-      query(`SELECT topic_id::text AS id,reaction,count(*)::int AS total,bool_or(user_id=$1) AS mine FROM club_post_reactions WHERE topic_id::text=ANY($2::text[]) GROUP BY topic_id,reaction`,[uid,postIds]),
-      query(`SELECT reply_id::text AS id,reaction,count(*)::int AS total,bool_or(user_id=$1) AS mine FROM club_reply_reactions WHERE reply_id::text=ANY($2::text[]) GROUP BY reply_id,reaction`,[uid,replyIds]),
+      load(postIds,`SELECT topic_id::text AS id,coalesce(sum(value),0)::int AS score,max(value) FILTER(WHERE user_id=$1) AS mine FROM club_post_votes WHERE topic_id=ANY($2::bigint[]) GROUP BY topic_id`),
+      load(replyIds,`SELECT reply_id::text AS id,coalesce(sum(value),0)::int AS score,max(value) FILTER(WHERE user_id=$1) AS mine FROM club_reply_votes WHERE reply_id=ANY($2::bigint[]) GROUP BY reply_id`),
+      load(postIds,`SELECT topic_id::text AS id,reaction,count(*)::int AS total,bool_or(user_id=$1) AS mine FROM club_post_reactions WHERE topic_id=ANY($2::bigint[]) GROUP BY topic_id,reaction`),
+      load(replyIds,`SELECT reply_id::text AS id,reaction,count(*)::int AS total,bool_or(user_id=$1) AS mine FROM club_reply_reactions WHERE reply_id=ANY($2::bigint[]) GROUP BY reply_id,reaction`),
     ]);
     const votes=new Map([...pv,...rv].map(r=>[r.id,r])), reacts=new Map();
     for(const r of [...pr,...rr]){

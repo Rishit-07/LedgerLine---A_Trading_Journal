@@ -8,6 +8,13 @@ export function mountPage(previous, markup, { animate = true } = {}) {
   template.innerHTML = markup.trim();
   const page = template.content.firstElementChild;
   previous.replaceWith(page);
+  const main = page.matches('main, [role="main"]') ? page : page.querySelector('main, [role="main"]');
+  if (main) {
+    main.id ||= 'main-content';
+    if (!main.hasAttribute('tabindex')) main.tabIndex = -1;
+    const skip = document.querySelector('.skip-link');
+    if (skip) skip.hash = main.id;
+  }
   if (animate) animatePageEntry(page);
   return page;
 }

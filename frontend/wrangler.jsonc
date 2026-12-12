@@ -8,8 +8,15 @@
   "observability": { "enabled": true },
   "assets": {
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    "not_found_handling": "404-page",
     "html_handling": "drop-trailing-slash",
-    "run_worker_first": ["/api/*", "/e/*"]
+    // Unknown URLs use an asset 404; dynamic/legacy links need the Worker first.
+    "run_worker_first": [
+      "/api/*", "/e/*", "/p/*", "/newsletter/*",
+      "/clubs/*", "/spaces/*", "/community", "/community/*",
+      "/club", "/club/*", "/space", "/space/*", "/mentor-spaces", "/mentor-spaces/*",
+      "/legal", "/legal/", "/billing", "/billing/", "/settings/billing", "/settings/billing/",
+      "/replay", "/replay/", "/ai-reports", "/ai-reports/"
+    ]
   }
 }

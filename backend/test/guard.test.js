@@ -36,6 +36,14 @@ test('costly and open routes get tighter limits', () => {
   assert.equal(limitClassFor('/api/dashboard', 'GET'), 'general');
 });
 
+test('workspace AI writes use the costly rate limit without slowing ordinary workspace reads', () => {
+  for (const page of ['coach', 'replay', 'mistake']) {
+    assert.equal(limitClassFor('/api/workspace', 'POST', `?page=${page}`), 'costly');
+    assert.equal(limitClassFor('/api/workspace', 'GET', `?page=${page}`), 'general');
+  }
+  assert.equal(limitClassFor('/api/workspace', 'POST', '?page=forecast'), 'general');
+});
+
 test('a throwing handler becomes a 500 with no internal detail', async () => {
   const res = { headersSent: false, writeHead(status) { this.status = status; this.headersSent = true; }, end(body) { this.body = body; } };
   await safely(async () => { throw Object.assign(new Error('secret table name'), { code: 'X1' }); })({}, res);

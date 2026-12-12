@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { base32Decode, base32Encode, codeAt, matchStep, newSecret, otpauthUrl } from '../src/totp.js';
-import { checkSession, mintSession, newRecoveryCodes } from '../src/two-step.js';
+import { checkSession, createTwoStepStore, mintSession, newRecoveryCodes } from '../src/two-step.js';
 
 const env = { FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64') };
 
@@ -53,4 +53,29 @@ test('recovery codes look right and are unique', () => {
   assert.equal(codes.length, 8);
   assert.equal(new Set(codes).size, 8);
   for (const code of codes) assert.match(code, /^[a-f0-9]{5}-[a-f0-9]{5}$/);
+});
+
+test('MFA setup never replaces an enabled authenticator', async () => {
+  let active = false;
+  const store = createTwoStepStore(async (sql, [uid]) => {
+    assert.equal(uid, 'owner');
+    assert.match(sql, /ON CONFLICT \(user_id\) DO UPDATE/);
+    assert.match(sql, /WHERE user_totp.enabled_at IS NULL RETURNING 1/);
+    return active ? [] : [{ exists: 1 }];
+  });
+  assert.match((await store.begin('owner', 'member@example.invalid')).url, /^otpauth:/);
+  active = true;
+  await assert.rejects(store.begin('owner', 'member@example.invalid'), { status: 409 });
+});
+
+test('repeat MFA enable leaves existing recovery codes and attempts alone', async () => {
+  const statements = [];
+  const store = createTwoStepStore(async (sql, [uid]) => {
+    statements.push(sql);
+    assert.equal(uid, 'owner');
+    return [{enabled_at: new Date(), failed_attempts: 0}];
+  });
+  await assert.rejects(store.turnOn('owner', '000000'), { status: 409 });
+  assert.equal(statements.length, 1);
+  assert.match(statements[0], /FOR UPDATE/);
 });

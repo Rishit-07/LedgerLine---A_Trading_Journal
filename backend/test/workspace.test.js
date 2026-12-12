@@ -54,6 +54,49 @@ test('trade-review endpoint saves and charges once after an incomplete provider 
   assert.deepEqual([saved, spent], [1, 123]);
 });
 
+test('an in-flight trade review shares Coach admission and releases the slot after a provider failure', async () => {
+  let calls = 0, saved = 0, spent = 0;
+  const db = { async query(sql, args) {
+    if (sql.includes('t.closed_at IS NOT NULL')) return { rows: [{ symbol:'TEST', result:null }] };
+    if (sql.includes('FROM trade_checks')) return { rows:[] };
+    if (sql.includes('FROM mentor_entitlements')) return { rows:[{ pro_until:new Date() }] };
+    if (sql.includes('FROM ai_tool_runs')) return { rows:[{ n:saved }] };
+    if (sql.includes('FROM ai_token_ledger')) return { rows:[{ month:spent, hour:spent }] };
+    if (sql.startsWith('INSERT INTO ai_token_ledger')) { spent += args[1]; return { rows:[] }; }
+    assert.match(sql, /^INSERT INTO ai_tool_runs/);
+    saved++;
+    return { rows:[{ createdAt:new Date() }] };
+  } };
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const api = createWorkspaceApi(db, req => ({ uid:req.uid }), {
+    coachConfig:{ provider:'Groq', key:'fixture', model:'fixture' },
+    fetchCoach: async () => {
+      if (++calls === 1) {
+        entered.resolve();
+        await finish.promise;
+        return new Response(null, { status:429 });
+      }
+      return Response.json({ choices:[{ finish_reason:'stop', message:{ content:'Review your entry checklist.' } }], usage:{ total_tokens:91 } });
+    },
+  });
+  const review = () => call(api.workspace, 'owner', '/api/workspace?page=replay', { action:'ai-review', tradeId:'517' });
+  const active = review();
+  await entered.promise;
+  try {
+    const deferred = await call(api.workspace, 'owner', '/api/workspace?page=coach', {
+      chatId:'00000000-0000-4000-8000-000000000001', question:'How did I trade?',
+    });
+    assert.equal(deferred.status, 429);
+    assert.match(deferred.body.error, /still running/);
+    assert.equal(calls, 1);
+  } finally { finish.resolve(); }
+  assert.equal((await active).body.fallback, true);
+  assert.equal(spent, 0);
+  assert.equal((await review()).status, 200);
+  assert.deepEqual([calls, saved, spent], [2, 1, 91]);
+});
+
 test('a timed-out provider returns a labeled, uncharged Trade History fallback', async()=>{
   const calls=[];
   const db={

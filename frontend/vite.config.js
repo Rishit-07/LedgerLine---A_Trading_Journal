@@ -16,25 +16,27 @@ function initialRouteSkeleton() {
     } },
   };
 }
-function preloadSignIn() {
+function preloadRouteEntries() {
   return {
-    name: 'ledgerline-sign-in-preload',
+    name: 'ledgerline-route-preload',
     transformIndexHtml: { order: 'post', handler(html, { bundle }) {
       if (!bundle) return html;
-      const entry = Object.values(bundle).find((item) => item.type === 'chunk'
-        && item.facadeModuleId?.endsWith('/src/auth.js'));
-      if (!entry) throw new Error('Sign-in chunk missing from the client build');
-      // Shared dependencies are already modulepreloaded through the main
-      // entry. Only add the auth entry and its styles, not downstream pages.
-      const assets = ['/' + entry.fileName, ...[...(entry.viteMetadata?.importedCss ?? [])].map(name => '/' + name)];
-      return html.replace('/* __LEDGERLINE_SIGN_IN_ASSETS__ */ []', () => JSON.stringify(assets));
+      const routes = {};
+      for (const [path, module] of [['/auth', 'auth'], ['/about', 'pages/about']]) {
+        const entry = Object.values(bundle).find((item) => item.type === 'chunk'
+          && item.facadeModuleId?.endsWith('/src/' + module + '.js'));
+        if (!entry) throw new Error('Route chunk missing from the client build: ' + path);
+        routes[path] = ['/' + entry.fileName, ...[...(entry.viteMetadata?.importedCss ?? [])].map(name => '/' + name)];
+      }
+      // Only fetch the entry and its styles for the current route.
+      return html.replace('/* __LEDGERLINE_ROUTE_ASSETS__ */ {}', () => JSON.stringify(routes));
     } },
   };
 }
 const proxy = { '/api': 'http://127.0.0.1:8787' };
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
-  plugins: [initialRouteSkeleton(), preloadSignIn(), tailwindcss(), cloudflare()],
+  plugins: [initialRouteSkeleton(), preloadRouteEntries(), tailwindcss(), cloudflare()],
   // The workspace has legacy optional React peers. Orb and its renderer must share React.
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
