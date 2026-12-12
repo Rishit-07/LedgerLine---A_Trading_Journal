@@ -4,10 +4,15 @@ import { subscriptionWithTerm } from './features/billing/route.js';
 
 const PRICES = {
   free: { monthly: 0, yearly: 0 },
-  pro: { monthly: 15, yearly: 59, intro: 10.5 },
+  pro: { monthly: 15, yearly: 149, intro: 10.5 },
   mentor: { monthly: 17.99, yearly: 179, intro: 12.59 },
 };
 const money = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+// Whole months a yearly plan saves against paying monthly. The copy is worked out, so it can never promise more than the prices give.
+const freeMonths = (p) => {
+  const n = Math.floor((p.monthly * 12 - p.yearly) / p.monthly + 1e-9);
+  return n >= 1 ? ({ 1: 'One month', 2: 'Two months', 3: 'Three months' }[n] ?? `${n} months`) : '';
+};
 
 export function initLandingPricing() {
   const root = document.getElementById('pricing');
@@ -31,7 +36,7 @@ export function initLandingPricing() {
     card.querySelector('[data-note]').textContent =
       key === 'free' ? 'No card, no trial clock.'
         : term === 'monthly' ? `First payment $${money(p.monthly)}. Your second payment is 30% off ($${money(p.intro)}), then $${money(p.monthly)} again.`
-          : `About $${money(Math.round((p.yearly / 12) * 100) / 100)} a month. Two months free.`;
+          : `About $${money(Math.round((p.yearly / 12) * 100) / 100)} a month.${freeMonths(p) ? ' ' + freeMonths(p) + ' free.' : ''}`;
   };
   const tween = (el, to, version, from = 0) => {
     if (reduce) { el.textContent = money(to); return; }
