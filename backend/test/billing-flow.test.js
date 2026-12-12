@@ -113,8 +113,8 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
 
     // 6. Three months at full price extends by three more.
     const third = await buy(3);
-    assert.equal(third.cents, 3333);
-    await pay(third.id, 3333);
+    assert.equal(third.cents, 4500);
+    await pay(third.id, 4500);
     plan = await activePlan(pool, uid, clock);
     assert.ok(Math.abs(new Date(plan.validUntil) - new Date('2027-05-03T10:00:00Z')) < DAY, 'three more months: ' + plan.validUntil);
 
