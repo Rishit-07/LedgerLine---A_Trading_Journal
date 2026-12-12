@@ -47,7 +47,17 @@ export function mountPendulumHero(landing) {
   </div>`);
   const pause = pendulum.querySelector('[data-pd-pause]');
   const next = pendulum.querySelector('[data-pd-next]');
-  initPendulum(pendulum, { pause, next, upright: true });
+  // The moving chapter is below the notebook. Don't measure its layout or
+  // start rendering until it comes near view. A direct jump must work too.
+  const start = () => initPendulum(pendulum, { pause, next, upright: true });
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      start();
+    }, { rootMargin: '200px 0px' });
+    observer.observe(stage);
+  } else start();
 
   nextSection.tabIndex = -1;
   return true;

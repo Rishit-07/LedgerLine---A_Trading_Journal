@@ -1299,3 +1299,14 @@ dialog.n-out {
 .dark #landing .lp-plan-hot .lp-per { color:#eaf0ff; }
 .dark #landing .lp-plan:not(.lp-plan-hot) :is(.lp-plan-blurb,.lp-per,.lp-plan-note) { color:#c3cadd; }
 .dark #landing #signin .lp-btn { background-color:#1f2333;color:#f2f5ff; }
+
+
+/* On a fresh small-screen visit the opening covers the page below the hero.
+   Let the browser skip off-screen chapters until navigation, rather than
+   doing their first layout while the intro and controls are coming up. */
+@media (max-width:700px) {
+  html[data-intro-startup] #landing > main > :not(#lp-hero, #trade-book, .letter-runway) {
+    content-visibility:auto;
+    contain-intrinsic-block-size:auto 720px;
+  }
+}

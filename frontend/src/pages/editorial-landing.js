@@ -454,7 +454,7 @@ export function mountNotebookHero(landing, { classicChapters = false, bento = fa
   addEventListener('resize', queue, { passive:true });
   motion.addEventListener('change', queue);
   if ('ResizeObserver' in window) new ResizeObserver(queue).observe(nav);
-  paint();
+  queue();
 }
 
 function bindFooterLetterFall(wordmark, motion) {

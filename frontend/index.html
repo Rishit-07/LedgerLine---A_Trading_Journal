@@ -48,7 +48,22 @@
     <script>
       (function () {
         // The public homepage is already in this document. Never gate it on the JS bundle.
-        if ((location.pathname.replace(/\/+$/, '') || '/') === '/') document.documentElement.removeAttribute('data-page-loading');
+        if ((location.pathname.replace(/\/+$/, '') || '/') !== '/') return;
+        const root = document.documentElement;
+        root.removeAttribute('data-page-loading');
+        const query = new URLSearchParams(location.search);
+        if (location.hash || query.get('intro') === '0' || query.has('classic') || window.scrollY > 8 ||
+          matchMedia('(prefers-reduced-motion: reduce)').matches ||
+          performance.getEntriesByType('navigation')[0]?.type === 'back_forward') return;
+        root.dataset.introStartup = '';
+        const events = ['scroll', 'keydown', 'pointerdown', 'focusin', 'hashchange', 'pageshow'];
+        const release = (event) => {
+          if (event?.type === 'pageshow' && !event.persisted) return;
+          delete root.dataset.introStartup;
+          for (const name of events) window.removeEventListener(name, release);
+        };
+        for (const name of events) window.addEventListener(name, release, {passive:true});
+        matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', release, {once:true});
       })();
       // This runs before the CSS is painted. Keep the lookup order in sync with theme-preference.js.
       var savedTheme;

@@ -32,7 +32,6 @@ import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
 import { bindPublicAccount } from './pages/public-account.js';
 
 initControls();
-initMicrointeractions();
 initUiSounds();
 installConnectivityNotice();
 if (import.meta.env.PROD) void registerOfflinePage();
@@ -40,12 +39,16 @@ initFilePickers();
 const path = location.pathname.replace(/\/$/, '') || '/';
 const landingParams = new URLSearchParams(location.search);
 if (path !== '/' || location.hash || landingParams.get('intro') === '0' ||
-    matchMedia('(prefers-reduced-motion: reduce)').matches) initButtonIcons();
+    matchMedia('(prefers-reduced-motion: reduce)').matches) { initButtonIcons(); initMicrointeractions(); }
 else {
   // The opening already has labeled controls. Decorate page buttons when the
   // visitor starts navigating instead of scanning the whole document at paint.
   const pending = new AbortController();
-  const start = () => { pending.abort(); initButtonIcons(); };
+  const start = () => {
+    pending.abort();
+    initButtonIcons();
+    initMicrointeractions();
+  };
   for (const event of ['pointerdown', 'scroll', 'focusin']) {
     addEventListener(event, start, { passive: true, signal: pending.signal });
   }

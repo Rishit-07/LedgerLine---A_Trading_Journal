@@ -6,7 +6,6 @@ import { mountPendulumHero } from './pages/pendulum-hero.js';
 import { subscriptionRedirect } from './features/billing/route.js';
 import { togglePageTheme } from './pages/shared.js';
 import { bindPublicAccount } from './pages/public-account.js';
-import { isConstrainedConnection } from './network-quality.js';
 
 export function enhanceLanding(landing) {
   const root = document.documentElement;
@@ -38,7 +37,6 @@ export function enhanceLanding(landing) {
     if(subscription)link.href=subscription;
     if(link.textContent.trim()==='Open Billing')link.textContent='Open Subscriptions';
   }
-  if (!isConstrainedConnection()) void fetch('/api/health').catch(() => {});
   bindPublicAccount(landing, { defer: true });
   const toggleLandingTheme = togglePageTheme;
   themeToggle.addEventListener('click', toggleLandingTheme);

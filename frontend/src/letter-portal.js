@@ -92,22 +92,28 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
   function paint() {
     frame = 0;
     if (ended || !runway.isConnected) return;
-    const stageRect = stage.getBoundingClientRect();
-    const runwayRect = runway.getBoundingClientRect();
-    const distance = Math.max(1, runwayRect.height - stageRect.height);
-    const travelled = Math.max(0, originTop - runwayRect.top);
-    const progress = clamp(travelled / distance);
-    if (releaseStage && travelled >= distance) {
-      skipIntro({ top: Math.max(0, window.scrollY - distance) });
+    let progress = 0;
+    let offset = 0;
+    if (window.scrollY > 0) {
+      const stageRect = stage.getBoundingClientRect();
+      const runwayRect = runway.getBoundingClientRect();
+      const distance = Math.max(1, runwayRect.height - stageRect.height);
+      const travelled = Math.max(0, originTop - runwayRect.top);
+      progress = clamp(travelled / distance);
+      if (releaseStage && travelled >= distance) {
+        skipIntro({ top: Math.max(0, window.scrollY - distance) });
+        return;
+      }
+      // Page zoom and the landing pane's overflow clamp make sticky positioning unreliable.
+      const zoom = runwayRect.width / Math.max(1, runway.clientWidth);
+      offset = Math.min(travelled, distance) / zoom;
+    }
+    const position = offset ? 'translateY(' + offset.toFixed(2) + 'px)' : '';
+    setCovered(releaseStage || progress < .995);
+    if (!held) {
+      if (stage.style.transform !== position) stage.style.transform = position;
       return;
     }
-    // Page zoom and the landing pane's overflow clamp make sticky positioning unreliable.
-    const zoom = runwayRect.width / Math.max(1, runway.clientWidth);
-    const offset = Math.min(travelled, distance) / zoom;
-    const position = 'translateY(' + offset.toFixed(2) + 'px)';
-    if (stage.style.transform !== position) stage.style.transform = position;
-    setCovered(releaseStage || progress < .995);
-    if (!held) return;
 
     // Fixed inset fills the layout viewport. Overscan for the visual viewport's
     // address-bar/rotation changes, accounting for the page's CSS zoom.
@@ -116,9 +122,10 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     const visibleBottom = (window.visualViewport?.height ?? innerHeight) + (window.visualViewport?.offsetTop ?? 0);
     const needed = Math.ceil(Math.max(innerHeight, visibleBottom) / Math.max(.1, scaleY)) + 2;
     const heightStyle = needed + 'px';
-    if (cover.style.minHeight !== heightStyle) cover.style.minHeight = heightStyle;
     const width = cover.clientWidth;
+    if (cover.style.minHeight !== heightStyle) cover.style.minHeight = heightStyle;
     const height = cover.clientHeight;
+    if (stage.style.transform !== position) stage.style.transform = position;
     if (!width || !height) return;
     if (width !== lastWidth || height !== lastHeight) {
       lastWidth = width;
