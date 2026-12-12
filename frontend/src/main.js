@@ -1,3 +1,4 @@
+import { initUiSounds } from './ui-sounds.js';
 import {clubInvitePageHash} from './features/clubs/invite-route.js';
 import {eventPageKey} from './features/events/routes.js';
 import { applySeo } from './seo.js';
@@ -34,6 +35,7 @@ import { bindPublicAccount } from './pages/public-account.js';
 
 initControls();
 initMicrointeractions();
+initUiSounds();
 installConnectivityNotice();
 if (import.meta.env.PROD) void registerOfflinePage();
 initFilePickers();

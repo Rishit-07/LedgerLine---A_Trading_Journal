@@ -1,3 +1,4 @@
+import { playUiSound } from '../../ui-sounds.js';
 import { HAPTIC_PATTERNS, playHaptic } from '../../haptics.js';
 import QRCode from 'qrcode';
 import { h, icon, iconButton, say, fullWhen, timeOf, eventLink } from './ui.js';
@@ -77,7 +78,10 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
     badge.replaceChildren(icon('check', 14), 'Checked in');
     badge.classList.add('is-checked');
     if (animate) onAccepted?.();
-    if (!animate || reducedMotion() || document.hidden || !paper.animate) { finish(at); return; }
+    if (!animate || reducedMotion() || document.hidden || !paper.animate) {
+      if (animate && el.isConnected) void playUiSound('success');
+      finish(at); return;
+    }
     // The already-used QR is never presented as a valid code during the effect.
     stub.setAttribute('aria-hidden', 'true');
     stub.inert = true;
@@ -85,7 +89,10 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
     try {
       await motion(paper, [{ transform: 'none' }, { transform: 'translateY(-13px)' }], { duration: 330, fill: 'forwards' });
       if (disposed) return;
-      if (!document.hidden && !reducedMotion() && el.isConnected) pulseTicketRip();
+      if (!document.hidden && !reducedMotion() && el.isConnected) {
+        pulseTicketRip();
+        void playUiSound('ticket');
+      }
       await Promise.all([
         motion(perforation, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 360, easing: 'steps(5, end)', fill: 'forwards' }),
         motion(stub, [{ transform: 'none' }, { transform: 'rotate(2.5deg)' }], { duration: 360, easing: 'steps(5, end)', fill: 'forwards' }),

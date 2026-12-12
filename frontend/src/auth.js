@@ -1,3 +1,4 @@
+import { playMilestoneSound, playUiSound, tradeSound } from './ui-sounds.js';
 import { responseHaptics } from './haptics.js';
 import { authEmail, hasExistingAccount, passwordProblem } from './auth-input.js';
 import { isConstrainedConnection } from './network-quality.js';
@@ -369,6 +370,19 @@ export async function authenticatedRequest(user, path, method, body) {
     throw error;
   }
   responseHaptics(user.uid, path, method, body, data);
+  const sound = tradeSound(path, method, body, data);
+  if (sound === 'success') void playUiSound(sound);
+  if (sound === 'milestone') playMilestoneSound(user.uid, data.streak.milestoneHaptic.key);
+  if (method === 'POST' && /^\/api\/streak\/(rest-day|review|journal\/(note|rules|review))$/.test(path)) {
+    const milestone = data.streak?.milestoneHaptic ?? data.milestoneHaptic;
+    if (milestone) playMilestoneSound(user.uid, milestone.key);
+  }
+  if (path === '/api/rewards') {
+    if (method === 'POST' && body?.action === 'claim' && data.claimed === true) playMilestoneSound(user.uid, 'claim:' + body.id);
+    if (method === 'GET' && Array.isArray(data.newlyUnlocked)) {
+      for (const id of data.newlyUnlocked) playMilestoneSound(user.uid, 'unlock:' + id);
+    }
+  }
   return data;
 }
 

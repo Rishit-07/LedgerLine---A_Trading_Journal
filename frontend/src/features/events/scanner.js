@@ -1,3 +1,4 @@
+import { playUiSound } from '../../ui-sounds.js';
 import { playHaptic } from '../../haptics.js';
 /* The door: scan a ticket QR with the camera, or type the code. One result at a time, big and plain. */
 import { h, icon } from './ui.js';
@@ -94,7 +95,11 @@ export function buildScanner(box, { request, slug, onCheckedIn }) {
       if (!alive) return;
       const kind = r.result === 'valid' ? 'valid' : r.result === 'used' ? 'used' : 'none';
       show(kind, { name: r.name, at: r.at, detail: kind === 'none' ? 'Make sure this ticket is for this event.' : null });
-      if (kind === 'valid') { count++; tally.textContent = count + ' checked in on this device'; onCheckedIn?.(); }
+      if (kind === 'valid') {
+        count++; tally.textContent = count + ' checked in on this device';
+        void playUiSound('success');
+        onCheckedIn?.();
+      }
       playHaptic(kind === 'valid' ? 'scan' : 'scanWarning');
     } catch (error) {
       if (alive) show('error', { detail: error?.message || 'Try again or enter the ticket code.' });

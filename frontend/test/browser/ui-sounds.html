@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Interface sound fixture</title>
+<h1>Sound controls</h1><main id="fixture"></main>
+<button type="button" id="ordinary">Ordinary button</button>
+<button type="button" id="disabled" disabled>Disabled button</button>
+<button type="button" id="toggle" role="switch" aria-checked="false">Example switch</button>
+<label><input id="checkbox" type="checkbox" /> Native checkbox</label>
+<button type="button" id="save">Save trade</button>
+<button type="button" id="reject">Rejected save</button>
+<button type="button" data-coach-mic>Record voice</button>
+<script type="module">
+  import { initUiSounds, playUiSound, tradeSound } from '../../src/ui-sounds.js';
+  import { soundSettingsMarkup, bindSoundSettings } from '../../src/pages/sound-settings.js';
+  initUiSounds();
+  document.querySelector('#fixture').innerHTML = soundSettingsMarkup;
+  bindSoundSettings(document.querySelector('#fixture'));
+  const toggle = document.querySelector('#toggle');
+  toggle.onclick = () => toggle.setAttribute('aria-checked', String(toggle.getAttribute('aria-checked') !== 'true'));
+  for (const button of document.querySelectorAll('#save,#reject')) {
+    button.onclick = () => setTimeout(() => {
+      const cue = tradeSound('/api/trades', 'POST', {}, { saved: button.id === 'save' });
+      if (cue) void playUiSound(cue);
+    }, 70);
+  }
+  document.body.dataset.ready = 'true';
+</script></html>

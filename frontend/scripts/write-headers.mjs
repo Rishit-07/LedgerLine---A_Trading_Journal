@@ -10,6 +10,14 @@ import { publicSitemap, siteOrigin, staticSeo } from './seo-shell.mjs';
 const clientDist = new URL('../dist/client/', import.meta.url);
 const rootDist = new URL('../dist/', import.meta.url);
 const dist = await access(new URL('index.html', clientDist)).then(() => clientDist, () => rootDist);
+if (dist === clientDist) {
+  // Event URLs run the Worker before static assets so it can add share metadata.
+  // Validate the generated deploy config: without this binding, direct links are 500s.
+  const deployRef = new URL('../.wrangler/deploy/config.json', import.meta.url);
+  const deploy = JSON.parse(await readFile(deployRef, 'utf8'));
+  const worker = JSON.parse(await readFile(new URL(deploy.configPath, deployRef), 'utf8'));
+  if (worker.assets?.binding !== 'ASSETS') throw new Error('Cloudflare Worker is missing the ASSETS binding for event links.');
+}
 const html = await readFile(new URL('index.html', dist), 'utf8');
 const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
   .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);

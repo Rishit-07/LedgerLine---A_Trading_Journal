@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discover Events layout test</title>
+<div class="n-root dashboard-page workspace-page ev-page" data-workspace-mode="events">
+  <aside class="dash-sidebar"><header class="dash-sidebar-header">Workspace</header></aside>
+  <div class="dash-pane dash-pane-workspace">
+    <header class="dash-toolbar"><button class="btn">Search or jump to...</button></header>
+    <main class="dash-content workspace-content" tabindex="0" aria-label="Page content">
+      <header class="workspace-heading">Events</header>
+      <p class="dash-status" role="status"></p>
+      <div class="ev" data-ev></div>
+    </main>
+  </div>
+</div>
+<script type="module">
+  import '../../src/styles/tokens.css';
+  import '../../src/styles/responsive.css';
+  import '../../src/pages/dashboard.css';
+  import '../../src/pages/nav.css';
+  import '../../src/pages/nav-dock.css';
+  import '../../src/pages/workspace.css';
+  import '../../src/features/events/events.css';
+  import {buildDiscover} from '../../src/features/events/discover.js';
+  const startsAt = index => new Date(Date.now() + (index + 1) * 86400e3).toISOString();
+  const events = Array.from({length: 15}, (_, i) => ({
+    slug: 'sample-event-' + i,
+    title: 'Trade meetup ' + i,
+    startsAt: startsAt(i),
+    endsAt: startsAt(i + 1),
+    format: i === 14 ? 'online' : 'in_person',
+    city: 'Bengaluru', country: 'IN', pin: {lat: 12.97, lon: 77.59},
+  }));
+  buildDiscover(document.querySelector('[data-ev]'), {data:{events}, request:async () => null});
+  document.body.dataset.ready = 'true';
+</script>
+</html>

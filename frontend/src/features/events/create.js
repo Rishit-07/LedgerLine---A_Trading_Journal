@@ -1,3 +1,4 @@
+import { playUiSound } from '../../ui-sounds.js';
 /* Create an event, or edit one you run. */
 import { h, icon, iconButton, say, tzName, COVERS, coverStyle } from './ui.js';
 import { eventIconLink, go } from './parts.js';
@@ -300,6 +301,7 @@ export function buildCreate(root, { data, request, signal }) {
       if (signal?.aborted) return;
       const r = await request('/api/events' + (isUpload ? '?coverUpload=1' : ''), 'POST', body);
       if (signal?.aborted) return;
+      void playUiSound('success');
       say(editing ? 'Saved.' : r.count > 1 ? `${r.count} events created.` : 'Event created.');
       go(r.count > 1 ? '/events/mine' : '/e/' + (r.slug ?? cur.slug));
     } catch (error) {

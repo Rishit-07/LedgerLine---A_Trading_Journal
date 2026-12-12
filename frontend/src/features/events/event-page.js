@@ -1,4 +1,5 @@
 /* One event: what it is, and what you can do about it right now. */
+import { playUiSound } from '../../ui-sounds.js';
 import { h, icon, iconButton, say, fullWhen, tzName, coverStyle, initials, download } from './ui.js';
 import { aLink, eventIconLink, whereLine } from './parts.js';
 import { shareEventButton } from './share-event.js';
@@ -130,7 +131,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       return box.append(h('h2', { text: 'You are on the waitlist' }), h('p', { class: 'ev-note', text: (viewer.position ? `You are number ${viewer.position} in line. ` : '') + 'If a place opens you get 12 hours to confirm it.' }), b, fail);
     }
     if (viewer.status === 'offered') {
-      const yes = h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { const err = await act(yes, { action: 'confirmOffer' }, async () => { await refresh(); }); if (err?.status === 409) refresh().catch(() => {}); } }, 'Confirm my place');
+      const yes = h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { const err = await act(yes, { action: 'confirmOffer' }, async () => { if (!signal?.aborted) void playUiSound('success'); await refresh(); }); if (err?.status === 409) refresh().catch(() => {}); } }, 'Confirm my place');
       const no = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => act(no, { action: 'cancel' }, () => { say('Place released.'); return refresh(); }) }, 'No thanks');
       return box.append(h('h2', { text: 'A place opened for you' }), h('p', { class: 'ev-note', text: `Confirm by ${until(viewer.offerExpiresAt)} or it goes to the next person.` }), h('div', { class: 'ev-actions' }, yes, no), fail);
     }
@@ -142,6 +143,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const f = h('form', { class: 'ev-form', novalidate: true, onsubmit: async (ev) => {
       ev.preventDefault(); ff.problems({});
       const err = await act(submit, { action: 'register', answers: ff.answers() }, async (r) => {
+        if (!r.already && !signal?.aborted && ['going','pending','waitlisted'].includes(r.status)) void playUiSound('success');
         say(r.status === 'going' ? 'You are going.' : r.status === 'pending' ? 'Request sent.' : 'You are on the waitlist.');
         await refresh();
         if (r.status === 'going') burst(root.querySelector('[data-qr]') ?? root.firstChild);
