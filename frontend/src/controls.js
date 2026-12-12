@@ -220,15 +220,25 @@ function addSkipLink() {
   link.className = 'skip-link';
   link.href = '#main-content';
   link.textContent = 'Skip to main content';
+  const visibleMain = () => [...document.querySelectorAll('main, [role="main"]')].find(
+    (region) => region.getClientRects().length && getComputedStyle(region).visibility === 'visible' && !region.closest('[inert], [aria-hidden="true"]')
+  );
   link.addEventListener('click', (event) => {
-    const main = document.querySelector('main, [role="main"]');
+    let main = visibleMain();
+    if (!main) {
+      document.querySelector('[data-skip-intro]')?.click();
+      main = visibleMain();
+    }
     if (!main) return;
     event.preventDefault();
     main.id = main.id || 'main-content';
     main.tabIndex = -1;
     main.focus();
   });
-  document.body.prepend(link);
+  const navigation = document.createElement('nav');
+  navigation.setAttribute('aria-label', 'Skip links');
+  navigation.append(link);
+  document.body.prepend(navigation);
 }
 
 export function initControls() {

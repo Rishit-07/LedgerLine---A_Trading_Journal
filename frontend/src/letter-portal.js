@@ -53,7 +53,7 @@ export function initLetterPortal(landing, lenis, toggleTheme) {
     <div class="letter-cover-ui">
       <div class="letter-cover-actions">
         <button type="button" class="btn btn-secondary" data-letter-theme>Dark mode</button>
-        <button type="button" class="btn btn-secondary letter-skip">Skip intro</button>
+        <button type="button" class="btn btn-secondary letter-skip" data-skip-intro>Skip intro</button>
       </div>
       <p class="letter-cue"><span aria-hidden="true">↓</span> Scroll to enter</p>
     </div>`;

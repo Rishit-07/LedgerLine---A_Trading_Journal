@@ -428,7 +428,7 @@ input[type="checkbox"][aria-invalid="true"], [data-invalid="true"] input[type="c
 /* Skip link: off screen until it receives keyboard focus. */
 .skip-link {
   position: fixed; top: 8px; inset-inline-start: 8px; z-index: var(--z-toast);
-  padding: 10px 16px; border-radius: 12px; background: var(--acc); color: var(--on-acc);
+  padding: 10px 16px; border-radius: 12px; background: var(--acc-fill); color: var(--on-acc-fill);
   font-weight: 700; text-decoration: none; transform: translateY(-200%);
 }
 .skip-link:focus { transform: none; outline: 3px solid var(--ink); outline-offset: 2px; }

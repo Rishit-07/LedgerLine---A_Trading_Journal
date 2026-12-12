@@ -431,7 +431,7 @@ dialog.n-out {
 }
 .lp-sw {
   transition: opacity 0.9s cubic-bezier(0.2, 0.9, 0.3, 1);
-  opacity: 0.16;
+  opacity: 0.82;
 }
 .lp-sw.g {
   color: var(--acc);
@@ -1047,28 +1047,33 @@ dialog.n-out {
 .ac-arrow:active {
   transform: scale(0.94);
 }
-.ac-dots {
-  display: flex;
-  gap: 8px;
-}
+.ac-dots { display: grid; grid-auto-flow: column; }
 .ac-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
   border: 0;
+  border-radius: var(--radius-control);
   padding: 0;
-  background: var(--mut);
-  opacity: 0.35;
+  background: transparent;
   cursor: pointer;
-  transition:
-    transform 0.2s cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 0.2s,
-    background 0.2s;
 }
-.ac-dot.on {
-  background: var(--acc);
-  opacity: 1;
-  transform: scale(1.35);
+.ac-dot::before {
+  content: '';
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--mut);
+  opacity: .35;
+  transition: transform .2s ease, opacity .2s ease;
+}
+.ac-dot.on::before { background: var(--acc); opacity: 1; transform: scale(1.35); }
+.ac-dot:focus-visible { position: relative; z-index: 1; }
+@media (max-width: 560px) {
+  .ac-ctl { gap: 4px; }
+  .ac-dots { grid-auto-flow: row; grid-template-columns: repeat(5, 40px); }
+  .ac-arrow { inline-size: 44px; block-size: 44px; }
 }
 .ac-arrow:focus-visible,
 .ac-dot:focus-visible,

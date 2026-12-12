@@ -75,8 +75,23 @@ export function enhanceLanding(landing) {
       } }, toggleLandingTheme);
     }
     paintLandingTheme();
-    void import('./classic-landing.js').then(({ initClassicLanding }) => {
-      smoothScroll = initClassicLanding(landing, { bindPendulum: !pendulumHero });
-    }).catch((error) => console.warn('Classic landing enhancements unavailable', error));
+    const startClassic = () => {
+      void import('./classic-landing.js').then(({ initClassicLanding }) => {
+        smoothScroll = initClassicLanding(landing, { bindPendulum: !pendulumHero });
+      }).catch((error) => console.warn('Classic landing enhancements unavailable', error));
+    };
+    if (!pendulumHero || location.hash || scrollY > 0) startClassic();
+    else {
+      // The notebook and pendulum already work. Load the lower-page effects
+      // on interaction, without competing with the opening text and controls.
+      const pending = new AbortController();
+      const start = () => { pending.abort(); startClassic(); };
+      const options = { signal: pending.signal, passive: true };
+      addEventListener('scroll', start, options);
+      addEventListener('keydown', start, options);
+      landing.addEventListener('click', (event) => {
+        if (event.target.closest?.('a[href^="#"], #main-content button')) start();
+      }, options);
+    }
   }
 }

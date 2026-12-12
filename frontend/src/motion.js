@@ -44,7 +44,7 @@ export function initMotion(scroller) {
     const words = all('.lp-sw');
     if (!notebook) followSection('#lp-mf', (progress) => {
       words.forEach((word, index) => {
-        word.style.opacity = (index + 1) / words.length <= progress * 1.12 + 0.02 ? 1 : pendulumOpening ? .42 : .14;
+        word.style.opacity = (index + 1) / words.length <= progress * 1.12 + 0.02 ? 1 : .82;
       });
     });
 
@@ -96,7 +96,7 @@ export function initMotion(scroller) {
     const cta = track.querySelector('.sample-journal-cta');
     const keepFocusVisible = () => {
       const rect = cta.getBoundingClientRect();
-      const navBottom = notebook.querySelector('.lp-top').getBoundingClientRect().bottom;
+      const navBottom = (notebook ?? pendulumOpening ?? document).querySelector('.lp-top')?.getBoundingClientRect().bottom ?? 0;
       if (rect.left >= 0 && rect.right <= innerWidth && rect.top >= navBottom && rect.bottom <= innerHeight) return;
       if (scroller) scroller.scrollTo(method.end, { immediate:true });
       else window.scrollTo({ top:method.end, behavior:'instant' });
