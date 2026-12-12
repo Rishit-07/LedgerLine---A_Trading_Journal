@@ -342,6 +342,31 @@ dialog.n-out {
   padding: 18px 20px 22px;
   box-sizing: border-box;
 }
+/* The import preview can also be a narrow column on tablet and desktop. */
+.lp-mt-preview { container: lp-mt-preview / inline-size; }
+.lp-mt-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.lp-mt-tile {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: 9px 12px;
+  border-radius: 14px;
+}
+.lp-mt-tile > :first-child { flex: none; }
+.lp-mt-tile > :last-child { min-width: 0; overflow-wrap: anywhere; }
+@container lp-mt-preview (max-width: 440px) {
+  .lp-mt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .lp-mt-tile { min-height: 46px; padding-inline: var(--space-2); }
+}
+@container lp-mt-preview (max-width: 231px) {
+  .lp-mt-tiles { grid-template-columns: minmax(0, 1fr); }
+}
 .lp-dots {
   display: flex;
   align-items: center;
