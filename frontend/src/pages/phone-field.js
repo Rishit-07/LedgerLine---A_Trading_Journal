@@ -49,7 +49,10 @@ export function attachPhoneField(input) {
   function open() {
     if (input.readOnly) return;
     search.value = ''; draw(); pop.hidden = false; trigger.setAttribute('aria-expanded', 'true');
-    (list.querySelector('[aria-selected=true]') ?? search).scrollIntoView?.({ block: 'nearest' }); search.focus();
+    // Scroll only the list, not the containing onboarding page.
+    const selected = list.querySelector('[aria-selected=true]');
+    list.scrollTop = selected ? Math.max(0, selected.offsetTop + selected.offsetHeight - list.clientHeight) : 0;
+    search.focus();
   }
   function close() { pop.hidden = true; trigger.setAttribute('aria-expanded', 'false'); }
   trigger.addEventListener('click', () => (pop.hidden ? open() : close()));

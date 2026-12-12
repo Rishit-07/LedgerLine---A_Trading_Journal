@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">
+<title>Onboarding phone picker</title><div id="onboarding"></div>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/controls.css';
+import '../../src/styles/auth.css';
+import { renderOnboarding } from '../../src/pages/onboarding.js';
+
+renderOnboarding(document.querySelector('#onboarding'), {
+  initial: { displayName: 'Test Trader' },
+  user: { uid: 'test-onboarding-phone' },
+  email: 'trader@example.test',
+  save: async (form) => { window.lastSaved = form; return {}; },
+  signOut: async () => {},
+});
+</script></html>
