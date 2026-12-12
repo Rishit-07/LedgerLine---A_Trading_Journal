@@ -37,6 +37,10 @@ export function createSkeletonMarkup() {
   const inboxList = () => panel('message-list',title(),search(),tabs(4),entries(5,true));
   const messageThread = () => panel('message-thread',row(true),div('skel-message-body',...repeat(4,bubble)),div('skel-compose',block('control'),circle('button')));
   const form = (...items) => panel('form',title(),line('mid'),...items,button());
+  const paymentRow = (receipt = false) => div('skel-payment-row',
+    div('skel-payment-identity',line('mid'),line('short')),
+    div('skel-payment-amount',line('short'),span('skel skel-payment-status')),
+    receipt ? div('skel-receipt-actions',button(),button()) : '');
 
   const layouts = {
     default: () => panel('fallback',title(),line('mid'),line(),line('short')),
@@ -79,6 +83,11 @@ export function createSkeletonMarkup() {
     billing: () => div('skel-stack',panel('current-plan',div('skel-toolbar',stack(title(),line('short')),button()),line('mid')),
       tabs(3),div('skel-price-cards',...repeat(3,()=>panel('price',title(),line('value'),entries(3),button()))),
       panel('billing-receipts',title(),table(3))),
+    billingPayments: () => panel('billing-payments',
+      div('skel-payment-topbar',div('skel-payment-summary',line('short'),line('short')),tabs(3)),
+      div('skel-payment-history',title(),div('skel-payment-rows',paymentRow(true),paymentRow())),
+      div('skel-billing-details',title(),div('skel-billing-form',field(),field(),field(),line('mid'),button())),
+      div('skel-payment-footer',line('mid'))),
     profile: () => div('skel-stack',panel('profile-cover',block('cover'),row(true),tabs(2)),metrics(3),
       split('even',panel('profile-stats',title(),bars()),panel('profile-friends',title(),entries(4,true)))),
     portfolio: () => div('skel-stack',notice(),split('even',stack(panel('portfolio-editor',title(),tabs(3),entries(3)),form(fields())),panel('portfolio-preview',title(),block('feature'),tabs(2)))),
@@ -143,6 +152,7 @@ export function pickRouteSkeleton(routes, pathname, search = '', hash = '') {
   const route = (Object.hasOwn(routes,path) && routes[path]) ||
     (prefix && path.includes('/',1) && Object.hasOwn(routes,'/'+prefix+'/*') && routes['/'+prefix+'/*']);
   if (!route) return {kind:'article',layout:'default',label:'Page'};
+  if (route.layout === 'billing' && hash === '#invoices') return {...route,layout:'billingPayments'};
   const params = new URLSearchParams(search);
   if (route.layout === 'messages' && params.get('chat')) return {...route,layout:'messageThread'};
   if (route.layout === 'journal' && (hash === '#review' || (params.has('tradeId') && hash !== '#log'))) {

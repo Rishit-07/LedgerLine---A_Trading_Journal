@@ -107,6 +107,47 @@
 .skel-donut { display:grid; grid-template-columns:minmax(0,.7fr) minmax(0,1fr); gap:10px; align-items:center; }
 .skel-circle--ring { width:min(100%,84px); height:auto; aspect-ratio:1; border:10px solid var(--skel-rest); background:transparent; }
 .skel-bias, .skel-price-cards, .skel-people-grid, .skel-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+/* The Payments & receipts tab stacks history and invoice details in one card. */
+.skel-billing-payments { gap:clamp(20px,3vw,34px); padding:clamp(14px,2.2vw,32px); border-radius:26px; }
+.skel-payment-topbar {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;
+  padding-bottom:16px; border-bottom:1px solid var(--skel-border);
+}
+.skel-payment-summary { display:flex; align-items:center; gap:12px; }
+.skel-payment-summary > :first-child { width:66px; }
+.skel-payment-summary > :last-child { width:38px; height:15px; }
+.skel-payment-topbar > .skel-tabs {
+  gap:4px; padding:4px; border:1px solid var(--skel-border); border-radius:14px;
+}
+.skel-payment-topbar .skel-pill { width:clamp(35px,10vw,53px); height:40px; }
+.skel-payment-topbar .skel-pill:last-child { width:clamp(80px,27vw,150px); }
+.skel-payment-history, .skel-billing-details { display:grid; gap:10px; min-width:0; }
+.skel-payment-rows { display:grid; }
+.skel-payment-row {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  gap:6px 16px; padding:12px 0; min-width:0;
+}
+.skel-payment-row + .skel-payment-row, .skel-billing-details { border-top:1px solid var(--skel-border); }
+.skel-payment-identity { display:grid; gap:7px; width:min(100%,230px); min-width:0; }
+.skel-payment-identity > :first-child { height:13px; }
+.skel-payment-amount { display:flex; align-items:center; gap:8px; }
+.skel-payment-amount > .skel-line { width:52px; height:13px; }
+.skel-payment-status { width:53px; height:22px; border-radius:999px; }
+.skel-receipt-actions { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; }
+.skel-receipt-actions > .skel-pill, .skel-billing-form > .skel-pill { width:84px; height:34px; }
+.skel-receipt-actions > .skel-pill:last-child { width:104px; }
+.skel-billing-details { padding-top:20px; }
+.skel-billing-form { display:grid; gap:12px; width:min(100%,42rem); min-width:0; }
+.skel-billing-form .skel-line--short { width:min(42%,115px); }
+.skel-billing-form .skel-line--mid { width:min(70%,245px); margin-block:4px; }
+.skel-payment-footer { padding:16px; border-radius:16px; background:var(--skel-rest); }
+@media (max-width:760px) {
+  .skel-payment-topbar .skel-pill { height:44px; }
+}
+@media (max-width:460px) {
+  .skel-payment-row { grid-template-columns:minmax(0,1fr); }
+  .skel-receipt-actions > .skel-pill { height:44px; }
+}
 .skel-bias > .skel-stack { gap:8px; padding:12px 9px; border:1px solid var(--skel-border); border-radius:10px; }
 .skel-tiles { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .skel-tiles > .skel-stack { gap:6px; }
