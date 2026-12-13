@@ -10,6 +10,7 @@ import { streakInviteCode } from '../streak-invite.js';
 import { bindTradingCalendar } from './trading-calendar.js';
 import { bindDashboardTour } from './dashboard-tour.js';
 import { bindDashboardTicker } from './dashboard-ticker.js';
+import { bindDashboardPullSync } from './dashboard-pull-sync.js';
 import { paintDashboardHeadline } from './dashboard-report-net.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
 import { refreshDashboardMt5Shortcut } from './dashboard-mt5-shortcut.js';
@@ -228,6 +229,13 @@ export function renderDashboard(landing, { initial, load, name, email, uid, plan
     fillBreakdown();
   }));
   fillBreakdown();
+  bindDashboardPullSync(page, { signal, refresh: async () => {
+    const next = await load();
+    if (!page.isConnected || signal?.aborted) return;
+    data = next;
+    renderData();
+    fillBreakdown();
+  } });
   const status = page.querySelector('[data-dash-status]');
   page.addEventListener('close-position',event=>openCloseTrade(page,event.detail,request,async()=>{
     data=await load(); renderData(); fillBreakdown(); status.textContent='Trade closed.';
