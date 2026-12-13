@@ -32,7 +32,7 @@ test('badge shelf and portfolio use earned, owner-selected badges only',{skip:!p
     assert.deepEqual((await publicPage()).result.badges,[]);
     const shelf=await call(streak.badgeShelf,'/api/streak/badges');
     assert.equal(shelf.result.items.find(item=>item.key==='streak-7').name,'First week');
-    assert.equal(shelf.result.items.some(item=>item.category==='Community'),false);
+    assert.deepEqual(shelf.result.items.filter(item=>item.category==='Community').map(item=>item.key),['monthly-quest']);
     const update=(key,shared)=>call(streak.badgeVisibility,'/api/streak/badges',{key,shared});
     uid=other;
     assert.equal((await update('streak-7',true)).status,404);
@@ -40,7 +40,7 @@ test('badge shelf and portfolio use earned, owner-selected badges only',{skip:!p
     assert.equal((await update('streak-30',true)).status,404);
     assert.equal((await update('streak-7',true)).result.shared,true);
     const [badge]=(await publicPage()).result.badges;
-    assert.deepEqual(Object.keys(badge).sort(),['earnedAt','name']);
+    assert.deepEqual(Object.keys(badge).sort(),['category','earnedAt','iconPath','key','name','shared']);
     assert.equal(badge.name,'First week');
     await update('streak-7',false);
     assert.deepEqual((await publicPage()).result.badges,[]);

@@ -45,7 +45,7 @@ test('independent channels, summary cutoff, current toggles, locked alerts and j
       CREATE TABLE streak_days(user_id text,day date);
       CREATE TABLE streak_state(user_id text,current int);
       CREATE TABLE streak_reminders_sent(user_id text,day date,PRIMARY KEY(user_id,day));
-      CREATE TABLE journal_entries(user_id text,date date,is_rest_day bool);
+      CREATE TABLE journal_entries(user_id text,date date,is_rest_day bool,note text NOT NULL);
       CREATE TABLE exchange_holidays(exchange text,day date,closed bool,opens_at time,closes_at time);
     `);
     for (const migration of ['028_notifications','029_notification_settings','061_notification_actor','094_notification_inbox_visibility']) {
@@ -112,7 +112,7 @@ test('independent channels, summary cutoff, current toggles, locked alerts and j
     assert.deepEqual(push.at(-1),[acct,['Queued at night']]);
 
     // Thursday/Friday values are deterministic; Saturday is a closed day.
-    await pool.query("INSERT INTO journal_entries(user_id,date,is_rest_day) VALUES($1,'2026-12-11',true)",[other]);
+    await pool.query("INSERT INTO journal_entries(user_id,date,is_rest_day,note) VALUES($1,'2026-12-11',true,'Rest day fixture')",[other]);
     const journal=[];
     const create=async (_pool,uid,kind,event)=>{journal.push([uid,kind,event.dedupe]);};
     await runNotificationReminders(pool,time(11,14,31),create);

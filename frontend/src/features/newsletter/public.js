@@ -21,13 +21,23 @@ export function renderNewsletterPublic(landing, path) {
   const home = (card) => { const a = el('a', 'btn btn-primary', 'Back to Ledgerline'); a.href = '/'; card.append(a); };
 
   if (path === '/newsletter/confirm') {
-    message('Confirming', 'One moment.');
-    // Scanners prefetch links, so the subscription is only confirmed by this POST.
-    post('/api/newsletter/confirm', { token }).then((r) => { const c = message('You are subscribed', `You will get ${r.topics.join(', ')} ${FREQ[r.frequency] ?? ''}. Every email has an unsubscribe link.`); home(c); }).catch((e) => home(message('Could not confirm', e.message)));
+    // Link scanners can load and execute the page, so wait for a click before consenting.
+    const card = message('Confirm your subscription', 'Confirm to start receiving the Ledgerline newsletter.');
+    const confirm = el('button', 'btn btn-primary', 'Confirm subscription');
+    confirm.type = 'button';
+    const status = el('p', 'nl-status'); status.setAttribute('role', 'status');
+    card.append(confirm, status);
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = true; status.textContent = 'Confirming…';
+      try {
+        const r = await post('/api/newsletter/confirm', { token });
+        home(message('You are subscribed', `You will get ${r.topics.join(', ')} ${FREQ[r.frequency] ?? ''}. Every email has an unsubscribe link.`));
+      } catch (error) { status.textContent = error.message; confirm.disabled = false; confirm.focus({ preventScroll: true }); }
+    });
   } else if (path === '/newsletter/manage') {
     const url = '/api/newsletter/manage?token=' + encodeURIComponent(token);
     const show = (sub) => {
-      const card = message('Newsletter preferences', sub.status === 'subscribed' ? `${sub.email} gets ${sub.topics.join(', ')} ${FREQ[sub.frequency] ?? ''}.` : `${sub.email} is ${sub.status}.`);
+      const card = message(params.get('unsubscribe') === '1' ? 'Unsubscribe from Ledgerline' : 'Newsletter preferences', sub.status === 'subscribed' ? `${sub.email} gets ${sub.topics.join(', ')} ${FREQ[sub.frequency] ?? ''}.` : `${sub.email} is ${sub.status}.`);
       if (sub.status === 'subscribed') {
         const row = el('div', 'btn-row'); const stop = el('button', 'btn btn-primary', 'Unsubscribe'); stop.type = 'button';
         const status = el('p', 'nl-status'); status.setAttribute('role', 'status');
@@ -39,8 +49,7 @@ export function renderNewsletterPublic(landing, path) {
         row.append(stop); card.append(row, status);
       } else home(card);
     };
-    const run = params.get('unsubscribe') === '1' ? post(url, { action: 'unsubscribe' }).then((sub) => home(message('You are unsubscribed', 'We will not email you again.'))) : api(url).then(show);
-    run.catch((e) => home(message('Link problem', e.message)));
+    api(url).then(show).catch((e) => home(message('Link problem', e.message)));
   } else {
     const slug = decodeURIComponent(path.replace('/newsletter/', ''));
     message('Loading', '');

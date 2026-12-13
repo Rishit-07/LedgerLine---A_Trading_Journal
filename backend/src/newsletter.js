@@ -38,7 +38,7 @@ export function createNewsletterApi(pool, { authenticate, mail, auth, env = proc
     };
   }
   const oneClick = (sub) => ({
-    'List-Unsubscribe': `<${url('/api/newsletter/unsubscribe?token=' + makeToken('manage', sub.id, env))}>, <mailto:${mail?.from?.match(/<(.+)>/)?.[1] ?? 'ledgerline.team@gmail.com'}?subject=unsubscribe>`,
+    'List-Unsubscribe': `<${url('/api/newsletter/unsubscribe?token=' + makeToken('unsubscribe', sub.id, env))}>, <mailto:${mail?.from?.match(/<(.+)>/)?.[1] ?? 'ledgerline.team@gmail.com'}?subject=unsubscribe>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   });
 
@@ -76,16 +76,21 @@ export function createNewsletterApi(pool, { authenticate, mail, auth, env = proc
       if (userId && !existing.user_id) await pool.query('UPDATE newsletter_subscribers SET user_id=$2 WHERE id=$1', [existing.id, userId]);
       return { sent: false };
     }
-    if (existing && existing.resend_day?.toISOString?.().slice(0, 10) === today && existing.resend_count >= 3) return { sent: false, limited: true };
-    const sameDay = existing?.resend_day?.toISOString?.().slice(0, 10) === today;
     const { rows: [sub] } = await pool.query(
       `INSERT INTO newsletter_subscribers(email,user_id,status,topics,frequency,confirm_expires_at,resend_day,resend_count)
-       VALUES($1,$2,'pending',$3,$4,$5,$6,1)
+       VALUES($1,$2,'pending',$3,$4,$5,$6::date,1)
        ON CONFLICT (email) DO UPDATE SET status='pending', topics=$3, frequency=$4, confirm_expires_at=$5,
          user_id=COALESCE($2, newsletter_subscribers.user_id), unsubscribed_at=NULL,
-         resend_day=$6, resend_count=CASE WHEN $7 THEN newsletter_subscribers.resend_count + 1 ELSE 1 END
+         resend_day=$6::date, resend_count=CASE WHEN newsletter_subscribers.resend_day=$6::date
+           THEN newsletter_subscribers.resend_count + 1 ELSE 1 END
+       WHERE newsletter_subscribers.status NOT IN ('subscribed','bounced')
+         AND (newsletter_subscribers.resend_day IS DISTINCT FROM $6::date OR newsletter_subscribers.resend_count < 3)
        RETURNING *`,
-      [email, userId ?? null, topics, frequency, new Date(now().getTime() + 48 * 3600_000), today, sameDay]);
+      [email, userId ?? null, topics, frequency, new Date(now().getTime() + 48 * 3600_000), today]);
+    if (!sub) {
+      const {rows:[current]} = await pool.query('SELECT status FROM newsletter_subscribers WHERE email=$1', [email]);
+      return {sent:false, limited: Boolean(current && !['subscribed','bounced'].includes(current.status))};
+    }
     await consent(email, userId, 'subscribe', ip ? hashIp(ip, env) : null);
     await sendConfirmation(sub);
     return { sent: true };
@@ -118,11 +123,18 @@ export function createNewsletterApi(pool, { authenticate, mail, auth, env = proc
     if (!data) return;
     const id = readToken('confirm', data.token, env, now().getTime());
     if (!id) return send(response, 400, { error: 'This link has expired. Subscribe again to get a new one.' });
-    const { rows: [sub] } = await pool.query(
-      `UPDATE newsletter_subscribers SET status='subscribed', confirmed_at=COALESCE(confirmed_at,now()), unsubscribed_at=NULL
-       WHERE id=$1 AND status IN ('pending','subscribed') RETURNING *`, [id]);
+    let { rows: [sub] } = await pool.query(
+      `WITH confirmed AS (
+         UPDATE newsletter_subscribers SET status='subscribed', confirmed_at=$2, unsubscribed_at=NULL
+         WHERE id=$1 AND status='pending' AND confirm_expires_at>$2 RETURNING *
+       ), receipt AS (
+         INSERT INTO newsletter_consents(email,user_id,action,wording,template_version,ip_hash)
+         SELECT email,user_id,'confirm',$3,$4,$5 FROM confirmed
+       )
+       SELECT * FROM confirmed`,
+      [id, now(), WORDING, TEMPLATE_VERSION, hashIp(ipOf(request), env)]);
+    if (!sub) ({rows:[sub]} = await pool.query("SELECT * FROM newsletter_subscribers WHERE id=$1 AND status='subscribed'", [id]));
     if (!sub) return send(response, 400, { error: 'This subscription is no longer waiting for confirmation.' });
-    await consent(sub.email, sub.user_id, 'confirm', hashIp(ipOf(request), env));
     send(response, 200, { ...view(sub), manageToken: makeToken('manage', sub.id, env) });
   };
 
@@ -133,8 +145,12 @@ export function createNewsletterApi(pool, { authenticate, mail, auth, env = proc
     return {};
   }
   async function unsubscribe(sub) {
-    await pool.query("UPDATE newsletter_subscribers SET status='unsubscribed', unsubscribed_at=now() WHERE id=$1 AND status<>'unsubscribed'", [sub.id]);
-    await consent(sub.email, sub.user_id, 'unsubscribe');
+    await pool.query(`WITH stopped AS (
+      UPDATE newsletter_subscribers SET status='unsubscribed', unsubscribed_at=now()
+      WHERE id=$1 AND status NOT IN ('unsubscribed','bounced') RETURNING email,user_id
+    )
+    INSERT INTO newsletter_consents(email,user_id,action,wording,template_version)
+    SELECT email,user_id,'unsubscribe','',$2 FROM stopped`, [sub.id, TEMPLATE_VERSION]);
   }
 
   /* GET/POST /api/newsletter/manage: from the "manage preferences" link, no login needed. */
@@ -158,7 +174,9 @@ export function createNewsletterApi(pool, { authenticate, mail, auth, env = proc
   /* POST /api/newsletter/unsubscribe?token=: the one-click header used by mail apps. Always unsubscribes. */
   const oneClickUnsubscribe = async (request, response) => {
     request.resume();
-    const id = readToken('manage', tokenOf(request), env);
+    const token = tokenOf(request);
+    // Previously sent one-click headers used manage tokens; keep those links working.
+    const id = readToken('unsubscribe', token, env) ?? readToken('manage', token, env);
     if (!id) return send(response, 400, { error: 'This link is not valid.' });
     const { rows: [sub] } = await pool.query('SELECT * FROM newsletter_subscribers WHERE id=$1', [id]);
     if (sub) await unsubscribe(sub);
@@ -237,10 +255,16 @@ export function createNewsletterApi(pool, { authenticate, mail, auth, env = proc
       const { rows: batch } = await pool.query(`SELECT s.* FROM newsletter_subscribers s WHERE ${eligible} ORDER BY s.id LIMIT ${BATCH}`, [issue.id, issue.topic, now()]);
       let sent = 0; let failed = 0;
       for (const sub of batch) {
+        // Reserve while the issue and subscriber are both still eligible.
+        // Never retry an ambiguous send, including a restart after the reservation.
+        const {rowCount} = await pool.query(`INSERT INTO newsletter_deliveries(issue_id,subscriber_id)
+          SELECT i.id,s.id FROM newsletter_issues i CROSS JOIN newsletter_subscribers s
+          WHERE i.id=$1 AND i.status='scheduled' AND i.scheduled_at<=$3 AND s.id=$2
+            AND s.status='subscribed' AND i.topic=ANY(s.topics)
+          ON CONFLICT DO NOTHING RETURNING subscriber_id`, [issue.id, sub.id, now()]);
+        if (!rowCount) continue;
         let ok = false;
         try { await sendIssue(issue, sub); sent++; ok = true; } catch { failed++; }
-        // Recorded either way, so one bad address cannot hold the whole run back.
-        await pool.query('INSERT INTO newsletter_deliveries(issue_id,subscriber_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [issue.id, sub.id]);
         if (ok) await pool.query('UPDATE newsletter_subscribers SET last_sent_at=$2 WHERE id=$1', [sub.id, now()]);
       }
       const { rows: [left] } = await pool.query(`SELECT count(*)::int AS n FROM newsletter_subscribers s WHERE ${eligible}`, [issue.id, issue.topic, now()]);

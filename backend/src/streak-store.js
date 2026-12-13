@@ -58,12 +58,14 @@ export function createStreakStore(pool, clock = () => new Date()) {
       `, [userId]);
       if (!profile) throw new StreakError(409, 'Finish onboarding before using the streak.');
       const now = clock();
-      const today = localDay(now, profile.timezone);
+      const previousToday = localDay(now, profile.timezone);
       const before = mutate ? (await db.query(`
         SELECT (SELECT kind FROM streak_days WHERE user_id=$1 AND day=$2) AS day,
                (SELECT level FROM streak_state WHERE user_id=$1) AS level
-      `, [userId,today])).rows[0] : null;
+      `, [userId,previousToday])).rows[0] : null;
       const result = await mutate?.(db, profile, now);
+      // A preference mutation may change the local date within this transaction.
+      const today = localDay(now, profile.timezone);
       const exchanges = preferredExchanges(profile);
       const { rows: activity } = await db.query(`
         WITH trade_activity AS (
@@ -118,7 +120,7 @@ export function createStreakStore(pool, clock = () => new Date()) {
         FROM badges_earned WHERE user_id = $1 ORDER BY earned_at, badge_key
       `, [userId]);
       await db.query('COMMIT');
-      const pulse = before && milestoneHaptic({ ...state, today }, before.day, before.level, earned, quest);
+      const pulse = before && previousToday === today && milestoneHaptic({ ...state, today }, before.day, before.level, earned, quest);
       return {
         result, dates,
         streak: { ...state, perfectBest, activeDays, today, timezone: profile.timezone, inviteCode: profile.inviteCode,

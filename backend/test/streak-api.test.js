@@ -126,8 +126,12 @@ test('streak API applies the rules to real Postgres queries under a rolled-back 
     const savedScore = (await call(dashboard, alice)).body.traderScore;
     assert.ok(Number.isInteger(savedScore.value) && savedScore.value >= 0 && savedScore.value <= 100);
     assert.equal(savedScore.components.find((component) => component.label === 'Forecast calibration').value, null);
+    // Logging alone no longer counts: this fixture represents a journaled trade.
+    await db.query('UPDATE trades SET reviewed_at=opened_at WHERE user_id=$1',[alice]);
     const rebucket = await call(api.savePreferences, alice, { body: { timezone: 'UTC', exchanges: [], reminderTime: null } });
     assert.equal(rebucket.body.todayCounted, true);
+    assert.equal(rebucket.body.today,'2026-11-20');
+    await db.query('UPDATE trades SET reviewed_at=NULL WHERE user_id=$1',[alice]);
     await call(api.savePreferences, alice, { body: { timezone: 'Asia/Kolkata', exchanges: [], reminderTime: null } });
     const expired = await call(createTrade, alice, { body: { ...template, requestId: randomUUID(), occurredAt: '2026-11-17T18:29:00Z' } });
     assert.equal(expired.status, 400);
@@ -143,12 +147,12 @@ test('streak API applies the rules to real Postgres queries under a rolled-back 
     const wrongUser = await call(api.review, outsider, { body: { tradeId } });
     assert.equal(wrongUser.status, 404);
     const reviewed = await call(api.review, alice, { body: { tradeId } });
-    assert.deepEqual([reviewed.body.current, reviewed.body.xp], [2, 25]);
+    assert.deepEqual([reviewed.body.current, reviewed.body.xp], [1, 15]);
     assert.equal((await call(api.inboxReview, bob, { body: { tradeId, setup:'Pullback', mood:'Calm' } })).status, 404);
     assert.equal((await call(api.inboxReview, alice, { body: { tradeId, setup:'Pullback', mood:'Calm' } })).status, 200);
     const inboxTrade = (await call(api.journal, alice)).body.trades[0];
     assert.deepEqual([inboxTrade.setup, inboxTrade.mood, inboxTrade.reviewed], ['Pullback','Calm',true]);
-    assert.equal((await call(api.review, alice, { body: { tradeId } })).body.xp, 25);
+    assert.equal((await call(api.review, alice, { body: { tradeId } })).body.xp, 15);
     assert.equal((await call(api.remove, bob, { url: '/?tradeId=' + tradeId })).status, 404);
     assert.equal((await call(api.remove, alice, { url: '/?tradeId=' + tradeId })).body.current, 0);
     const rest = await call(api.rest, alice, { body: { note: 'Waited for a setup.' } });
@@ -197,7 +201,7 @@ test('streak API applies the rules to real Postgres queries under a rolled-back 
     await call(api.status, alice);
     for (let offset = 1; offset <= 7; offset++) {
       now = new Date(Date.UTC(2026, 11, offset, 10));
-      await call(api.rest, outsider, { body: {} });
+      await db.query("INSERT INTO trades(user_id,symbol,market,side,opened_at,closed_at,reviewed_at,r_multiple) VALUES($1,'NIFTY','stocks','long',$2,$2,$2,1)",[outsider,now]);
     }
     const badges = (await call(api.status, outsider)).body.badges;
     assert.ok(badges.some((badge) => badge.key === 'streak-7' && badge.seen === false));

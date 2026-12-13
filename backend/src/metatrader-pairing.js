@@ -22,7 +22,7 @@ export function terminalName(value) {
 
 export async function hasPairingSchema(db) {
   return (await db.query(
-    "SELECT (to_regclass('mt5_pairing_codes') IS NOT NULL AND to_regclass('mt5_pairing_limits') IS NOT NULL) AS ready",
+    "SELECT (to_regclass(format('%I.mt5_pairing_codes', current_schema())) IS NOT NULL AND to_regclass(format('%I.mt5_pairing_limits', current_schema())) IS NOT NULL) AS ready",
   )).rows[0]?.ready === true;
 }
 

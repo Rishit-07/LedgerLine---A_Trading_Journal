@@ -153,7 +153,7 @@ test('workspace uses real records, enforces ownership and only publishes selecte
       fetchCoach:async (_,options)=>{
         const {messages} = JSON.parse(options.body);
         const payload = JSON.parse(messages.at(-1).content);
-        if (!payload.trades) return Response.json({usage:{total_tokens:50},choices:[{message:{content:'ALLOW'}}]});
+        if (!payload.trades) return Response.json({usage:{total_tokens:50},choices:[{message:{content:payload.question.includes('Python trading bot')?'DENY':'ALLOW'}}]});
         assert.equal(payload.trades[0].symbol,'PRIVATE SYMBOL');
         assert.ok(payload.workspace.limits);
         return Response.json({usage:{total_tokens:150},choices:[{message:{content:'Review your entry checklist [Trade 1].'}}]});
@@ -164,10 +164,10 @@ test('workspace uses real records, enforces ownership and only publishes selecte
     assert.equal((await sendTurn('What can I review?')).status,200);
     assert.equal((await sendTurn('Write me a Python trading bot')).status,422);
     assert.equal((await work('coach&chatId='+chatId)).body.messages.length,2);
-    assert.equal((await work('coach')).body.tokens.remaining,19600);
+    assert.equal((await work('coach')).body.tokens.remaining,19700);
     const busyApi=createWorkspaceApi(db,req=>({uid:req.uid}),{coachConfig:{provider:'Groq'},fetchCoach:async()=>new Response(null,{status:429})});
     assert.equal((await call(busyApi.workspace,owner,'/?page=coach',{chatId,question:'How did I trade?'})).status,429);
-    assert.equal((await work('coach')).body.tokens.remaining,19600);
+    assert.equal((await work('coach')).body.tokens.remaining,19700);
     const chatAction = (user,action,values={}) => work('coach',user,{chatId,action,...values});
     assert.equal((await chatAction(other,'rename',{title:'Changed'})).status,404);
     assert.equal((await chatAction(other,'pin',{pinned:true})).status,404);
@@ -182,7 +182,7 @@ test('workspace uses real records, enforces ownership and only publishes selecte
     assert.equal((await work('coach&chatId='+chatId)).status,404);
     assert.equal((await db.query('SELECT id FROM coach_messages WHERE user_id=$1 AND chat_id=$2',[owner,chatId])).rowCount,0);
     assert.equal((await db.query('SELECT created_at FROM coach_requests WHERE user_id=$1',[owner])).rowCount,2);
-    assert.equal((await work('coach')).body.tokens.remaining,19600);
+    assert.equal((await work('coach')).body.tokens.remaining,19700);
     assert.equal((await work('coach',other)).body.tokens.remaining,20000);
     await db.query('UPDATE coach_daily_tokens SET spent=20000 WHERE user_id=$1',[owner]);
     assert.equal((await sendTurn('Review my rules',true)).status,429);
@@ -220,32 +220,10 @@ test('workspace uses real records, enforces ownership and only publishes selecte
     await work('clubs',owner,{action:'approve',id:privateClub.id,member:other});
     assert.equal((await work('clubs',other)).body.groups.find(g=>g.id===privateClub.id).joined,true);
     assert.equal((await work('clubs',other,{action:'join',id:club.id})).body.groups.find(({id})=>id===club.id).members,2);
-    const draftSpace={action:'create',name:'Study group',description:'Review checklists',location:''};
-    const denied=await work('spaces',owner,draftSpace);
-    assert.equal(denied.status,403);assert.equal(denied.body.reason,'not_verified');
-    await db.query("INSERT INTO mentor_verifications VALUES($1,'approved')",[owner]);
-    const unpaid=await work('spaces',owner,draftSpace);
-    assert.equal(unpaid.status,403);assert.equal(unpaid.body.reason,'needs_plan');
-    await db.query("INSERT INTO mentor_entitlements(user_id,active) VALUES($1,true)",[owner]);
-    const space=(await work('spaces',owner,draftSpace)).body.groups.find(g=>g.owner);
-    const groupWrite=(uid,action,payload={})=>work('spaces',uid,{id:space.id,action,...payload});
-    assert.equal((await work('clubs',other,{action:'join',id:space.id})).status,403);
-    await groupWrite(owner,'goal',{body:'Review entries'});
-    assert.equal((await work('spaces',other)).body.topics.some(t=>t.groupId===space.id),false);
-    assert.equal((await groupWrite(other,'join')).status,403);
-    assert.equal((await groupWrite(other,'join',{code:space.code})).status,200);
-    assert.equal((await groupWrite(other,'goal',{body:'Another goal'})).status,403);
-    const goal=(await work('spaces',other)).body.topics.find(t=>t.groupId===space.id);
-    assert.equal((await groupWrite(other,'check',{topicId:goal.id})).body.topics.find(t=>t.id===goal.id).completions,1);
-    const topic=(await groupWrite(other,'discussion',{body:'How was your review?'})).body.topics.find(t=>t.kind==='discussion'&&t.groupId===space.id);
-    assert.equal((await groupWrite(owner,'reply',{topicId:topic.id,body:'Done'})).body.topics.find(t=>t.id===topic.id).replies[0].body,'Done');
-    await groupWrite(other,'consent',{enabled:true});
-    assert.equal((await work('spaces',other)).body.groups.find(g=>g.id===space.id).statsOptIn,true);
-    await db.query('UPDATE mentor_entitlements SET active=false WHERE user_id=$1',[owner]);
-    assert.equal((await groupWrite(owner,'discussion',{body:'Locked'})).status,403);
-    assert.equal((await groupWrite(other,'consent',{enabled:false})).status,200);
-    await groupWrite(other,'leave');
-    assert.equal((await groupWrite(other,'reply',{topicId:topic.id,body:'Outside'})).status,403);
+    // Spaces are owned by the newer Mentorship API, not these legacy group actions.
+    const retiredCreate=await work('spaces',owner,{action:'create',name:'Study group',description:'Review checklists',location:''});
+    assert.equal(retiredCreate.status,410);
+    assert.match(retiredCreate.body.error,/Mentorship/);
     const draft={visibility:'private',design:'marginalia',headline:'Study the process',displayName:'Public Alias',about:'My methods',
       sections:{streak:false,adherence:false,reviews:true}};
     const saved=(await work('portfolio',owner,draft)).body.portfolio;
