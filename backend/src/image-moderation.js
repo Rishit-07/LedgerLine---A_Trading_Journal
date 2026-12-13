@@ -1,3 +1,4 @@
+import { claimProviderRequest } from './provider-budget.js';
 import sharp from 'sharp';
 
 const MODEL='omni-moderation-latest';
@@ -25,6 +26,7 @@ export function createImageModerator({env=process.env,fetcher=(...args)=>globalT
   inflight++;
   let result;
   try{
+   await claimProviderRequest('MODERATION');
    const response=await fetcher('https://api.openai.com/v1/moderations',{
     method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.OPENAI_MODERATION_API_KEY.trim()},
@@ -36,7 +38,7 @@ export function createImageModerator({env=process.env,fetcher=(...args)=>globalT
    const payload=await response.json();
    if(!Array.isArray(payload.results)||payload.results.length!==1)throw unavailable();
    result=payload.results[0];
-  }catch{throw unavailable();}
+  }catch(error){if(error?.code==='provider_budget_exhausted')throw busy();throw unavailable();}
   finally{inflight--;}
   // Enforce only the shared-image sexual-content policy. The overall flag mixes
   // unrelated categories, and some categories don't support image inputs.

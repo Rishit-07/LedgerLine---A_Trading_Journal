@@ -1,3 +1,4 @@
+import { claimProviderRequest } from './provider-budget.js';
 // Optional, server-side key. Manual pin placement does not depend on this service.
 import { cityByKey } from './event-cities.js';
 import { venueCoordinates } from './events-core.js';
@@ -22,6 +23,8 @@ export function eventGeocoder({ env = process.env, fetcher = globalThis.fetch } 
       if (city) params.set('bias', 'proximity:' + city.lon + ',' + city.lat);
     }
     const route = reverse ? 'reverse' : 'search';
+    try { await claimProviderRequest('GEOAPIFY'); }
+    catch (error) { throw failure(error.status, 'Venue search is temporarily limited. You can still drop a pin.'); }
     let data;
     try {
       const r = await fetcher(`https://api.geoapify.com/v1/geocode/${route}?${params}`, {

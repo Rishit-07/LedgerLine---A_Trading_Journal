@@ -1,3 +1,4 @@
+import { claimProviderRequest } from './provider-budget.js';
 import { createPublicDataCache } from './public-data-cache.js';
 
 const dayInIndia = date => new Date(+new Date(date) + 330 * 60000).toISOString().slice(0,10);
@@ -19,7 +20,8 @@ export function createCandleLookup({token=process.env.UPSTOX_HISTORY_TOKEN, fetc
     const minutes=[1,5,15,30,60,300].find(m=>duration/(60000*m)<=490) ?? 300;
     const signal=AbortSignal.timeout(7500);
     async function get(path) {
-      const response=await fetcher('https://api.upstox.com/'+path,{signal,headers:{Accept:'application/json',Authorization:'Bearer '+token}});
+      await claimProviderRequest('UPSTOX_HISTORY');
+      const response=await fetcher('https://api.upstox.com/'+path,{signal,redirect:'error',headers:{Accept:'application/json',Authorization:'Bearer '+token}});
       if(!response.ok)throw new Error('Historical feed unavailable');
       const json=await response.json();
       if(json.status!=='success')throw new Error('Historical feed unavailable');

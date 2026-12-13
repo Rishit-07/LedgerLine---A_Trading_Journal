@@ -45,7 +45,7 @@ const errors = {
   'auth/invalid-email': 'Enter a valid email address.',
   'auth/email-already-in-use': 'This email already has an account. Sign in instead.',
   'auth/invalid-credential': 'Check your email and password and try again.',
-  'auth/wrong-password': 'Check your password and try again.',
+  'auth/wrong-password': 'Check your email and password and try again.',
   'auth/user-not-found': 'Check your email and password and try again.',
   'auth/weak-password': 'Choose a stronger password.',
   'auth/password-does-not-meet-requirements': 'Choose a password that meets the account requirements.',
@@ -60,7 +60,7 @@ const errors = {
 const errorFields = {
   'auth/invalid-email': ['email'],
   'auth/email-already-in-use': ['email'],
-  'auth/wrong-password': ['password'],
+  'auth/wrong-password': ['email', 'password'],
   'auth/weak-password': ['password'],
   'auth/password-does-not-meet-requirements': ['password'],
   'auth/invalid-credential': ['email', 'password'],

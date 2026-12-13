@@ -24,3 +24,8 @@ Put `/admin*` behind Access so the console needs a second login before it loads.
 
 ## After changes
 Open the site in a private window, sign in, send a chat message and record a voice note, and confirm nothing is blocked.
+
+## LedgerLine provider budgets and Firebase sign-in
+- The backend counts outbound attempts before calling AI, venue search, image moderation, or market-data APIs, with separate minute and UTC-day limits and a disable switch per integration. Normal journal functionality does not require these budgets or the store to be available. Venue pin placement remains available; moderation still holds uploads if screening is unavailable.
+- See `backend/.env.example` for overrides. When existing Upstash credentials are present, the limits are atomic and shared, and affected provider calls fail closed if the store is unavailable. Without credentials, limits apply per process and reset on restart. Confirm the shared store before requiring it in production. These are request caps, not a currency-denominated cap. Use API-restricted keys and set service-specific provider quotas or enforced spend caps where available; budget alerts alone do not stop usage.
+- Firebase handles email/password sign-in directly. A Cloudflare or Render rule on `/api` cannot rate-limit those password requests. In Firebase Authentication → Settings → User actions, verify email enumeration protection. Keep failed sign-in responses generic; avoid account-only lockouts that could deny access to legitimate users. Review Firebase App Check metrics and test password, OAuth and password reset on mobile and desktop before enforcing App Check for Authentication. Do not upgrade billing to enable a feature without approval.

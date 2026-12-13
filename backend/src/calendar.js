@@ -1,3 +1,4 @@
+import { claimProviderRequest } from './provider-budget.js';
 import { send } from './http.js';
 import { createPublicDataCache } from './public-data-cache.js';
 import { mergeEconomicSchedules, nyFedCalendarUrl, parseNyFedCalendar } from './us-economic-schedule.js';
@@ -173,12 +174,14 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
   const upstoxToken = process.env.UPSTOX_CALENDAR_TOKEN;
   const expirySymbols = (process.env.UPSTOX_EXPIRY_SYMBOLS ?? '').split(',').map((value) => value.trim()).filter(Boolean).slice(0, 8);
   const broker = async (path) => {
+    await claimProviderRequest('UPSTOX_CALENDAR');
     const payload = await getJson('https://api.upstox.com/v2/' + path, { Authorization: 'Bearer ' + upstoxToken });
     if (payload.status !== 'success') throw new Error('Unexpected broker response');
     return rows(payload.data);
   };
   const economic = !economicKey ? notConfigured : cachedSource(async (day) => {
     const query = new URLSearchParams({ c: economicKey, f: 'json' });
+    await claimProviderRequest('TRADING_ECONOMICS');
     const payload = await getJson('https://api.tradingeconomics.com/calendar/country/india,united%20states,euro%20area/' + shift(day, -35) + '/' + shift(day, 15) + '?' + query);
     return rows(payload).flatMap((event) => {
       const at = time(typeof event.Date === 'string' && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(event.Date) ? event.Date + 'Z' : event.Date);
@@ -196,6 +199,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
   }
   const corporate = (endpoint, kind) => !corporateKey ? notConfigured : cachedSource(async (day) => {
     const query = new URLSearchParams({ apikey: corporateKey, from: shift(day, -34), to: shift(day, 14) });
+    await claimProviderRequest('FMP_CALENDAR');
     return rows(await getJson('https://financialmodelingprep.com/stable/' + endpoint + '?' + query))
       .filter((event) => validDay(event.date) && typeof event.symbol === 'string')
       .map((event) => ({
@@ -209,6 +213,7 @@ export function createCalendarHandlers(pool, authenticate, { now = () => new Dat
   const dividends = corporate('dividends-calendar', 'dividend');
   const catalysts = !corporateKey || !catalystSymbols.length ? notConfigured : cachedSource(async (day) => {
     const query = new URLSearchParams({ apikey: corporateKey, symbols: catalystSymbols.join(','), from: shift(day, -34), to: day, limit: '50' });
+    await claimProviderRequest('FMP_CALENDAR');
     return rows(await getJson('https://financialmodelingprep.com/stable/news/stock?' + query))
       .flatMap((event) => {
         const date = event.publishedDate?.slice(0, 10);

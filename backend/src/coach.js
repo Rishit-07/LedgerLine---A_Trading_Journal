@@ -1,3 +1,4 @@
+import { claimProviderRequest } from './provider-budget.js';
 const codeWriteMessage = 'I cannot write code or executable scripts, but I am happy to explain any trading concept, strategy, or market in depth!';
 
 const instructions = `You are Ledger, Ledgerline's lively, knowledgeable AI trading coach and market companion. Be warm, conversational, genuinely enthusiastic, and deeply helpful.
@@ -180,8 +181,11 @@ export async function complete(config, instructions, input, fetcher, limit=1200,
   const endpoint = openRouter ? 'https://openrouter.ai/api/v1/chat/completions'
     : chatEndpoint ? 'https://api.groq.com/openai/v1/chat/completions'
     : 'https://api.openai.com/v1/responses';
+  signal.throwIfAborted();
+  await claimProviderRequest(openRouter ? 'OPENROUTER' : chatEndpoint ? 'GROQ' : 'OPENAI');
+  signal.throwIfAborted();
   const response=await fetcher(endpoint,{
-    method:'POST',headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
+    method:'POST',redirect:'error',headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
     signal,body:JSON.stringify(body),
   });
   if(response.status===429) throw Object.assign(new Error(config.provider+' is limiting requests. Your Coach tokens were not charged. Try again later.'),{status:429});
