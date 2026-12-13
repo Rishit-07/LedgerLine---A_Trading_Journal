@@ -67,9 +67,8 @@ test('published mentor work reaches students without exposing private data, and 
       CREATE TABLE spaces(id uuid PRIMARY KEY,name text,owner_id text,status text,space_rules text,welcome_message text);
       CREATE TABLE space_memberships(id uuid PRIMARY KEY,space_id uuid,student_id text,status text,level1 bool,level2 bool,level3 bool,joined_at timestamptz,remove_after timestamptz,via_link_id uuid);
       CREATE TABLE mentor_verifications(user_id text,status text,display_name text);
-      CREATE TABLE user_profile(user_id text,display_name text);
+      CREATE TABLE user_profile(user_id text,display_name text,timezone text DEFAULT 'Asia/Kolkata');
       CREATE TABLE space_links(id uuid,space_id uuid,label text,created_at timestamptz);
-      CREATE TABLE notification_prefs(user_id text,kind text,in_app bool);
       CREATE TABLE streak_days(user_id text,day date,kind text,PRIMARY KEY(user_id,day));
       CREATE TABLE student_rollups(student_id text,data jsonb,computed_at timestamptz);
       CREATE TABLE mentor_view_audit(space_id uuid, mentor_id text, student_id text, what text, at timestamptz DEFAULT now());
@@ -81,9 +80,11 @@ test('published mentor work reaches students without exposing private data, and 
         (gen_random_uuid(),'${sid}','paused','paused',false,false,false,now(),NULL,NULL),
         (gen_random_uuid(),'${sid}','lapsed','active',true,false,false,now(),NULL,NULL),
         (gen_random_uuid(),'${sid}','queued','waitlist',false,false,false,now(),NULL,NULL);
-      INSERT INTO notification_prefs SELECT firebase_uid, 'spaces', false FROM ledgerline_accounts;
     `);
-    await db.exec(await readFile(new URL('../../database/migrations/032_mentor_tools.sql', import.meta.url), 'utf8'));
+    for (const migration of ['028_notifications','029_notification_settings','032_mentor_tools','061_notification_actor','094_notification_inbox_visibility']) {
+      await db.exec(await readFile(new URL('../../database/migrations/'+migration+'.sql',import.meta.url),'utf8'));
+    }
+    await db.exec("INSERT INTO notification_prefs(user_id,kind,in_app) SELECT firebase_uid,'spaces',false FROM ledgerline_accounts");
     await db.query('INSERT INTO student_rollups VALUES($1,$2,now())',['reader',{key:'1v2',stats:fixtureStats}]);
     let ownerPaid = true;
     const args = {authenticate:async req=>({uid:req.uid}),
