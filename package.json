@@ -4,7 +4,8 @@
   "private": true,
   "workspaces": ["frontend", "backend"],
   "overrides": {
-    "@grpc/grpc-js": "1.14.7"
+    "@grpc/grpc-js": "1.14.7",
+    "websocket-driver": "0.8.3"
   },
   "scripts": {
     "dev": "npm run dev --workspace @ledgerline/frontend --",
