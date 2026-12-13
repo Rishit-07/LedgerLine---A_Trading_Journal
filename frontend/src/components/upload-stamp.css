@@ -1,0 +1,41 @@
+.ll-upload-stamp { display:block; min-width:0; }
+.ll-upload-stamp:not([data-phase]) { display:contents; }
+.ll-upload-stamp__card[hidden], .ll-upload-stamp__type[hidden], .ll-upload-stamp__rules[hidden] { display:none; }
+.ll-upload-stamp__card {
+  --stamp-ink: var(--acc, #2549a8);
+  --stamp-wash: color-mix(in srgb, var(--stamp-ink) 7%, var(--raised-bg,#fff));
+  display:grid; grid-template-columns:83px minmax(0,1fr); align-items:center; gap:12px;
+  min-width:0; padding:12px 14px; border-radius:14px; border:1px solid color-mix(in srgb,var(--stamp-ink) 25%,var(--edge,#d7dce7));
+  background:var(--stamp-wash); color:var(--ink,#182236); text-align:start;
+  font:400 .875rem/1.4 var(--font-sans,system-ui,sans-serif);
+}
+.ll-upload-stamp[data-phase="accepted"] .ll-upload-stamp__card,
+.ll-upload-stamp[data-phase="uploaded"] .ll-upload-stamp__card { --stamp-ink:var(--up,#08754f); }
+.ll-upload-stamp[data-phase="failed"] .ll-upload-stamp__card,
+.ll-upload-stamp[data-phase="rejected"] .ll-upload-stamp__card { --stamp-ink:var(--down,#b42d40); }
+.ll-upload-stamp__art { position:relative; display:grid; width:78px; min-height:70px; place-items:center; }
+.ll-upload-stamp__art svg { width:56px; height:63px; overflow:visible; transform:rotate(-6deg); }
+.ll-upload-stamp__sheet { fill:#fff; stroke:#cad1dd; stroke-width:1.5; }
+.ll-upload-stamp__fold { fill:#f1f4fa; stroke:#c0cad9; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+.ll-upload-stamp__ink {
+  position:absolute; top:33px; left:2px; background:#fff; border:2px solid currentColor; border-radius:3px;
+  padding:2px 3px; font:800 .56rem/1 var(--font-mono,monospace); letter-spacing:.015em; text-transform:uppercase;
+  color:#1c4da8; transform:rotate(-11deg);
+}
+.ll-upload-stamp[data-phase="accepted"] .ll-upload-stamp__ink,
+.ll-upload-stamp[data-phase="uploaded"] .ll-upload-stamp__ink { color:#096141; }
+.ll-upload-stamp[data-phase="failed"] .ll-upload-stamp__ink,
+.ll-upload-stamp[data-phase="rejected"] .ll-upload-stamp__ink { color:#aa2338; }
+.ll-upload-stamp__type { position:absolute; top:50px; right:17px; font:700 .55rem/1 var(--font-mono,monospace); color:#3d4a60; }
+.ll-upload-stamp__copy { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere; }
+.ll-upload-stamp__title { font-weight:750; }
+.ll-upload-stamp__detail,.ll-upload-stamp__rules { display:block; }
+.ll-upload-stamp__rules { color:var(--sub,#3f4d65); font-size:.76rem; }
+.ll-upload-stamp__live { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.ll-upload-stamp--compact .ll-upload-stamp__card { grid-template-columns:70px minmax(0,1fr); gap:8px; padding:8px 10px; }
+.ll-upload-stamp--compact .ll-upload-stamp__art { transform:scale(.86); transform-origin:left center; }
+@media (prefers-reduced-motion:no-preference) {
+  .ll-upload-stamp[data-phase="accepted"] .ll-upload-stamp__ink,
+  .ll-upload-stamp[data-phase="rejected"] .ll-upload-stamp__ink { animation:ll-file-stamp .21s cubic-bezier(.22,1,.36,1) backwards; }
+  @keyframes ll-file-stamp { from { opacity:0; transform:rotate(-17deg) scale(1.15); } }
+}

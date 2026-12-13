@@ -1,3 +1,4 @@
+import { createUploadStamp, uploadFileProblem } from '../../components/upload-stamp.js';
 import { node, button } from '../../pages/workspace-ui.js';
 import { encodeUpload, fileProblem, uploadAccept } from './media.js';
 
@@ -13,12 +14,13 @@ export function inlineReply({parentName, maxLength, canAttach, cancel, publish, 
   const tools=node('div','','inline-discussion-tools');
   const status=node('p','','general-inline-status');status.setAttribute('role','status');
   let file=null,kind=null;
+  const stamp=canAttach?createUploadStamp({compact:true}):null;
   const inputs=[];
   if(canAttach){
     const chosen=node('div','','inline-file-selection');chosen.hidden=true;
     const fileName=node('span');
     const remove=button('Remove attachment',()=>{
-      file=kind=null;chosen.hidden=true;inputs.forEach(input=>input.value='');status.textContent='';
+      file=kind=null;chosen.hidden=true;inputs.forEach(input=>input.value='');status.textContent='';stamp.clear();
       tools.querySelector('button').focus();
     });
     chosen.append(fileName,remove);
@@ -28,12 +30,20 @@ export function inlineReply({parentName, maxLength, canAttach, cancel, publish, 
       pick.onchange=()=>{
         const next=pick.files[0];pick.value='';
         if(!next)return;
-        const problem=fileProblem(next,type);status.textContent=problem;
-        if(!problem){file=next;kind=type;fileName.textContent=file.name;chosen.hidden=false;}
+        const problem=fileProblem(next,type);
+        status.textContent='';
+        if(problem){
+          const maxBytes=(type==='document'?3:2)*1024*1024;
+          const detail=uploadFileProblem(next,{accept:uploadAccept(type),maxBytes})||problem;
+          stamp.show({phase:'rejected',file:next,title:'Attachment rejected',detail,rules:problem});
+        }else{
+          file=next;kind=type;fileName.textContent=file.name;chosen.hidden=false;
+          stamp.show({phase:'accepted',file,title:'Attachment accepted',detail:'Ready to post with your reply.'});
+        }
       };
       tools.append(choose,pick);
     }
-    form.append(label,tools,chosen);
+    form.append(label,tools,stamp.root,chosen);
   }else form.append(label,tools);
   const dismiss=button('Cancel',cancel);
   const send=node('button',editing?'Save changes':'Post reply','btn btn-primary');send.type='submit';
@@ -47,8 +57,11 @@ export function inlineReply({parentName, maxLength, canAttach, cancel, publish, 
     status.textContent=editing?'Saving reply…':'Posting reply…';
     try{
       const attachment=file?{mediaKind:kind,media:await encodeUpload(file,kind),...(kind==='document'?{fileName:file.name}:{})}:{};
+      if(file)stamp.show({phase:'uploading',file,title:'Posting attachment…'});
       await publish({body,...attachment});
+      if(file)stamp.show({phase:'uploaded',file,title:'Attachment posted'});
     }catch(error){
+      if(file)stamp.show({phase:'accepted',file,title:'Attachment retained',detail:'Posting wasn’t confirmed. Your attachment is still selected.'});
       status.textContent=error?.message||(editing?'Couldn’t save the reply. Try again.':'Couldn’t post that reply. Try again.');
       return;
     }finally{

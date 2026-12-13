@@ -1,4 +1,5 @@
 import './file-upload.css';
+import { createUploadStamp, describeUploadRules, matchesUploadAccept, uploadFileProblem } from './upload-stamp.js';
 
 const ICONS = {
   upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -50,19 +51,6 @@ function fileTypeLabel(file) {
   return 'File';
 }
 
-function matchesAccept(file, accept) {
-  if (!accept || accept === '*') return true;
-  const tokens = accept.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
-  if (!tokens.length) return true;
-  const name = (file.name || '').toLowerCase();
-  const type = (file.type || '').toLowerCase();
-  return tokens.some((token) => {
-    if (token.startsWith('.')) return name.endsWith(token);
-    if (token.endsWith('/*')) return type.startsWith(token.slice(0, -1));
-    return type === token;
-  });
-}
-
 export function createFileUpload(options = {}) {
   const {
     input: existingInput,
@@ -84,6 +72,7 @@ export function createFileUpload(options = {}) {
     root.append(heading);
   }
 
+  const originalForm = existingInput?.form;
   const input = existingInput || document.createElement('input');
   input.type = 'file';
   if (accept && accept !== '*') input.accept = accept;
@@ -98,13 +87,14 @@ export function createFileUpload(options = {}) {
     <div class="fu-drop-inner">
       <div class="fu-drop-icon">${ICONS.upload}</div>
       <div class="fu-drop-copy">
-        <p class="fu-drop-title">Drop files here or <button type="button" class="fu-browse-btn">browse files</button></p>
+        <p class="fu-drop-title"><span class="fu-drop-instruction">Drop files here or </span><button type="button" class="fu-browse-btn">browse files</button></p>
         <p class="fu-drop-meta"></p>
       </div>
     </div>
   `;
   dropzone.prepend(input);
-  dropzone.querySelector('.fu-drop-meta').textContent = `Maximum file size: ${formatBytes(maxSize)} • Maximum files: ${maxFiles}`;
+  const rules = describeUploadRules(accept, maxSize, maxFiles);
+  dropzone.querySelector('.fu-drop-meta').textContent = rules;
 
   const filesSection = document.createElement('div');
   filesSection.className = 'fu-files';
@@ -133,6 +123,8 @@ export function createFileUpload(options = {}) {
   alertBox.hidden = true;
   alertBox.innerHTML = `${ICONS.alert}<strong>File upload error(s)</strong>`;
 
+  const stamp = createUploadStamp();
+  dropzone.querySelector('.fu-drop-inner').before(stamp.root);
   root.append(dropzone, filesSection, alertBox);
 
   const browseBtn = dropzone.querySelector('.fu-browse-btn');
@@ -245,9 +237,9 @@ export function createFileUpload(options = {}) {
       return tr;
     }));
 
-    alertBox.hidden = errors.length === 0;
+    alertBox.hidden = errors.length < 2;
     alertBox.querySelectorAll('p').forEach((p) => p.remove());
-    for (const msg of errors) {
+    for (const msg of errors.slice(1)) {
       const p = document.createElement('p');
       p.textContent = msg;
       alertBox.append(p);
@@ -273,6 +265,7 @@ export function createFileUpload(options = {}) {
     input.value = '';
     syncNativeInput();
     input.setCustomValidity('');
+    stamp.clear();
     render();
     onFilesChange?.([]);
     dispatchSelectionChange();
@@ -288,6 +281,7 @@ export function createFileUpload(options = {}) {
     if (!items.length) input.value = '';
     syncNativeInput();
     input.setCustomValidity('');
+    stamp.clear();
     render();
     onFilesChange?.(items.map((i) => i.file));
     dispatchSelectionChange();
@@ -299,23 +293,26 @@ export function createFileUpload(options = {}) {
     const incoming = Array.from(fileList || []);
     if (!incoming.length) return;
     const nextErrors = [];
+    const accepted = [];
+    let rejected;
     const nextItems = multiple ? [...items] : [];
     if (!multiple) items.forEach(revokeItem);
 
     for (const file of incoming) {
       if (!multiple && nextItems.length >= 1) break;
       if (nextItems.length >= maxFiles) {
-        nextErrors.push(`You can upload up to ${maxFiles} ${maxFiles === 1 ? 'file' : 'files'}.`);
+        const problem = `You can select up to ${maxFiles} ${maxFiles === 1 ? 'file' : 'files'}.`;
+        rejected ??= { file, problem };
+        nextErrors.push(problem);
         break;
       }
-      if (!matchesAccept(file, accept)) {
-        nextErrors.push(`${file.name}: unsupported file type.`);
+      const problem = uploadFileProblem(file, { accept, maxBytes: maxSize, allowEmpty: true });
+      if (problem) {
+        rejected ??= { file, problem };
+        nextErrors.push(`${file.name}: ${problem}`);
         continue;
       }
-      if (file.size > maxSize) {
-        nextErrors.push(`${file.name}: exceeds ${formatBytes(maxSize)} limit.`);
-        continue;
-      }
+      accepted.push(file);
       nextItems.push({
         id: `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         file,
@@ -329,6 +326,15 @@ export function createFileUpload(options = {}) {
     errors = nextErrors;
     syncNativeInput();
     input.setCustomValidity(errors[0] || '');
+    if (rejected) stamp.show({
+      phase: 'rejected', file: rejected.file, detail: rejected.problem, rules,
+      title: rejected.file.name,
+    });
+    else if (accepted.length) stamp.show({
+      phase: 'accepted', file: accepted.length === 1 ? accepted[0] : undefined,
+      title: accepted.length > 1 ? `${accepted.length} files accepted` : undefined,
+      detail: 'Ready for the next step. Not uploaded yet.',
+    });
     render();
     onFilesChange?.(items.map((i) => i.file));
   }
@@ -354,18 +360,22 @@ export function createFileUpload(options = {}) {
 
   input.addEventListener('invalid', (e) => {
     e.preventDefault();
-    errors = [input.validationMessage || 'Choose a valid file.'];
+    if (stamp.root.dataset.phase !== 'rejected') {
+      errors = [input.validationMessage || 'Choose a valid file.'];
+      stamp.show({ phase: 'rejected', detail: errors[0], rules });
+    }
     render();
     browseBtn.focus();
   });
 
-  const form = input.form;
+  const form = originalForm || input.form;
   if (form) {
     form.addEventListener('reset', () => queueMicrotask(() => {
       items.forEach(revokeItem);
       items = [];
       errors = [];
       input.setCustomValidity('');
+      stamp.clear();
       render();
     }));
   }
@@ -390,8 +400,11 @@ export function createFileUpload(options = {}) {
       }));
       render();
     },
+    setFeedback(detail) { if (detail) stamp.show(detail); else stamp.clear(); },
     setError(message) {
       errors = message ? [message] : [];
+      if (message) stamp.show({ phase:'rejected', file:items.length === 1 ? items[0].file : undefined, detail:message, rules });
+      else stamp.clear();
       items = items.map((item) => message ? { ...item, status: 'error', error: message } : { ...item, status: 'completed', error: undefined });
       render();
     },
@@ -425,21 +438,38 @@ function decoratePicker(input) {
   const status = document.createElement('span');
   status.className = 'fu-field-status';
   status.id = 'fu-field-status-' + (++pickerCount);
-  status.setAttribute('aria-live', 'polite');
+  const stamp = input.hasAttribute('data-file-stamp-managed') ? null : createUploadStamp({ compact:true });
+  if (!stamp) status.setAttribute('aria-live', 'polite');
   const descriptions = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
   input.setAttribute('aria-describedby', [...descriptions, status.id].join(' '));
   copy.append(title, status);
   input.before(zone);
   input.classList.add('fu-field-native');
   zone.append(input, art, copy);
+  if (stamp) zone.after(stamp.root);
 
-  function paint(message) {
+  const rulesForInput = () => describeUploadRules(input.accept, Number(input.dataset.uploadMaxBytes));
+  function paint(message, rejectedFile, announce = false) {
     const files = Array.from(input.files ?? []);
-    zone.toggleAttribute('data-rejected', Boolean(message));
-    const next = message || (files.length === 1
+    const file = rejectedFile || files[0];
+    const problemFile = !message && files.find(selected => uploadFileProblem(selected, {
+      accept:input.accept, maxBytes:Number(input.dataset.uploadMaxBytes), allowEmpty:!input.hasAttribute('data-upload-requires-bytes'),
+    }));
+    const problem = message || (problemFile && uploadFileProblem(problemFile, {
+      accept:input.accept, maxBytes:Number(input.dataset.uploadMaxBytes), allowEmpty:!input.hasAttribute('data-upload-requires-bytes'),
+    })) || (input.validity.customError && input.validationMessage) || '';
+    zone.toggleAttribute('data-rejected', Boolean(problem));
+    const next = (!stamp && problem) || (files.length === 1
       ? files[0].name + ' · ' + formatBytes(files[0].size)
-      : files.length > 1 ? files.length + ' files selected' : 'Or drag and drop here');
+      : files.length > 1 ? files.length + ' files selected' : (rulesForInput() || 'Or drag and drop here'));
     if (next !== status.textContent) status.textContent = next;
+    if (!stamp) return;
+    if (problem) {
+      if (announce || !stamp.root.dataset.phase) stamp.show({ phase:'rejected',file:problemFile || file,detail:problem,rules:rulesForInput() });
+    } else if (announce && files.length) {
+      stamp.show({ phase:'accepted',file:files.length === 1 ? file : undefined,
+        title:files.length > 1 ? `${files.length} files accepted` : undefined,detail:'Ready for the next step. Not uploaded yet.' });
+    } else if (!files.length) stamp.clear();
   }
 
   zone.addEventListener('click', (event) => {
@@ -448,10 +478,14 @@ function decoratePicker(input) {
     input.focus({ preventScroll: true });
     input.click();
   });
-  input.addEventListener('change', () => queueMicrotask(() => paint()));
-  input.addEventListener('focus', () => paint());
-  input.form?.addEventListener('reset', () => queueMicrotask(() => paint()));
-  input.closest('dialog')?.addEventListener('close', () => queueMicrotask(() => paint()));
+  input.addEventListener('change', () => queueMicrotask(() => paint(undefined, undefined, true)));
+  const resetStamp = () => queueMicrotask(() => { stamp?.clear(); paint(); });
+  input.form?.addEventListener('reset', resetStamp);
+  input.closest('dialog')?.addEventListener('close', resetStamp);
+  const reportDropRejection = (reason, file) => {
+    paint(reason, file, true);
+    if (!stamp) input.dispatchEvent(new CustomEvent('file-picker-rejected', { detail:{ file, reason } }));
+  };
   const fileDrag = (event) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
   for (const eventName of ['dragenter', 'dragover']) zone.addEventListener(eventName, (event) => {
     if (!fileDrag(event)) return;
@@ -470,12 +504,13 @@ function decoratePicker(input) {
     if (input.matches(':disabled')) return;
     const files = event.dataTransfer.files;
     if (!files.length) return;
-    if (!input.multiple && files.length !== 1) return paint('Drop one file at a time.');
-    if (Array.from(files).some((file) => !matchesAccept(file, input.accept))) return paint('This field does not accept that file type.');
+    if (!input.multiple && files.length !== 1) return reportDropRejection('Drop one file at a time.', files[0]);
+    const rejected = Array.from(files).find(file => !matchesUploadAccept(file, input.accept));
+    if (rejected) return reportDropRejection(uploadFileProblem(rejected, { accept:input.accept }), rejected);
     try {
       input.files = files;
     } catch {
-      return paint('Drag and drop is unavailable. Browse for a file instead.');
+      return reportDropRejection('Drag and drop is unavailable. Browse for a file instead.',files[0]);
     }
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));

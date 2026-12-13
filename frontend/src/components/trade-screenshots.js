@@ -6,14 +6,16 @@ import { whenNearViewport } from './viewport-load.js';
 const types = ['image/png','image/jpeg','image/webp'];
 const caption = {before:'Before trade',after:'After trade'};
 
-export function screenshotPicker(stage, labelText) {
-  const uploader = createFileUpload({
+function screenshotUpload(stage, labelText) {
+  return createFileUpload({
     label: labelText || (caption[stage] + ' screenshot (optional)'),
     accept: types.join(','),
     maxSize: 12 * 1024 * 1024,
     maxFiles: 1,
   });
-  return uploader.root;
+}
+export function screenshotPicker(stage, labelText) {
+  return screenshotUpload(stage,labelText).root;
 }
 
 export async function screenshotData(file) {
@@ -61,7 +63,7 @@ export function tradeScreenshots(trade,request) {
   status.setAttribute('role','status');
   const endpoint = '/api/workspace?'+new URLSearchParams({page:'screenshots',tradeId:trade.id});
   section.append(node('h3','Chart screenshots'),grid,status);
-  function slot(stage,saved) {
+  function slot(stage,saved,uploadedFile) {
     const card = node('div','','chart-shot');
     const label = caption[stage];
     card.append(node('strong',label));
@@ -81,8 +83,10 @@ export function tradeScreenshots(trade,request) {
       card.append(node('small','Add your exit chart when you close the trade.'));
       return card;
     }
-    const picker = screenshotPicker(stage, saved ? 'Replace image' : 'Add screenshot');
-    const input = picker.querySelector('input');
+    const upload = screenshotUpload(stage,saved ? 'Replace image' : 'Add screenshot');
+    const picker = upload.root;
+    const input = upload.input;
+    if(uploadedFile)upload.setFeedback({phase:'uploaded',file:uploadedFile,detail:'Screenshot saved to this trade.'});
     const controls = node('div','','chart-shot-actions');
     picker.querySelector('input').setAttribute('aria-label',label+' screenshot');
     controls.append(picker);
@@ -90,15 +94,21 @@ export function tradeScreenshots(trade,request) {
     feedback.setAttribute('role','status');
     async function change(action) {
       controls.inert = true;
-      feedback.textContent = action === 'save' ? 'Saving image…' : 'Removing image…';
+      const file=action === 'save' ? input.files[0] : null;
+      feedback.textContent = file ? '' : 'Removing image…';
+      if(file)upload.setFeedback({phase:'uploading',file,detail:'Preparing and saving this screenshot.'});
       try {
-        const image = action === 'save' ? await screenshotData(input.files[0]) : undefined;
+        const image = file ? await screenshotData(file) : undefined;
         const result = await request(endpoint,'POST',{stage,action,image});
-        const replacement = slot(stage,result.image);
+        const replacement = slot(stage,result.image,file);
         card.replaceWith(replacement);
         replacement.querySelector('input')?.focus({preventScroll:true});
         status.textContent = label+' screenshot '+(action === 'save'?'saved.':'removed.');
-      } catch (error) {feedback.textContent = error.message;input.value='';}
+      } catch (error) {
+        input.value='';
+        if(file)upload.setFeedback({phase:'failed',file,title:'Screenshot not saved',detail:error.message||'The upload could not be confirmed.'});
+        else feedback.textContent=error.message;
+      }
       finally {controls.inert=false;}
     }
     input.onchange = () => {if (input.files.length) void change('save');};

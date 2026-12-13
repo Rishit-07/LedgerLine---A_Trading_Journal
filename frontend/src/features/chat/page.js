@@ -6,6 +6,7 @@ import {confirmChatMessage,revealComposerGlyph} from './composer-motion.js';
 import {personalHideQueue,withoutPersonalMessage} from './personal-hide.js';
 import {CHAT_REACTIONS,orderedReactions,reactionLabel,nextReaction} from './reactions.js';
 import {chatLinks} from '../../../../src/config/chat-links.mjs';
+import {createUploadStamp,uploadFileProblem} from '../../components/upload-stamp.js';
 import './page.css';
 
 const MAX_FILE=3*1024*1024,MAX_VOICE_BYTES=1.5*1024*1024,MAX_VOICE_SECONDS=120,MIN_VOICE_MS=650;
@@ -13,6 +14,9 @@ const CAMERA_TYPES='image/*';
 const isChatPhoto=file=>file.type
  ? /^image\/(?:jpeg|png|gif|webp)$/i.test(file.type)
  : /\.(?:jpe?g|png|gif|webp)$/i.test(file.name);
+const PHOTO_RULES='Use JPEG, PNG, GIF or WebP up to 3 MB.';
+const FILE_RULES='Use JPEG, PNG, GIF, WebP, PDF, TXT, CSV, DOCX, XLSX or PPTX up to 3 MB.';
+const FILE_POLICY='.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const FILE_TYPES='.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,image/*,application/pdf,text/plain';
 const size=n=>n<1024*1024?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
 const clock=v=>new Date(v).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
@@ -118,6 +122,17 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   root.append(msg,shell);
   const say=(t,err=false)=>{msg.textContent=t;msg.classList.toggle('is-error',Boolean(err&&t));};
   const fail=e=>say(e.message||'Something went wrong.',true);
+  const attachmentStamps=new WeakMap();
+  let attachmentFeedback=null;
+  const paintAttachment=(form,state)=>{
+   const stamp=attachmentStamps.get(form);
+   if(stamp){if(state)stamp.show(state);else stamp.clear();}
+  };
+  function showAttachment(chatId,state){
+   if(current!==chatId||pageEnded)return;
+   attachmentFeedback=state?{chatId,state}:null;
+   paintAttachment(main.querySelector('.ch-compose'),state);
+  }
   function closeReactionPicker(restore=false){
    if(!reactionPicker)return;
    const row=main.querySelector('[data-message-id="'+CSS.escape(reactionPicker)+'"]');
@@ -347,7 +362,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   /* ---------- thread ---------- */
   function backToInbox(){
    if(recording)return say('Stop the voice recording before leaving this chat.',true);
-   readSeq++;clearInterval(polling);reactionPicker=null;linkPreviews.clear();current=null;display=null;historyView=null;searchOpen=false;showDetails(false,{focus:false});
+   readSeq++;clearInterval(polling);reactionPicker=null;attachmentFeedback=null;linkPreviews.clear();current=null;display=null;historyView=null;searchOpen=false;showDetails(false,{focus:false});
    shell.classList.remove('ch-reading');history.replaceState(null,'','/messages');paintList();
    clearVoiceView();main.replaceChildren(node('p','Select a conversation or start a new one.','ch-empty'));
    side.querySelector('.ch-search')?.focus();void refreshList();
@@ -356,7 +371,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    if(recording&&current!==id)return say('Stop the voice recording before switching chats.',true);
    const changed=current!==id;
    if(changed){
-    showDetails(false,{focus:false});reactionPicker=null;linkPreviews.clear();display=null;historyView=null;searchOpen=false;
+    showDetails(false,{focus:false});reactionPicker=null;attachmentFeedback=null;linkPreviews.clear();display=null;historyView=null;searchOpen=false;
     clearVoiceView();
     const loading=node('p','Loading conversation…','skel-sr-only');
     loading.setAttribute('role','status');
@@ -900,9 +915,14 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     preview.append(quoted,iconBtn('','Cancel','Cancel reply',()=>{if(recording)return;replies.delete(t.id);renderThread(t);main.querySelector('.ch-input')?.focus();},'ch-pill'));
     form.append(preview);
    }
-   const row=node('div','','ch-compose-row');row.append(text,tools,file,photo);form.append(meter,row,glow.element);
+   const stamp=createUploadStamp({compact:true});attachmentStamps.set(form,stamp);
+   if(attachmentFeedback?.chatId===t.id)paintAttachment(form,attachmentFeedback.state);
+   const row=node('div','','ch-compose-row');row.append(text,tools,file,photo);form.append(stamp.root);form.append(meter,row,glow.element);
    syncComposer(form);
-   text.addEventListener('input',()=>{if(text.value)drafts.set(t.id,text.value);else drafts.delete(t.id);syncComposer(form);});
+   text.addEventListener('input',()=>{
+    if(attachmentFeedback?.chatId===t.id&&attachmentFeedback.state.phase==='uploaded')showAttachment(t.id,null);
+    if(text.value)drafts.set(t.id,text.value);else drafts.delete(t.id);syncComposer(form);
+   });
    text.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
    const sent=async(sentReply, confirmedId)=>{
     drafts.delete(t.id);text.value='';paintRows();
@@ -932,19 +952,27 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     // Only send if the same permitted conversation is still displayed.
     const activeForm=main.querySelector('.ch-compose');
     if(!activeForm||activeForm.dataset.chatId!==t.id||activeForm.hasAttribute('data-media-pending'))return;
-    if(photoOnly&&!isChatPhoto(f))return say('Choose a JPG, PNG, GIF or WebP photo.',true);
-    if(!f.size)return say('That file is empty.',true);
-    if(f.size>MAX_FILE)return say(f.name+' is over 3 MB.',true);
+    const rules=photoOnly?PHOTO_RULES:FILE_RULES;
+    const invalid=photoOnly&&!isChatPhoto(f)?'This isn’t a supported photo format.':
+     uploadFileProblem(f,{accept:photoOnly?'*':FILE_POLICY,maxBytes:MAX_FILE});
+    if(invalid){say('');showAttachment(t.id,{phase:'rejected',file:f,title:'Attachment rejected',detail:invalid,rules});return;}
+    showAttachment(t.id,{phase:'accepted',file:f,title:'Attachment accepted',detail:'Preparing to send.'});
     const caption=activeForm.querySelector('.ch-input').value.trim();
     const attachmentReply=t.repliesEnabled?replies.get(t.id):null;
     sends.add(t.id);syncComposer(activeForm);
     try{
-     say(photoOnly?'Sending photo…':'Sending file…');
+     say('');
      const data=await toBase64(f);
      if(pageEnded||!page.isConnected||current!==t.id)return;
+     showAttachment(t.id,{phase:'uploading',file:f,title:photoOnly?'Sending photo…':'Sending file…'});
      const result=await request('/api/chat','POST',{action:'send',id:t.id,kind:'file',name:f.name,data,body:caption,...(attachmentReply?{replyTo:attachmentReply.id}:{})});
+     showAttachment(t.id,{phase:'uploaded',file:f,title:'Attachment sent'});
      await sent(attachmentReply,result?.id);
-    }catch(err){if(current===t.id)fail(err);}
+    }catch(err){
+     if(current!==t.id)return;
+     if([400,413,415,422].includes(err?.status))showAttachment(t.id,{phase:'rejected',file:f,title:'Attachment rejected',detail:err.message,rules});
+     else showAttachment(t.id,{phase:'failed',file:f,title:'Attachment not sent',detail:err?.message||'Try sending this file again.'});
+    }
     finally{sends.delete(t.id);refreshComposer(t.id);}
    }
    file.addEventListener('change',()=>void sendAttachment(file,false));

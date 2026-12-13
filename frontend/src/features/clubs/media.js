@@ -1,4 +1,7 @@
 import {node,button} from '../../pages/workspace-ui.js';
+import {createUploadStamp,describeUploadRules,uploadFileProblem} from '../../components/upload-stamp.js';
+
+const previewStamps = new WeakMap();
 
 const photoTypes=['image/jpeg','image/png','image/webp'];
 const videoTypes=['video/mp4','video/webm'];
@@ -30,17 +33,27 @@ function mediaElement(kind,url,alt){
 // Local adaptations of Origin UI's dialog preview/removal and ReUI's cover-upload pattern.
 export function filePreview(input,preview,status,kind,alt){
   let previous='';
-  const clear=()=>{if(previous)URL.revokeObjectURL(previous);previous='';preview.replaceChildren();};
+  let stamp=previewStamps.get(status);
+  if(!stamp){stamp=createUploadStamp({compact:true});previewStamps.set(status,stamp);status.after(stamp.root);}
+  const rules=describeUploadRules(uploadAccept(kind),bytesFor(kind));
+  const clear=()=>{if(previous)URL.revokeObjectURL(previous);previous='';preview.replaceChildren();stamp.clear();};
   const paint=()=>{
     clear();input.setCustomValidity('');status.textContent='';
     const file=input.files[0];if(!file)return;
     const problem=fileProblem(file,kind);
-    if(problem){input.setCustomValidity(problem);status.textContent=problem;return;}
-    status.textContent=file.name+(kind==='document'?' · '+(file.size/1048576).toFixed(1)+' MB':'');
+    if(problem){
+      input.setCustomValidity(problem);
+      stamp.show({phase:'rejected',file,detail:uploadFileProblem(file,{accept:uploadAccept(kind),maxBytes:bytesFor(kind)})||problem,rules});
+      return;
+    }
+    stamp.show({phase:'accepted',file,detail:'Ready to attach. Not uploaded yet.'});
     if(kind==='document')return;
     previous=URL.createObjectURL(file);preview.append(mediaElement(kind,previous,alt));
   };
   input.accept=uploadAccept(kind);
+  input.dataset.fileStampManaged='';
+  input.dataset.uploadMaxBytes=String(bytesFor(kind));
+  input.addEventListener('file-picker-rejected',({detail})=>stamp.show({phase:'rejected',file:detail.file,detail:detail.reason,rules}));
   input.addEventListener('change',paint);
   input.form?.addEventListener('reset',()=>queueMicrotask(paint));
   return {clear,paint};

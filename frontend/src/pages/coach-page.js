@@ -1,5 +1,6 @@
 import { mountDeclared } from '../features/ledger-bot/index.js';
 import { node, formatDate, formatResetCountdown } from './workspace-ui.js';
+import { createUploadStamp } from '../components/upload-stamp.js';
 import { createVoiceGlow } from '../components/voice-glow.js';
 import { appendDictation, createCoachVoice } from './coach-voice.js';
 import './coach-page.css';
@@ -57,6 +58,9 @@ export const coach = {
     const attachBtn = form.querySelector('[data-coach-attach]');
     const attachStrip = form.querySelector('[data-coach-attachments]');
     const composerBox = form.querySelector('.coach-composer');
+    const stamp = createUploadStamp({ compact: true });
+    composerBox.before(stamp.root);
+    const attachmentRules = 'Use JPEG, PNG or WebP up to 12 MB, or CSV, TXT, MD, JSON or HTML up to 1.5 MB. Up to 3 attachments.';
     let attachments = [];
     const history = get('[data-chat-history]');
     const conversation = get('[data-coach-chat]');
@@ -433,7 +437,7 @@ export const coach = {
         const rem = node('button', '×', 'coach-attach-remove');
         rem.type = 'button';
         rem.setAttribute('aria-label', `Remove ${item.name}`);
-        rem.onclick = () => { attachments.splice(idx, 1); renderAttachments(); updateSend(); };
+        rem.onclick = () => { attachments.splice(idx, 1); stamp.clear(); renderAttachments(); updateSend(); };
         chip.append(rem);
         return chip;
       }));
@@ -458,22 +462,36 @@ export const coach = {
     }
 
     async function addCoachFiles(fileList) {
-      for (const file of Array.from(fileList || [])) {
-        if (attachments.length >= 3) { status.textContent = 'Attach up to 3 files or images per message.'; break; }
-        if (/^image\/(png|jpeg|webp)$/i.test(file.type)) {
-          if (file.size > 12 * 1024 * 1024) { status.textContent = `${file.name}: image exceeds 12 MB.`; continue; }
-          try {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      const chatId = activeId;
+      const stillCurrent = () => !signal?.aborted && chatId === activeId && page.isConnected;
+      let accepted = 0, lastFile, rejected;
+      const reject = (file, detail) => { rejected ||= { file, detail }; };
+      for (const file of files) {
+        if (!stillCurrent()) return;
+        if (attachments.length >= 3) { reject(file, 'You can attach up to 3 files per message.'); break; }
+        if (!file.size) { reject(file, 'This file is empty.'); continue; }
+        try {
+          let attachment;
+          if (/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+            if (file.size > 12 * 1024 * 1024) { reject(file, 'This image exceeds 12 MB.'); continue; }
             const dataUrl = await encodeImageDataUrl(file);
-            attachments.push({ name: file.name || 'image.jpg', type: 'image/jpeg', dataUrl });
-          } catch { status.textContent = `Could not read ${file.name}.`; }
-        } else if (/\.(csv|txt|md|json|html|htm)$/i.test(file.name) || file.type.startsWith('text/')) {
-          if (file.size > 1_500_000) { status.textContent = `${file.name}: file exceeds 1.5 MB.`; continue; }
-          const text = (await file.text()).slice(0, 20_000);
-          attachments.push({ name: file.name, type: file.type || 'text/plain', text });
-        } else {
-          status.textContent = `${file.name}: attach PNG/JPG/WebP images or CSV/TXT/MD/JSON/HTML files.`;
-        }
+            attachment = { name: file.name || 'image.jpg', type: 'image/jpeg', dataUrl };
+          } else if (/\.(csv|txt|md|json|html|htm)$/i.test(file.name) || file.type.startsWith('text/')) {
+            if (file.size > 1_500_000) { reject(file, 'This file exceeds 1.5 MB.'); continue; }
+            const text = (await file.text()).slice(0, 20_000);
+            attachment = { name: file.name, type: file.type || 'text/plain', text };
+          } else { reject(file, 'This file format isn’t accepted here.'); continue; }
+          if (!stillCurrent()) return;
+          if (attachments.length >= 3) { reject(file, 'You can attach up to 3 files per message.'); break; }
+          attachments.push(attachment);
+          accepted++; lastFile = file;
+        } catch { reject(file, 'This file couldn’t be read.'); }
       }
+      if (!stillCurrent()) return;
+      if (rejected) stamp.show({ phase: 'rejected', file: rejected.file, title: 'Attachment rejected', detail: rejected.detail, rules: attachmentRules });
+      else if (accepted) stamp.show({ phase: 'accepted', file: accepted === 1 ? lastFile : `${accepted} attachments`, title: accepted === 1 ? 'Attachment accepted' : 'Attachments accepted', detail: 'Ready to send with your message.' });
       renderAttachments();
       updateSend();
     }
@@ -492,6 +510,7 @@ export const coach = {
       voice.stopAll();
       if (activeId) drafts.set(activeId, input.value);
       const version = ++loadVersion;
+      if (activeId !== id) stamp.clear();
       activeId = id;
       editor.hidden = true;
       options.open = false;
@@ -601,6 +620,7 @@ export const coach = {
       pending = { id, question: displayQuestion, hasAttachments: outgoingAttachments.length > 0 };
       input.value = '';
       attachments = [];
+      stamp.clear();
       renderAttachments();
       drafts.delete(id);
       status.textContent = '';
@@ -610,14 +630,18 @@ export const coach = {
       paintTurns();
       updateSend();
       let newReply;
+      const attachmentName = outgoingAttachments.length === 1 ? outgoingAttachments[0].name : `${outgoingAttachments.length} attachments`;
       try {
+        if (outgoingAttachments.length) stamp.show({ phase: 'uploading', file: attachmentName, title: 'Sending attachments…' });
         const response = await save({ chatId: id, newChat, question, attachments: outgoingAttachments });
+        if (id === activeId && outgoingAttachments.length) stamp.show({ phase: 'uploaded', file: attachmentName, title: 'Attachments sent' });
         if (Number.isFinite(usageState.used)) usageState.used += 1;
         paintTokens(response.remaining);
         chats.set(id, { id, title: response.title, pinned:response.pinned, updatedAt: response.updatedAt });
         messages.get(id).push(response);
         newReply = response;
       } catch (error) {
+        if (id === activeId && outgoingAttachments.length) stamp.clear();
         const fallbackText = error.status===429 ? 'AI usage limit reached. Open Usage to check when it resets.'
           : error.message || 'No reply came back. Your existing chats are still here; try again.';
         const turns = messages.get(id);

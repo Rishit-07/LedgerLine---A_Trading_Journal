@@ -394,3 +394,27 @@ html:root body .fu-field > input.fu-field-native {
 .fu-field-copy { display: grid; gap: 3px; min-width: 0; }
 .fu-field-title { color: var(--ink); font-size: .83rem; font-weight: 650; line-height: 1.2; }
 .fu-field-status { color: var(--sub); font-size: .75rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+
+/* Full drop zones keep the preview's centered paper treatment. Compact
+   surfaces such as the Messages composer use the shared inline layout. */
+.fu-dropzone:has(> .ll-upload-stamp[data-phase]) {
+  display:grid; align-content:center; min-height:198px; gap:6px;
+  background:color-mix(in srgb,var(--acc,#354cc0) 4%,var(--raised-bg,#fff));
+  border-color:color-mix(in srgb,var(--acc,#354cc0) 28%,var(--edge,#d7dce7));
+}
+.fu-dropzone:has(> .ll-upload-stamp:is([data-phase="rejected"],[data-phase="failed"])) {
+  background:color-mix(in srgb,var(--down,#b42d40) 6%,var(--raised-bg,#fff));
+  border-color:color-mix(in srgb,var(--down,#b42d40) 42%,var(--edge,#d7dce7));
+}
+.fu-dropzone:has(> .ll-upload-stamp[data-phase]) :is(.fu-drop-icon,.fu-drop-instruction,.fu-drop-meta) {
+  display:none;
+}
+.fu-dropzone > .ll-upload-stamp .ll-upload-stamp__card {
+  justify-items:center; grid-template-columns:minmax(0,1fr); gap:8px; padding:3px 0;
+  border:0; background:transparent; text-align:center;
+}
+.fu-dropzone > .ll-upload-stamp .ll-upload-stamp__title {
+  font-size:1.05rem; color:var(--stamp-ink);
+}
+.fu-dropzone > .ll-upload-stamp .ll-upload-stamp__art svg { filter:drop-shadow(0 4px 5px #17213428); }
+.fu-dropzone:has(> .ll-upload-stamp[data-phase]).is-dragging { border-color:var(--acc); }

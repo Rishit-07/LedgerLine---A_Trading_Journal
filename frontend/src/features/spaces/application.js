@@ -4,6 +4,7 @@ import {node,button} from '../../pages/workspace-ui.js';
 import {confirmationCard} from '../../components/confirmation-motion.js';
 import {setRequired,requireAny} from '../../controls.js';
 import {createFileUpload} from '../../components/file-upload.js';
+import {createUploadStamp,describeUploadRules,uploadFileProblem} from '../../components/upload-stamp.js';
 import '../../components/billing-ready.css';
 import '../../pages/onboarding.css';
 import './application.css';
@@ -155,11 +156,21 @@ export const application={title:'Verify you teach',description:'Apply for human 
     const store=source=>{const canvas=document.createElement('canvas'),w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight;if(!w||!h)throw Error('Wait for the camera image.');const scale=Math.min(1,720/Math.max(w,h));canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);preview.src=canvas.toDataURL('image/jpeg',.84);photo=preview.src.split(',')[1];preview.hidden=false;};
     const capture=button('Take photo',()=>{try{store(video);stop();video.hidden=capture.hidden=true;}catch(e){status.textContent=e.message;}});capture.hidden=true;
     const start=button('Open camera',()=>startCamera(video,capture,status,false));
-    const file=node('input');file.type='file';file.accept='image/jpeg,image/png,image/webp';file.onchange=async()=>{const blob=file.files[0];if(!blob)return;if(blob.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(blob.type)){status.textContent='Choose a JPEG, PNG or WebP under 5 MB.';return;}const url=URL.createObjectURL(blob);try{const im=new Image();im.src=url;await im.decode();store(im);}catch{status.textContent='Unable to read photo.';}finally{URL.revokeObjectURL(url);}};
+    const accept='image/jpeg,image/png,image/webp',maxSize=5*1024*1024;
+    const file=node('input');file.type='file';file.accept=accept;
     const photos=node('div','','mentor-photo-section');
     const photoActions=node('div','','ws-actions');
-    const uploader=createFileUpload({input:file,label:'Profile photo (required)',accept:'image/jpeg,image/png,image/webp',maxSize:5*1024*1024,maxFiles:1});
-    form.append(photos);photos.append(uploader.root,preview,video,photoActions);photoActions.append(start,capture,button('Remove photo',()=>{stop();video.hidden=capture.hidden=true;photo=null;preview.hidden=true;preview.removeAttribute('src');}));
+    let photoAttempt=0;
+    const uploader=createFileUpload({input:file,label:'Profile photo (required)',accept,maxSize,maxFiles:1,onFilesChange:files=>{
+     const ticket=++photoAttempt,blob=files[0];if(!blob)return;
+     const url=URL.createObjectURL(blob);
+     void (async()=>{
+      try{const im=new Image();im.src=url;await im.decode();if(ticket===photoAttempt&&photos.isConnected)store(im);}
+      catch{if(ticket===photoAttempt&&photos.isConnected)uploader.setFeedback({phase:'rejected',file:blob,detail:'Unable to read that photo. Choose another image.',rules:describeUploadRules(accept,maxSize)});}
+      finally{URL.revokeObjectURL(url);}
+     })();
+    }});
+    form.append(photos);photos.append(uploader.root,preview,video,photoActions);photoActions.append(start,capture,button('Remove photo',()=>{stop();uploader.clear();video.hidden=capture.hidden=true;photo=null;preview.hidden=true;preview.removeAttribute('src');}));
    }
    if(step===2){
     // Proof for the human reviewer: a photo taken with the camera right now, and up to 3 document images. Each saves as soon as it is added.
@@ -180,20 +191,30 @@ export const application={title:'Verify you teach',description:'Apply for human 
     const list=node('div','','mentor-documents'),kind=node('select','','n-in'),label=node('input','','n-in'),pick=node('input');
     for(const [v,l] of [['certificate','Certificate'],['id','ID document'],['other','Other document']])kind.append(new Option(l,v));
     label.maxLength=80;label.placeholder='Short label, for example “Course certificate”';label.setAttribute('aria-label','Document label');
-    pick.type='file';pick.accept='image/jpeg,image/png,image/webp';pick.setAttribute('aria-label','Document image');
+    const documentAccept='image/jpeg,image/png,image/webp',documentMax=8*1024*1024;
+    const docStamp=createUploadStamp({compact:true}),docRules=describeUploadRules(documentAccept,documentMax);
+    pick.type='file';pick.accept=documentAccept;pick.setAttribute('aria-label','Document image');
+    pick.dataset.fileStampManaged='';pick.dataset.uploadMaxBytes=String(documentMax);
+    pick.addEventListener('file-picker-rejected',({detail})=>docStamp.show({phase:'rejected',file:detail.file,detail:detail.reason,rules:docRules}));
     const paintDocs=()=>{list.replaceChildren();for(const d of data.documents??[]){const row=node('p',({certificate:'Certificate',id:'ID document',other:'Other document'})[d.kind]+(d.label?' · '+d.label:'')+' ');row.append(button('Remove',async()=>{try{const r=await request(path,'POST',{action:'remove_document',id:d.id});data.documents=r.documents;paintDocs();}catch(e){status.textContent=e.message;}}));list.append(row);}pick.disabled=(data.documents??[]).length>=3;};
     pick.onchange=async()=>{const file=pick.files[0];if(!file)return;
-     if(file.size>8*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type)){status.textContent='Choose a JPEG, PNG or WebP image under 8 MB.';pick.value='';return;}
+     const problem=uploadFileProblem(file,{accept:documentAccept,maxBytes:documentMax,allowEmpty:true});
+     if(problem){docStamp.show({phase:'rejected',file,detail:problem,rules:docRules});pick.value='';return;}
+     pick.disabled=true;
      const url=URL.createObjectURL(file);
+     let sending=false;
      try{
       const img=new Image();img.src=url;await img.decode();
       const canvas=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
       canvas.width=Math.round(img.naturalWidth*scale);canvas.height=Math.round(img.naturalHeight*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      sending=true;docStamp.show({phase:'uploading',file,detail:'Uploading privately for the reviewer.'});
       const r=await request(path,'POST',{action:'add_document',kind:kind.value,label:label.value,image:canvas.toDataURL('image/jpeg',.82).split(',')[1]});
       data.documents=r.documents;label.value='';paintDocs();status.textContent='';
-     }catch(e){status.textContent=e.message||'That image could not be read.';}finally{URL.revokeObjectURL(url);pick.value='';}};
+      docStamp.show({phase:'uploaded',file,detail:'Document saved for the reviewer.'});
+     }catch(e){docStamp.show({phase:sending?'failed':'rejected',file,title:sending?'Upload not confirmed':'Unreadable image',detail:sending?e.message||'The upload couldn’t be confirmed. Check the document list before retrying.':'This image could not be read. Choose another file.',rules:docRules});}
+     finally{URL.revokeObjectURL(url);pick.value='';pick.disabled=(data.documents??[]).length>=3;}};
     const docs=node('div','','mentor-photo-section');
-    docs.append(node('h3','Documents'),node('p','Add 1 to 3 images of documents that show you teach or who you are, such as a course certificate or an ID. Only Ledgerline reviewers can see them; they are never shown to students. Hide anything you do not want us to see.'),list,field2('Type',kind),field2('Label (optional)',label),field2('Image',pick));
+    docs.append(node('h3','Documents'),node('p','Add 1 to 3 images of documents that show you teach or who you are, such as a course certificate or an ID. Only Ledgerline reviewers can see them; they are never shown to students. Hide anything you do not want us to see.'),list,field2('Type',kind),field2('Label (optional)',label),field2('Image',pick),docStamp.root);
     paintDocs();
     form.append(box,docs);
    }

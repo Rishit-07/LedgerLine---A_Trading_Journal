@@ -1,3 +1,4 @@
+import { createUploadStamp, uploadFileProblem } from '../../components/upload-stamp.js';
 import { playUiSound } from '../../ui-sounds.js';
 /* Create an event, or edit one you run. */
 import { h, icon, iconButton, say, tzName, COVERS, coverStyle } from './ui.js';
@@ -102,16 +103,18 @@ export function buildCreate(root, { data, request, signal }) {
 
   let coverDraft, localUrl = '', coverProblem = '', revision = 0;
   const fileInput = h('input', { type: 'file', accept: COVER_ACCEPT, hidden: true });
+  const stamp = createUploadStamp({ compact: true });
+  const coverRules = 'Use JPEG, PNG or WebP up to 2 MB.';
   const pickImage = iconButton('image', 'Add cover image', () => fileInput.click(), { 'aria-describedby': 'ev-cover-help' });
   const removeImage = iconButton('x', 'Remove cover image', () => {
     if (!coverProblem) coverDraft = null;
-    coverProblem = ''; fileInput.value = ''; setCoverError(); showPreview(); pickImage.focus();
+    coverProblem = ''; fileInput.value = ''; stamp.clear(); setCoverError(); showPreview(); pickImage.focus();
   }, { hidden: true });
   const coverName = h('span', { class: 'ev-cover-name', text: 'Cover image', 'aria-live': 'polite' });
   const coverControls = h('div', { class: 'ev-image-controls' }, pickImage, coverName, removeImage, fileInput);
   preview.append(coverControls);
   const coverField = h('div', { class: 'ev-f ev-editor-art' }, preview,
-    h('small', { class: 'ev-note', id: 'ev-cover-help', text: 'Optional. JPG, PNG or WebP, up to 2 MB.' }));
+    h('small', { class: 'ev-note', id: 'ev-cover-help', text: 'Optional. JPG, PNG or WebP, up to 2 MB.' }), stamp.root);
   const setCoverError = setupError('coverImage', pickImage, coverControls, coverField);
   const loadCover = createCoverLoader(request, signal);
   function showPreview() {
@@ -126,13 +129,20 @@ export function buildCreate(root, { data, request, signal }) {
     const label = hasCover ? 'Replace cover image' : 'Add cover image';
     pickImage.setAttribute('aria-label', label); pickImage.title = label;
     if (localUrl) {
+      const file = coverDraft;
       const img = h('img', { class: 'ev-cover-photo', src: localUrl, alt: '', 'aria-hidden': 'true' });
+      img.addEventListener('load', () => {
+        if (img.parentNode === preview && coverDraft === file && !coverProblem && !pickImage.disabled) {
+          stamp.show({ phase: 'accepted', file, title: 'Cover image accepted', detail: 'Ready to save with this event.' });
+        }
+      }, { once: true });
       img.addEventListener('error', () => {
         if (img.parentNode !== preview) return;
         coverProblem = 'Could not read that image. Choose another file.';
         coverDraft = undefined; showPreview();
         removeImage.hidden = false; removeImage.title = 'Dismiss invalid image'; removeImage.setAttribute('aria-label', removeImage.title);
         setCoverError(coverProblem);
+        stamp.show({ phase: 'rejected', file, title: 'Cover image rejected', detail: coverProblem, rules: coverRules });
       }, { once: true });
       preview.prepend(img);
     } else if (hasCover) {
@@ -143,9 +153,12 @@ export function buildCreate(root, { data, request, signal }) {
   fileInput.addEventListener('change', () => {
     const file = fileInput.files[0]; if (!file) return;
     const problem = coverFileProblem(file);
+    stamp.clear();
     if (!problem) { coverDraft = file; showPreview(); }
     coverProblem = problem;
     if (problem) {
+      const detail = uploadFileProblem(file, { accept: COVER_ACCEPT, maxBytes: 2 * 1024 * 1024 }) || problem;
+      stamp.show({ phase: 'rejected', file, title: 'Cover image rejected', detail, rules: coverRules });
       removeImage.hidden = false; removeImage.title = 'Dismiss invalid image'; removeImage.setAttribute('aria-label', removeImage.title);
     }
     setCoverError(problem); fileInput.value = '';
@@ -303,14 +316,21 @@ export function buildCreate(root, { data, request, signal }) {
     try {
       if (coverDraft !== undefined) body.coverImage = isUpload ? await encodeCover(coverDraft) : null;
       if (signal?.aborted) return;
+      if (isUpload) stamp.show({ phase: 'uploading', file: coverDraft, title: 'Saving cover image…' });
       const r = await request('/api/events' + (isUpload ? '?coverUpload=1' : ''), 'POST', body);
       if (signal?.aborted) return;
+      if (isUpload) stamp.show({ phase: 'uploaded', file: coverDraft, title: 'Cover image saved' });
       void playUiSound('success');
       say(editing ? 'Saved.' : r.count > 1 ? `${r.count} events created.` : 'Event created.');
       go(r.count > 1 ? '/events/mine' : '/e/' + (r.slug ?? cur.slug));
     } catch (error) {
       if (signal?.aborted) return;
       pickImage.disabled = false; removeImage.disabled = false;
+      if (isUpload) {
+        const imageProblem = error.problems?.coverImage;
+        if (imageProblem) stamp.show({ phase: 'rejected', file: coverDraft, title: 'Cover image rejected', detail: imageProblem, rules: coverRules });
+        else stamp.show({ phase: 'accepted', file: coverDraft, title: 'Cover image retained', detail: 'Saving wasn’t confirmed. Your selected file is still here.' });
+      }
       if (!highlight(error.problems ?? {}, form)) {
         status.textContent = error.message; status.hidden = false; status.focus();
       }

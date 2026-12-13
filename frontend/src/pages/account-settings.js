@@ -366,6 +366,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
       return;
     }
     avatarStatus.textContent=remove?'Removing picture…':'Saving picture…';
+    if(!remove)avatarUpload.setFeedback({phase:'uploading',file,detail:'Saving your profile picture.'});
     const controls=[...avatarForm.querySelectorAll('button,input')];
     controls.forEach(control=>control.disabled=true);
     try{
@@ -373,11 +374,13 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
       currentPhoto=avatarUrl(avatar);
       for(const photo of page.querySelectorAll('[data-account-photo]:not([data-account-preview-image])'))paintPhoto(photo,currentPhoto);
       avatarUpload.clear();
+      if(!remove)avatarUpload.setFeedback({phase:'uploaded',file,detail:'Profile picture saved.'});
       avatarStatus.textContent=remove?'Profile picture removed.':'Profile picture saved.';
     }catch(error){
       avatarStatus.textContent=!remove && (error?.reason==='offline' || error instanceof TypeError || error?.name==='TimeoutError')
         ? 'LedgerLine couldn’t confirm the upload. Your picture is still selected. Reconnect and press Save picture again.'
         : error.message || 'Could not save the profile picture.';
+      if(!remove)avatarUpload.setFeedback({phase:'failed',file,title:'Picture not saved',detail:avatarStatus.textContent});
     }
     finally{controls.forEach(control=>control.disabled=false);}
   }
