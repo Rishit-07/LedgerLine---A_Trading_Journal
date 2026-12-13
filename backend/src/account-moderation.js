@@ -7,12 +7,13 @@ export const activeModerationView = row => row?.kind ? {kind:row.kind,until:row.
 
 // Use the account's primary-key lookup that auth already performs. JSON projection
 // lets old schemas keep operating during rollout; new admin writes require the migration.
-export async function moderationAccount(db, uid) {
+export async function moderationAccount(db, uid, { includeMfa = false } = {}) {
   const {rows} = await db.query(`SELECT
     CASE WHEN data->>'moderation_kind'='suspend' AND (data->>'moderation_until')::timestamptz<=statement_timestamp()
       THEN NULL ELSE data->>'moderation_kind' END AS kind,
     data->>'moderation_until' AS until,data->>'moderation_changed_at' AS "changedAt",
     data ? 'moderation_kind' AS available
+    ${includeMfa ? ', (SELECT enabled_at FROM user_totp WHERE user_id=$1) AS "mfaEnrolledAt"' : ''}
     FROM (SELECT to_jsonb(a) AS data FROM ledgerline_accounts a WHERE firebase_uid=$1) account`,[uid]);
   return rows[0]??null;
 }

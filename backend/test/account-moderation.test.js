@@ -78,3 +78,17 @@ test('migrated database enforces admin-only, audited transitions and time-based 
   await pool.end();
  }
 });
+
+test('authentication can read current authenticator enrollment in the existing account lookup', async () => {
+  const { moderationAccount } = await import('../src/account-moderation.js');
+  const commands=[];
+  const current = new Date('2026-12-13T00:00:00Z');
+  const db={query:async(sql,params)=>{
+    commands.push(sql);
+    assert.deepEqual(params,['fixture']);
+    return {rows:[sql.includes('user_totp')?{mfaEnrolledAt:current}:{}]};
+  }};
+  assert.equal((await moderationAccount(db,'fixture',{includeMfa:true})).mfaEnrolledAt,current);
+  assert.equal((await moderationAccount(db,'fixture')).mfaEnrolledAt,undefined);
+  assert.equal(commands.length,2);
+});

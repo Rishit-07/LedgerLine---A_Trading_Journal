@@ -13,7 +13,7 @@ import {createEventMailer} from './event-mail.js';
 import {createEventCalendar} from './event-google.js';
 import { createServer } from 'node:http';
 import { cert, initializeApp } from 'firebase-admin/app';
-import { checkSession, createTwoStepApi, createTwoStepStore } from './two-step.js';
+import { checkSession, createTwoStepApi } from './two-step.js';
 import { configureErrorReport, reportError } from './error-report.js';
 import { createAppCheckGate } from './app-check.js';
 import { getAuth } from 'firebase-admin/auth';
@@ -97,16 +97,6 @@ startBillingMail(pool,mailConfig);
 const deliverWelcome = startWelcomeDelivery(pool, mailConfig);
 
 // Which accounts have two-step sign-in on. Remembered briefly so ordinary requests do not each query the database.
-const twoStepCache = new Map();
-const twoStepEnabled = async (uid) => {
-  const hit = twoStepCache.get(uid);
-  if (hit && hit.until > Date.now()) return hit.enabled;
-  const enabled = await createTwoStepStore(async (sql, params) => (await pool.query(sql, params)).rows).enabled(uid);
-  if (twoStepCache.size > 5000) twoStepCache.clear();
-  twoStepCache.set(uid, { enabled, until: Date.now() + 15_000 });
-  return enabled;
-};
-export const forgetTwoStep = (uid) => twoStepCache.delete(uid);
 const devices = createDeviceSessions(pool, { authenticate: (...args) => authenticateRequest(...args), notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 
 function signupRequired(response) {
@@ -137,19 +127,19 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
     send(response, 403, { error: 'Verify your email address to continue.' });
     return;
   }
-  const accountState = await moderationAccount(pool, claims.uid);
+  const accountState = await moderationAccount(pool, claims.uid, { includeMfa: true });
   if (!allowUnenrolled && !accountState) {
     signupRequired(response);
     return;
   }
   // Accounts that turned on two-step sign-in need the code entered for this sign-in before anything else.
   claims.mfa = false;
-  if (await twoStepEnabled(claims.uid)) {
+  if (accountState?.mfaEnrolledAt) {
     if (!process.env.FIELD_ENCRYPTION_KEY) {
       send(response, 503, { error: 'Two-step verification is temporarily unavailable.' });
       return;
     }
-    if (checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time)) claims.mfa = true;
+    if (checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time, accountState.mfaEnrolledAt)) claims.mfa = true;
     else if (!skipSecondStep) {
       send(response, 401, { error: 'Enter your two-step code to continue.', mfaRequired: true });
       return;
@@ -231,8 +221,7 @@ const openingApi = createOpeningApi(pool, { authenticate: authenticateRequest })
 const newsletter = createNewsletterApi(pool, { authenticate: authenticateRequest, mail: mailConfig, auth });
 configureDelivery(createSenders({ pool, mail: mailConfig, messaging: notificationMessaging }));
 const accountData = createAccountDataApi(pool, authenticateRequest, auth);
-const twoStepRaw = createTwoStepApi(pool, authenticateRequest);
-const twoStep = Object.fromEntries(Object.entries(twoStepRaw).map(([name, handler]) => [name, async (request, response) => { await handler(request, response); twoStepCache.clear(); }]));
+const twoStep = createTwoStepApi(pool, authenticateRequest);
 const calendar = createCalendarHandlers(pool, authenticateRequest);
 const streaks = createStreakStore(pool);
 const streak = createStreakApi(pool, authenticateRequest, streaks, { notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });

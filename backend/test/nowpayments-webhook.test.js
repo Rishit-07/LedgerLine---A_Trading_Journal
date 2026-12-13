@@ -79,3 +79,33 @@ test('a valid callback remains retryable when the provider lookup has not caught
   assert.equal(retry.status, 200);
   assert.ok(credited(retry.writes));
 });
+
+test('a different provider invoice is held for review even when order and amount match', async () => {
+  const result = await deliver(update(), { held: payment({ invoice_id: 'different-invoice' }) });
+  assert.equal(result.status, 200);
+  assert.equal(credited(result.writes), false);
+  assert.match(result.writes.join(' '), /needs_review/);
+});
+
+test('checkout rejects malformed requests before opening a transaction or invoice', async () => {
+  const api = createBillingApi({
+    query() { assert.fail('No query expected'); },
+    connect() { assert.fail('No transaction expected'); },
+  }, {
+    authenticate: async () => ({uid:'fixture'}), env,
+    fetcher() { assert.fail('No provider call expected'); },
+  });
+  for (const [input, contentType, expected] of [
+    ['{', 'application/json', 400], ['{}', 'text/plain', 415],
+    ['null', 'application/json', 400], ['[]', 'application/json', 400],
+    [JSON.stringify({plan:'pro',months:[1]}), 'application/json', 400],
+    [JSON.stringify({plan:'pro',months:0}), 'application/json', 400],
+    [JSON.stringify({plan:'pro',months:12,comment:'x'.repeat(2050)}), 'application/json', 413],
+  ]) {
+    const request = Readable.from([Buffer.from(input)]);
+    Object.assign(request, {method:'POST',url:'/api/billing/checkout',headers:{'content-type':contentType}});
+    let code;
+    await api.handler(request, {writeHead(c){code=c;},end(){}});
+    assert.equal(code, expected);
+  }
+});

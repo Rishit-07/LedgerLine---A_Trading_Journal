@@ -14,6 +14,7 @@ import {readJson,send} from './http.js';
 const labelOf=plan=>plan==='mentor'?'Mentor':'Pro';
 const fmt=d=>new Date(d).toISOString().slice(0,10);
 
+const cleanId=(value)=>typeof value==='string'&&/^[a-z0-9_-]{1,96}$/i.test(value);
 const log=(db,id,source,state,note=null)=>db.query('INSERT INTO payment_events(checkout_id,source,state,note) VALUES($1,$2,$3,$4)',[id,source,state,note]);
 
 /** Add the paid months to whatever the account already has, then record the invoice.
@@ -44,14 +45,15 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
   // A signed callback can arrive before the payment is visible to the lookup endpoint.
   // Do not acknowledge or deduplicate that callback until the lookup succeeds.
   if(!payment&&source==='webhook')throw new Error('Payment is not yet available from NOWPayments');
-  const result=classify(payment,orderId,peek.price_usd_cents);
-  if(result.state==='ignore')return null;
+  if(!payment || String(payment.order_id)!==String(orderId))return null;
+  let result;
   const db=await pool.connect();let until=null,order;
   try{
    await db.query('BEGIN');
    ({rows:[order]}=await db.query("SELECT * FROM report_checkouts WHERE id=$1 FOR UPDATE",[orderId]));
    if(!order||order.method!=='Crypto'){await db.query('COMMIT');return null;}
    if(order.paid_until){await db.query('COMMIT');return 'paid';}   // another delivery got here first
+   result=classify(payment,order.id,order.price_usd_cents,order.provider_ref);
    if(order.provider_payment_id!==pid)await db.query('UPDATE report_checkouts SET provider_payment_id=$2 WHERE id=$1',[order.id,pid]);
    if(result.state==='paid')until=await credit(db,order,'np-'+pid,now(),source,result.paid?` · payment ${pid} · ${result.paid}`:` · payment ${pid}`);
    else{
@@ -69,12 +71,12 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
 
  async function webhook(req,res){
   const chunks=[];let size=0;
-  for await(const chunk of req){size+=chunk.length;if(size>65536)return send(res,413,{error:'Event too large.'});chunks.push(chunk);}
+  for await(const chunk of req.iterator?.({destroyOnReturn:false}) ?? req){size+=chunk.length;if(size>65536){req.resume?.();return send(res,413,{error:'Event too large.'});}chunks.push(chunk);}
   const raw=Buffer.concat(chunks);
   let event;try{event=JSON.parse(raw);}catch{return send(res,400,{error:'Unreadable event.'});}
   if(!verifyIpn(event,req.headers,env))return send(res,401,{error:'Invalid signature.'});
   const orderId=String(event.order_id??''),paymentId=String(event.payment_id??'');
-  if(!orderId||!paymentId)return send(res,400,{error:'Missing payment details.'});
+  if(!cleanId(orderId)||!cleanId(paymentId))return send(res,400,{error:'Missing payment details.'});
   const key=createHash('sha256').update(raw).digest('hex');
   if((await pool.query("SELECT 1 FROM webhook_events WHERE provider='nowpayments' AND event_id=$1",[key])).rowCount)return send(res,200,{received:true,duplicate:true});
   const {rows:[order]}=await pool.query("SELECT id FROM report_checkouts WHERE id::text=$1 AND method='Crypto'",[orderId]);
@@ -86,8 +88,10 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
 
  async function checkout(req,res,claims){
   if(!nowpaymentsReady(env))return send(res,503,{error:'Checkout is awaiting the payment provider.'});
-  const {data}=await readJson(req,2048);
-  const plan=data?.plan??'pro',months=Number(data?.months??1);
+  const {data,error}=await readJson(req,2048);
+  if(error || !data || typeof data!=='object' || Array.isArray(data))
+   return send(res,error??400,{error:'Enter a valid plan and period.'});
+  const {plan,months}=data;
   if(!['pro','mentor'].includes(plan)||!PERIODS.includes(months))return send(res,400,{error:'Choose a plan and a period.'});
   if(plan==='mentor'&&!await verified(pool,claims.uid))return send(res,403,{reason:'needs_verification',error:'Verify your mentor account first.'});
   // One transaction per account: pick the price and reserve the order, so two tabs cannot both get an intro price that is already spoken for.
@@ -125,7 +129,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    await pool.query('UPDATE report_checkouts SET provider_ref=$2,hosted_url=$3 WHERE id=$1',[order.id,inv.id,inv.link]);
    send(res,201,{id:order.id,url:inv.link,cents:price.cents,intro:price.intro>0,reward:Boolean(price.reward)});
   }catch(e){
-   console.error('NOWPayments checkout failed:',e.status??'',e.message,e.detail??'');
+   console.error('NOWPayments checkout failed:',Number.isInteger(e.status)?e.status:'provider_error');
    await pool.query("UPDATE report_checkouts SET payment_state='failed' WHERE id=$1",[order.id]);await log(pool,order.id,'checkout','failed','Provider refused the invoice'+(e.status?' (HTTP '+e.status+')':'')).catch(()=>{});
    send(res,502,{error:'Could not open checkout. Please try again.'});
   }
@@ -148,8 +152,9 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    }
    if(url.pathname.endsWith('/cancel')){
     if(req.method!=='POST')return send(res,405,{error:'Method not allowed.'});
-    const {data:body}=await readJson(req,1024).catch(()=>({data:{}}));
-    const {rows}=await pool.query("UPDATE report_checkouts SET payment_state='cancelled' WHERE id::text=$1 AND user_id=$2 AND payment_state='waiting' AND paid_until IS NULL RETURNING id",[String(body?.id??''),claims.uid]);
+    const {data:body,error}=await readJson(req,1024);
+    if(error||!cleanId(body?.id))return send(res,error??400,{error:'Choose a checkout to cancel.'});
+    const {rows}=await pool.query("UPDATE report_checkouts SET payment_state='cancelled' WHERE id::text=$1 AND user_id=$2 AND payment_state='waiting' AND paid_until IS NULL RETURNING id",[body.id,claims.uid]);
     if(!rows.length)return send(res,409,{error:'This payment can no longer be cancelled. If you already sent funds, it is checked automatically.'});
     await log(pool,rows[0].id,'user','cancelled','Cancelled by the customer');
     return send(res,200,{cancelled:true});
@@ -176,9 +181,9 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    if(url.pathname.endsWith('/needs-review')){
     if(!eligibleReviewer(claims))return send(res,403,{error:'Reviewers only.'});
     if(req.method==='GET')return send(res,200,{items:(await pool.query('SELECT id,user_id,plan,months,price_usd_cents,payment_state,review_note,provider_ref,created_at FROM report_checkouts WHERE needs_review ORDER BY created_at DESC LIMIT 100')).rows});
-    const {data}=await readJson(req,1024);
-    if(!['credit','dismiss'].includes(data?.action))return send(res,400,{error:'Choose credit or dismiss.'});
-    const id=String(data.id);
+    const {data,error}=await readJson(req,1024);
+    if(error||!cleanId(data?.id)||!['credit','dismiss'].includes(data?.action))return send(res,error??400,{error:'Choose a checkout and a review action.'});
+    const id=data.id;
     // Verify independently before taking the checkout lock. An offline or short payment can still be
     // credited by the reviewer, but must not trigger the payment-success animation or an invoice prompt.
     let evidence=null;
@@ -197,7 +202,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
      if(!order){await db.query('ROLLBACK');return send(res,404,{error:'Nothing to review.'});}
      if(data.action==='credit'){
       const verifiedPayment=order.method==='Crypto'&&evidence&&evidence.providerId===order.provider_payment_id
-        && classify(evidence.payment,order.id,order.price_usd_cents).state==='paid';
+        && classify(evidence.payment,order.id,order.price_usd_cents,order.provider_ref).state==='paid';
       until=await credit(db,order,verifiedPayment?'np-'+evidence.providerId:'manual-'+order.id,now(),'reviewer');
       await queuePlanCelebration(db,{userId:order.user_id,plan:order.plan,kind:verifiedPayment?'paid':'credited',activeUntil:until,checkoutId:order.id});
      }

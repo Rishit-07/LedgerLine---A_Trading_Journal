@@ -37,15 +37,17 @@ test('otpauth link names the app and the account', () => {
 
 test('second-step session is bound to the person, the sign-in and the clock', () => {
   const now = 1_700_000_000_000;
-  const token = mintSession('u1', 1234, env, now);
-  assert.equal(checkSession(token, 'u1', 1234, env, now + 1000), true);
-  assert.equal(checkSession(token, 'u2', 1234, env, now + 1000), false, 'other person');
-  assert.equal(checkSession(token, 'u1', 9999, env, now + 1000), false, 'a newer sign-in must ask again');
-  assert.equal(checkSession(token, 'u1', 1234, env, now + 13 * 3600_000), false, 'expired');
-  assert.equal(checkSession(token + 'x', 'u1', 1234, env, now), false, 'tampered');
-  assert.equal(checkSession(token, 'u1', 1234, { FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64') }, now), false, 'other key');
-  assert.equal(checkSession(undefined, 'u1', 1234, env, now), false);
-  assert.equal(checkSession(token, 'u1', 1234, {}, now), false, 'no key');
+  const enrolled = '2023-11-13T00:00:00Z';
+  const token = mintSession('u1', 1234, enrolled, env, now);
+  assert.equal(checkSession(token, 'u1', 1234, enrolled, env, now + 1000), true);
+  assert.equal(checkSession(token, 'u2', 1234, enrolled, env, now + 1000), false, 'other person');
+  assert.equal(checkSession(token, 'u1', 9999, enrolled, env, now + 1000), false, 'a newer sign-in must ask again');
+  assert.equal(checkSession(token, 'u1', 1234, enrolled, env, now + 13 * 3600_000), false, 'expired');
+  assert.equal(checkSession(token + 'x', 'u1', 1234, enrolled, env, now), false, 'tampered');
+  assert.equal(checkSession(token, 'u1', 1234, enrolled, { FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64') }, now), false, 'other key');
+  assert.equal(checkSession(token, 'u1', 1234, '2023-11-14T00:00:00Z', env, now), false, 're-enrollment invalidates old proof');
+  assert.equal(checkSession(undefined, 'u1', 1234, enrolled, env, now), false);
+  assert.equal(checkSession(token, 'u1', 1234, enrolled, {}, now), false, 'no key');
 });
 
 test('recovery codes look right and are unique', () => {

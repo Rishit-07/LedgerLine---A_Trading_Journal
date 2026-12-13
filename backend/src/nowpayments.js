@@ -16,6 +16,7 @@ const base = (env) => (env.NOWPAYMENTS_API_BASE || API).replace(/\/$/, '');
 async function call(env, fetcher, method, path, data) {
   const response = await fetcher(base(env) + path, {
     method,
+    redirect: 'error',
     headers: { 'x-api-key': env.NOWPAYMENTS_API_KEY, 'Content-Type': 'application/json' },
     body: data ? JSON.stringify(data) : undefined,
     signal: AbortSignal.timeout(12000),
@@ -53,20 +54,29 @@ export async function getPayment(env, fetcher, paymentId) {
 }
 
 /** IPN signature: HMAC-SHA512 (hex) of the JSON body with its keys sorted at every level, keyed with the IPN secret. */
-const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+const sorted = (v, depth = 0) => {
+  if (depth > 32) throw new TypeError('Payment update is too deeply nested');
+  if (Array.isArray(v)) return v.map(value => sorted(value, depth + 1));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k], depth + 1)]));
+  return v;
+};
 export const signIpn = (secret, payload) => createHmac('sha512', secret).update(JSON.stringify(sorted(payload))).digest('hex');
 export function verifyIpn(payload, headers, env) {
   const secret = env.NOWPAYMENTS_IPN_SECRET, sent = headers['x-nowpayments-sig'];
   if (!secret || typeof sent !== 'string' || !/^[0-9a-f]{128}$/i.test(sent.trim()) || !payload || typeof payload !== 'object') return false;
-  const want = Buffer.from(signIpn(secret, payload)), got = Buffer.from(sent.trim().toLowerCase());
-  return want.length === got.length && timingSafeEqual(want, got);
+  try {
+    const want = Buffer.from(signIpn(secret, payload)), got = Buffer.from(sent.trim().toLowerCase());
+    return want.length === got.length && timingSafeEqual(want, got);
+  } catch { return false; }
 }
 
 /** Map a payment fetched from NOWPayments to our states. Only `finished` for our order, at our price, paid in full, is credited.
     Anything unrecognised is held for review, never credited. */
-export function classify(payment, orderId, expectedCents) {
+export function classify(payment, orderId, expectedCents, invoiceId) {
   if (!payment || String(payment.order_id) !== String(orderId)) return { state: 'ignore' };
   const status = String(payment.payment_status ?? '').toLowerCase();
+  if (invoiceId && payment.invoice_id!=null && String(invoiceId)!==String(payment.invoice_id))
+    return { state: 'needs_review', note: 'Payment invoice does not match the order.' };
   if (status === 'finished') {
     const paid = amount(payment.actually_paid), due = amount(payment.pay_amount);
     if (String(payment.price_currency ?? '').toLowerCase() !== 'usd' || !matchesUsd(payment.price_amount, expectedCents)) return { state: 'needs_review', note: 'Payment price does not match the order.' };

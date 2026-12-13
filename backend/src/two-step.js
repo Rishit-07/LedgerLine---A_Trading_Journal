@@ -1,6 +1,6 @@
 /* Two-step sign-in: setup, checking codes and recovery codes, and the signed "second step done" session.
    A person who turned it on must present a session proving they entered a code for THIS sign-in (it is bound
-   to the Firebase sign-in time, so signing in again asks again). Needs FIELD_ENCRYPTION_KEY. */
+   to the Firebase sign-in time and active authenticator enrollment). Needs FIELD_ENCRYPTION_KEY. */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { decryptField, encryptField } from './field-crypto.js';
 import { matchStep, newSecret, otpauthUrl } from './totp.js';
@@ -18,19 +18,20 @@ const signingKey = (env) => createHmac('sha256', Buffer.from(env.FIELD_ENCRYPTIO
 /* The session is "<expiry>.<MAC>". The MAC covers the signed-in uid, the sign-in time and the expiry, so it only
    verifies for this person's current sign-in. The uid and sign-in time come from the verified Firebase token,
    never from the header; only the expiry number is read back out of it. */
-const proof = (uid, authTime, expires, env) => createHmac('sha256', signingKey(env)).update(`${uid}|${authTime}|${expires}`).digest();
+const proof = (uid, authTime, enrolledAt, expires, env) => createHmac('sha256', signingKey(env))
+  .update(JSON.stringify(['mfa-v2', uid, authTime, new Date(enrolledAt).toISOString(), expires])).digest();
 
-export function mintSession(uid, authTime, env = process.env, now = Date.now()) {
+export function mintSession(uid, authTime, enrolledAt, env = process.env, now = Date.now()) {
   const expires = now + SESSION_HOURS * 3600_000;
-  return expires + '.' + proof(uid, authTime, expires, env).toString('base64url');
+  return expires + '.' + proof(uid, authTime, enrolledAt, expires, env).toString('base64url');
 }
 
-export function checkSession(token, uid, authTime, env = process.env, now = Date.now()) {
-  if (typeof token !== 'string' || !available(env)) return false;
+export function checkSession(token, uid, authTime, enrolledAt, env = process.env, now = Date.now()) {
+  if (typeof token !== 'string' || !available(env) || !enrolledAt || !Number.isFinite(+new Date(enrolledAt))) return false;
   const [stamp, mac, extra] = token.split('.');
   if (!stamp || !mac || extra !== undefined || !/^\d{10,16}$/.test(stamp)) return false;
   const expires = Number(stamp);
-  const good = proof(uid, authTime, expires, env);
+  const good = proof(uid, authTime, enrolledAt, expires, env);
   const given = Buffer.from(mac, 'base64url');
   return given.length === good.length && timingSafeEqual(given, good) && expires > now;
 }
@@ -47,9 +48,9 @@ class TwoStepError extends Error { constructor(status, message, extra) { super(m
 /** `query(sql, params)` returns rows. Pass a transaction-bound function to keep these steps atomic. */
 export function createTwoStepStore(query) {
   return {
-    async enabled(uid) {
-      const [row] = await query('SELECT 1 FROM user_totp WHERE user_id = $1 AND enabled_at IS NOT NULL', [uid]);
-      return Boolean(row);
+    async enrollment(uid) {
+      const [row] = await query('SELECT enabled_at FROM user_totp WHERE user_id = $1 AND enabled_at IS NOT NULL', [uid]);
+      return row?.enabled_at ?? null;
     },
 
     async begin(uid, account) {
@@ -84,7 +85,7 @@ export function createTwoStepStore(query) {
       }
       if (ok) {
         await query('UPDATE user_totp SET failed_attempts = 0, locked_until = NULL WHERE user_id = $1', [uid]);
-        return { ok: true };
+        return { ok: true, enrolledAt: row.enabled_at };
       }
       const failures = row.failed_attempts + 1;
       await query('UPDATE user_totp SET failed_attempts = $2, locked_until = $3 WHERE user_id = $1',
@@ -95,11 +96,11 @@ export function createTwoStepStore(query) {
     async turnOn(uid, code) {
       const result = await this.check(uid, code, { pendingOnly: true });
       if (!result.ok) return result;
-      await query('UPDATE user_totp SET enabled_at = now() WHERE user_id = $1 AND enabled_at IS NULL', [uid]);
+      const [enrollment] = await query('UPDATE user_totp SET enabled_at = clock_timestamp() WHERE user_id = $1 AND enabled_at IS NULL RETURNING enabled_at', [uid]);
       const codes = newRecoveryCodes();
       await query('DELETE FROM totp_recovery_codes WHERE user_id = $1', [uid]);
       for (const c of codes) await query('INSERT INTO totp_recovery_codes (user_id, code_hash) VALUES ($1, $2)', [uid, hash(c)]);
-      return { ok: true, codes };
+      return { ok: true, codes, enrolledAt: enrollment.enabled_at };
     },
 
     async turnOff(uid, code) {
@@ -152,9 +153,10 @@ export function createTwoStepApi(pool, authenticate) {
       if (!claims) return;
       try {
         const store = createTwoStepStore(async (sql, params) => (await pool.query(sql, params)).rows);
-        const enabled = await store.enabled(claims.uid);
+        const enrolledAt = await store.enrollment(claims.uid);
+        const enabled = Boolean(enrolledAt);
         send(response, 200, { enabled, available: available(), recoveryLeft: enabled ? await store.recoveryLeft(claims.uid) : 0,
-          verified: enabled && checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time) });
+          verified: enabled && checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time, enrolledAt) });
       } catch (error) { fail(response, error); }
     },
     async setup(request, response) {
@@ -167,7 +169,7 @@ export function createTwoStepApi(pool, authenticate) {
       try {
         const result = await inTransaction((store) => store.turnOn(claims.uid, data.code));
         if (!result.ok) return send(response, result.status, { error: result.message });
-        send(response, 200, { enabled: true, recoveryCodes: result.codes, session: mintSession(claims.uid, claims.auth_time) });
+        send(response, 200, { enabled: true, recoveryCodes: result.codes, session: mintSession(claims.uid, claims.auth_time, result.enrolledAt) });
       } catch (error) { fail(response, error); }
     },
     async verify(request, response) {
@@ -176,7 +178,7 @@ export function createTwoStepApi(pool, authenticate) {
       try {
         const result = await inTransaction((store) => store.check(claims.uid, data.code));
         if (!result.ok) return send(response, result.status, { error: result.message });
-        send(response, 200, { session: mintSession(claims.uid, claims.auth_time) });
+        send(response, 200, { session: mintSession(claims.uid, claims.auth_time, result.enrolledAt) });
       } catch (error) { fail(response, error); }
     },
     async disable(request, response) {
