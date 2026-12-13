@@ -312,7 +312,7 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-detail-toolbar { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .ev-detail-layout, .ev-editor-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr); gap: clamp(24px, 4vw, 52px); }
 .ev-detail-layout > *, .ev-editor-layout > * { min-width: 0; }
-.ev-cover.ev-cover-square { width: min(100%, 380px); aspect-ratio: 1; min-height: 0; margin-inline: auto; padding: 20px; display: grid; place-items: center; isolation: isolate; box-shadow: 0 12px 30px #02081922; }
+.ev-cover.ev-cover-square { width: min(100%, 380px); aspect-ratio: 1; min-height: 0; margin-inline: auto; padding: 20px; display: grid; place-items: center; isolation: isolate; box-shadow: var(--showcase-shadow); }
 .ev-cover.ev-cover-square::after { z-index: -1; background: radial-gradient(ellipse at 48% 38%, #ffffff28, #0000 65%), linear-gradient(155deg, #0000 45%, #0006); }
 .ev-cover.ev-cover-square .ev-cover-photo { z-index: 0; }
 .ev-cover-mark { display: grid; place-items: center; width: 34%; min-width: 74px; aspect-ratio: 1; border: 1px solid #fff6; border-radius: 29%; background: #0612252b; color: #fff; box-shadow: 0 12px 35px #0a15372e; }

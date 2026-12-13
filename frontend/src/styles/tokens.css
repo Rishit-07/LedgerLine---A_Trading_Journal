@@ -8,6 +8,7 @@
   --edge-inset: #dee3ec;
   --shadow-near: #25334d12;
   --shadow-far: #25334d23;
+  --showcase-shadow: 0 2px 4px #12254f28, 0 19px 38px -17px #19366b62;
   --sd: #dce2ed;
   --sl: #ffffff;
   --ink: #182236;
@@ -57,6 +58,7 @@
   --edge-inset: #344259;
   --shadow-near: #080c1660;
   --shadow-far: #080c1699;
+  --showcase-shadow: 0 2px 4px #05091080, 0 19px 38px -17px #050910be;
   --sd: #0e111a;
   --sl: #2b3145;
   --ink: #e9ebf4;

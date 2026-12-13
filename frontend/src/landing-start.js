@@ -54,6 +54,29 @@ export function enhanceLanding(landing) {
   );
 
   initLandingPricing();
+  const demos = [['#brokers.lp-sec', 'import'], ['#clubs.lp-sec', 'clubs'], ['#score.lp-sec', 'score'], ['#who-it-is-for.lp-sec', 'audience']];
+  const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  if (!motion?.matches && navigator.connection?.saveData !== true && 'IntersectionObserver' in window) {
+    const candidates = new Map();
+    for (const [selector, kind] of demos) {
+      const card = landing.querySelector(selector);
+      // A direct link to a section should open on ready-to-read content.
+      if (card && location.hash !== '#' + card.id) candidates.set(card, kind);
+    }
+    const preload = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        preload.unobserve(entry.target);
+        const kind = candidates.get(entry.target);
+        candidates.delete(entry.target);
+        void import('./pages/landing-cursor-build.js')
+          .then(({ mountLandingCursorBuild }) => mountLandingCursorBuild(entry.target, kind))
+          .catch(() => {});
+      }
+      if (!candidates.size) preload.disconnect();
+    }, { rootMargin: '260px 0px' });
+    for (const card of candidates.keys()) preload.observe(card);
+  }
   if ((editorial || pendulumHero) && location.hash.length > 1) {
     try {
       const id = decodeURIComponent(location.hash.slice(1));

@@ -67,7 +67,7 @@
 @keyframes ed-chapter-in { from { opacity:.62;transform:translateY(8px); } to { opacity:1;transform:none; } }
 .ed-chapter h3 { margin:0 0 15px;font:400 clamp(31px,4.5vw,62px)/.97 var(--ed-display); }
 .ed-chapter-copy p { margin:0 0 12px;color:#e3eaff;max-width:41ch; }
-.ed-demo { min-width:0;background:#f5f7fc;color:#141d2e;border:1px solid #b5c5f7;border-radius:12px;padding:clamp(14px,3vw,30px);box-shadow:0 18px 35px #0c277065; }
+.ed-demo { min-width:0;background:#f5f7fc;color:#141d2e;border:1px solid #b5c5f7;border-radius:12px;padding:clamp(14px,3vw,30px);box-shadow:var(--showcase-shadow); }
 .ed-demo-head,.ed-demo dl>div { display:flex;justify-content:space-between;align-items:baseline;gap:10px; }
 .ed-demo-head { border-bottom:1px solid #abb8cc;padding-bottom:10px;font-weight:760; }
 .ed-demo-head small { font:500 10px var(--font-mono);color:#435675;text-align:right; }
