@@ -26,6 +26,13 @@ try {
     });
     const submit='.au-form button[type=submit]';
     const mode='[data-auth-mode=signup]';
+    async function disclaimerBelowForm() {
+      assert.ok(await page.$eval('.au-trading-disclaimer', el => {
+        const box = el.getBoundingClientRect();
+        const card = document.querySelector('.au-ticket').getBoundingClientRect();
+        return box.height > 0 && box.top >= card.bottom + 7 && getComputedStyle(el).position === 'static';
+      }), 'disclaimer should remain below the form card');
+    }
     async function feedback(text,anchor){
       try {
         await page.waitForFunction(text=>document.querySelector('#auth-error')?.textContent.includes(text),{timeout:8000},text);
@@ -41,6 +48,7 @@ try {
     }
     await page.goto(origin+'/auth');
     await page.waitForSelector(mode);
+    await disclaimerBelowForm();
     const essential = await page.$('::-p-text(Essential only)');
     if (essential) await essential.click();
     assert.ok(await page.$eval(mode,el=>el.getBoundingClientRect().bottom<=innerHeight));
@@ -56,6 +64,7 @@ try {
     assert.equal(await page.evaluate(()=>document.activeElement.id),'auth-error');
 
     await page.click(mode);
+    await disclaimerBelowForm();
     assert.equal(await page.$eval('.auth-page h1',el=>el.innerText),'Create your account.');
     assert.ok(await page.$eval('[for=auth-display-name]',el=>el.getBoundingClientRect().top<innerHeight));
     assert.ok(await page.$eval('[data-auth-method]',(el,selector)=>
