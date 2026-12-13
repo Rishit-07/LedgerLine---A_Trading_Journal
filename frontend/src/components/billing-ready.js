@@ -1,4 +1,3 @@
-import '@fontsource-variable/geist';
 import './card-surface.css';
 import './billing-ready.css';
 
