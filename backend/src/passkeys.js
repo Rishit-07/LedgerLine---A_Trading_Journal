@@ -7,7 +7,9 @@
    - The signature is only accepted for this site's own address (the origin and RP ID), so a look-alike site gets nothing.
    - A counter that goes backwards (a cloned key) is refused.
    - Adding or removing a passkey needs a sign-in from the last 10 minutes and the account's two-step code if it has one.
-   - Signing in with a passkey only replaces the password. Two-step codes and the new-device checks still apply afterwards.
+   - A passkey is already two factors (the device plus the person's fingerprint, face or PIN), so a passkey sign-in does not ask for the
+     authenticator-app code again, for the same length of time an entered code would last. Password and Google sign-ins still do. The new-device checks and suspensions apply either way, and the
+     reviewer account always keeps its authenticator-app step.
    - Everything fails closed: if passkeys are not configured, or the table is missing, they are simply switched off. */
 import { randomBytes } from 'node:crypto';
 import {
@@ -16,9 +18,12 @@ import {
 } from '@simplewebauthn/server';
 import { readJson, send } from './http.js';
 import { describeDevice } from './device-sessions.js';
+import { isReviewerEmail } from './mentor-verification.js';
+import { SESSION_HOURS } from './two-step.js';
 
 export const CHALLENGE_MINUTES = 5;
 export const MAX_PASSKEYS = 10;
+export const MAX_OPEN_LOGIN_CHALLENGES = 20_000;
 export const RECENT_SIGN_IN_SECONDS = 10 * 60;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,14 +47,23 @@ export function passkeyConfig(env = process.env) {
   } catch { return null; }
 }
 
-/** The challenge a browser signed, read from its client data. Null unless it looks like one of ours. */
-export function challengeOf(response) {
+/** What the browser signed, read from its client data. Null unless it looks like one of ours. */
+function clientDataOf(response) {
   try {
     const text = response?.response?.clientDataJSON;
     if (typeof text !== 'string' || text.length > 2048 || !BASE64URL.test(text)) return null;
-    const { challenge } = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
-    return typeof challenge === 'string' && challenge.length >= 16 && challenge.length <= 128 && BASE64URL.test(challenge) ? challenge : null;
+    const data = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
+    return data && typeof data === 'object' ? data : null;
   } catch { return null; }
+}
+
+/** The challenge a browser signed. Null unless it looks like one of ours, or it was signed inside another site's frame
+    (a hidden-frame trick): passkeys are only accepted when the person is on this site's own page. */
+export function challengeOf(response) {
+  const data = clientDataOf(response);
+  if (!data || data.crossOrigin === true || data.topOrigin !== undefined) return null;
+  const { challenge } = data;
+  return typeof challenge === 'string' && challenge.length >= 16 && challenge.length <= 128 && BASE64URL.test(challenge) ? challenge : null;
 }
 
 /** Only the shape the library needs; everything else is dropped before it is verified. */
@@ -78,7 +92,11 @@ const clean = (value, fallback) => String(value ?? '').replace(/[\u0000-\u001f\u
 
 /** `authenticate` is the app's request gate (it already checks two-step and the signed-in device).
     `firebaseAuth` needs getUser and createCustomToken. `notify(uid, kind, details)` raises a security alert. */
-export function createPasskeyApi(pool, { authenticate, firebaseAuth, notify = async () => null, env = process.env, now = () => Date.now() }) {
+/** A session that began with a passkey carries this claim, set only by our own signed sign-in token. */
+export const passkeySession = (claims, now = Date.now()) => claims?.passkey === true
+  && Number.isFinite(claims.auth_time) && now / 1000 - claims.auth_time < SESSION_HOURS * 3600 && claims.auth_time <= now / 1000 + 60;
+
+export function createPasskeyApi(pool, { authenticate, firebaseAuth, notify = async () => null, env = process.env, now = () => Date.now(), isReviewer = isReviewerEmail }) {
   const config = () => passkeyConfig(env);
   let tableCheck = { at: 0, ok: false };
   const tableReady = async () => {
@@ -113,6 +131,10 @@ export function createPasskeyApi(pool, { authenticate, firebaseAuth, notify = as
   const saveChallenge = async (challenge, purpose, userId = null, handle = null) => {
     await pool.query('DELETE FROM passkey_challenges WHERE expires_at < $1', [new Date(now())]);
     if (userId) await pool.query("DELETE FROM passkey_challenges WHERE purpose = 'register' AND user_id = $1", [userId]);
+    // Sign-in challenges can be requested by anyone, so the table has a ceiling that a flood cannot push past.
+    if (purpose === 'login' && Number((await pool.query("SELECT count(*) FROM passkey_challenges WHERE purpose = 'login'")).rows[0].count) >= MAX_OPEN_LOGIN_CHALLENGES) {
+      throw new PasskeyError(503, 'Too many sign-in attempts right now. Try again in a few minutes.');
+    }
     await pool.query('INSERT INTO passkey_challenges (challenge, purpose, user_id, user_handle, expires_at) VALUES ($1, $2, $3, $4, $5)',
       [challenge, purpose, userId, handle, new Date(now() + CHALLENGE_MINUTES * 60_000)]);
   };
@@ -206,8 +228,10 @@ export function createPasskeyApi(pool, { authenticate, firebaseAuth, notify = as
         if (typeof data.id !== 'string' || !UUID.test(data.id)) throw new PasskeyError(400, 'Choose a passkey to remove.');
         const { rows } = await pool.query('DELETE FROM passkeys WHERE id = $1 AND user_id = $2 RETURNING name', [data.id, claims.uid]);
         if (!rows.length) throw new PasskeyError(404, 'That passkey was not found.');
+        // Anything that was signed in with this passkey (a lost or stolen device) is signed out. This device must sign in again too.
+        await firebaseAuth.revokeRefreshTokens?.(claims.uid).catch(() => null);
         await notify(claims.uid, 'security', { title: 'A passkey was removed from your account', body: '"' + rows[0].name + '" can no longer sign in. If this was not you, change your password now.', target: '/settings#security', dedupe: 'passkey-remove:' + data.id });
-        send(response, 200, { removed: true });
+        send(response, 200, { removed: true, signedOut: true });
       } catch (error) { fail(response, error); }
     },
 
@@ -233,8 +257,9 @@ export function createPasskeyApi(pool, { authenticate, firebaseAuth, notify = as
         if (!(await takeChallenge(challenge, 'login'))) throw new PasskeyError(400, 'That sign-in request expired. Try again.');
         const { rows: [stored] } = await pool.query('SELECT user_id, credential_id, user_handle, public_key, counter, transports FROM passkeys WHERE credential_id = $1', [credential.id]);
         if (!stored) throw refuse();
-        // A passkey that names a different person than the one it is saved for is never accepted.
-        if (credential.response.userHandle !== undefined && credential.response.userHandle !== stored.user_handle) throw refuse();
+        // Our passkeys always live on the device, so a real sign-in always names the person. One that names nobody, or somebody
+        // else, is never accepted.
+        if (credential.response.userHandle !== stored.user_handle) throw refuse();
         let result;
         try {
           result = await verifyAuthenticationResponse({
@@ -255,7 +280,8 @@ export function createPasskeyApi(pool, { authenticate, firebaseAuth, notify = as
         try { user = await firebaseAuth.getUser(uid); } catch { throw refuse(); }
         if (user.disabled) throw refuse();
         if (user.emailVerified !== true) throw new PasskeyError(403, 'Verify your email address to continue.');
-        send(response, 200, { token: await firebaseAuth.createCustomToken(uid) });
+        // The reviewer account is the one exception: it keeps its authenticator-app step on every sign-in.
+        send(response, 200, { token: await firebaseAuth.createCustomToken(uid, isReviewer(user.email) ? undefined : { passkey: true }) });
       } catch (error) { fail(response, error); }
     },
   };

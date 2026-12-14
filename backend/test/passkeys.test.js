@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign as cryptoSign } from 
 import { Readable } from 'node:stream';
 import pg from 'pg';
 import { isoCBOR } from '@simplewebauthn/server/helpers';
-import { challengeOf, cleanResponse, createPasskeyApi, MAX_PASSKEYS, passkeyConfig } from '../src/passkeys.js';
+import { challengeOf, cleanResponse, createPasskeyApi, MAX_PASSKEYS, passkeyConfig, passkeySession } from '../src/passkeys.js';
 
 const ORIGIN = 'https://app.example';
 const RP_ID = 'app.example';
@@ -12,7 +12,7 @@ const sha256 = (data) => createHash('sha256').update(data).digest();
 const b64u = (bytes) => Buffer.from(bytes).toString('base64url');
 
 /** A tiny software authenticator: it makes real WebAuthn messages, so the real verification code is what gets tested. */
-function authenticator({ origin = ORIGIN, rpId = RP_ID, uv = true } = {}) {
+function authenticator({ origin = ORIGIN, rpId = RP_ID, uv = true, crossOrigin = false } = {}) {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' });
   const cose = isoCBOR.encode(new Map([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
@@ -24,10 +24,11 @@ function authenticator({ origin = ORIGIN, rpId = RP_ID, uv = true } = {}) {
     id: b64u(credentialId),
     set origin(value) { origin = value; },
     set uv(value) { uv = value; },
+    set crossOrigin(value) { crossOrigin = value; },
     set counter(value) { counter = value; },
     get counter() { return counter; },
     register(options) {
-      const clientDataJSON = Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge: options.challenge, origin, crossOrigin: false }));
+      const clientDataJSON = Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge: options.challenge, origin, crossOrigin }));
       const credLen = Buffer.alloc(2); credLen.writeUInt16BE(credentialId.length);
       const authData = Buffer.concat([header(counter, 0x40, rpId), Buffer.alloc(16), credLen, credentialId, Buffer.from(cose)]);
       const attestationObject = isoCBOR.encode(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]]));
@@ -35,7 +36,7 @@ function authenticator({ origin = ORIGIN, rpId = RP_ID, uv = true } = {}) {
     },
     assert(options, { handle, bump = 1, key = privateKey, type = 'webauthn.get' } = {}) {
       counter += bump;
-      const clientDataJSON = Buffer.from(JSON.stringify({ type, challenge: options.challenge, origin, crossOrigin: false }));
+      const clientDataJSON = Buffer.from(JSON.stringify({ type, challenge: options.challenge, origin, crossOrigin }));
       const authData = header(counter, 0, rpId);
       const signature = cryptoSign('sha256', Buffer.concat([authData, sha256(clientDataJSON)]), { key, dsaEncoding: 'der' });
       const out = { id: b64u(credentialId), rawId: b64u(credentialId), type: 'public-key', clientExtensionResults: {}, response: { clientDataJSON: b64u(clientDataJSON), authenticatorData: b64u(authData), signature: b64u(signature) } };
@@ -80,14 +81,18 @@ const started = new Date();
 let clock = Date.now();
 const env = { APP_URL: ORIGIN };
 const firebaseUsers = new Map();
+const reviewers = new Set();
 const minted = [];
+const mintedClaims = [];
 const firebaseAuth = {
+  revoked: [],
+  async revokeRefreshTokens(uid) { this.revoked.push(uid); },
   async getUser(uid) { const u = firebaseUsers.get(uid); if (!u) throw new Error('none'); return u; },
-  async createCustomToken(uid) { minted.push(uid); return 'custom-token-for-' + uid; },
+  async createCustomToken(uid, claims) { minted.push(uid); mintedClaims.push(claims); return 'custom-token-for-' + uid; },
 };
 const notices = [];
 const api = createPasskeyApi(pool, {
-  authenticate: async (request) => request.claims, firebaseAuth, env, now: () => clock,
+  authenticate: async (request) => request.claims, firebaseAuth, env, now: () => clock, isReviewer: (email) => reviewers.has(email),
   notify: async (uid, kind, details) => { notices.push({ uid, kind, ...details }); },
 });
 
@@ -104,7 +109,7 @@ const person = async ({ emailVerified = true, disabled = false } = {}) => {
   const uid = 'pk-test-' + randomUUID();
   await pool.query('INSERT INTO ledgerline_accounts(firebase_uid) VALUES($1)', [uid]);
   made.push(uid);
-  firebaseUsers.set(uid, { uid, emailVerified, disabled });
+  firebaseUsers.set(uid, { uid, email: uid + '@example.com', emailVerified, disabled });
   return { uid, email: uid + '@example.com', auth_time: Math.floor(clock / 1000) };
 };
 /** Add a passkey the way a browser would. Returns the authenticator and its user handle. */
@@ -255,4 +260,63 @@ test('without a configured site address passkeys are simply off', opts, async ()
   assert.equal(out.status, 503); assert.equal(out.body.available, false);
   const me = await person();
   assert.equal((await call(off.registerOptions, {}, me)).status, 503);
+});
+
+test('a passkey sign-in counts as both factors, except for the reviewer account', opts, async () => {
+  const me = await person(), boss = await person();
+  reviewers.add(boss.email);
+  const a = await enrol(me), b = await enrol(boss);
+  const before = mintedClaims.length;
+  assert.equal((await signIn(a.device, { handle: a.handle })).result.status, 200);
+  assert.equal((await signIn(b.device, { handle: b.handle })).result.status, 200);
+  assert.deepEqual(mintedClaims.slice(before), [{ passkey: true }, undefined]);
+  const stamp = Math.floor(Date.now() / 1000);
+  assert.equal(passkeySession({ passkey: true, auth_time: stamp }), true);
+  assert.equal(passkeySession({ passkey: 'true', auth_time: stamp }), false);
+  assert.equal(passkeySession({ auth_time: stamp }), false);
+  assert.equal(passkeySession(null), false);
+});
+
+test('a sign-in made inside another site\'s frame is refused', opts, async () => {
+  const me = await person();
+  const { device, handle } = await enrol(me);
+  device.crossOrigin = true;
+  const { result } = await signIn(device, { handle });
+  assert.equal(result.status, 401); assert.equal(result.body.token, undefined);
+  const framed = authenticator({ crossOrigin: true });
+  const { body: { options } } = await call(api.registerOptions, {}, me);
+  assert.equal((await call(api.registerVerify, { response: framed.register(options) }, me)).status, 400);
+});
+
+test('a sign-in that does not name the person is refused', opts, async () => {
+  const me = await person();
+  const { device } = await enrol(me);
+  assert.equal((await signIn(device, {})).result.status, 401);   // no user handle at all
+});
+
+test('the skip of the authenticator code lasts only as long as a typed code would', () => {
+  const now = Date.now(), fresh = Math.floor(now / 1000) - 60;
+  assert.equal(passkeySession({ passkey: true, auth_time: fresh }, now), true);
+  assert.equal(passkeySession({ passkey: true, auth_time: Math.floor(now / 1000) - 24 * 3600 * 400 }, now), false);
+  assert.equal(passkeySession({ passkey: true, auth_time: Math.floor(now / 1000) + 3600 }, now), false);
+  assert.equal(passkeySession({ passkey: true }, now), false);
+  assert.equal(passkeySession({ auth_time: fresh }, now), false);
+});
+
+test('removing a passkey signs the account out everywhere', opts, async () => {
+  const me = await person();
+  const { id } = await enrol(me);
+  const before = firebaseAuth.revoked.length;
+  const done = await call(api.remove, { id }, me);
+  assert.equal(done.status, 200); assert.equal(done.body.signedOut, true);
+  assert.deepEqual(firebaseAuth.revoked.slice(before), [me.uid]);
+});
+
+test('the pile of open sign-in challenges has a ceiling', opts, async () => {
+  const inserted = await pool.query("INSERT INTO passkey_challenges (challenge, purpose, expires_at) SELECT 'flood' || n || repeat('x', 20), 'login', now() + interval '3 minutes' FROM generate_series(1, 20000) n ON CONFLICT DO NOTHING");
+  try {
+    const out = await call(api.loginOptions, {});
+    assert.equal(out.status, 503); assert.equal(out.body.options, undefined);
+  } finally { await pool.query("DELETE FROM passkey_challenges WHERE challenge LIKE 'flood%'"); }
+  assert.equal((await call(api.loginOptions, {})).status, 200);
 });

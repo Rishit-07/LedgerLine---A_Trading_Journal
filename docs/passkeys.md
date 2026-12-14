@@ -20,7 +20,8 @@ A passkey made on one address does not work on another, so staging and live keep
 - A signature is only accepted for this site's own origin and RP ID. A look-alike site gets nothing usable.
 - The counter must not go backwards, and a passkey that names a different person than it is saved for is refused.
 - Adding or removing a passkey needs a sign-in from the last 10 minutes, and the account's two-step code if it has one.
-- Signing in with a passkey only replaces the password. Two-step codes, the new-device check, suspensions and the reviewer's two-step requirement all still apply after it. A disabled account or an unverified email gets no sign-in token.
+- A passkey is already two factors: the device, plus the person's fingerprint, face or PIN. So signing in with a passkey does **not** ask for the authenticator-app code again. Password and Google sign-ins still do. The new-device check and suspensions apply either way, and the reviewer account always keeps its authenticator-app step. A disabled account or an unverified email gets no sign-in token.
+- The skip works through a `passkey` flag that only our own server can put in the sign-in token. It lasts for that sign-in only, and signing in another way does not carry it over.
 - Sign-in endpoints are rate limited, and failures all give the same short message.
 - Removing a passkey takes effect at once. Passwords and Google sign-in stay as the backup, so nobody is locked out.
 

@@ -48,7 +48,7 @@ import { configureDelivery, createSenders, flushPending } from './notification-d
 import { getMessaging } from 'firebase-admin/messaging';
 import { createTicketApi } from './support-tickets.js';
 import { createDeviceSessions } from './device-sessions.js';
-import { createPasskeyApi } from './passkeys.js';
+import { createPasskeyApi, passkeySession } from './passkeys.js';
 import { createChat } from './chat.js';
 import { imageScreeningProbe } from './image-moderation.js';
 import { createHealthHandlers, LIVE_PATH, READY_PATH } from './health.js';
@@ -141,7 +141,7 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
       send(response, 503, { error: 'Two-step verification is temporarily unavailable.' });
       return;
     }
-    if (checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time, accountState.mfaEnrolledAt)) claims.mfa = true;
+    if (passkeySession(claims) || checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time, accountState.mfaEnrolledAt)) claims.mfa = true;
     else if (!skipSecondStep) {
       send(response, 401, { error: 'Enter your two-step code to continue.', mfaRequired: true });
       return;

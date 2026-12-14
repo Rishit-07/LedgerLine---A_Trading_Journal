@@ -40,7 +40,7 @@ export function bindPasskeys(page) {
       remove.addEventListener('click', async () => {
         if (busy || !confirm('Remove "' + item.name + '"? It will no longer sign in to your account.')) return;
         lock(true); say('');
-        try { await removePasskey(item.id); say('Passkey removed.'); await load(); }
+        try { await removePasskey(item.id); say('Passkey removed. Anything signed in with it was signed out, and you will be asked to sign in again soon.'); await load(); }
         catch (error) { say(error.message); }
         finally { lock(false); }
       });
