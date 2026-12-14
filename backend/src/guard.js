@@ -1,6 +1,6 @@
 /* Request guards shared by the HTTP server: rate limiting, client address, safe handler wrapper.
    Kept free of database and Firebase imports so it can be unit tested. */
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { send } from './http.js';
 import { reportError } from './error-report.js';
 
@@ -23,23 +23,28 @@ export function createRateLimiter({ windowMs, max, now = Date.now, maxKeys = 10_
   };
 }
 
+// Give each new counter an expiry atomically with its first increment.
+const SHARED_LIMIT_SCRIPT = "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n";
+
 /** Shared limits across servers and restarts, using Upstash Redis over HTTPS (no extra package).
     If the store is unreachable it falls back to the in-memory limiter, so the API never goes down with it. */
-export function createSharedLimiter({ url, token, windowMs, max, fallback, fetchImpl = fetch }) {
+export function createSharedLimiter({ url, token, windowMs, max, fallback, fetchImpl = fetch, now = Date.now }) {
   const ttl = Math.ceil(windowMs / 1000);
   return async function check(key) {
-    const slot = Math.floor(Date.now() / windowMs);
-    const name = 'rl:' + key + ':' + slot;
+    const time = now();
+    const slot = Math.floor(time / windowMs);
+    const name = 'rl:v2:' + createHmac('sha256', token).update(key).digest('hex') + ':' + slot;
     try {
-      const response = await fetchImpl(url.replace(/\/$/, '') + '/pipeline', {
+      const response = await fetchImpl(url.replace(/\/$/, ''), {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify([['INCR', name], ['EXPIRE', name, String(ttl), 'NX']]),
+        body: JSON.stringify(['EVAL', SHARED_LIMIT_SCRIPT, '1', name, String(ttl)]),
         signal: AbortSignal.timeout(800),
       });
       if (!response.ok) throw new Error('store');
-      const [{ result }] = await response.json();
-      return { allowed: Number(result) <= max, retryAfter: Math.max(1, ttl - Math.floor((Date.now() % windowMs) / 1000)) };
+      const { result, error } = await response.json();
+      if (error || !Number.isSafeInteger(result) || result < 1) throw new Error('invalid counter');
+      return { allowed: result <= max, retryAfter: Math.max(1, Math.ceil(((slot + 1) * windowMs - now()) / 1000)) };
     } catch {
       return fallback(key);
     }
