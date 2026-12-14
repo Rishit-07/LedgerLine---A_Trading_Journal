@@ -8,7 +8,7 @@ try {
     const page=await browser.newPage({viewport:{width,height:860},reducedMotion:'reduce',isMobile:phone,hasTouch:phone});
     await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
     await page.goto(base+'/?intro=0');
-    await page.getByRole('heading',{name:/Trade Book/}).waitFor();
+    await page.getByRole('heading',{name:'Trade with intent.'}).waitFor();
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>/classic-landing|ScrollTrigger/.test(r.name))),false);
     const targets=await page.locator('.lp-top .lp-nav a').evaluateAll(links=>links.map(a=>a.getBoundingClientRect().height));
     if(phone) assert.ok(targets.length===5&&targets.every(h=>h>=40));

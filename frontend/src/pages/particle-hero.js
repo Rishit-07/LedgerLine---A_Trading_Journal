@@ -79,7 +79,7 @@ function artMarkup() {
   const d = tint.map((_, shade) => squares.filter(p => p.shade === shade)
     .map(p => `M${(p.x-3.2).toFixed(1)} ${(p.y-3.2).toFixed(1)}h6.4v6.4h-6.4z`).join(''));
   const marks = (small) => scaledMarks(small).map(({name,x,y,scale}) =>
-    `<g data-mark transform="${transform(x,y,scale)}">${paths[name]}</g>`).join('');
+    `<g data-mark="${name}" transform="${transform(x,y,scale)}"><g class="particle-mark-ink">${paths[name]}</g></g>`).join('');
   return `<div class="particle-field" aria-hidden="true">
     <svg viewBox="0 0 ${W} ${H}" focusable="false" aria-hidden="true">
       <g class="particle-rest">${d.map((v, i) => `<path class="particle-shade-${i}" d="${v}"/>`).join('')}</g>
@@ -107,13 +107,36 @@ export function mountParticleHero(hero, nav) {
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const small = matchMedia(compact);
-  if (navigator.connection?.saveData === true) return;
+  const saveData = navigator.connection?.saveData === true;
   const groups = [false, true].map((phone) => ({
     nodes: [...field.querySelectorAll(`${phone ? '.particle-mobile' : '.particle-desktop'} [data-mark]`)],
     marks: scaledMarks(phone),
   }));
   let ctx, raf = 0, visible = false, introDone = false, start = null, point = null;
-  let pointerUntil = 0, activeGroup = null;
+  let pointerUntil = 0, activeGroup = null, activeMark = null, tapTimeout = 0;
+  function highlight(next = null) {
+    if (activeMark === next) return;
+    activeMark?.removeAttribute('data-highlight');
+    activeMark = next;
+    activeMark?.setAttribute('data-highlight','');
+  }
+  function clearHighlight() {
+    clearTimeout(tapTimeout);
+    highlight();
+  }
+  function updateMark(point) {
+    // Use the resting positions so the repulsion never toggles its own hover.
+    const group = groups[small.matches ? 1 : 0];
+    let nearest = null, nearestDistance = Infinity;
+    group.marks.forEach((mark,i) => {
+      const distance = Math.hypot(mark.x-point.x,mark.y-point.y);
+      if (distance <= 22 + mark.scale*9 && distance < nearestDistance) {
+        nearest = group.nodes[i];
+        nearestDistance = distance;
+      }
+    });
+    highlight(nearest);
+  }
   function resetSymbols(group) {
     group?.marks.forEach((m,i) => group.nodes[i].setAttribute('transform', transform(m.x,m.y,m.scale)));
   }
@@ -164,7 +187,7 @@ export function mountParticleHero(hero, nav) {
       const drift = time<2.35 ? Math.sin(t*4+i*1.7)*4*(1-smooth(t/2.1)) : 0;
       const sx = clamp(m.x + Math.sign(m.x-CX)*(60+i%3*17), 35, W-35);
       const sy = clamp(m.y + Math.sign(m.y-CY)*(46+i%4*10), 29, H-29);
-      const [x,y] = pushFrom(m.x+(sx-m.x)*k,m.y+(sy-m.y)*k+drift,point,137,strength*.29);
+      const [x,y] = pushFrom(m.x+(sx-m.x)*k,m.y+(sy-m.y)*k+drift,point,137,group.nodes[i] === activeMark ? 0 : strength*.29);
       group.nodes[i].setAttribute('transform',transform(x,y,m.scale*(1-.26*Math.max(0,k))));
     });
     field.setAttribute('data-animating','');
@@ -173,23 +196,33 @@ export function mountParticleHero(hero, nav) {
   function playIfReady() {
     if (!introDone && (!hero.classList.contains('has-reveal') || hero.classList.contains('is-revealed'))) queue();
   }
+  field.addEventListener('pointermove', (event) => { if (event.pointerType !== 'touch') interact(event); }, {passive:true});
+  field.addEventListener('pointerdown', interact, {passive:true});
+  field.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') clearHighlight(); });
+  field.addEventListener('pointercancel', clearHighlight);
+  small.addEventListener('change', clearHighlight);
+
+  function interact(event) {
+    const box = field.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const target = {x:(event.clientX-box.left)*W/box.width,y:(event.clientY-box.top)*H/box.height};
+    clearTimeout(tapTimeout);
+    updateMark(target);
+    if (event.pointerType === 'touch') tapTimeout = setTimeout(clearHighlight,650);
+    if (!live() || saveData) return;
+    point = target;
+    pointerUntil = performance.now()+520;
+    queue();
+  }
+
+  if (saveData) return;
   new MutationObserver(playIfReady).observe(hero,{attributes:true,attributeFilter:['class']});
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
-      if (visible) playIfReady(); else stop();
+      if (visible) playIfReady(); else { clearHighlight(); stop(); }
     }, {threshold:.06}).observe(field);
   } else { visible = true; playIfReady(); }
-  field.addEventListener('pointermove', (event) => { if (event.pointerType !== 'touch') repulse(event); }, {passive:true});
-  field.addEventListener('pointerdown', repulse, {passive:true});
-  function repulse(event) {
-    if (!live()) return;
-    const box = field.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    point = {x:(event.clientX-box.left)*W/box.width,y:(event.clientY-box.top)*H/box.height};
-    pointerUntil = performance.now()+520;
-    queue();
-  }
   reduced.addEventListener('change', () => { if (reduced.matches) stop(); else playIfReady(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else playIfReady(); });
 }

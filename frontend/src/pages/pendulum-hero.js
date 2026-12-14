@@ -23,12 +23,13 @@ export function mountPendulumHero(landing) {
   pendulum.classList.add('pd-opening');
   landing.classList.add('ll-pendulum-home');
 
-  heading.innerHTML = '<span>Trade</span> <span>Book.</span>';
+  const particles = book.classList.contains('ed-hero--particles');
+  heading.innerHTML = particles ? '<span>Trade with</span> <span>intent.</span>' : '<span>Trade</span> <span>Book.</span>';
   book.id = 'trade-book';
   const startMarker = landing.querySelector('.si [data-t="#lp-hero"]');
   if (startMarker) {
     startMarker.dataset.t = '#trade-book';
-    startMarker.setAttribute('aria-label', 'Trade Book');
+    startMarker.setAttribute('aria-label', particles ? 'Trade with intent' : 'Trade Book');
   }
 
   // Let the cord wipe the backdrop while the text gets its own reveal track

@@ -9,7 +9,7 @@ async function visit(width, touch=false, reducedMotion='no-preference', query='?
   pages.push(page);
   await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
   await page.goto(base+'/'+query);
-  await page.getByRole('heading',{name:/Trade Book/}).waitFor();
+  await page.getByRole('heading',{name:query.includes('book=1') ? 'Trade Book.' : 'Trade with intent.'}).waitFor();
   return page;
 }
 try {
@@ -33,6 +33,15 @@ try {
     else await art.hover({position:point});
     await page.locator('.particle-field[data-animating]').waitFor();
     await page.locator('.particle-field:not([data-animating])').waitFor();
+    const candles = group.locator('[data-mark=candles]');
+    const candlePosition = {x:rect.width*(touch ? .12 : .095),y:rect.height*(touch ? .435 : .399)};
+    if (touch) await art.tap({position:candlePosition});
+    else await art.hover({position:candlePosition});
+    await candles.evaluate(node => {
+      if (!node.hasAttribute('data-highlight')) throw Error('Hovered or tapped symbol is not highlighted');
+    });
+    if (!touch) await page.mouse.move(2,2);
+    await page.waitForFunction(() => !document.querySelector('.particle-field [data-highlight]'));
     assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+1);
     await page.close();
   }
