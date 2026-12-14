@@ -1,5 +1,6 @@
 import { el, btn, field, check, path, fail, copyText, connectTabs } from './ui.js';
 import { consentFlow, tokenFrom } from './join.js';
+import { SPONSORED_SEATS } from './seats.js';
 import { swapPanels, popIn } from '../notifications/motion.js';
 import { toast } from '../notifications/toast.js';
 import { mentorTools } from './tools.js';
@@ -82,7 +83,7 @@ export const mentorshipPage = {
         return article;
       };
       grid.append(
-        card({title:'Learn with a mentor',detail:'Join live sessions, practice with assignments, and get feedback on your trading process.',requirement:'Requires Pro and a mentor invite',steps:['Open a personal invite link','Review the rules and choose what to share','Get feedback on your process'],label:'Join a mentor',role:'student'}),
+        card({title:'Learn with a mentor',detail:'Join live sessions, practice with assignments, and get feedback on your trading process.',requirement:'Free to join, with a mentor invite',steps:['Open a personal invite link','Review the rules and choose what to share','Get feedback on your process'],label:'Join a mentor',role:'student'}),
         card({title:'Lead a mentor space',detail:'Run sessions, review assignments, and coach from the progress students choose to share.',requirement:'Requires verification and the Mentor plan',steps:['Submit your teaching experience','Activate the Mentor plan after approval','Create your space and invite students'],label:'Become a mentor',role:'mentor'}),
       );
       section.append(grid, el('p', 'mt-privacy-note', 'Your journal stays yours. Mentors only see the information you choose to share.'));
@@ -110,11 +111,6 @@ export const mentorshipPage = {
       wrap.append(...Object.values(panels));
       // join panel
       const jp = panels.join; jp.append(el('h3', '', m ? 'Switch to another mentor' : 'Find your mentor space'), el('p', '', m ? 'Paste a new invite to review the space. Your current membership won’t change until you confirm.' : 'Paste the link your mentor sent you. You’ll review their rules and choose what to share before joining.'));
-      if (s.needs_pro && !s.membership) {
-        const gate = el('div', 'n-in mt-join-gate');
-        gate.append(el('p', '', 'You can review an invite now. You’ll need Pro before joining.'), planLink('View Pro plan', 'pro', 'secondary'));
-        jp.append(gate);
-      }
       const input = el('input'); input.placeholder = 'Paste your link'; input.setAttribute('aria-label', 'Your mentor link');
       const flow = el('div', 'mt-view-stack mt-invite-result');
       jp.append(field('Your link', input, true), btn('Find space', 'btn-primary', async () => { const t = tokenFrom(input.value); if (!t) { input.closest('label').check(); toast('That does not look like a mentor link.'); return; } await consentFlow(flow, { token: t, request, onDone: () => reload() }); }), flow);
@@ -207,14 +203,14 @@ export const mentorshipPage = {
       const link = (text, href, primary) => { const a = el('a', 'btn ' + (primary ? 'btn-primary' : 'btn-secondary'), text); a.href = href; return a; };
       const status = s.verification;
       step(1, c.verified, 'Get verified', status === 'pending' ? 'Your application is in review. Check its status on the application page.' : status === 'rejected' ? 'Your last application was not approved. You can read the reason and reapply after 14 days.' : 'We check this once, by hand, before you can create a space.', link(status === 'none' || status === 'draft' ? 'Start verification' : 'Open application', '/mentor-verification', !c.verified));
-      step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Run live sessions, review assignments and use student progress charts when students choose to share. Students need LedgerLine Pro to join.' : 'Unlocks after you are verified.', c.verified ? planLink('View Mentor plan', 'mentor') : null);
+      step(2, c.plan, 'Activate your mentor plan', c.verified ? 'Run live sessions, review assignments and use student progress charts when students choose to share. Your plan covers up to '+SPONSORED_SEATS+' students, and they join free.' : 'Unlocks after you are verified.', c.verified ? planLink('View Mentor plan', 'mentor') : null);
       const third = step(3, c.space, 'Create your space', c.verified && c.plan ? 'You lead it, you approve how students join, and you see how each student grows.' : 'Unlocks after steps 1 and 2.');
       if (c.verified && c.plan) {
         const form = el('form', 'ws-form'); form.noValidate = true; form.classList.add('mt-create-form');
         const name = el('input'); name.maxLength = 60; const about = el('textarea'); about.maxLength = 400; about.rows = 3;
-        const focus = el('input'); focus.maxLength = 100; const lim = el('input'); lim.type = 'number'; lim.min = 1; lim.max = 50; lim.value = 30;
+        const focus = el('input'); focus.maxLength = 100; const lim = el('input'); lim.type = 'number'; lim.min = 1; lim.max = SPONSORED_SEATS; lim.value = SPONSORED_SEATS;
         const f1 = field('Space name', name, true), f2 = field('About', about, true);
-        form.append(f1, f2, field('Focus', focus), field('Member limit', lim));
+        form.append(f1, f2, field('Focus', focus), field('Student seats (up to '+SPONSORED_SEATS+')', lim));
         const go = btn('Create space', 'btn-primary', async () => {
           const ok = [f1.check(), f2.check()].every(Boolean); if (!ok) { (f1.dataset.invalid === 'true' ? name : about).focus(); return; }
           await act({ action: 'create_space', name: name.value, about: about.value, focus: focus.value, member_limit: Number(lim.value) }); toast('Space created.');
@@ -296,7 +292,7 @@ export const mentorshipPage = {
         const sx = st.stats;
         if (st.status === 'waitlist') info.append(el('small', '', ' On the waitlist'));
         else if (sx === 'not_sharing') info.append(el('small', '', ' Not sharing'));
-        else if (sx === 'pro_ended') info.append(el('small', '', ' Pro ended. No data is shown.'));
+        else if (sx === 'pro_ended') info.append(el('small', '', ' Access ended. No data is shown.'));
         else if (sx) {
           const r = typeof sx.rules_followed_pct === 'number' ? sx.rules_followed_pct + '%' : 'Not enough data';
           info.append(el('small', '', ` Rules kept ${r} · Journaled ${sx.journal_days_30} of 30 days · Streak ${sx.streak.current}`));

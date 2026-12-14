@@ -114,7 +114,7 @@ export function chapterMarkup(arrow) {
     <p>Share routines in a club, compare process in weekly battles, or get feedback in a mentor space.</p>
     ${notes('Choose how to take part', [
       ['Clubs', 'Post, blog, or ask a question in the general feed. Join public clubs directly or request access to private clubs.'],
-      ['Mentorship', 'Work through weekly assignments in a mentor space. Mentors review the progress students choose to share.'],
+      ['Mentorship', 'Work through weekly assignments in a mentor space. Mentors review the progress students choose to share, and students join free.'],
     ])}
     <div class="ed-section-actions">${link('/clubs','Explore clubs')}${link('/mentorship','Explore mentorship')}${link('/portfolio','Open portfolio')}</div></div>
     <div class="ed-club-sheet" data-ed-scene="standings" data-ed-exhibit="standings"><div class="ed-demo-head"><span>Club standings</span><small>Sample data</small></div>

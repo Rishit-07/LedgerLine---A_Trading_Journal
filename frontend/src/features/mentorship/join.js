@@ -50,12 +50,7 @@ export async function consentFlow(root, { token, request, onDone }) {
       root.replaceChildren(el('h3', '', out.status === 'waitlist' ? 'You are on the waitlist' : `You are in ${space.name}`), el('p', '', out.status === 'waitlist' ? 'The mentor can let you in when a seat opens.' : 'You have one mentor at a time. Your journal stays yours.'));
       onDone?.(out);
     } catch (error) {
-      if (error.reason === 'needs_pro') {
-        const box = el('div'); box.append(el('h3', '', 'Joining a mentor needs Pro'), el('p', '', 'No data is shared until you have Pro. You can leave your mentor any time.'));
-        const a = el('a', 'btn btn-primary', 'View Pro plan'); a.href = '/subscriptions?plan=pro&from=mentorship';
-        box.append(a, el('p', 'mt-note', 'After upgrading, reopen your mentor’s original link to finish joining.'));
-        root.replaceChildren(box);
-      } else msg.textContent = error.message;
+      msg.textContent = error.message;
     }
   });
   const stay = btn('Cancel', 'btn-secondary', () => onDone?.(null));

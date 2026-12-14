@@ -10,6 +10,7 @@ import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
 import {billingReturnDestination,billingSuccessPath,subscriptionTerm} from './route.js';
 import {checkoutPointer, recoverCheckout, checkoutSheetHistory, checkoutPolling} from './recovery.js';
 import {renderBillingFeedback} from './feedback.js';
+import {SPONSORED_SEATS} from '../mentorship/seats.js';
 import {publishPlanSnapshot} from './plan-snapshot.js';
 import './page.css';
 
@@ -17,7 +18,7 @@ const limitRows=(l)=>{const cell=(k,unit)=>[String(l[k].free)+unit,String(l[k].p
  return [['Trade journal and process score',1,1,1],['Join clubs and spaces',1,1,1],['Trade replay chart (a month)',...cell('replay','')],['Mistake lab tags (a month)',...cell('mistake','')],
   ['Ask your journal questions (every 3 days)',...cell('coach','')],['AI tokens',l.ai_tokens.free.day.toLocaleString('en-US')+' a day',l.ai_tokens.pro.month.toLocaleString('en-US')+' a month',l.ai_tokens.mentor.month.toLocaleString('en-US')+' a month'],['AI tokens per hour (cooldown)','—',l.ai_tokens.pro.hour.toLocaleString('en-US'),l.ai_tokens.mentor.hour.toLocaleString('en-US')],['AI trade review (a month)',...cell('replay_review','')],['AI habit insight (a month)',...cell('mistake_insight','')],
   ['AI reports and monthly reviews',0,1,1],['MetaTrader report import',l.mt_import.free+' trades a month','Unlimited','Unlimited'],['MetaTrader live sync',0,1,1],
-  ['Create private mentor spaces',0,0,1],['Announcements and cohort view',0,0,1]];};
+  ['Create private mentor spaces',0,0,1],['Student seats covered by your plan',0,0,'Up to '+SPONSORED_SEATS],['Announcements and cohort view',0,0,1]];};
 const cents=(v,cur)=>(cur==='USD'?'$':'₹')+(v/100).toFixed(2);
 const paymentLabels={waiting:'Pending',confirming:'Confirming',underpaid:'Underpaid',needs_review:'Under review',paid:'Paid',failed:'Failed',expired:'Expired',cancelled:'Cancelled',refunded:'Refunded'};
 const section=(key,title)=>'<section class="ws-card n-out bill-section"><h2>'+title+'</h2><div data-bill="'+key+'"></div></section>';
@@ -123,7 +124,7 @@ export const billing={
   const chooseFeatures = {
     free:['Trade journal, process score, and risk controls', 'Import '+data.limits.mt_import.free+' MT5 trades per month', 'Try Trade Replay and Ask your journal'],
     pro:['Trade Replay, Mistake Lab, and AI reports', 'More room for Ask your journal and AI reviews', 'Unlimited MT5 report imports and live sync'],
-    mentor:['Everything in Pro, with higher review limits', 'Create private spaces for your students', 'See cohort activity and post announcements'],
+    mentor:['Everything in Pro, with higher review limits', 'A private space with up to '+SPONSORED_SEATS+' student seats, free for your students', 'See cohort activity and post announcements'],
   };
   function paintQuote() {
     if(plan==='free'){el('payment-plan').textContent='';el('payment-total').textContent='';return;}
@@ -308,6 +309,7 @@ export const billing={
     ['What happens if I don’t extend?','After the 3-day grace period, the account returns to Free. You keep your journal and trades. Mentor spaces become read-only and their join links pause.'],
     ['How do I pay and get a receipt?','Pay in crypto on NOWPayments. Your plan unlocks once the payment is confirmed. See Payments & receipts here for your invoice and PDF.'],
     ['Can I cancel or get a refund?','You can cancel an unpaid checkout. If you already sent funds, check its status or contact support before trying again. See the payment terms for the refund policy.'],
+    ['Do my students pay?','No. Your Mentor plan covers up to '+SPONSORED_SEATS+' student seats. A student joins free with your invite, and the seat lasts while they stay in your space and your plan is active. It covers the space only, so it does not make their account Pro.'],
     ['Why does Mentor require verification?','Mentor adds private teaching spaces. Verification is required before you can buy it or create a space.'],
   ]){
     const details=node('details','','bill-faq');details.append(node('summary',q),node('p',a));el('faq').append(details);
