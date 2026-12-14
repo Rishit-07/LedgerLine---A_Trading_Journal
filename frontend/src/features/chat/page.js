@@ -7,6 +7,7 @@ import {personalHideQueue,withoutPersonalMessage} from './personal-hide.js';
 import {CHAT_REACTIONS,orderedReactions,reactionLabel,nextReaction} from './reactions.js';
 import {chatLinks} from '../../../../src/config/chat-links.mjs';
 import {createUploadStamp,uploadFileProblem} from '../../components/upload-stamp.js';
+import {bindSwipeReply} from './swipe-reply.js';
 import './page.css';
 
 const MAX_FILE=3*1024*1024,MAX_VOICE_BYTES=1.5*1024*1024,MAX_VOICE_SECONDS=120,MIN_VOICE_MS=650;
@@ -722,9 +723,16 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     if(!m.deleted){
      const foot=node('div','','ch-foot');
      const picker=t.reactionsEnabled?reactionControls(t,m,foot,card):null;
-     if(t.status==='active'&&t.repliesEnabled&&!recording)foot.append(iconBtn('reply','Reply','Reply to '+(mineMsg?'your message':m.sender),()=>{
-      if(recording)return;replies.set(t.id,m);renderThread(t);main.querySelector('.ch-input')?.focus();
-     },'ch-msg-action'));
+     if(t.status==='active'&&t.repliesEnabled&&!recording){
+      const startReply=()=>{
+       if(recording||pageEnded||current!==t.id||!card.isConnected)return;
+       replies.set(t.id,m);renderThread(t);main.querySelector('.ch-input')?.focus({preventScroll:true});
+      };
+      foot.append(iconBtn('reply','Reply','Reply to '+(mineMsg?'your message':m.sender),startReply,'ch-msg-action'));
+      card.classList.add('ch-swipe-reply');
+      const hint=node('span','','ch-swipe-reply-hint');hint.setAttribute('aria-hidden','true');hint.append(svg('reply'));card.append(hint);
+      bindSwipeReply(card,startReply);
+     }
      if(mineMsg&&canDelete(m)){
       const undo=iconBtn('','Unsend','Unsend for everyone',()=>{
        if(!canDelete(m)){expireUnsend();return say('The 15-minute unsend window has ended.',true);}
@@ -911,7 +919,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const reply=t.repliesEnabled?replies.get(t.id):null;
    if(reply){
     const preview=node('div','','ch-reply-draft');const quoted=node('span');
-    quoted.append(node('strong','Replying to '+reply.sender),node('small',excerpt(reply)));
+    const mine=t.members.some(member=>member.you&&member.uid===reply.sender_id);
+    quoted.append(node('strong',mine?'Replying to yourself':'Replying to '+reply.sender),node('small',excerpt(reply)));
     preview.append(quoted,iconBtn('','Cancel','Cancel reply',()=>{if(recording)return;replies.delete(t.id);renderThread(t);main.querySelector('.ch-input')?.focus();},'ch-pill'));
     form.append(preview);
    }
