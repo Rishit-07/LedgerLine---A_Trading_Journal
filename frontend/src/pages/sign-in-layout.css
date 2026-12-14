@@ -41,6 +41,9 @@
   background: var(--bg);
   padding: 24px 30px 0;
 }
+.dark .auth-page .au-ticket {
+  background: var(--raised-bg);
+}
 .au-ticket-heading {
   display: flex;
   align-items: center;

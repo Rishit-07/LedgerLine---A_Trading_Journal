@@ -38,9 +38,9 @@
   --track:#d9e1ef;
 }
 .dark #landing.ll-notebook-home {
-  --bg:#0e1420;
-  --raised-bg:#1a2437;
-  --inset-bg:#0b101a;
+  --bg:var(--dark-canvas);
+  --raised-bg:var(--dark-card);
+  --inset-bg:var(--dark-recess);
   --ink:#f3f6ff;
   --sub:#c0ccee;
   --mut:#a8b7d1;

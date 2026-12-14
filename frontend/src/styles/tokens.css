@@ -50,10 +50,14 @@
 
 :root.dark {
   /* Increase lightness as surfaces rise; retain neutral room around the blue accent. */
-  --bg: #121722;
+  --bg: #111722;
   --raised-bg: #1c2433;
-  --inset-bg: #0e141f;
-  --float-bg: #263144;
+  --inset-bg: #0d131e;
+  --float-bg: #2c384c;
+  --dark-canvas: var(--bg);
+  --dark-card: var(--raised-bg);
+  --dark-recess: var(--inset-bg);
+  --dark-scrim: rgb(5 9 16 / .68);
   --edge: #3a4860;
   --edge-inset: #344259;
   --shadow-near: #080c1660;
@@ -74,10 +78,28 @@
   --dn: #959bb2;
   --neg: #ff8a70;
   --up: #34d399;
-  --down: #ff6b6b;
+  --down: #ff8085;
   --glow: rgba(160, 177, 255, 0.08);
   --btn-sheen: rgb(255 255 255 / .05);
   color-scheme: dark;
+}
+
+/* Native sheets and custom panels belong to the same foreground tier.
+   Branded confirmation and receipt artwork keep their own surfaces. */
+:root.dark dialog:is(.n-out, .dash-dialog, .mfa-dialog, .gc-dialog, .club-dialog,
+  .general-remove-dialog, .club-share-dialog, .chart-image-dialog, .report-dialog,
+  .ev-venue-picker, .ev-share-dialog, .ev-delete-dialog, .ev-meeting-dialog, .ev-report-dialog,
+  .share-qr-dialog, .streak-panel, .streak-badge-dialog, .ad-confirm),
+:root.dark :is(.ev-filter-panel, .ch-reaction-picker) {
+  background-color: var(--float-bg);
+  box-shadow: var(--surface-floating);
+}
+
+:root.dark dialog:is(.n-out, .dash-dialog, .mfa-dialog, .gc-dialog, .club-dialog,
+  .general-remove-dialog, .club-share-dialog, .chart-image-dialog, .report-dialog,
+  .ev-venue-picker, .ev-share-dialog, .ev-delete-dialog, .ev-meeting-dialog, .ev-report-dialog,
+  .share-qr-dialog, .streak-panel, .streak-badge-dialog, .ad-confirm, .ql-receipt)::backdrop {
+  background: var(--dark-scrim);
 }
 
 :where(a:any-link) {

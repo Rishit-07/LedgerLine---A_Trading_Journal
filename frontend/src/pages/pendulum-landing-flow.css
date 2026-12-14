@@ -9,7 +9,7 @@
   --sub:#37465c;
 }
 .dark #landing.ll-pendulum-home :is(.letter-cover,.lp-top) {
-  --bg:#0e1420;
+  --bg:var(--dark-canvas);
   --ink:#f3f6ff;
   --sub:#c0ccee;
 }
