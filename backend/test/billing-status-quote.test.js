@@ -44,7 +44,8 @@ test('billing overview returns only the authenticated recipient’s complimentar
     if(!sql.includes('FROM admin_audit_log'))return {rows:[],rowCount:0};
     auditQueries.push(args);
     assert.match(sql,/WHERE target=\$1 AND action='user_grant'/);
-    assert.match(sql,/ORDER BY created_at DESC, id DESC LIMIT 100/);
+    assert.match(sql,/WHERE c.user_id=\$1 AND a.action='billing_review_credit'/);
+    assert.match(sql,/ORDER BY "grantedAt" DESC, audit_id DESC LIMIT 100/);
     assert.doesNotMatch(sql,/actor_id|reason\b/);
     return {rows:args[0]==='recipient'?[
       {plan:'mentor',grantedAt,activeUntil,actor_id:'admin',detail:{reason:'private'}},

@@ -12,7 +12,7 @@ export function startBillingMail(pool,config){
  async function drain(){
   if(running)return;running=true;
   try{
-   const {rows:[row]}=await pool.query(`WITH job AS (SELECT id FROM billing_invoices WHERE mailed_at IS NULL AND details->>'email' IS NOT NULL AND retry_at<=now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+   const {rows:[row]}=await pool.query(`WITH job AS (SELECT id FROM billing_invoices WHERE mailed_at IS NULL AND transaction_id NOT LIKE 'manual-%' AND details->>'email' IS NOT NULL AND retry_at<=now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
     UPDATE billing_invoices i SET retry_at=now()+interval '5 minutes' FROM job WHERE i.id=job.id RETURNING i.*`);
    if(row){
     const m=branded({title:'Payment confirmed',lines:['Your payment is confirmed. Your invoice is attached as a PDF.'],action:{label:'Open billing',href:new URL('/billing',config.origin).href},origin:config.origin,reason:'You are getting this because you bought a Ledgerline plan.'});

@@ -237,7 +237,28 @@ test('reviewed payments and complimentary grants are claimed once by the recipie
       assert.equal(claims.length,1);
       assert.equal(claims[0].kind, real?'paid':'credited');
       assert.equal(Object.hasOwn(claims[0],'payment'),real);
+      const invoices=await pool.query('SELECT id,transaction_id FROM billing_invoices WHERE checkout_id=$1',[id]);
+      assert.equal(invoices.rowCount,real?1:0);
+      const overview=await call(customer,'GET','/api/billing/overview');
+      assert.equal(overview.status,200,JSON.stringify(overview.body));
+      if(!real){
+        assert.ok(overview.body.complimentaryAccess.some(grant=>grant.plan==='pro'&&grant.activeUntil===claims[0].activeUntil));
+        assert.equal(overview.body.payments.some(row=>row.id===id),false);
+        assert.equal(overview.body.paidCount.pro,0);
+        assert.equal((await call(reviewerBilling,'POST','/api/billing/needs-review',{action:'credit',id})).status,404);
+        // Simulate what older releases recorded; keep the row but never return it to either PDF endpoint.
+        const legacy=await pool.query("INSERT INTO billing_invoices(checkout_id,transaction_id,amount_paise,details,currency) VALUES($1,$2,$3,'{}','USD') RETURNING id",[id,'manual-'+id,cents]);
+        await pool.query("UPDATE report_checkouts SET payment_state='paid' WHERE id=$1",[id]);
+        const receiptId=legacy.rows[0].id;
+        assert.equal((await call(customer,'GET','/api/billing/invoice?id='+receiptId)).status,404);
+        assert.equal((await call(reviewerUsers,'GET','/api/admin-users?receipt='+receiptId)).status,404);
+        const reread=await call(customer,'GET','/api/billing/overview');
+        assert.equal(reread.body.payments.some(row=>row.id===id),false);
+        assert.equal(reread.body.invoices.some(row=>row.id===receiptId),false);
+        assert.equal(reread.body.paidCount.pro,0);
+      }
       if(real){
+        assert.ok(overview.body.payments.some(row=>row.id===id&&row.payment_state==='paid'&&row.invoice_id));
         assert.equal(claims[0].payment.price_usd_cents,cents);
         assert.equal(claims[0].payment.transaction_id,'np-'+provider.payment_id);
         assert.equal((await call(otherAccount,'GET','/api/billing/invoice?id='+claims[0].payment.invoice_id)).status,404);

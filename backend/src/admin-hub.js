@@ -26,7 +26,7 @@ export function createAdminHubApi(pool, { authenticate }) {
           (SELECT count(*) FROM support_tickets WHERE status<>'resolved' AND priority='Urgent')::int tickets_urgent,
           (SELECT count(*) FROM support_tickets WHERE status='open' AND priority<>'Urgent')::int tickets_open,
           (SELECT count(*) FROM mentor_verifications WHERE status='pending')::int mentors_pending,
-          (SELECT count(*) FROM billing_invoices WHERE mailed_at IS NULL AND created_at < now() - interval '15 minutes')::int invoices_unsent,
+          (SELECT count(*) FROM billing_invoices WHERE mailed_at IS NULL AND transaction_id NOT LIKE 'manual-%' AND created_at < now() - interval '15 minutes')::int invoices_unsent,
           (SELECT count(*) FROM newsletter_issues WHERE status='scheduled')::int issues_scheduled,
           (SELECT count(*) FROM report_subscriptions WHERE valid_until BETWEEN now() AND now() + interval '7 days')::int ending_soon`),
       pool.query(`SELECT

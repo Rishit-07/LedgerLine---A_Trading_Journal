@@ -17,16 +17,22 @@ const fmt=d=>new Date(d).toISOString().slice(0,10);
 const cleanId=(value)=>typeof value==='string'&&/^[a-z0-9_-]{1,96}$/i.test(value);
 const log=(db,id,source,state,note=null)=>db.query('INSERT INTO payment_events(checkout_id,source,state,note) VALUES($1,$2,$3,$4)',[id,source,state,note]);
 
-/** Add the paid months to whatever the account already has, then record the invoice.
+/** Add the access period and record an invoice only for a verified payment.
  *  Runs inside the caller's transaction, so access, invoice and log either all happen or none do. */
 async function credit(db,order,transactionId,now,source,paidNote=''){
  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,21))',[order.user_id]);
  const {rows:[s]}=await db.query(`SELECT greatest($3::timestamptz,coalesce((SELECT valid_until FROM report_subscriptions WHERE user_id=$1),$3::timestamptz),
    coalesce((SELECT expires_at FROM mentor_entitlements WHERE user_id=$1 AND active),$3::timestamptz))+make_interval(months=>$2) until`,[order.user_id,order.months,now]);
  await grant(db,order,s.until);
- await db.query("UPDATE report_checkouts SET paid_until=$2,payment_state='paid',needs_review=false,review_note=NULL WHERE id=$1",[order.id,s.until]);
- await invoice(db,order,transactionId,order.price_usd_cents);
- await log(db,order.id,source,'paid','Access until '+fmt(s.until)+paidNote);
+ if(transactionId){
+  await db.query("UPDATE report_checkouts SET paid_until=$2,payment_state='paid',needs_review=false,review_note=NULL WHERE id=$1",[order.id,s.until]);
+  await invoice(db,order,transactionId,order.price_usd_cents);
+  await log(db,order.id,source,'paid','Access until '+fmt(s.until)+paidNote);
+ }else{
+  // Keep the provider state; paid_until is the existing access/idempotency marker.
+  await db.query('UPDATE report_checkouts SET paid_until=$2,needs_review=false WHERE id=$1',[order.id,s.until]);
+  await log(db,order.id,source,'credited','Access granted without verified payment until '+fmt(s.until));
+ }
  return s.until;
 }
 // Sent only after the transaction commits, so a rolled-back payment never produces a notice.
@@ -110,6 +116,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    if(recent.n>=12){await db.query('ROLLBACK');return send(res,429,{error:'Too many checkouts just now. Please wait a little and try again.'});}
    const {rows:[u]}=await db.query(`SELECT
      (SELECT count(*) FROM report_checkouts c WHERE c.user_id=$1 AND c.plan=$2 AND c.payment_state='paid'
+        AND NOT EXISTS (SELECT 1 FROM billing_invoices legacy WHERE legacy.checkout_id=c.id AND legacy.transaction_id LIKE 'manual-%')
         AND NOT EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled'))
      +(SELECT count(*) FROM report_checkouts WHERE user_id=$1 AND plan=$2 AND intro_months>0 AND paid_until IS NULL AND payment_state IN ('waiting','confirming') AND expires_at>$3) n`,[claims.uid,plan,now()]);
    price=priceFor(plan,months,Number(u.n));
@@ -146,7 +153,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    }
    if(url.pathname.endsWith('/overview'))return send(res,200,{...await overview(pool,claims,now()),ready:nowpaymentsReady(env)});
    if(url.pathname.endsWith('/invoice')){
-    const {rows:[row]}=await pool.query('SELECT i.* FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE i.id::text=$1 AND o.user_id=$2',[url.searchParams.get('id'),claims.uid]);
+    const {rows:[row]}=await pool.query(`SELECT i.* FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE i.id::text=$1 AND o.user_id=$2 AND i.transaction_id NOT LIKE 'manual-%'`,[url.searchParams.get('id'),claims.uid]);
     if(!row)return send(res,404,{error:'Invoice not found.'});
     return send(res,200,{pdf:(await invoicePdf(row)).toString('base64')});
    }
@@ -163,7 +170,7 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     const look=()=>pool.query(`SELECT c.id,c.plan,c.months,c.price_usd_cents,c.hosted_url,c.payment_state,c.expires_at,c.created_at,c.provider_payment_id,
       coalesce(c.paid_until>now(),false) AS confirmed,
       CASE WHEN c.paid_until IS NULL THEN false ELSE EXISTS (
-        SELECT 1 FROM payment_events e WHERE e.checkout_id=c.id AND e.source='reviewer' AND e.state='paid'
+        SELECT 1 FROM payment_events e WHERE e.checkout_id=c.id AND e.source='reviewer' AND e.state IN ('paid','credited')
       ) END AS "reviewCredited"
       FROM report_checkouts c WHERE c.id::text=$1 AND c.user_id=$2`,[url.searchParams.get('id'),claims.uid]).then(r=>r.rows[0]);
     let order=await look();
@@ -195,19 +202,19 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
       if(payment)evidence={providerId:peek.provider_payment_id,payment};
      }
     }
-    const db=await pool.connect();let until=null,order;
+    const db=await pool.connect();let until=null,order,verifiedPayment=false;
     try{
      await db.query('BEGIN');
      ({rows:[order]}=await db.query('SELECT * FROM report_checkouts WHERE id::text=$1 AND needs_review AND paid_until IS NULL FOR UPDATE',[id]));
      if(!order){await db.query('ROLLBACK');return send(res,404,{error:'Nothing to review.'});}
      if(data.action==='credit'){
-      const verifiedPayment=order.method==='Crypto'&&evidence&&evidence.providerId===order.provider_payment_id
-        && classify(evidence.payment,order.id,order.price_usd_cents,order.provider_ref).state==='paid';
-      until=await credit(db,order,verifiedPayment?'np-'+evidence.providerId:'manual-'+order.id,now(),'reviewer');
+      verifiedPayment=Boolean(order.method==='Crypto'&&evidence&&evidence.providerId===order.provider_payment_id
+        && classify(evidence.payment,order.id,order.price_usd_cents,order.provider_ref).state==='paid');
+      until=await credit(db,order,verifiedPayment?'np-'+evidence.providerId:null,now(),'reviewer');
       await queuePlanCelebration(db,{userId:order.user_id,plan:order.plan,kind:verifiedPayment?'paid':'credited',activeUntil:until,checkoutId:order.id});
      }
      else{await db.query("UPDATE report_checkouts SET needs_review=false,payment_state='cancelled' WHERE id=$1",[order.id]);await log(db,order.id,'reviewer','cancelled','Dismissed');}
-     await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)',[claims.uid,'billing_review_'+data.action,order.id,JSON.stringify({plan:order.plan,months:order.months})]);
+     await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)',[claims.uid,'billing_review_'+data.action,order.id,JSON.stringify({plan:order.plan,months:order.months,...(until?{activeUntil:until,verifiedPayment}:{})})]);
      await db.query('COMMIT');
      if(until)await paidNotice(pool,order,until);
      return send(res,200,{ok:true});

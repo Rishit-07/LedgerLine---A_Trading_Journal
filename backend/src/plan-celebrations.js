@@ -22,7 +22,7 @@ export async function claimPlanCelebration(db, userId, now = new Date()) {
        LEFT JOIN LATERAL (
          SELECT b.id, b.transaction_id, b.created_at
          FROM billing_invoices b
-         WHERE b.checkout_id=c.id AND b.amount_paise=c.price_usd_cents AND b.currency='USD'
+         WHERE b.checkout_id=c.id AND b.transaction_id NOT LIKE 'manual-%' AND b.amount_paise=c.price_usd_cents AND b.currency='USD'
          ORDER BY b.id DESC LIMIT 1
        ) i ON e.kind='paid'
        WHERE e.user_id=$1 AND e.claimed_at IS NULL AND e.active_until>$2
@@ -36,7 +36,7 @@ export async function claimPlanCelebration(db, userId, now = new Date()) {
            ))
          )
          AND (e.checkout_id IS NULL OR (
-           c.payment_state='paid' AND c.paid_until>$2
+           (e.kind='credited' OR c.payment_state='paid') AND c.paid_until>$2
            AND NOT EXISTS (
              SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled'
            )

@@ -82,7 +82,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     const [orders, stats, mentor, notes, mentorUntil, vouchers, restriction] = await Promise.all([
       pool.query(`SELECT c.id::text, c.plan, c.method, c.months, c.price_usd_cents, c.payment_state, c.paid_until, c.created_at, c.intro_months > 0 AS discounted,
                     i.id::text AS invoice_id, i.transaction_id
-                  FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id = c.id WHERE c.user_id = $1 ORDER BY c.created_at DESC LIMIT 50`, [uid]),
+                  FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id = c.id AND i.transaction_id NOT LIKE 'manual-%' WHERE c.user_id = $1 ORDER BY c.created_at DESC LIMIT 50`, [uid]),
       pool.query(`SELECT
           (SELECT count(*) FROM trades WHERE user_id = $1)::int AS trades,
           (SELECT count(*) FROM support_tickets WHERE user_id = $1)::int AS tickets,
@@ -220,7 +220,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       if (request.method === 'GET') {
         const receipt = clean(url.searchParams.get('receipt'), 20);
         if (receipt) {
-          const { rows: [row] } = await pool.query('SELECT * FROM billing_invoices WHERE id::text = $1', [receipt]);
+          const { rows: [row] } = await pool.query(`SELECT * FROM billing_invoices WHERE id::text = $1 AND transaction_id NOT LIKE 'manual-%'`, [receipt]);
           if (!row) return send(response, 404, { error: 'No receipt with that id.' });
           return send(response, 200, { pdf: (await invoicePdf(row)).toString('base64') });
         }

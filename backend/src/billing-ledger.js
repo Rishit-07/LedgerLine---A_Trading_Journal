@@ -24,10 +24,16 @@ export async function verified(db,uid){
 // resulting expiry, and a grant can extend existing access, so do not infer it.
 export async function complimentaryAccessHistory(db, uid) {
  const {rows} = await db.query(`SELECT detail->>'plan' AS plan,
-    created_at AS "grantedAt", detail->>'activeUntil' AS "activeUntil"
+    created_at AS "grantedAt", detail->>'activeUntil' AS "activeUntil", id AS audit_id
    FROM admin_audit_log
   WHERE target=$1 AND action='user_grant' AND detail->>'plan' IN ('pro','mentor')
-  ORDER BY created_at DESC, id DESC LIMIT 100`, [uid]);
+  UNION ALL
+  SELECT c.plan, a.created_at AS "grantedAt", coalesce(a.detail->>'activeUntil',c.paid_until::text) AS "activeUntil", a.id AS audit_id
+    FROM admin_audit_log a JOIN report_checkouts c ON c.id::text=a.target
+   WHERE c.user_id=$1 AND a.action='billing_review_credit'
+     AND (a.detail->>'verifiedPayment'='false' OR (a.detail->>'verifiedPayment' IS NULL AND EXISTS
+       (SELECT 1 FROM billing_invoices i WHERE i.checkout_id=c.id AND i.transaction_id LIKE 'manual-%')))
+  ORDER BY "grantedAt" DESC, audit_id DESC LIMIT 100`, [uid]);
  return rows.map(({plan,grantedAt,activeUntil}) => ({
    plan, grantedAt, activeUntil: typeof activeUntil === 'string' && Number.isFinite(Date.parse(activeUntil)) ? activeUntil : null,
  }));
@@ -39,15 +45,16 @@ export async function overview(db,user,now=new Date()){
  const [sub,profile,invoices,replays,orders,intro,mentor,payments,pending,complimentaryAccess]=await Promise.all([
   db.query('SELECT valid_until FROM report_subscriptions WHERE user_id=$1 AND valid_until>$2',[uid,cutoff]),
   db.query('SELECT billing_name,address,gstin FROM billing_profiles WHERE user_id=$1',[uid]),
-  db.query('SELECT i.id,i.created_at,i.amount_paise,i.currency,o.method FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE o.user_id=$1 ORDER BY i.id DESC',[uid]),
+  db.query(`SELECT i.id,i.created_at,i.amount_paise,i.currency,o.method FROM billing_invoices i JOIN report_checkouts o ON o.id=i.checkout_id WHERE o.user_id=$1 AND i.transaction_id NOT LIKE 'manual-%' ORDER BY i.id DESC`,[uid]),
   Promise.resolve(null),
   db.query("SELECT id,plan,method,months,renewal_action,paid_until FROM report_checkouts WHERE user_id=$1 AND paid_until>$2 ORDER BY paid_until DESC",[uid,cutoff]),
-  db.query("SELECT plan,count(*)::int n FROM report_checkouts c WHERE c.user_id=$1 AND c.payment_state='paid' AND NOT EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled') GROUP BY plan",[uid]),
+  db.query("SELECT plan,count(*)::int n FROM report_checkouts c WHERE c.user_id=$1 AND c.payment_state='paid' AND NOT EXISTS (SELECT 1 FROM billing_invoices legacy WHERE legacy.checkout_id=c.id AND legacy.transaction_id LIKE 'manual-%') AND NOT EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled') GROUP BY plan",[uid]),
   db.query('SELECT expires_at FROM mentor_entitlements WHERE user_id=$1 AND active AND (expires_at IS NULL OR expires_at>$2)',[uid,cutoff]),
   db.query(`SELECT c.id::text, c.created_at, c.plan, c.months, c.price_usd_cents, c.payment_state, c.paid_until, c.intro_months>0 AS discounted,
       i.id AS invoice_id, i.transaction_id, i.created_at AS paid_at,
       EXISTS (SELECT 1 FROM billing_refunds r WHERE r.checkout_id=c.id AND r.status<>'cancelled') AS refunded
-    FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id=c.id WHERE c.user_id=$1 AND c.method='Crypto' ORDER BY c.created_at DESC LIMIT 100`,[uid]),
+    FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id=c.id AND i.transaction_id NOT LIKE 'manual-%' WHERE c.user_id=$1 AND c.method='Crypto'
+      AND (c.paid_until IS NULL OR c.payment_state='paid') AND NOT EXISTS (SELECT 1 FROM billing_invoices legacy WHERE legacy.checkout_id=c.id AND legacy.transaction_id LIKE 'manual-%') ORDER BY c.created_at DESC LIMIT 100`,[uid]),
   db.query(`SELECT id::text,plan,months FROM report_checkouts
     WHERE user_id=$1 AND method='Crypto' AND paid_until IS NULL AND
       ((payment_state='waiting' AND expires_at>$2 AND (hosted_url IS NOT NULL OR created_at>$3))
