@@ -36,7 +36,7 @@ test('a finished payment with incomplete accounting is held for review', () => {
   assert.equal(classify({ ...done, price_amount: '4.99', pay_amount: '10', actually_paid: '10.0' }, 'o1', 499).state, 'paid');
 });
 test('every other status moves the order along but never credits it', () => {
-  for (const [status, state] of [['waiting', 'waiting'], ['confirming', 'confirming'], ['confirmed', 'confirming'], ['sending', 'confirming'], ['partially_paid', 'underpaid'], ['expired', 'expired'], ['failed', 'failed'], ['refunded', 'needs_review'], ['mystery', 'needs_review']]) assert.equal(classify({ ...done, payment_status: status }, 'o1', 499).state, state, status);
+  for (const [status, state] of [['waiting', 'waiting'], ['confirming', 'confirming'], ['confirmed', 'confirming'], ['sending', 'confirming'], ['partially_paid', 'underpaid'], ['expired', 'expired'], ['failed', 'failed'], ['refunded', 'needs_review'], ['mystery', 'needs_review']]) assert.equal(classify({ ...done, payment_status: status, actually_paid: 0 }, 'o1', 499).state, state, status);
 });
 test('an invoice is priced in USD, fixed rate, and the link must be a NOWPayments page', async () => {
   const good = reply({ id: '4522', invoice_url: 'https://nowpayments.io/payment/?iid=4522', price_amount: '4.99' });
@@ -72,4 +72,17 @@ test('first payment full price, second 30% off, then full price again', () => {
   assert.deepEqual(priceFor('mentor', 12, 1), { cents: Math.round(PRICES.mentor.yearly * .7), intro: 1 });
   assert.equal(priceFor('pro', 2, 0), null);
   assert.equal(priceFor('free', 1, 0), null);
+});
+
+test('failed or expired payments with provider-confirmed funds require review, never credit', () => {
+  for (const status of ['failed', 'expired']) {
+    for (const value of [10, '0.00024072', '2.4e-8']) {
+      const result = classify({ ...done, payment_status: status, actually_paid: value }, 'o1', 499);
+      assert.equal(result.state, 'needs_review');
+      assert.match(result.note, /reported funds received/);
+    }
+    for (const value of [0, '0', undefined, 'unknown']) {
+      assert.equal(classify({ ...done, payment_status: status, actually_paid: value }, 'o1', 499).state, status);
+    }
+  }
 });

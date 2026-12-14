@@ -10,12 +10,13 @@ const payment = (over = {}) => ({ payment_id: 5, order_id: 'o1', payment_status:
 
 /** Runs one signed update through the handler. `held` is what NOWPayments says the payment really is. */
 async function deliver(event, { held = payment(), sign = true, seen = false, status404 = false } = {}) {
-  const writes = [];
+  const writes = [], stateUpdates = [];
   const answer = (sql, params = []) => {
     if (/FROM webhook_events/.test(sql)) return { rowCount: seen ? 1 : 0, rows: [] };
     if (/SELECT id FROM report_checkouts WHERE id::text/.test(sql)) return params[0] === 'o1' ? { rows: [{ id: 'o1' }], rowCount: 1 } : { rows: [], rowCount: 0 };
     if (/SELECT provider_payment_id,price_usd_cents/.test(sql)) return { rows: [{ provider_payment_id: null, price_usd_cents: 499, paid_until: null }], rowCount: 1 };
     if (/SELECT \* FROM report_checkouts WHERE id=\$1 FOR UPDATE/.test(sql)) return { rows: [{ ...order }], rowCount: 1 };
+    if (/SET payment_state=\$2,needs_review=\$3/.test(sql)) stateUpdates.push(params);
     if (/greatest\(/.test(sql)) return { rows: [{ until: new Date('2027-01-01') }], rowCount: 1 };
     if (/INSERT INTO|UPDATE|SELECT pg_advisory/.test(sql)) writes.push(sql.replace(/\s+/g, ' ').slice(0, 100));
     return { rows: [{ id: 'x', n: 1, invoice_number: 'LL-1' }], rowCount: 1 };
@@ -29,7 +30,7 @@ async function deliver(event, { held = payment(), sign = true, seen = false, sta
   request.headers = { 'x-nowpayments-sig': sign ? signIpn('secret', event) : 'f'.repeat(128) };
   let status = 0; const response = { writeHead(c) { status = c; }, end() {} };
   await api.handler(request, response);
-  return { status, writes, lookups };
+  return { status, writes, lookups, stateUpdates };
 }
 const update = (over = {}) => payment(over);
 const credited = (w) => w.some((x) => /payment_state='paid'/.test(x));
@@ -107,5 +108,17 @@ test('checkout rejects malformed requests before opening a transaction or invoic
     let code;
     await api.handler(request, {writeHead(c){code=c;},end(){}});
     assert.equal(code, expected);
+  }
+});
+
+test('a funded terminal failure enters the billing review queue without activating a plan', async () => {
+  for (const status of ['failed', 'expired']) {
+    const r = await deliver(update(), { held: payment({ payment_status: status, actually_paid: '0.0001' }) });
+    assert.equal(r.status, 200);
+    assert.equal(credited(r.writes), false);
+    assert.deepEqual(r.stateUpdates, [['o1', 'needs_review', true, 'NOWPayments reported funds received, but the payment ' + status + '.']]);
+    const unpaid = await deliver(update(), { held: payment({ payment_status: status, actually_paid: 0 }) });
+    assert.equal(credited(unpaid.writes), false);
+    assert.deepEqual(unpaid.stateUpdates, [['o1', status, false, null]]);
   }
 });

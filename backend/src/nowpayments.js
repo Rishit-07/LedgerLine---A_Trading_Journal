@@ -88,8 +88,12 @@ export function classify(payment, orderId, expectedCents, invoiceId) {
   if (status === 'waiting') return { state: 'waiting' };
   if (['confirming', 'confirmed', 'sending'].includes(status)) return { state: 'confirming' };
   if (status === 'partially_paid') return { state: 'underpaid', note: 'Paid less than the amount due.' };
-  if (status === 'expired') return { state: 'expired' };
-  if (status === 'failed') return { state: 'failed' };
+  if (status === 'expired' || status === 'failed') {
+    const received = amount(payment.actually_paid);
+    if (Number.isFinite(received) && received > 0)
+      return { state: 'needs_review', note: 'NOWPayments reported funds received, but the payment ' + status + '.' };
+    return { state: status };
+  }
   if (status === 'refunded') return { state: 'needs_review', note: 'NOWPayments reports this payment as refunded.' };
   return { state: 'needs_review', note: 'Unknown NOWPayments status: ' + status.slice(0, 30) };
 }
