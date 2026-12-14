@@ -90,6 +90,8 @@ export function limitClassFor(pathname, method, query = '') {
   if ((pathname === '/api/tickets' || pathname === '/api/ticket-files' || pathname === '/api/sessions') && method === 'POST') return 'costly';
   if (pathname === '/api/rewards/certificate' || (pathname === '/api/rewards' && method === 'POST')) return 'costly';
   if (pathname.startsWith('/api/coach') || pathname.startsWith('/api/mfa/')) return 'costly';
+  // Passkey sign-in is open to anyone, so it gets the tighter limit; the account-management calls need a signed-in person.
+  if (pathname.startsWith('/api/passkeys/') && pathname !== '/api/passkeys/available') return 'costly';
   return 'general';
 }
 

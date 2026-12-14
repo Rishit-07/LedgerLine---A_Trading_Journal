@@ -48,6 +48,7 @@ import { configureDelivery, createSenders, flushPending } from './notification-d
 import { getMessaging } from 'firebase-admin/messaging';
 import { createTicketApi } from './support-tickets.js';
 import { createDeviceSessions } from './device-sessions.js';
+import { createPasskeyApi } from './passkeys.js';
 import { createChat } from './chat.js';
 import { imageScreeningProbe } from './image-moderation.js';
 import { createHealthHandlers, LIVE_PATH, READY_PATH } from './health.js';
@@ -98,6 +99,7 @@ const deliverWelcome = startWelcomeDelivery(pool, mailConfig);
 
 // Which accounts have two-step sign-in on. Remembered briefly so ordinary requests do not each query the database.
 const devices = createDeviceSessions(pool, { authenticate: (...args) => authenticateRequest(...args), notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
+const passkeys = createPasskeyApi(pool, { authenticate: (...args) => authenticateRequest(...args), firebaseAuth: auth, notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 
 function signupRequired(response) {
   send(response, 403, { error: 'Confirm you are 18 or older and accept the terms to create your Ledgerline account.', reason: 'signup_required' });
@@ -325,6 +327,13 @@ const routes = new Map([
   ['/api/chat', { methods: ['GET', 'POST'], handler: chat.handler }],
   ['/api/chat-admin', { methods: ['GET', 'POST'], handler: chat.admin }],
   ['/api/sessions', { methods: ['GET', 'POST'], handler: devices.handler }],
+  ['/api/passkeys', { methods: ['GET'], handler: passkeys.list }],
+  ['/api/passkeys/available', { methods: ['GET'], handler: passkeys.available }],
+  ['/api/passkeys/register/options', { methods: ['POST'], handler: passkeys.registerOptions }],
+  ['/api/passkeys/register/verify', { methods: ['POST'], handler: passkeys.registerVerify }],
+  ['/api/passkeys/remove', { methods: ['POST'], handler: passkeys.remove }],
+  ['/api/passkeys/login/options', { methods: ['POST'], handler: passkeys.loginOptions }],
+  ['/api/passkeys/login/verify', { methods: ['POST'], handler: passkeys.loginVerify }],
   ['/api/ticket-files', { methods: ['GET', 'POST'], handler: tickets.files }],
   ['/api/onboarding', { methods: ['GET', 'PUT'], handler: createOnboardingHandler(pool, authenticateRequest) }],
   ['/api/dashboard', { methods: ['GET'], handler: createDashboardHandler(pool, authenticateRequest, {

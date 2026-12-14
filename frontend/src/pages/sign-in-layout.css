@@ -365,3 +365,22 @@
     transform: none;
   }
 }
+
+/* Passkey sign-in sits under Google, in the same shape. */
+.auth-page .au-passkey {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 10px;
+  border-radius: 18px;
+  font-weight: 700;
+  font-size: 16px;
+}
+.auth-page .au-passkey[hidden] {
+  display: none;
+}
+.auth-page .is-signup .au-passkey {
+  display: none;
+}

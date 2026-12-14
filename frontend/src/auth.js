@@ -23,6 +23,7 @@ import {
 } from 'firebase/auth';
 import { auth } from './firebase-session.js';
 import { signOutCleanly } from './mfa.js';
+import { passkeysAvailable, signInWithPasskey } from './passkeys.js';
 import { streakInviteCode, streakInvitePath } from './streak-invite.js';
 import { mountPage, bindPageTheme } from './pages/shared.js';
 import { animatePageEntry } from './pages/navigation.js';
@@ -91,6 +92,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
   const { adult, consent } = form.elements;
   const displayName = form.elements.displayName;
   const google = page.querySelector('[data-google]');
+  const passkey = page.querySelector('[data-passkey]');
   const modes = [...page.querySelectorAll('[data-auth-mode]')];
   const message = form.querySelector('.auth-message');
   const feedback = message.parentElement;
@@ -101,7 +103,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
   const fields = [form.elements.email, password, displayName, adult, consent];
   const resetPassword = form.querySelector('[data-reset-password]');
   const recovery = page.querySelector('[data-auth-recovery]');
-  const actions = [resetPassword, recovery, submitButton, google, ...modes, ...modeLinks];
+  const actions = [resetPassword, recovery, submitButton, google, passkey, ...modes, ...modeLinks];
   const flipTicket = bindTicketMotion(ticket);
   const addCandle = animateSignInChart(page.querySelector('#hero-svg'));
   const meter = form.querySelector('[data-meter]');
@@ -264,7 +266,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
     } catch (error) {
       if(error?.code==='auth/user-disabled'){await showRestriction(null,{kind:'legacy'});return;}
       if (submittedVersion === editVersion && page.isConnected) {
-        showFeedback(errors[error.code] ?? (creating ? 'Unable to create your account right now. Please try again.' : 'Unable to sign in right now. Please try again.'), {
+        showFeedback(error?.passkeyMessage ?? errors[error.code] ?? (creating ? 'Unable to create your account right now. Please try again.' : 'Unable to sign in right now. Please try again.'), {
           names: errorFields[error.code], recover: creating && hasExistingAccount(error.code), anchor,
         });
       }
@@ -362,6 +364,12 @@ function renderSignIn(landing, next, startWithSignup = false) {
   google.addEventListener('click', () => {
     if (creating && !checkConsent()) return;
     void authenticate(() => signInWithPopup(auth, new GoogleAuthProvider()), google);
+  });
+  // The passkey button appears only when this browser can use passkeys and the server has them on.
+  void passkeysAvailable().then((ready) => { if (ready && page.isConnected) passkey.hidden = false; });
+  passkey.addEventListener('click', () => {
+    if (creating) return;
+    void authenticate(() => signInWithPasskey(), passkey);
   });
   updateMode();
 }

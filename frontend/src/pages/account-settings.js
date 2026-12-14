@@ -10,6 +10,7 @@ import { clearVisitTheme } from '../theme-preference.js';
 import {screenshotData} from '../components/trade-screenshots.js';
 import { createFileUpload } from '../components/file-upload.js';
 import { enrolTotp, removeTotp, twoStepStatus } from '../mfa.js';
+import { bindPasskeys, passkeysMarkup } from './account-passkeys.js';
 import {avatarUrl} from './profile-picture.js';
 import { portfolioPath, portfolioVisibilityMarkup, fillPortfolioVisibility, readPortfolioVisibility } from './portfolio-preferences.js';
 import { markets, submit, formValues } from './workspace-ui.js';
@@ -23,7 +24,7 @@ import { bindAccountDevices, devicesMarkup } from './account-devices.js';
 
 const sections = [
   ['account','Account','user'],['metatrader','MetaTrader','briefcase-business'],['rules','Trading rules','list-checks'],
-  ['notifications','Notifications','bell'],['appearance','Appearance','sun'],['clock','Clock','clock'],['portfolio','Portfolio','user'],['security','Two-step sign-in','shield'],['devices','Devices','shield'],['privacy','Data and privacy','shield'],['billing','Subscriptions','credit-card']
+  ['notifications','Notifications','bell'],['appearance','Appearance','sun'],['clock','Clock','clock'],['portfolio','Portfolio','user'],['security','Sign-in and security','shield'],['devices','Devices','shield'],['privacy','Data and privacy','shield'],['billing','Subscriptions','credit-card']
 ];
 const ruleDefinitions = [['risk','Risk per trade',[0.25,0.5,1,1.5,2],'%'],['loss','Daily loss limit',[1,2,3,4],'R'],['trades','Max trades per day',[2,3,5,8,10],'']];
 const iconPaths = {
@@ -102,7 +103,7 @@ export function settingsMarkup(notifications) {
         <p role="status" data-tour-replay-status></p>
       </div>
       <div class="account-panel-divider"><h3>Account access</h3><div class="account-action-list">
-        ${accountAction({ title:'Sign-in and security', detail:'Review your two-step sign-in preferences.', icon:'security', href:'#security' })}
+        ${accountAction({ title:'Sign-in and security', detail:'Two-step sign-in and passkeys.', icon:'security', href:'#security' })}
         ${accountAction({ title:'Signed-in devices', detail:'See and manage your active sessions.', icon:'device', href:'#devices' })}
         ${accountAction({ title:'Sign out', detail:'End this session on this device.', icon:'signout', attrs:'data-account-signout', danger:true })}
       </div></div>`)}
@@ -111,7 +112,7 @@ export function settingsMarkup(notifications) {
     ${panel('rules','Trading rules',`<form class="ws-form" data-edit="rules">${ruleDefinitions.map(([key,label,values,unit])=>`<div class="account-rule"><label>${label}<select name="${key}" class="n-in">${values.map(v=>`<option value="${v}">${v}${unit}</option>`).join('')}</select></label><label><input type="checkbox" name="hardRules" value="${key}"> Hard rule</label></div>`).join('')}${saveButton}</form><div class="lb-setting"><div><strong>Ledger bot pops in and out</strong><small>Appears for a few seconds every 5 minutes. Turn off to keep Ledger on screen, still, with no animation.</small></div><button type="button" class="n-switch n-in on" data-bot-pop aria-pressed="true" aria-label="Ledger bot pops in and out"><span class="n-knob"></span></button></div><p role="status" data-bot-pop-status></p>`)}
     <div id="account-setting-notifications" data-preference="notifications" hidden>${notifications}</div>
     ${panel('appearance','Appearance',`<p>Choose how LedgerLine looks and feels on this device.</p><div class="account-setting-line"><span class="account-action-icon">${accountIcon('theme')}</span><div><strong>Workspace theme</strong><small data-settings-theme>Light mode</small></div><button class="btn btn-secondary" type="button" data-change-theme>Switch theme</button></div>${hapticSettingsMarkup}${soundSettingsMarkup}`)}
-    ${panel('security','Two-step sign-in','<p>Ask for a 6-digit code from an authenticator app each time you sign in. This protects your journal even if your password leaks.</p><p data-mfa-state role="status"></p><div class="btn-row"><button type="button" class="btn btn-primary" data-mfa-on hidden>Turn on two-step sign-in</button><button type="button" class="btn btn-danger" data-mfa-off hidden>Turn off</button></div>')}
+    ${panel('security','Sign-in and security',`<h3>Two-step sign-in</h3><p>Ask for a 6-digit code from an authenticator app each time you sign in. This protects your journal even if your password leaks.</p><p data-mfa-state role="status"></p><div class="btn-row"><button type="button" class="btn btn-primary" data-mfa-on hidden>Turn on two-step sign-in</button><button type="button" class="btn btn-danger" data-mfa-off hidden>Turn off</button></div>${passkeysMarkup}`)}
     ${panel('devices','Devices and sign-in',devicesMarkup)}
     ${panel('privacy','Data and privacy',`<p>Control optional data use, what you share, and access to your account records.</p><div class="account-action-list">
       ${accountAction({ title:'Cookie settings', detail:'Manage optional preferences and analytics.', icon:'settings', attrs:'data-cookie-settings' })}
@@ -274,6 +275,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
   mfaOn.onclick=async()=>{try{if(await enrolTotp())await showMfa();}catch(error){mfaState.textContent=error.message;}};
   mfaOff.onclick=async()=>{try{if(await removeTotp())await showMfa();}catch(error){mfaState.textContent=error.message;}};
   bindAccountDevices(page,request);
+  bindPasskeys(page);
   const dataStatus=page.querySelector('[data-data-status]');
   page.querySelector('[data-export-data]').onclick=async event=>{
     const button=event.currentTarget;if(button.getAttribute('aria-disabled')==='true')return;
