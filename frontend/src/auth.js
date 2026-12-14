@@ -27,8 +27,7 @@ import { passkeysAvailable, signInWithPasskey } from './passkeys.js';
 import { streakInviteCode, streakInvitePath } from './streak-invite.js';
 import { mountPage, bindPageTheme } from './pages/shared.js';
 import { animatePageEntry } from './pages/navigation.js';
-import { bindTicketMotion } from './pages/ticket-motion.js';
-import { animateSignInChart } from './pages/sign-in-chart.js';
+import { mountAuthParticles } from './pages/sign-in-particles.js';
 import { renderEmailVerification } from './pages/email-verification.js';
 import signInMarkup from './pages/sign-in.html?raw';
 import { clearSignup, pendingSignup, rememberSignup, signupAcceptance, signupDisclosure } from './pages/signup-disclosure.js';
@@ -39,8 +38,8 @@ import { eventPageKey } from './features/events/routes.js';
 import { adminPages } from './routes.js';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
-import './pages/sign-in-design.css';
 import './pages/sign-in-layout.css';
+import './pages/sign-in-portal.css';
 
 const errors = {
   'auth/invalid-email': 'Enter a valid email address.',
@@ -94,21 +93,21 @@ function renderSignIn(landing, next, startWithSignup = false) {
   const google = page.querySelector('[data-google]');
   const passkey = page.querySelector('[data-passkey]');
   const modes = [...page.querySelectorAll('[data-auth-mode]')];
+  const heading = page.querySelector('#auth-title');
+  const emailPanel = form.querySelector('[data-email-panel]');
+  const emailToggle = form.querySelector('[data-email-toggle]');
   const message = form.querySelector('.auth-message');
   const feedback = message.parentElement;
-  const method = form.querySelector('[data-auth-method]');
   const submitButton = form.querySelector('button[type="submit"]');
-  const modeLinks = [...page.querySelectorAll('[data-mode-link]')];
-  const ticket = page.querySelector('.au-ticket');
   const fields = [form.elements.email, password, displayName, adult, consent];
   const resetPassword = form.querySelector('[data-reset-password]');
   const recovery = page.querySelector('[data-auth-recovery]');
-  const actions = [resetPassword, recovery, submitButton, google, passkey, ...modes, ...modeLinks];
-  const flipTicket = bindTicketMotion(ticket);
-  const addCandle = animateSignInChart(page.querySelector('#hero-svg'));
+  const actions = [emailToggle, resetPassword, recovery, submitButton, google, passkey, ...modes];
+  const setParticleMode = mountAuthParticles(page, { constrained:isConstrainedConnection() });
   const meter = form.querySelector('[data-meter]');
   const segments = [...form.querySelectorAll('.au-seg2')];
   let creating = startWithSignup;
+  let emailExpanded = false;
   let submitting = false;
   let accepted = false;
   let editVersion = 0;
@@ -132,7 +131,8 @@ function renderSignIn(landing, next, startWithSignup = false) {
 
   function clearField(field) {
     field.removeAttribute('aria-invalid');
-    field.removeAttribute('aria-describedby');
+    if (field === password && creating) field.setAttribute('aria-describedby', 'auth-password-hint');
+    else field.removeAttribute('aria-describedby');
     field.closest('.n-field')?.classList.remove('au-field-error');
   }
 
@@ -159,7 +159,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
         shell.classList.add('au-field-error');
       }
       input.setAttribute('aria-invalid', 'true');
-      input.setAttribute('aria-describedby', message.id);
+      input.setAttribute('aria-describedby', (input === password && creating ? 'auth-password-hint ' : '') + message.id);
     }
     (field && first ? first : message).focus({ preventScroll: true });
     feedback.scrollIntoView({ block: 'nearest' });
@@ -190,7 +190,19 @@ function renderSignIn(landing, next, startWithSignup = false) {
     meter.textContent = ['STRENGTH', 'WEAK', 'FAIR', 'GOOD', 'STRONG'][strength];
   }
 
+  function paintEmailPanel() {
+    const open = creating || emailExpanded;
+    emailPanel.hidden = !open;
+    form.elements.email.disabled = password.disabled = !open;
+    displayName.disabled = !creating;
+    emailToggle.setAttribute('aria-expanded',String(open));
+    emailToggle.hidden = open;
+    form.toggleAttribute('data-email-open',open);
+  }
+
   function updateMode() {
+    page.dataset.authView = creating ? 'signup' : 'signin';
+    setParticleMode(page.dataset.authView);
     document.title = (creating ? 'Create an account' : 'Sign in') + ' — Ledgerline';
     page.querySelectorAll('[data-signup-only], [data-signup-copy]').forEach((el) => {
       el.hidden = !creating;
@@ -198,16 +210,10 @@ function renderSignIn(landing, next, startWithSignup = false) {
     page.querySelectorAll('[data-signin-copy]').forEach((el) => {
       el.hidden = creating;
     });
-    modes.forEach((button, index) => {
-      const selected = index === Number(creating);
-      button.classList.toggle('on', selected);
-      button.classList.toggle('n-out', selected);
-      button.setAttribute('aria-pressed', String(selected));
-    });
+    for (const button of modes) button.setAttribute('aria-pressed',String((button.dataset.authMode==='signup')===creating));
     password.autocomplete = creating ? 'new-password' : 'current-password';
-    ticket.classList.toggle('is-signup', creating);
-    if (creating) submitButton.after(method);
-    else form.prepend(method);
+    password.placeholder = creating ? 'At least 10 characters' : 'Your password';
+    paintEmailPanel();
     adult.required = consent.required = creating;
     if (!creating) adult.checked = consent.checked = false;
     displayName.required = creating;
@@ -280,31 +286,31 @@ function renderSignIn(landing, next, startWithSignup = false) {
     }
   }
 
-  modes.forEach((button, index) => {
-    button.addEventListener('click', () => {
-      if (creating === Boolean(index)) return;
-      creating = Boolean(index);
-      password.value = '';
-      setPasswordVisibility(false);
-      updateMode();
-      flipTicket(creating);
-    });
-  });
-  for (const link of modeLinks) link.addEventListener('click', () => {
-    const mode = modes[Number(link.dataset.modeLink === 'signup')];
-    mode.click();
-    mode.focus({ preventScroll: true });
-    mode.scrollIntoView({ block: 'nearest' });
+  function changeMode(next) {
+    if (submitting || accepted || creating === next) return;
+    creating = next;
+    emailExpanded = false;
+    password.value = '';
+    setPasswordVisibility(false);
+    updateMode();
+    heading.focus();
+  }
+  for (const button of modes) button.addEventListener('click',()=>changeMode(button.dataset.authMode==='signup'));
+  emailToggle.addEventListener('click', () => {
+    if (submitting || accepted) return;
+    emailExpanded = true;
+    paintEmailPanel();
+    form.elements.email.focus();
   });
   recovery.addEventListener('click', () => {
     if (submitting || accepted || !creating) return;
-    modes[0].click();
+    changeMode(false);
+    emailToggle.click();
     password.focus();
   });
   form.addEventListener('input', (event) => {
     if (!fields.includes(event.target)) return;
     editVersion += 1;
-    addCandle();
     if (event.target === password) updateMeter();
     if (!feedback.hidden) clearFeedback();
   });
@@ -330,7 +336,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
   );
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (submitting || accepted) return;
+    if (submitting || accepted || emailPanel.hidden) return;
     const emailField = form.elements.email;
     const email = authEmail(emailField.value, emailField.validity.valid);
     if (!email) {

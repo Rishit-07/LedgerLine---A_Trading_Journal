@@ -2,6 +2,10 @@ import { sendEmailVerification, signOut } from 'firebase/auth';
 import { mountPage } from './shared.js';
 import { isAppleRelay } from '../auth-input.js';
 import { clearVisitTheme } from '../theme-preference.js';
+import {
+  afterVerificationSend, PROVIDER_COOLDOWN_MS, resendTimer,
+  verificationResendKey, verificationResendState,
+} from './email-verification-cooldown.js';
 
 export function renderEmailVerification(previous, auth, user, { authPath, verificationReturnPath = authPath, sendAutomatically, onVerified }) {
   document.title = 'Verify your email — Ledgerline';
@@ -18,6 +22,7 @@ export function renderEmailVerification(previous, auth, user, { authPath, verifi
           <button type="button" class="btn btn-ghost" data-switch-account>Use another account</button>
         </div>
         <p class="verification-status" role="status"></p>
+        <p data-verification-time role="timer" hidden></p>
       </div>
     </main>
   `);
@@ -29,12 +34,36 @@ export function renderEmailVerification(previous, auth, user, { authPath, verifi
   const switchAccount = page.querySelector('[data-switch-account]');
   const status = page.querySelector('[role="status"]');
   let sending = false;
-  let cooldown = false;
+  const timer = page.querySelector('[data-verification-time]');
+  const storageKey = verificationResendKey(user.uid);
+  let delivery = verificationResendState(null);
+  let timerId;
+  try { delivery = verificationResendState(JSON.parse(localStorage.getItem(storageKey))); } catch {}
+  function remember(state) {
+    delivery = state;
+    try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch {}
+  }
+  function updateTimer() {
+    clearTimeout(timerId);
+    if (!page.isConnected) return;
+    const wait = !complete && delivery.availableAt > Date.now();
+    timer.hidden = !wait;
+    timer.textContent = wait ? 'Try again in ' + resendTimer(delivery.availableAt) : '';
+    send.disabled = sending || wait || complete;
+    send.textContent = delivery.sent ? 'Resend verification email' : 'Send verification email';
+    if (wait) timerId = setTimeout(updateTimer, Math.min(1000, delivery.availableAt - Date.now()));
+  }
   let checking = false;
   let complete = false;
 
   async function sendLink() {
-    if (sending || cooldown || complete || auth.currentUser?.uid !== user.uid) return;
+    if (sending || complete || auth.currentUser?.uid !== user.uid) return;
+    // Shared browser storage carries the count across reloads and tabs.
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) delivery = verificationResendState(JSON.parse(saved));
+    } catch {}
+    if (delivery.availableAt > Date.now()) { updateTimer(); return; }
     sending = send.disabled = true;
     status.textContent = 'Sending your verification email…';
     try {
@@ -46,19 +75,16 @@ export function renderEmailVerification(previous, auth, user, { authPath, verifi
         await sendEmailVerification(user);
       }
       if (!checking) status.textContent = 'Verification email sent. Check your inbox and spam folder.';
-      send.textContent = 'Resend verification email';
-      cooldown = true;
-      setTimeout(() => {
-        cooldown = false;
-        send.disabled = sending || complete;
-      }, 60_000);
+      remember(afterVerificationSend(delivery));
     } catch (error) {
-      if (!checking) status.textContent = error.code === 'auth/too-many-requests'
-        ? 'Too many emails requested. Wait a few minutes and try again.'
+      const limited = error.code === 'auth/too-many-requests';
+      if (limited) remember({ ...delivery, count: 0, availableAt: Date.now() + PROVIDER_COOLDOWN_MS });
+      if (!checking) status.textContent = limited
+        ? 'Too many emails requested. Wait for the timer and try again.'
         : 'We couldn’t send the email. Try again in a moment.';
     } finally {
       sending = false;
-      send.disabled = cooldown || complete;
+      updateTimer();
     }
   }
 
@@ -76,6 +102,7 @@ export function renderEmailVerification(previous, auth, user, { authPath, verifi
       await user.getIdToken(true);
       if (auth.currentUser?.uid !== user.uid) return;
       complete = send.disabled = switchAccount.disabled = true;
+      updateTimer();
       status.textContent = 'Email verified. Opening Ledgerline…';
       onVerified(page);
     } catch {
@@ -99,6 +126,7 @@ export function renderEmailVerification(previous, auth, user, { authPath, verifi
       switchAccount.disabled = false;
     }
   });
-  if (sendAutomatically) void sendLink();
+  updateTimer();
+  if (sendAutomatically && !delivery.sent) void sendLink();
   else void checkVerification(false);
 }

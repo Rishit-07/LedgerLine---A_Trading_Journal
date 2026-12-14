@@ -47,14 +47,14 @@ try{
    assert.deepEqual(channels(panel.scrim),[5,9,16,.68]);
   }
   await page.goto(base+'/auth');
-  await page.locator('.au-ticket').waitFor();
-  assert.equal(await page.locator('.au-ticket').evaluate(e=>getComputedStyle(e).backgroundColor),tones.card);
+  await page.locator('.auth-portal').waitFor();
+  assert.equal(await page.locator('.auth-portal').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(0, 0, 0)');
   await page.getByRole('button',{name:'Light mode'}).click();
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector(".au-ticket")).backgroundColor==="rgb(246, 247, 250)");
-  const ticket=await page.locator('.au-ticket').evaluate(e=>({fill:getComputedStyle(e).backgroundColor,theme:document.documentElement.classList.contains('dark')}));
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector(".auth-portal")).backgroundColor==="rgb(255, 255, 255)");
+  const ticket=await page.locator('.auth-portal').evaluate(e=>({fill:getComputedStyle(e).backgroundColor,theme:document.documentElement.classList.contains('dark')}));
   assert.equal(ticket.theme,false);
-  assert.equal(ticket.fill,'rgb(246, 247, 250)');
+  assert.equal(ticket.fill,'rgb(255, 255, 255)');
   await page.close();
  }
- console.log('Dark surface depth, text contrast, overlays, and unchanged light sign-in passed at phone and laptop widths.');
+ console.log('Dark surface depth, text contrast, overlays, and pure black/white sign-in passed at phone and laptop widths.');
 } finally {await browser.close();}

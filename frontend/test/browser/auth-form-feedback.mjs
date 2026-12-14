@@ -24,12 +24,12 @@ try {
       }
       return req.abort();
     });
-    const submit='.au-form button[type=submit]';
+    const submit='.auth-portal-form button[type=submit]';
     const mode='[data-auth-mode=signup]';
     async function disclaimerBelowForm() {
-      assert.ok(await page.$eval('.au-trading-disclaimer', el => {
+      assert.ok(await page.$eval('.auth-portal-disclaimer', el => {
         const box = el.getBoundingClientRect();
-        const card = document.querySelector('.au-ticket').getBoundingClientRect();
+        const card = document.querySelector('.auth-portal-grid').getBoundingClientRect();
         return box.height > 0 && box.top >= card.bottom + 7 && getComputedStyle(el).position === 'static';
       }), 'disclaimer should remain below the form card');
     }
@@ -40,10 +40,10 @@ try {
         throw new Error('Expected '+text+'; got '+await page.$eval('#auth-error',el=>el.textContent)+'; auth calls: '+requests.join(','),{cause:error});
       }
       assert.deepEqual(await page.evaluate(anchor=>{
-        const box=document.querySelector('.au-auth-feedback'), rect=box.getBoundingClientRect();
+        const box=document.querySelector('.auth-portal-feedback'), rect=box.getBoundingClientRect();
         return {next:document.querySelector(anchor).nextElementSibling===box,
           visible:rect.top>=0&&rect.bottom<=innerHeight+1,tone:box.dataset.tone,
-          nested:getComputedStyle(document.querySelector('.au-ticket-body')).overflowY};
+          nested:getComputedStyle(document.querySelector('.auth-portal-body')).overflowY};
       },anchor),{next:true,visible:true,tone:'error',nested:'visible'});
     }
     await page.goto(origin+'/auth');
@@ -51,7 +51,7 @@ try {
     await disclaimerBelowForm();
     const essential = await page.$('::-p-text(Essential only)');
     if (essential) await essential.click();
-    assert.ok(await page.$eval(mode,el=>el.getBoundingClientRect().bottom<=innerHeight));
+    await page.click('[data-email-toggle]');
     await page.click(submit);
     await feedback('Enter a valid email address.','.n-field:has(#auth-email)');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'auth-email');
@@ -65,7 +65,7 @@ try {
 
     await page.click(mode);
     await disclaimerBelowForm();
-    assert.equal(await page.$eval('.auth-page h1',el=>el.innerText),'Create your account.');
+    assert.equal(await page.$eval('.auth-portal h1',el=>el.innerText),'Create account');
     assert.ok(await page.$eval('[for=auth-display-name]',el=>el.getBoundingClientRect().top<innerHeight));
     assert.ok(await page.$eval('[data-auth-method]',(el,selector)=>
       !!(document.querySelector(selector).compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING),submit));
@@ -82,9 +82,9 @@ try {
     await page.click('[data-auth-recovery]');
     assert.equal(await page.$eval('[data-auth-mode=signin]',el=>el.getAttribute('aria-pressed')),'true');
     assert.equal(await page.$eval('#auth-email',el=>el.value),'tester@example.test');
-    assert.equal(await page.$eval('.au-auth-feedback',el=>el.hidden),true);
+    assert.equal(await page.$eval('.auth-portal-feedback',el=>el.hidden),true);
     await page.goto(origin+'/auth?mode=signup');
-    await page.waitForSelector('[data-auth-mode=signup][aria-pressed=true]');
+    await page.waitForSelector('.auth-portal[data-auth-view=signup]');
     await page.close();
   }
   console.log('Auth form: visible errors, consent validation and duplicate-account recovery passed on 320px, 390px and desktop.');

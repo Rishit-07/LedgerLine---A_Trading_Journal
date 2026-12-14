@@ -84,7 +84,11 @@ export function stopUiSounds() {
   lastAction = outcomeUntil = -Infinity;
 }
 
-export async function playUiSound(kind) {
+export function preparePaymentSound() {
+  if (soundsEnabled() && !globalThis.document?.hidden && context?.state === 'running') void paymentBuffer(context).catch(() => {});
+}
+
+export async function playUiSound(kind, allowed = () => true) {
   if ((kind !== 'paymentDone' && !Object.hasOwn(cues, kind)) || !soundsEnabled() || globalThis.document?.hidden || !supportsUiSounds()) return false;
   // Never auto-resume delayed outcomes after a reload or when a browser has suspended audio.
   if (globalThis.navigator?.userActivation?.isActive === false && context?.state !== 'running') return false;
@@ -95,7 +99,7 @@ export async function playUiSound(kind) {
   if (action) lastAction = now;
   else outcomeUntil = now + 360;
   const generation = soundGeneration;
-  const stillEnabled = () => generation === soundGeneration && soundsEnabled() && !globalThis.document?.hidden;
+  const stillEnabled = () => generation === soundGeneration && allowed() && soundsEnabled() && !globalThis.document?.hidden;
   try {
     if (!await output() || !stillEnabled()) return false;
     if (kind === 'paymentDone') {

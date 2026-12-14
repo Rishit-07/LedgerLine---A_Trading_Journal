@@ -30,8 +30,8 @@
   window.billingRequests = [];
   await billing.bind(page, { data, uid: 'fixture', signal: new AbortController().signal, request: async (path, method) => {
     window.billingRequests.push([path, method]);
-    if (path === '/api/billing/overview') return {...data, payments:payments.map(row => row.id === '1' ? {...row, payment_state:'failed'} : row)};
-    if (path === '/api/billing/status?id=1') return { payment_state:params.get('state'), plan:'pro', months:1 };
+    if (path === '/api/billing/overview') return {...data, payments:payments.map(row => row.id === '1' ? {...row, payment_state:params.get('state')==='paid'?'paid':'failed', invoice_id:params.get('state')==='paid'?101:null} : row)};
+    if (path === '/api/billing/status?id=1') return { payment_state:params.get('state'), confirmed:params.get('state')==='paid', reviewCredited:params.has('review'), plan:'pro', months:1, price_usd_cents:1111 };
     if (params.has('error')) throw new Error('Could not load this receipt.');
     if (path.startsWith('/api/billing/invoice?id=')) return {pdf: window.fixtureReceipt};
     throw new Error('Unexpected request: ' + path);
