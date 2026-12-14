@@ -69,3 +69,19 @@
   .particle-field[data-animating] > canvas { visibility:hidden; }
   .particle-field[data-animating] .particle-rest { visibility:visible; }
 }
+
+/* Give each symbol a different drift without running the logo canvas at idle. */
+@media (prefers-reduced-motion:no-preference) {
+  .particle-field[data-symbol-float] .particle-mark-ink {
+    animation:particle-symbol-float var(--particle-float-time,4.3s) ease-in-out both;
+  }
+  .particle-field [data-mark]:nth-child(3n+1) { --particle-float-x:-5px; --particle-float-y:-11px; --particle-float-time:4.7s; }
+  .particle-field [data-mark]:nth-child(3n+2) { --particle-float-x:7px; --particle-float-y:9px; --particle-float-time:4.4s; }
+  .particle-field [data-mark]:nth-child(3n) { --particle-float-x:4px; --particle-float-y:-9px; --particle-float-time:3.9s; }
+  .particle-field[data-symbol-float] [data-mark][data-highlight] > .particle-mark-ink { animation-play-state:paused; }
+}
+@keyframes particle-symbol-float {
+  0%,100% { translate:0 0; }
+  43% { translate:var(--particle-float-x) var(--particle-float-y); }
+  73% { translate:calc(-.5 * var(--particle-float-x)) calc(-.45 * var(--particle-float-y)); }
+}

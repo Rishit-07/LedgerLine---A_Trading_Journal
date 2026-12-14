@@ -27,6 +27,12 @@ try {
     const start=page.getByRole('link',{name:'Start your journal'}).first();
     assert.equal(await start.getAttribute('href'),'/auth');
     await art.locator('xpath=.').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+    // No pointer event is needed before phone or desktop symbols start moving.
+    await page.waitForFunction(() => {
+      const mark = [...document.querySelectorAll('.particle-mark-ink')].find(n => n.getBoundingClientRect().width > 0);
+      return mark && mark.getAnimations().some(a => a.animationName === 'particle-symbol-float' && a.playState === 'running')
+        && parseFloat(getComputedStyle(mark).translate) !== 0;
+    });
     await page.waitForFunction(()=>!document.querySelector('.particle-field')?.hasAttribute('data-animating'),{},{timeout:6000});
     const point={x:rect.width*.65,y:rect.height*.58};
     if(touch) await art.tap({position:point});
@@ -49,6 +55,7 @@ try {
   const art=reduced.locator('.particle-field');
   await art.tap();
   assert.equal(await art.getAttribute('data-animating'),null);
+  assert.equal(await art.locator('.particle-mobile .particle-mark-ink').first().evaluate(mark=>getComputedStyle(mark).animationName),'none');
   assert.ok(await art.locator('.particle-rest').isVisible());
   assert.equal(await reduced.locator('#pendulum').count(),1);
   const legacy=await visit(1280,false,'reduce','?intro=0&book=1');

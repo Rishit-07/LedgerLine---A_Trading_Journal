@@ -220,9 +220,10 @@ export function mountParticleHero(hero, nav) {
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
+      field.toggleAttribute('data-symbol-float',visible);
       if (visible) playIfReady(); else { clearHighlight(); stop(); }
     }, {threshold:.06}).observe(field);
-  } else { visible = true; playIfReady(); }
+  } else { visible = true; field.setAttribute('data-symbol-float',''); playIfReady(); }
   reduced.addEventListener('change', () => { if (reduced.matches) stop(); else playIfReady(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else playIfReady(); });
 }
