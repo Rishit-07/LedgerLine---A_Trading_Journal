@@ -1,10 +1,10 @@
-import {showConfirmation} from '../../components/confirmation-motion.js';
+import {showPaymentSuccess} from '../../components/confirmation-motion.js';
 import {paginate} from '../../pages/pagination.js';
 import {bindMobileSheetDismiss} from '../../pages/mobile-sheet.js';
 import {node,button,formatDate,formatResetCountdown} from '../../pages/workspace-ui.js';
 import '../../components/card-surface.css';
 import '../../components/billing-ready.css';
-import {money, periodLabel, periods, planNames as labels, subscriptionOffer} from './offer.js';
+import {money, periodLabel, periods, settledPaymentSummary, planNames as labels, subscriptionOffer} from './offer.js';
 import {planReadyScreen} from './plan-ready.js';
 import {receiptSheet,receiptNumber,downloadReceipt} from './receipt.js';
 import {billingReturnDestination,billingSuccessPath,subscriptionTerm} from './route.js';
@@ -247,11 +247,19 @@ export const billing={
       sheet.clear();
       if(payment.open)payment.close();
       const overview=request('/api/billing/overview','GET').catch(()=>null);void overview.then(fresh=>announcePlan(fresh?.current,fresh?.activeUntil));
-      showConfirmation('payment','Your '+labels[state.plan]+' access is active.',async()=>{
-        const fresh=await overview;const go=()=>location.assign(next);
-        const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);
-        planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,onClose:go}):go(),fresh?.activeUntil??null);
-      },{paymentId:id});return;
+      const go=()=>location.assign(next);
+      const unlock=async()=>{
+        const fresh=await overview;
+        const features=data.plans[state.plan]?.features;
+        if(features)planReadyScreen(state.plan,features,go,fresh?.activeUntil??null);
+        else go();
+      };
+      showPaymentSuccess({paymentId:id,summary:settledPaymentSummary(state),onDismiss:unlock,viewReceipt:async()=>{
+        const fresh=await overview;
+        const receipt=fresh?.payments?.find(p=>String(p.id)===String(id)&&p.invoice_id);
+        if(receipt)receiptSheet(receipt,{request,onClose:unlock});
+        else { selectTab('invoices'); note('Receipt not available yet. Try reopening Payments & receipts.'); }
+      }});return;
     }
     if(Object.hasOwn(labels,state.plan)&&[1,3,12].includes(Number(state.months))&&(plan!==state.plan||months!==Number(state.months))){
      plan=state.plan;months=Number(state.months);paint();

@@ -1,5 +1,6 @@
 /* Admin-approved payments and grants are claimed by the signed-in recipient,
    once across devices. Start after the workspace mounts, never from a link or a bell click. */
+import { settledPaymentSummary } from '../billing/offer.js';
 import { planCelebrationSessionKey,showPlanCelebration } from '../billing/celebration-flow.js';
 
 const inFlight=new Set();
@@ -48,7 +49,10 @@ export async function playPendingPlanCelebration({user,request}) {
     ]);
     if(!await waitForClearStage())return;
     await showPlanCelebration(event,{
-      paymentConfirmed:name=>step(done=>paymentMotion.showConfirmation('payment','Your '+name+' access is active.',done,{paymentId:event.payment?.id ?? event.payment?.invoice_id})),
+      paymentConfirmed:()=>step(done=>paymentMotion.showPaymentSuccess({
+        paymentId:event.payment.id ?? event.payment.invoice_id, summary:settledPaymentSummary(event.payment),
+        actionLabel:'Continue', viewReceipt:done, onDismiss:done,
+      })),
       planReady:(plan,features,until)=>step(done=>planReadyScreen(plan,features,done,until)),
       receipt:payment=>step(done=>receiptSheet(payment,{request,onClose:done})),
       accessNote:event=>step(done=>accessConfirmationSheet(event,{onClose:done})),

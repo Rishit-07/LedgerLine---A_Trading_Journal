@@ -1,0 +1,28 @@
+.ll-payment-success[open]{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;margin:0;border:0;padding:0;overflow:auto;isolation:isolate;color:white;background:#054f37;font-family:var(--font-sans,system-ui,sans-serif)}
+.ll-payment-success::backdrop{background:#054f37}
+.ll-payment-success .ll-payment-wipe{position:fixed;inset:0;z-index:-1;pointer-events:none;background:#079660;clip-path:circle(0 at 50% 35%);animation:ll-pay-wipe .83s .07s ease-out both}
+.ll-payment-success .ll-payment-wipe::after{content:"";position:absolute;inset:0;background:#054f37;animation:ll-pay-wipe .78s .12s ease-out both}
+.ll-payment-success .ll-payment-inner{position:relative;display:grid;grid-template-rows:auto 1fr auto;min-height:100%;box-sizing:border-box;width:min(100%,54rem);margin:auto;padding:max(1.25rem,env(safe-area-inset-top)) clamp(1.1rem,5vw,3rem) max(1.4rem,env(safe-area-inset-bottom))}
+.ll-payment-success header{display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding-bottom:.7rem;border-bottom:1px solid #ffffff54}
+.ll-payment-success .ll-payment-wordmark{font:400 clamp(1.4rem,4vw,2rem)/1.1 'Instrument Serif',Georgia,serif}
+.ll-payment-success header small{padding:.45rem .6rem;border-radius:999px;background:#156b50;font:500 .69rem/1 var(--font-mono,monospace);letter-spacing:.05em}
+.ll-payment-success .ll-payment-main{position:relative;align-self:center;text-align:center;margin:clamp(1.5rem,7vh,5rem) 0}
+.ll-payment-success .ll-payment-medal{display:grid;place-items:center;margin:0 auto 1.7rem;width:clamp(5.5rem,13vmin,7.25rem);aspect-ratio:1;border:2px solid #82ffd2;border-radius:50%;background:#16a874;animation:ll-pay-medal .43s .13s ease-out both}
+.ll-payment-success .ll-payment-medal svg{width:65%;stroke:white;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0;animation:ll-pay-check .35s .38s linear both}
+.ll-payment-success .ll-payment-waves{position:fixed;inset:auto 0 0;height:45%;width:100%;z-index:-1;pointer-events:none;animation:ll-pay-rise .92s .27s ease-out both}
+.ll-payment-success .ll-payment-copy{animation:ll-pay-reveal .35s .73s ease-out both}
+.ll-payment-success h2{margin:0 0 .55rem;font:400 clamp(2.4rem,7vw,5rem)/.98 'Instrument Serif',Georgia,serif;text-wrap:balance;color:white}
+.ll-payment-success p{margin:.6rem 0;color:#eefff6;font-size:clamp(.95rem,2.5vw,1.2rem)}
+.ll-payment-success footer{animation:ll-pay-reveal .35s .86s ease-out both}
+.ll-payment-success footer button{display:block;position:relative;width:100%;min-height:3.25rem;border:0;border-radius:1rem;background:#f1fff7;color:#075439;font:650 1rem var(--font-sans,system-ui,sans-serif);cursor:pointer}
+.ll-payment-success footer button span{position:absolute;right:1rem}
+.ll-payment-success button:focus-visible{outline:3px solid white;outline-offset:4px}
+.ll-payment-success .ll-payment-confetti{position:absolute;inset:0 0 auto;height:7rem;pointer-events:none}
+.ll-payment-success .ll-payment-confetti i{position:absolute;top:45%;left:50%;width:.5rem;height:.22rem;background:var(--bit);opacity:0;animation:ll-pay-confetti 1.35s var(--delay) ease-out both}
+@keyframes ll-pay-wipe{from{clip-path:circle(0 at 50% 35%)}to{clip-path:circle(150vmax at 50% 35%)}}
+@keyframes ll-pay-medal{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes ll-pay-check{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes ll-pay-reveal{from{opacity:0;transform:translateY(.6rem)}to{opacity:1;transform:none}}
+@keyframes ll-pay-rise{from{transform:translateY(100%)}to{transform:none}}
+@keyframes ll-pay-confetti{0%{opacity:0;transform:translate(0,0)}15%{opacity:1}75%{opacity:.85}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--turn))}}
+@media(prefers-reduced-motion:reduce){.ll-payment-success *,.ll-payment-success *::after{animation:none!important}.ll-payment-confetti,.ll-payment-wipe{display:none}}

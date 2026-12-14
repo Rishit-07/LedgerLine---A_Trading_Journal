@@ -1,7 +1,9 @@
 import {processingCard} from '../../components/billing-ready.js';
 import {button,node,metric,drawLine} from '../../pages/workspace-ui.js';
 import {fileAction} from '../../components/file-actions.js';
-import {showConfirmation} from '../../components/confirmation-motion.js';
+import {showPaymentSuccess} from '../../components/confirmation-motion.js';
+import {settledPaymentSummary} from '../billing/offer.js';
+import {receiptSheet} from '../billing/receipt.js';
 import {upgradeGate} from './upgrade.js';
 import './reports.css';
 import {createWorkspaceOverflow} from '../../components/workspace-overflow.js';
@@ -144,7 +146,13 @@ export const reports={
           }
           if(status.confirmed){
             history.replaceState(history.state,'','/reports');await load();
-            if(!status.reviewCredited)showConfirmation('payment','Your Pro access is ready.',undefined,{paymentId:order});
+            if(!status.reviewCredited)showPaymentSuccess({paymentId:order,summary:settledPaymentSummary(status),viewReceipt:async()=>{
+              const billing=await request('/api/billing/overview','GET').catch(()=>null);
+              if(!page.isConnected)return;
+              const receipt=billing?.payments?.find(p=>String(p.id)===order&&p.invoice_id);
+              if(receipt)receiptSheet(receipt,{request});
+              else location.assign('/billing#invoices');
+            }});
             if(data.pro&&data.enabled)await generate('full');return;
           }
           await new Promise(resolve=>setTimeout(resolve,3000));

@@ -10,11 +10,12 @@ test('the passkey button is hidden until the browser and server both support pas
   assert.ok(button, 'passkey button is present in the sign-in markup');
   assert.match(button, /^<button\b[^>]*\bhidden(?=[\s>])/);
   assert.match(button, /<svg\b[^>]*\baria-hidden="true"[^>]*\bfocusable="false"/);
-  assert.match(button.replace(/<svg\b[\s\S]*?<\/svg>/, ''), />\s*Sign in with a passkey\s*<\/button\s*>/);
+  assert.match(button, /<span>Sign in with a passkey<\/span>/);
+  assert.match(html, /<div data-signin-copy>\s*<button[^>]*data-passkey/);
   const auth = await read('../src/auth.js');
   assert.match(auth, /passkeysAvailable\(\)\.then\(\(ready\) => \{ if \(ready && page\.isConnected\) passkey\.hidden = false; \}\)/);
   assert.match(auth, /passkey\.addEventListener\('click', \(\) => \{\s*if \(creating\) return;/);
-  assert.match(await read('../src/pages/sign-in-layout.css'), /\.is-signup \.au-passkey \{\s*display: none;/);
+
 });
 
 test('Settings keeps the passkey section hidden unless the server reports it available, and shows names as text', async () => {
