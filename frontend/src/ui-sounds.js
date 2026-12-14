@@ -1,4 +1,4 @@
-// Quiet, synthesized UI cues. No media downloads, microphone access or third-party calls.
+// Quiet UI cues. Payment confirmation uses one local recording; other cues are synthesized.
 export const SOUND_PREFERENCE = 'ledgerline.ui-sounds.v1';
 const softClick = [[0, 445, .052, .026, 'sine', 265]];
 const cues = Object.freeze({
@@ -7,6 +7,8 @@ const cues = Object.freeze({
   toggleOff: [[0, 520, .061, .029, 'sine', 335]],
   select: [[0, 520, .049, .023, 'sine', 485]],
   planPrompt: [[0, 365, .045, .019, 'triangle', 210], [.07, 522, .13, .021, 'sine', 460]],
+  tradeSaved: [[0, 654, .073, .039, 'triangle', 390], [.013, 784, .10, .022]],
+  importDone: [[0, 440, .13, .030], [.080, 587.33, .18, .028], [.158, 783.99, .24, .028]],
   success: [[0, 523.25, .15, .034], [.073, 783.99, .24, .03]],
   ticket: [[0, 345, .043, .014, 'triangle', 170], [.052, 378, .036, .012, 'triangle', 205],
     [.10, 480, .046, .013, 'triangle', 210], [.17, 659.25, .18, .027]],
@@ -44,7 +46,21 @@ export function controlCue(event) {
 }
 
 let context, master, pendingClick, lastAction = -Infinity, outcomeUntil = -Infinity, installed = false;
-const activeOscillators = new Set();
+const activeSources = new Set();
+const paymentAsset = '/sounds/payment-confirmation.mp3';
+const paymentBuffers = new WeakMap();
+let soundGeneration = 0;
+
+function paymentBuffer(device) {
+  if (paymentBuffers.has(device)) return paymentBuffers.get(device);
+  const loading = (async () => {
+    const response = await fetch(paymentAsset, {signal: AbortSignal.timeout(4000)});
+    if (!response.ok) throw new Error('Payment sound unavailable');
+    return device.decodeAudioData(await response.arrayBuffer());
+  })().catch(error => { paymentBuffers.delete(device); throw error; });
+  paymentBuffers.set(device, loading);
+  return loading;
+}
 export const supportsUiSounds = () => typeof (globalThis.AudioContext ?? globalThis.webkitAudioContext) === 'function';
 
 function output() {
@@ -62,13 +78,14 @@ function output() {
 
 export function stopUiSounds() {
   pendingClick = null;
-  for (const osc of activeOscillators) { try { osc.stop(); } catch { /* already stopped */ } }
-  activeOscillators.clear();
+  soundGeneration++;
+  for (const osc of activeSources) { try { osc.stop(); } catch { /* already stopped */ } }
+  activeSources.clear();
   lastAction = outcomeUntil = -Infinity;
 }
 
 export async function playUiSound(kind) {
-  if (!Object.hasOwn(cues, kind) || !soundsEnabled() || globalThis.document?.hidden || !supportsUiSounds()) return false;
+  if ((kind !== 'paymentDone' && !Object.hasOwn(cues, kind)) || !soundsEnabled() || globalThis.document?.hidden || !supportsUiSounds()) return false;
   // Never auto-resume delayed outcomes after a reload or when a browser has suspended audio.
   if (globalThis.navigator?.userActivation?.isActive === false && context?.state !== 'running') return false;
   const action = ['click','toggleOn','toggleOff','select'].includes(kind);
@@ -77,8 +94,24 @@ export async function playUiSound(kind) {
   if (!action && now < outcomeUntil) return false;
   if (action) lastAction = now;
   else outcomeUntil = now + 360;
+  const generation = soundGeneration;
+  const stillEnabled = () => generation === soundGeneration && soundsEnabled() && !globalThis.document?.hidden;
   try {
-    if (!await output() || !soundsEnabled() || globalThis.document?.hidden) return false;
+    if (!await output() || !stillEnabled()) return false;
+    if (kind === 'paymentDone') {
+      const device = context;
+      const buffer = await paymentBuffer(device);
+      if (!stillEnabled() || device !== context || device.state !== 'running') return false;
+      const clip = device.createBufferSource(), level = device.createGain();
+      clip.buffer = buffer;
+      level.gain.value = .22;
+      clip.connect(level); level.connect(master);
+      activeSources.add(clip);
+      clip.onended = () => { activeSources.delete(clip); clip.disconnect(); level.disconnect(); };
+      outcomeUntil = performance.now() + buffer.duration * 1000;
+      clip.start();
+      return true;
+    }
     const start = context.currentTime + .004;
     for (const [delay, hz, duration, volume, type = 'sine', endHz] of cues[kind]) {
       const t = start + delay;
@@ -90,8 +123,8 @@ export async function playUiSound(kind) {
       envelope.gain.linearRampToValueAtTime(volume, t + .006);
       envelope.gain.exponentialRampToValueAtTime(.0001, t + duration);
       osc.connect(envelope); envelope.connect(master);
-      activeOscillators.add(osc);
-      osc.onended = () => { activeOscillators.delete(osc); osc.disconnect(); envelope.disconnect(); };
+      activeSources.add(osc);
+      osc.onended = () => { activeSources.delete(osc); osc.disconnect(); envelope.disconnect(); };
       osc.start(t); osc.stop(t + duration + .004);
     }
     return true;
@@ -128,8 +161,8 @@ export function initUiSounds() {
 // Use fresh server results, not historical cards/toasts or successful HTTP reads.
 const heard = new Set();
 export function tradeSound(path, method, trade, data) {
-  if (path !== '/api/trades' || method !== 'POST' || data?.saved !== true || trade?.importReceipt === true) return;
-  return data.streak?.milestoneHaptic?.key ? 'milestone' : 'success';
+  if (path !== '/api/trades' || method !== 'POST' || data?.saved !== true || data.created === false || trade?.importReceipt === true) return;
+  return data.streak?.milestoneHaptic?.key ? 'milestone' : 'tradeSaved';
 }
 export function playMilestoneSound(userId, key) {
   if (!userId || !key || !soundsEnabled() || globalThis.document?.hidden) return;

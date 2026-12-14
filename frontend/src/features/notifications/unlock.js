@@ -48,7 +48,7 @@ export async function playPendingPlanCelebration({user,request}) {
     ]);
     if(!await waitForClearStage())return;
     await showPlanCelebration(event,{
-      paymentConfirmed:name=>step(done=>paymentMotion.showConfirmation('payment','Your '+name+' access is active.',done)),
+      paymentConfirmed:name=>step(done=>paymentMotion.showConfirmation('payment','Your '+name+' access is active.',done,{paymentId:event.payment?.id ?? event.payment?.invoice_id})),
       planReady:(plan,features,until)=>step(done=>planReadyScreen(plan,features,done,until)),
       receipt:payment=>step(done=>receiptSheet(payment,{request,onClose:done})),
       accessNote:event=>step(done=>accessConfirmationSheet(event,{onClose:done})),

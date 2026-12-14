@@ -1,3 +1,4 @@
+import {playHaptic} from '../../haptics.js';
 import { createUploadStamp, uploadFileProblem } from '../../components/upload-stamp.js';
 import { playUiSound } from '../../ui-sounds.js';
 /* Create an event, or edit one you run. */
@@ -320,6 +321,7 @@ export function buildCreate(root, { data, request, signal }) {
       const r = await request('/api/events' + (isUpload ? '?coverUpload=1' : ''), 'POST', body);
       if (signal?.aborted) return;
       if (isUpload) stamp.show({ phase: 'uploaded', file: coverDraft, title: 'Cover image saved' });
+      playHaptic(editing ? 'eventEdited' : 'eventCreated');
       void playUiSound('success');
       say(editing ? 'Saved.' : r.count > 1 ? `${r.count} events created.` : 'Event created.');
       go(r.count > 1 ? '/events/mine' : '/e/' + (r.slug ?? cur.slug));

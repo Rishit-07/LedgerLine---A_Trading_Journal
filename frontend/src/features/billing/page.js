@@ -250,7 +250,7 @@ export const billing={
         const fresh=await overview;const go=()=>location.assign(next);
         const receipt=fresh?.payments?.find(p=>p.id===String(id)&&p.invoice_id);
         planReadyScreen(state.plan,data.plans[state.plan].features,()=>receipt?receiptSheet(receipt,{request,onClose:go}):go(),fresh?.activeUntil??null);
-      });return;
+      },{paymentId:id});return;
     }
     if(Object.hasOwn(labels,state.plan)&&[1,3,12].includes(Number(state.months))&&(plan!==state.plan||months!==Number(state.months))){
      plan=state.plan;months=Number(state.months);paint();

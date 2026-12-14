@@ -64,3 +64,8 @@ test('only newly confirmed rewards and celebration responses, strongest wins, no
   t.mock.timers.tick(250);
   assert.equal(calls.length,1);
 });
+
+test('action, challenge, milestone and event patterns all have distinct rhythms', () => {
+  const patterns = Object.values(HAPTIC_PATTERNS).map(v=>JSON.stringify(v));
+  assert.equal(new Set(patterns).size,patterns.length);
+});

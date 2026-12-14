@@ -1,3 +1,4 @@
+import {playHaptic} from '../../haptics.js';
 import { playUiSound } from '../../ui-sounds.js';
 import './import-motion.css';
 
@@ -251,7 +252,10 @@ export function createImportMotion({ announce = true, screen = false } = {}) {
         dispose?.();
         dispose = undefined;
         element.dataset.phase = 'done';
-        if (screen || !element.closest('[hidden],details:not([open])')) void playUiSound('success');
+        if (screen || !element.closest('[hidden],details:not([open])')) {
+          if (label === 'CONNECTION RECEIPT') void playUiSound('success');
+          else { playHaptic('importDone'); void playUiSound('importDone'); }
+        }
         if (screen) { heading.textContent = title; close.textContent = 'Done'; }
       }
       // Completion is known now. The flourish is visual only and never blocks the controls.

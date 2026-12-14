@@ -2,6 +2,21 @@
 export const HAPTIC_PREFERENCE = 'ledgerline.haptics.v1';
 export const HAPTIC_PATTERNS = Object.freeze({
   hold: 18,
+  tradeSaved: 34,
+  importDone: Object.freeze([30, 35, 58]),
+  challengeSent: Object.freeze([19, 28, 25]),
+  challengeIncoming: Object.freeze([22, 65, 22]),
+  challengeAccepted: Object.freeze([41, 40, 24]),
+  challengeDone: Object.freeze([35, 42, 47, 45, 88]),
+  cardReceived: Object.freeze([13, 33, 18, 33, 35]),
+  eventCreated: Object.freeze([26, 52, 42, 52, 26]),
+  eventEdited: Object.freeze([24, 46, 24]),
+  sharedStreak: Object.freeze([33, 56, 76]),
+  eventJoined: Object.freeze([48, 29, 31]),
+  eventRequested: Object.freeze([15, 28, 42]),
+  eventWaitlist: Object.freeze([16, 72, 26]),
+  eventAccepted: Object.freeze([34, 27, 68]),
+  paymentDone: Object.freeze([53, 78, 94]),
   planPrompt: Object.freeze([10, 20, 15]),
   scan: 60,
   scanWarning: Object.freeze([80, 60, 80]),
@@ -10,7 +25,7 @@ export const HAPTIC_PATTERNS = Object.freeze({
   badge: Object.freeze([72, 45, 75, 52, 115]),
   reward: Object.freeze([85, 45, 95, 52, 135]),
 });
-const ranked = ['streak', 'badge', 'reward'];
+const ranked = ['tradeSaved', 'streak', 'badge', 'reward'];
 let pending, timer, playingUntil = 0;
 const recent = new Map();
 
@@ -67,6 +82,12 @@ export function queueMilestone(uid, kind, key) {
 export function responseHaptics(uid, path, method, body, data) {
   if (method === 'POST') {
     const e = data?.streak?.milestoneHaptic ?? data?.milestoneHaptic;
+    if (path === '/api/trades' && data?.saved === true && data.created !== false && body?.importReceipt !== true && !e?.key) {
+      queueMilestone(uid, 'tradeSaved', String(body?.requestId ?? data.openedAt ?? Date.now()));
+    }
+    if (path === '/api/streak/battles' && data?.ok === true && data.id) playHaptic('challengeSent');
+    if (data?.ok === true && ((path === '/api/streak/battles/respond' && body?.accept === true)
+      || path === '/api/streak/friends/accept')) playHaptic('challengeAccepted');
     if (e && (path === '/api/trades' || /^\/api\/streak\/(rest-day|review|journal\/(note|rules|review))$/.test(path))) {
       queueMilestone(uid, e.kind, e.key);
     }

@@ -1,3 +1,5 @@
+import {playHaptic} from '../haptics.js';
+import {playUiSound} from '../ui-sounds.js';
 import './confirmation-motion.css';
 import './card-surface.css';
 
@@ -24,7 +26,20 @@ export function checkoutCard(){
 }
 
 
-export function showConfirmation(kind, caption, done = () => {}) {
+const heardPayments = new Set();
+function paymentFeedback(paymentId) {
+  if (!paymentId || document.hidden) return;
+  const key = 'ledgerline:payment-feedback:' + paymentId;
+  try { if (sessionStorage.getItem(key)) return; } catch {}
+  if (heardPayments.has(key)) return;
+  heardPayments.add(key);
+  if (heardPayments.size > 100) heardPayments.delete(heardPayments.values().next().value);
+  try { sessionStorage.setItem(key, '1'); } catch {}
+  playHaptic('paymentDone');
+  void playUiSound('paymentDone');
+}
+
+export function showConfirmation(kind, caption, done = () => {}, {paymentId} = {}) {
   const mentor = kind === 'mentor';
   const title = mentor ? 'Mentor verified' : 'Payment confirmed';
   const dialog = document.createElement('dialog');
@@ -49,5 +64,6 @@ export function showConfirmation(kind, caption, done = () => {}) {
   }, { once: true });
   document.body.append(dialog);
   dialog.showModal();
+  if (kind === 'payment') paymentFeedback(paymentId);
   return dialog;
 }

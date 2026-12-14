@@ -427,7 +427,7 @@ export async function authenticatedRequest(user, path, method, body) {
   const promptMoment=completedPlanPromptMoment(path,method,body,data);
   if(promptMoment)recordPlanPromptActivity(user.uid,promptMoment);
   const sound = tradeSound(path, method, body, data);
-  if (sound === 'success') void playUiSound(sound);
+  if (sound === 'tradeSaved') void playUiSound(sound);
   if (sound === 'milestone') playMilestoneSound(user.uid, data.streak.milestoneHaptic.key);
   if (method === 'POST' && /^\/api\/streak\/(rest-day|review|journal\/(note|rules|review))$/.test(path)) {
     const milestone = data.streak?.milestoneHaptic ?? data.milestoneHaptic;

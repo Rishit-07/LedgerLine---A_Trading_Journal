@@ -1,3 +1,4 @@
+import {playHaptic} from '../../haptics.js';
 /* The Friends tab of the Streak page: shared streaks, nudges, invites (link, QR, scan), battles, quests.
    Friends and opponents only ever see whether you kept your rules on a day. Never trades, results or notes. */
 import { copyText } from '../../components/button-feedback.js';
@@ -246,9 +247,10 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
   /* ---------- battles ---------- */
   const DAY_PATH = 'M5 12l5 5 9-10';
   function dayStrip(days, who) { const s = node('div', '', 'fr-days'); s.setAttribute('role', 'img'); const kept = days.filter(Boolean).length; s.setAttribute('aria-label', who + ': ' + kept + ' of ' + days.length + ' days kept'); for (const v of days) s.append(node('i', '', v === true ? 'on' : v === false ? 'off' : '')); return s; }
-  function battleResult(x) {
+  function battleResult(x, fresh = false) {
     if (x.status !== 'completed' || momentOpen || signal?.aborted) return;
     rememberBattleResult(uid, x.id);
+    if (fresh && !x.forfeited) playHaptic('challengeDone');
     const won = x.result === 'won', tie = x.result === 'tie';
     const total = 2 * x.lengthDays; const card = node('div', '', 'n-out fr-ov-card');
     const bar = node('div', '', 'fr-bar'); const track = node('div', '', 'n-in fr-track'); const a1 = node('div', '', 'fr-a'), o1 = node('div', '', 'fr-b'); a1.style.width = (x.mine / total * 100) + '%'; o1.style.width = (x.theirs / total * 100) + '%'; track.append(a1, o1); const ch = node('span', '', 'fr-chest-art'); ch.append(chestArt(48)); bar.append(track, ch);
@@ -332,10 +334,10 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     const justForfeited = showForfeit != null && battles.find((x) => x.id === showForfeit && x.status === 'completed' && x.forfeited === 'me');
     if (justForfeited) { battleResult(justForfeited); return; }
     let shownMoment = false;   // one full-screen moment at a time; the next one appears on the next refresh
-    for (const x of f.friends) if (x.status === 'active' && x.mineToday && x.theirsToday && x.shared > 0 && !seen.has('day:' + x.id + ':' + day)) { seen.add('day:' + x.id + ':' + day); overlay({ title: 'Day complete', count: x.shared, friend: x, note: 'You and ' + name(x) + ' both kept your rules today.', strip: weekStrip(x), more: ['Share this streak', () => { const t = 'We are on a ' + x.shared + '-day shared streak on Ledgerline.'; if (navigator.share) navigator.share({ text: t, url: link }).catch(() => {}); else navigator.clipboard?.writeText(t + ' ' + link).then(() => say('Copied.')).catch(() => {}); }] }); shownMoment = true; break; }
+    for (const x of f.friends) if (x.status === 'active' && x.mineToday && x.theirsToday && x.shared > 0 && !seen.has('day:' + x.id + ':' + day)) { seen.add('day:' + x.id + ':' + day); playHaptic('sharedStreak'); overlay({ title: 'Day complete', count: x.shared, friend: x, note: 'You and ' + name(x) + ' both kept your rules today.', strip: weekStrip(x), more: ['Share this streak', () => { const t = 'We are on a ' + x.shared + '-day shared streak on Ledgerline.'; if (navigator.share) navigator.share({ text: t, url: link }).catch(() => {}); else navigator.clipboard?.writeText(t + ' ' + link).then(() => say('Copied.')).catch(() => {}); }] }); shownMoment = true; break; }
     if (!shownMoment) {
       const result = nextBattleMoment(uid, battles);
-      if (result) battleResult(result);
+      if (result) battleResult(result, true);
     }
   }
   if (params.has('invite')) panel = 'streak';

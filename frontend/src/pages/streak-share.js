@@ -1,3 +1,4 @@
+import {playHaptic} from '../haptics.js';
 import {startedDownload} from '../components/file-actions.js';
 import { showSkeleton } from '../skeleton.js';
 import { bindPublicAccount } from './public-account.js';
@@ -204,6 +205,17 @@ export async function renderSharedStreak(landing) {
     canvas.setAttribute('aria-label', 'Ledgerline journal streak. ' + state.current + ' days, best ' + state.best + ' days, level ' + state.level + '.');
     drawCard(canvas, state, state.theme, await loadBrandIcon());
     status.hidden = true;
+    let pulsed = false;
+    const hapticKey = 'ledgerline:share-haptic:' + token;
+    function pulseCard() {
+      if (pulsed) return;
+      try { if (sessionStorage.getItem(hapticKey)) return; } catch {}
+      if (!playHaptic('cardReceived')) return;
+      pulsed = true;
+      try { sessionStorage.setItem(hapticKey, '1'); } catch {}
+    }
+    pulseCard();
+    if (!pulsed) canvas.addEventListener('pointerup', pulseCard, {once:true});
   } catch {
     page.querySelector('[data-share-title]').textContent = 'Streak link unavailable';
     page.querySelector('canvas').hidden = true;

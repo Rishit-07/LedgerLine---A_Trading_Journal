@@ -1,8 +1,14 @@
-import { queueMilestone } from '../../haptics.js';
+import { playHaptic, queueMilestone } from '../../haptics.js';
 
 /* One shared notification connection per tab: the unread count for the bell and a live stream of new rows.
    Uses a streamed fetch (not EventSource) because the request must carry the sign-in token. */
 const listeners = new Set();
+const hapticSeen = new Set();
+export function notificationHaptic(row) {
+  if (row?.kind !== 'community' || row.target_url !== '/friends') return;
+  if (row.body === 'Open Friends to accept or decline.' && / challenged you to a (3|7|14)-day streak battle$/.test(row.title ?? '')) return 'challengeIncoming';
+  if (row.body === 'You are now streaking together.' || /^The (3|7|14)-day battle has started\.$/.test(row.body ?? '')) return 'challengeAccepted';
+}
 let unread = 0;
 let started = false;
 
@@ -42,6 +48,12 @@ export function startNotifications(user) {
           if (!data) continue;
           try { const row = JSON.parse(data.slice(6));
             if (row.kind === 'rewards' && row.rewardUnlocked) queueMilestone(user.uid, 'reward', 'unlock:' + row.rewardUnlocked);
+            const cue = notificationHaptic(row);
+            if (cue && row.id && !hapticSeen.has(row.id)) {
+              hapticSeen.add(row.id);
+              if (hapticSeen.size > 100) hapticSeen.delete(hapticSeen.values().next().value);
+              playHaptic(cue);
+            }
             unread += 1; for (const fn of listeners) fn({ type: 'new', row, unread }); } catch { /* ignore a broken frame */ }
         }
       }
