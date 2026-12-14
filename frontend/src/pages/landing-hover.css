@@ -1,0 +1,58 @@
+/* Feature demos stay readable at rest and on touch screens. The reveal
+   is a transient, pointer-transparent layer, never a mask on the content. */
+#landing :is(#brokers .lp-mt-preview, #score > .landing-split > .n-out) {
+  position:relative;
+  isolation:isolate;
+}
+#landing :is(#brokers .lp-mt-preview, #score > .landing-split > .n-out)::after {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  inset:0;
+  z-index:3;
+  border-radius:inherit;
+  opacity:0;
+  background:color-mix(in srgb,var(--bg) 77%,var(--acc) 23%);
+}
+@keyframes ll-feature-open {
+  from { clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,49% 0,51% 0,51% 100%,49% 100%,49% 0); opacity:.86; }
+  to { clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,0 0,100% 0,100% 100%,0 100%,0 0); opacity:0; }
+}
+@keyframes ll-feature-aperture {
+  from {
+    clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,46% 45%,53% 45%,56% 48%,56% 53%,53% 56%,46% 56%,43% 53%,43% 48%,46% 45%);
+    opacity:.86;
+  }
+  to {
+    clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,0 -30%,100% -30%,130% 0,130% 100%,100% 130%,0 130%,-30% 100%,-30% 0,0 -30%);
+    opacity:0;
+  }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  #landing #brokers .lp-mt-preview:hover::after { animation:ll-feature-open .48s cubic-bezier(.19,1,.22,1); }
+  #landing #score > .landing-split > .n-out:hover::after { animation:ll-feature-aperture .48s cubic-bezier(.19,1,.22,1); }
+}
+/* Paint below the label, so the text and keyboard outline never move. */
+#landing :is(.ed-hero-actions .ed-primary, .lp-herotxt .lp-get-started, #pricing .lp-plan .btn-primary) {
+  background-image:linear-gradient(90deg,#1f43c4,#254bd7);
+  background-size:0% 100%;
+  background-repeat:no-repeat;
+  background-position:left center;
+}
+#landing :is(.ed-hero-actions .ed-primary, .lp-herotxt .lp-get-started, #pricing .lp-plan .btn-primary):is(:focus-visible,:active) {
+  background-image:linear-gradient(90deg,#1f43c4,#254bd7);
+  background-size:100% 100%;
+  color:#fff;
+}
+@media (hover:hover) and (pointer:fine) {
+  #landing :is(.ed-hero-actions .ed-primary, .lp-herotxt .lp-get-started, #pricing .lp-plan .btn-primary):hover {
+    background-image:linear-gradient(90deg,#1f43c4,#254bd7);
+    background-size:100% 100%;
+    color:#fff;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #landing :is(.ed-hero-actions .ed-primary, .lp-herotxt .lp-get-started, #pricing .lp-plan .btn-primary) {
+    transition:background-size .25s cubic-bezier(.22,.83,.34,1),color .15s ease,box-shadow .15s ease;
+  }
+}

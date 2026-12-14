@@ -1,3 +1,4 @@
+import './pages/landing-hover.css';
 import { initLetterPortal } from './letter-portal.js';
 import { initLandingPricing } from './landing-pricing.js';
 import { resolveLandingVariant, useBentoHero } from './pages/landing-variant.js';
