@@ -84,7 +84,7 @@ test('error reports contain no message text', async () => {
 
 test('shared limiter counts through the store and falls back when it is down', async () => {
   let count = 0;
-  const up = async () => ({ ok: true, json: async () => [{ result: ++count }, { result: 1 }] });
+  const up = async () => ({ ok: true, json: async () => ({ result: ++count }) });
   const limiter = createSharedLimiter({ url: 'https://r.example', token: 't', windowMs: 60000, max: 2, fallback: () => ({ allowed: true, retryAfter: 1 }), fetchImpl: up });
   assert.equal((await limiter('k')).allowed, true);
   assert.equal((await limiter('k')).allowed, true);
