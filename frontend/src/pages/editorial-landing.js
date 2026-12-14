@@ -11,6 +11,8 @@ import './editorial-flow.css';
 import './editorial-chapter-content.css';
 import './editorial-reading.css';
 import './notebook-hero-classic.css';
+import './particle-hero.css';
+import { mountParticleHero } from './particle-hero.js';
 import { bentoHeroMarkup } from './bento-hero.js';
 import { mountHeroFlow } from './hero-flow.js';
 import { mountLandingSampleTrade } from './landing-sample-trade.js';
@@ -411,7 +413,7 @@ function paintNotebook(sheet, progress) {
 
 // Swap only the hero; the existing navigation, chapter nodes, and footer
 // remain the same elements used by the classic page.
-export function mountNotebookHero(landing, { classicChapters = false, bento = false } = {}) {
+export function mountNotebookHero(landing, { classicChapters = false, bento = false, particles = false } = {}) {
   const original = landing.querySelector('#lp-hero.lp-hero');
   const nav = landing.querySelector('.lp-top');
   if (!original || !nav) return;
@@ -425,6 +427,7 @@ export function mountNotebookHero(landing, { classicChapters = false, bento = fa
   else if (mountLandingSampleTrade(landing)) sample.firstChild.nodeValue = 'See a sample trade ';
   original.replaceWith(hero);
   revealHeroWhenReady(hero);
+  if (particles && !bento) { mountParticleHero(hero, nav); return; }
   mountHeroFlow(hero);
   if (!classicChapters) landing.classList.add('ll-notebook-home');
   if (bento) return;

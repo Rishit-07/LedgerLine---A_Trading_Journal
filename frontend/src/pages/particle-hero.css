@@ -1,0 +1,56 @@
+/* The approved particle art is confined to the opening chapter. */
+#landing.ll-pendulum-home #trade-book.ed-hero--particles::after { display:none; }
+#landing .ed-hero--particles .ed-hero-sheet { position:relative; top:auto; }
+#landing .ed-hero--particles .ed-stage { display:grid; place-items:center; min-inline-size:0; overflow:visible; perspective:none; container-type:size; }
+#landing .ed-hero--particles .ed-stage::before { display:none; }
+.ed-stage .particle-field {
+  --particle-paper:var(--ed-paper);
+  position:relative;
+  width:min(100%, 820px);
+  width:min(100cqw,153.04cqh,820px);
+  aspect-ratio:704 / 460;
+  isolation:isolate;
+  color:#5b6bc5;
+  pointer-events:auto;
+  touch-action:pan-y pinch-zoom;
+}
+.particle-field::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:radial-gradient(circle, currentColor .6px, transparent .8px) center / 22px 22px;
+  mask-image:radial-gradient(ellipse, #000 3%, transparent 74%);
+  opacity:.24;
+}
+.particle-field > svg, .particle-field > canvas {
+  position:absolute;
+  inset:0;
+  width:100%; height:100%;
+  pointer-events:none;
+}
+.particle-field > canvas { visibility:hidden; }
+.particle-field[data-animating] > canvas { visibility:visible; }
+.particle-field[data-animating] .particle-rest { visibility:hidden; }
+.particle-shade-0 { fill:#233bbf; }
+.particle-shade-1 { fill:#3c54d8; }
+.particle-shade-2 { fill:#6073e4; }
+.particle-shade-3 { fill:#8294ea; }
+.particle-symbols { fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; opacity:.83; }
+.particle-symbols text { fill:currentColor; stroke:none; font:600 13px var(--font-mono,monospace); letter-spacing:.045em; }
+.particle-field .particle-mobile { display:none; }
+.dark .particle-field { color:#9eaff4; }
+.dark .particle-shade-0 { fill:#7c96ff; }
+.dark .particle-shade-1 { fill:#91a8ff; }
+.dark .particle-shade-2 { fill:#a8baff; }
+.dark .particle-shade-3 { fill:#627ee8; }
+@media (max-width:540px) {
+  #landing.ll-pendulum-home #trade-book.ed-hero--particles .ed-hero-composition .ed-stage { height:clamp(184px,59vw,280px); }
+  .particle-field .particle-desktop { display:none; }
+  .particle-field .particle-mobile { display:initial; }
+  .particle-field::before { background-size:15px 15px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .particle-field[data-animating] > canvas { visibility:hidden; }
+  .particle-field[data-animating] .particle-rest { visibility:visible; }
+}

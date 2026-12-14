@@ -25,7 +25,11 @@ export function enhanceLanding(landing) {
   const editorial = variant === 'editorial' && mountEditorialLanding(landing);
   const landingParams = new URLSearchParams(location.search);
   const usePendulumOpening = variant === 'notebook' && landingParams.get('hero') !== 'notebook';
-  if (variant === 'notebook') mountNotebookHero(landing, { classicChapters: usePendulumOpening, bento: useBentoHero(location.search) });
+  if (variant === 'notebook') mountNotebookHero(landing, {
+    classicChapters: usePendulumOpening,
+    bento: useBentoHero(location.search),
+    particles: usePendulumOpening && landingParams.get('book') !== '1',
+  });
   const pendulumHero = usePendulumOpening && mountPendulumHero(landing);
   if (editorial) {
     themeToggle = landing.querySelector('[data-action="toggleTheme"]');
