@@ -4,6 +4,7 @@ export const PRICES = {
   mentor: { monthly: 1799, yearly: 17900, intro: 1259 },
 };
 export const PERIODS = [1, 3, 12];          // months a customer can prepay
+export const SPONSORED_SEATS = 20;         // students a Mentor plan covers: they join the space free, and the seat lasts only while the space and the mentor plan are active
 export const GRACE_DAYS = 3;                // crypto grace after a period ends
 export const INTRO_PERCENT_OFF = 30;
 export const QUOTE_MINUTES = 15;            // the hosted checkout locks the price for this long

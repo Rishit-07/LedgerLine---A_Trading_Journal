@@ -50,7 +50,7 @@ export function studentProgress(student) {
   const wrap = el('div', 'mt-progress-detail mt-stack');
   wrap.append(el('h4', '', student?.name ?? 'Student progress'));
   if (!data || typeof data !== 'object') {
-    const message = data === 'pro_ended' ? 'Their Pro plan has ended, so progress is not available.' : 'This student is not sharing progress.';
+    const message = data === 'pro_ended' ? 'Their access has ended, so progress is not available.' : 'This student is not sharing progress.';
     wrap.append(el('p', 'mt-note mt-empty', message)); return wrap;
   }
   const rules = pct(data.rules_followed_pct);

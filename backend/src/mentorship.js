@@ -2,7 +2,8 @@
    Everything that matters is enforced here on the server: verification, plans, one mentor at a time,
    claim-bound links, consent levels and the audit of every mentor view. */
 import { createHash, randomBytes } from 'node:crypto';
-import { hasPlan, activePlan } from './entitlements.js';
+import { hasPlan, activePlan, hasSponsoredSeat } from './entitlements.js';
+import { SPONSORED_SEATS } from './billing-config.js';
 import { notify } from './notifications.js';
 import { cachedStats } from './mentorship-stats.js';
 import { readJson, send } from './http.js';
@@ -23,6 +24,7 @@ const addDays = (d, n) => new Date(d.getTime() + n * 864e5);
 const addMonths = (d, n) => { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + n); return x; };
 
 export function createMentorshipApi(pool, { authenticate, now = () => new Date(), env = process.env, cancelMentorPlan = async () => {}, planTerm = async () => 'monthly', plans = { hasPlan, activePlan } }) {
+  const spaceAccess = async (id) => await plans.hasPlan(pool, id, 'pro', now()) || hasSponsoredSeat(pool, id, now());
   const ipHash = (request) => sha((env.NEWSLETTER_SECRET ?? env.FIELD_ENCRYPTION_KEY ?? '') + '|' + clientAddress(request, env.TRUST_PROXY === 'true', env)).slice(0, 32);
 
   async function tx(fn) {
@@ -61,7 +63,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     }
     if (me.role === 'student') {
       out.membership = membership ? { ...membership, mentor_profile: await readProfile(pool, (await one(pool, 'SELECT owner_id FROM spaces WHERE id=$1', [membership.space_id])).owner_id) } : null;
-      out.needs_pro = plan.plan === 'free';
+      out.needs_pro = false; // Students join a mentor space free; the mentor's plan covers the seat.
     }
     return out;
   }
@@ -116,8 +118,8 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     if ((await verified(uid)).status !== 'approved') fail(403, 'Get verified first.', 'not_verified');
     if (!await plans.hasPlan(pool, uid, 'mentor', now())) fail(403, 'Activate your mentor plan first.', 'needs_plan');
     const name = clean(data.name, 60), about = clean(data.about, 400);
-    const limit = Number(data.member_limit ?? 30);
-    if (!name || !about || !Number.isInteger(limit) || limit < 1 || limit > 50) fail(400, 'Enter a name, an about line and a member limit up to 50.');
+    const limit = Number(data.member_limit ?? SPONSORED_SEATS);
+    if (!name || !about || !Number.isInteger(limit) || limit < 1 || limit > SPONSORED_SEATS) fail(400, `Enter a name, an about line and a member limit up to ${SPONSORED_SEATS}.`);
     const term = (await planTerm(uid)) === 'yearly' ? 'yearly' : 'monthly';
     return tx(async (db) => {
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,31))', [uid]);
@@ -225,7 +227,6 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
   async function join(uid, claims, request, data) {
     if (claims.email_verified !== true) fail(403, 'Verify your email address first.', 'email_unverified');
     if (data.accept_rules !== true || data.adult !== true) fail(400, 'Accept the rules and confirm you are 18 or older.', 'consent_required');
-    if (!await plans.hasPlan(pool, uid, 'pro', now())) fail(402, 'Joining a mentor needs Pro.', 'needs_pro');
     const me = await role(uid);
     if (me.role === 'mentor') fail(409, 'Mentors cannot join as students. Change role first.', 'is_mentor');
     const level2 = data.level2 === true, level3 = data.level3 === true;
@@ -297,7 +298,7 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
       const row = { id: m.id, name: m.name, status: m.status, joined_at: m.joined_at, link: m.link_label, remove_after: m.remove_after };
       if (m.status === 'waitlist') { students.push(row); continue; }
       if (!m.level1 || m.status === 'paused') { students.push({ ...row, stats: 'not_sharing' }); continue; }
-      if (!await plans.hasPlan(pool, m.student_id, 'pro', now())) { students.push({ ...row, stats: 'pro_ended' }); continue; }
+      if (!await spaceAccess(m.student_id)) { students.push({ ...row, stats: 'pro_ended' }); continue; }
       if (studentId && studentId !== m.id) { students.push(row); continue; }
       const stats = await cachedStats(pool, m.student_id, m);
       const seen = await one(pool, "SELECT 1 FROM mentor_view_audit WHERE space_id=$1 AND mentor_id=$2 AND student_id=$3 AND what=$4 AND at>$5", [space.id, uid, m.student_id, studentId ? 'profile' : 'list', addDays(now(), -1 / 24)]);
@@ -326,7 +327,6 @@ export function createMentorshipApi(pool, { authenticate, now = () => new Date()
     if (!m) fail(404, 'Student not found.');
     if (data.action === 'let_in') {
       if (m.status !== 'waitlist') fail(409, 'Not on the waitlist.');
-      if (!await plans.hasPlan(pool, m.student_id, 'pro', now())) fail(409, 'This student needs an active Pro plan to join.', 'needs_pro');
       const { rows: [c] } = await pool.query("SELECT count(*)::int n FROM space_memberships WHERE space_id=$1 AND status IN ('active','paused')", [space.id]);
       if (c.n >= space.member_cap) fail(409, 'Your space is full.');
       await pool.query("UPDATE space_memberships SET status='active' WHERE id=$1", [m.id]);

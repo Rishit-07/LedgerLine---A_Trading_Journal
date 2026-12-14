@@ -1,5 +1,5 @@
 const PRO=['Trade replay chart','Mistake lab tags','AI reports and monthly reviews','MetaTrader live sync'];
-const FEATURES={pro:PRO,mentor:[...PRO,'Private mentor spaces','Announcements and cohort view']};
+const FEATURES={pro:PRO,mentor:[...PRO,'Private mentor spaces with free student seats','Announcements and cohort view']};
 
 export const planCelebrationSessionKey = uid => 'ledgerline:plan-celebration-checked:'+uid;
 

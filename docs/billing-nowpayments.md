@@ -86,3 +86,7 @@ My tickets has a New ticket form (topic, priority, subject, message) that create
 - A reviewer's "Credit the plan" works only on an order that has not already been credited, and is written to the audit log.
 - Admin: `/billing-admin` shows paid, waiting, needs-review and returns, each order's NOWPayments payment id, coin paid, receipt and full history.
 - `backend/test/billing-flow.test.js` runs the whole flow on a real Postgres when `BILLING_TEST_DATABASE_URL` is set.
+
+## Student seats
+
+A Mentor plan covers up to 20 student seats. A student joins a mentor space free with the mentor's invite. The seat is not stored: it exists only while the student is an active member of an active space whose owner has a live, verified Mentor plan (grace period included). It covers the space only and does not make the account Pro. When the mentor plan lapses past the grace period, the space turns read-only and the seats stop. Change the number in `backend/src/billing-config.js` (`SPONSORED_SEATS`) and `frontend/src/features/mentorship/seats.js`, then update `frontend/index.html`, the Terms and this page; `frontend/test/sponsored-seats-copy.test.js` checks the code and the landing page agree.

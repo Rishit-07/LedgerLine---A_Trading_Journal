@@ -12,7 +12,7 @@ The redesign takes the role distinction and verification → plan → space prog
 
 ## Checkout
 
-- Verified mentors enter Subscriptions with the Mentor plan selected. Students select Pro. An unverified mentor cannot start a Mentor checkout.
+- Verified mentors enter Subscriptions with the Mentor plan selected. Students do not buy anything to join: the mentor's plan covers their seat (see `docs/billing-nowpayments.md`, Student seats). An unverified mentor cannot start a Mentor checkout.
 - If payment is confirmed, the existing confirmation flow can return users to Mentorship. Reports and Spaces keep their previous destinations. Only known local destinations are accepted.
 - A personal invite isn't added to a billing or gateway URL. Students use their original link to finish joining after upgrading.
 - The gateway, price and backend entitlement rules are unchanged. The repository's `docs/billing-nowpayments.md` describes the provider test environment.
@@ -46,7 +46,7 @@ the existing audited student-detail request, with weekly rule adherence, 30-day
 journal days and mistake tags, current and best streak, and optionally shared
 results and setup counts. A missing week is labelled N/A, never drawn as a zero.
 The cohort heat map keeps its existing minimum of three sharing students.
-Students who paused sharing or whose Pro plan ended do not appear in the progress
+Students who paused sharing or whose seat or Pro plan ended do not appear in the progress
 picker. Frozen spaces do not load progress.
 
 The student’s **My learning** view now includes the welcome message and house

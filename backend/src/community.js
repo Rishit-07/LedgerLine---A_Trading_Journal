@@ -1,7 +1,7 @@
 import { communityFeedStore } from './community-feed.js';
 import { clubMediaQuota } from './club-uploads.js';
 import { clubGovernance } from './club-governance.js';
-import { mentorEntitlementExistsSql as mentorPlan, planGraceCutoffSql as cutoff } from './entitlements.js';
+import { mentorEntitlementExistsSql as mentorPlan, sponsoredSeatExistsSql as sponsoredSeat, planGraceCutoffSql as cutoff } from './entitlements.js';
 
 const governanceActions = ['rules','role_save','role_delete','role_assign','member_remove','member_ban','member_unban'];
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -39,7 +39,7 @@ export function groupStore(query,kind){
   const entitled = owner => `(${mentorPlan(owner, cutoff)} AND EXISTS(SELECT 1 FROM mentor_verifications v
     WHERE v.user_id=${owner} AND v.status='approved'))`;
   const paid = uid => `(${mentorPlan(uid, cutoff)} OR EXISTS(SELECT 1 FROM report_subscriptions p
-    WHERE p.user_id=${uid} AND p.valid_until>${cutoff}))`;
+    WHERE p.user_id=${uid} AND p.valid_until>${cutoff}) OR ${sponsoredSeat(uid, cutoff)})`;
   async function mentorState(uid){
     const [state]=await query(`SELECT (SELECT status FROM mentor_verifications WHERE user_id=$1) AS verification,
       ${entitled('$1')} AS entitled, EXISTS(SELECT 1 FROM mentor_plan_requests WHERE user_id=$1) AS requested`,[uid]);

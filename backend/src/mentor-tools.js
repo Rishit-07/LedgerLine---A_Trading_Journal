@@ -1,6 +1,6 @@
 /* Mentor tools: cohort content, assignments, feedback, audit and export for one space.
    Students pay nothing here and nothing here moves money. A mentor only ever reads what a student chose to share. */
-import { hasPlan } from './entitlements.js';
+import { hasPlan, hasSponsoredSeat } from './entitlements.js';
 import { decryptField, encryptField } from './field-crypto.js';
 import { notify } from './notifications.js';
 import { cachedStats } from './mentorship-stats.js';
@@ -24,6 +24,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
   const audit = (space, actor, action, target, detail = '') => pool.query('INSERT INTO mentor_audit_log(space_id,actor_id,action,target_id,detail) VALUES($1,$2,$3,$4,$5)', [space, actor, action, target ?? null, detail]);
 
   const approved = async (uid) => (await one('SELECT status FROM mentor_verifications WHERE user_id=$1', [uid]))?.status === 'approved';
+  const spaceAccess = async (id) => await plans.hasPlan(pool, id, 'pro', now()) || hasSponsoredSeat(pool, id, now());
   const ownerActive = (uid, status) => status === 'active' && plans.hasPlan(pool, uid, 'mentor', now());
   async function ownerGate(uid, { writable = true } = {}) {
     const space = await one("SELECT * FROM spaces WHERE owner_id=$1 AND status IN ('active','frozen','closing')", [uid]);
@@ -37,7 +38,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     return Boolean(membership?.status === 'active' && membership.level1 &&
       await ownerActive(membership.owner_id, membership.space_status) &&
       await approved(membership.owner_id) &&
-      await plans.hasPlan(pool, uid, 'pro', now()));
+      await spaceAccess(uid));
   }
   async function sharingStudent(space, studentId) {
     const m = await one("SELECT * FROM space_memberships WHERE space_id=$1 AND student_id=$2 AND status='active' AND level1", [space.id, studentId]);
@@ -86,7 +87,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     const sharing = [];
     for (const m of members) {
       if (!(await one('SELECT 1 FROM space_memberships WHERE space_id=$1 AND student_id=$2 AND level1', [space.id, m.student_id]))) continue;
-      if (!await plans.hasPlan(pool, m.student_id, 'pro', now())) continue;
+      if (!await spaceAccess(m.student_id)) continue;
       sharing.push(m);
     }
     const out = { banner: { seen: sharing.length, total: members.length }, tiles: null, heatmap: { hidden: 'needs_3' }, nudge: [], roster: [] };
@@ -122,7 +123,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     const m = await one("SELECT * FROM space_memberships WHERE id::text=$2 AND space_id=$1 AND status='active' AND level1", [space.id, String(membershipId)]);
     if (!m) fail(404, 'That student is not sharing with you.');
     const studentId = m.student_id;
-    if (!await plans.hasPlan(pool, studentId, 'pro', now())) fail(404, 'That student is not sharing with you.');
+    if (!await spaceAccess(studentId)) fail(404, 'That student is not sharing with you.');
     const profile = await one("SELECT coalesce(display_name,'Student') name FROM user_profile WHERE user_id=$1", [studentId]);
     const [home, stats] = await Promise.all([feedFor(studentId, { ...m, space_status: space.status }), cachedStats(pool, studentId, m)]);
     const journal = m.level3 ? await journalFor(studentId, m) : 'not_shared';
@@ -139,7 +140,7 @@ export function createMentorToolsApi(pool, { authenticate, now = () => new Date(
     const { rows } = await pool.query(`SELECT m.student_id, m.level2, m.level3, coalesce(p.display_name,'Student') name, m.joined_at FROM space_memberships m LEFT JOIN user_profile p ON p.user_id=m.student_id WHERE m.space_id=$1 AND m.status='active' AND m.level1`, [space.id]);
     const lines = [['Name', 'Joined', 'Rules kept %', 'Journal days (30)', 'Streak'].join(',')];
     for (const m of rows) {
-      if (!await plans.hasPlan(pool, m.student_id, 'pro', now())) continue;
+      if (!await spaceAccess(m.student_id)) continue;
       const s = await cachedStats(pool, m.student_id, m);
       lines.push([m.name, new Date(m.joined_at).toISOString().slice(0, 10), typeof s.rules_followed_pct === 'number' ? s.rules_followed_pct : 'Not enough data', s.journal_days_30, s.streak.current].map(csvCell).join(','));
     }
