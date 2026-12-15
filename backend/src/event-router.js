@@ -83,6 +83,44 @@ export function shapeTomTom(data) {
   return { meters: Math.round(distance), seconds: Math.round(time), path, steps, traffic, delaySeconds: Math.max(0, Math.round(num(sum.trafficDelayInSeconds) ?? 0)), live: true };
 }
 
+const CATEGORY = { 1: 'accident', 2: 'hazard', 3: 'hazard', 4: 'hazard', 5: 'hazard', 6: 'jam', 7: 'closure', 8: 'closure', 9: 'roadworks', 10: 'hazard', 11: 'hazard', 14: 'breakdown' };
+const NEAR_M = 150, MAX_INCIDENTS = 8, MAX_BBOX_KM2 = 9000;
+
+/** Metres from a point to the nearest part of the path, and how far along the path that is (by vertex). */
+function nearPath(path, [lat, lon]) {
+  const k = Math.cos(lat * Math.PI / 180);
+  let best = { m: Infinity, i: 0 };
+  for (let i = 0; i < path.length - 1; i++) {
+    const ax = (path[i][1] - lon) * k, ay = path[i][0] - lat, bx = (path[i + 1][1] - lon) * k, by = path[i + 1][0] - lat;
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy, t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+    const m = Math.hypot(ax + dx * t, ay + dy * t) * 111_320;
+    if (m < best.m) best = { m, i };
+  }
+  return best;
+}
+
+/** Keep only incidents on the route itself, first along the way first. Anything odd is dropped. */
+export function shapeIncidents(data, path) {
+  const out = [];
+  for (const f of Array.isArray(data?.incidents) ? data.incidents : []) {
+    const g = f?.geometry, p = f?.properties ?? {};
+    const coords = g?.type === 'Point' ? [g.coordinates] : g?.type === 'LineString' ? g.coordinates : null;
+    if (!Array.isArray(coords)) continue;
+    let hit = null;
+    for (const c of coords.slice(0, 60)) {
+      const pin = venueCoordinates({ lat: c?.[1], lon: c?.[0] });
+      if (!pin) continue;
+      const n = nearPath(path, [pin.lat, pin.lon]);
+      if (n.m <= NEAR_M && (!hit || n.i < hit.i)) hit = { ...n, at: [pin.lat, pin.lon] };
+    }
+    if (!hit) continue;
+    const kind = CATEGORY[num(p.iconCategory)] ?? 'hazard';
+    const say = text(p.events?.[0]?.description, 120) || ({ accident: 'Accident', closure: 'Road closed', roadworks: 'Road works', jam: 'Traffic jam', breakdown: 'Broken down vehicle' }[kind] ?? 'Hazard');
+    out.push({ at: hit.at, kind, text: say, road: text(p.roadNumbers?.[0], 20), delaySeconds: Math.max(0, Math.round(num(p.delay) ?? 0)), level: Math.max(1, Math.min(4, Math.round(num(p.magnitudeOfDelay) ?? 1))), i: hit.i });
+  }
+  return out.sort((a, b) => a.i - b.i).slice(0, MAX_INCIDENTS).map(({ i, ...rest }) => rest);
+}
+
 export function eventRouter({ env = process.env, fetcher = globalThis.fetch } = {}) {
   const key = env.EVENT_GEOAPIFY_KEY?.trim(), tomtom = env.EVENT_TOMTOM_KEY?.trim();
   const enabled = Boolean(key || tomtom), live = Boolean(tomtom);
@@ -109,6 +147,21 @@ export function eventRouter({ env = process.env, fetcher = globalThis.fetch } = 
     if (!shaped) throw failure(404, 'No route was found. Open it in Google Maps instead.');
     return { mode, ...shaped, estimate: profile === 'drive' ? 'No live traffic feed. Times allow for typical congestion.' : 'No live traffic. Times are estimates.' };
   }
+  /* Optional extra: never lets a failure here stop the route itself. */
+  async function incidentsAlong(path) {
+    try {
+      const lats = path.map((p) => p[0]), lons = path.map((p) => p[1]);
+      const pad = 0.004, box = [Math.min(...lons) - pad, Math.min(...lats) - pad, Math.max(...lons) + pad, Math.max(...lats) + pad];
+      const km2 = (box[2] - box[0]) * 111 * Math.cos(path[0][0] * Math.PI / 180) * (box[3] - box[1]) * 111;
+      if (km2 > MAX_BBOX_KM2) return [];
+      await claimProviderRequest('TOMTOM');
+      const params = new URLSearchParams({ key: tomtom, bbox: box.map((n) => n.toFixed(5)).join(','), language: 'en-GB', timeValidityFilter: 'present',
+        fields: '{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description,iconCategory},delay,roadNumbers}}}' });
+      const r = await fetcher(`https://api.tomtom.com/traffic/services/5/incidentDetails?${params}`, { signal: AbortSignal.timeout(4000), redirect: 'error', headers: { Accept: 'application/json' } });
+      return r.ok ? shapeIncidents(await r.json(), path) : [];
+    } catch { return []; }
+  }
+
   async function tomtomRoute(start, end, mode) {
     let data;
     try {
@@ -119,7 +172,8 @@ export function eventRouter({ env = process.env, fetcher = globalThis.fetch } = 
     } catch { throw failure(503, 'Couldn’t plan that route right now. Open it in Google Maps instead.'); }
     const shaped = shapeTomTom(data);
     if (!shaped) throw failure(404, 'No route was found. Open it in Google Maps instead.');
-    return { mode, ...shaped, live: mode !== 'walk', estimate: mode === 'walk' ? 'Walking times are estimates.' : 'Includes current traffic at the time you asked.' };
+    const incidents = mode === 'walk' ? [] : await incidentsAlong(shaped.path);
+    return { mode, ...shaped, incidents, live: mode !== 'walk', estimate: mode === 'walk' ? 'Walking times are estimates.' : 'Includes current traffic at the time you asked.' };
   }
   return { enabled, live, route };
 }

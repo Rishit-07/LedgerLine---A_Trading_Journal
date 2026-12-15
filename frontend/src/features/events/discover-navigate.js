@@ -32,7 +32,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   const prevFocus = document.activeElement;
   let state = 'locating', route = null, cum = null, stepAt = null, from = null, mode = 'drive';
   let following = true, watch = null, wake = null, closed = false, offCount = 0, lastStep = -1, busy = false, flight = Promise.resolve();
-  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null;
+  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null, incAt = [];
   try { muted = localStorage.getItem('ll-nav-muted') === '1'; } catch { /* storage can be unavailable */ }
   /* Spoken prompts use the device's own voice, so there is nothing to download and nothing leaves the phone. */
   const canSpeak = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -87,7 +87,8 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     layer?.remove();
     const line = L.polyline(route.path, { className: 'ev-route-line', interactive: false });
     const slow = (route.traffic ?? []).map((t) => L.polyline(route.path.slice(t.from, t.to + 1), { className: `ev-traffic ev-traffic-${t.level}`, interactive: false }));
-    layer = L.layerGroup([line, ...slow, L.circleMarker(route.path[0], { radius: 7, className: 'ev-route-start', interactive: false })]).addTo(map);
+    const marks = (route.incidents ?? []).map((x) => L.marker(x.at, { icon: L.divIcon({ html: h('span', { class: `ev-inc ev-inc-${x.kind}` }, icon(x.kind === 'closure' ? 'x' : 'pin', 14)), className: 'ev-inc-wrap', iconSize: [26, 26], iconAnchor: [13, 13] }), title: x.text, alt: x.text, keyboard: false }));
+    layer = L.layerGroup([line, ...slow, ...marks, L.circleMarker(route.path[0], { radius: 7, className: 'ev-route-start', interactive: false })]).addTo(map);
     return line;
   }
   function youAt(pos) {
@@ -99,7 +100,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     try {
       const out = await ask();
       if (closed) return;
-      route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); lastStep = -1; offCount = 0;
+      route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); incAt = incidentPositions(out, cum); lastStep = -1; offCount = 0;
       const line = draw(); youAt(from);
       await flight;
       if (closed) return;
@@ -117,8 +118,10 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
         onclick: () => { if (key !== mode && !busy) { mode = key; plan(); } } }, icon(ic, 18)))));
     const steps = route.steps.length ? h('details', { class: 'ev-route-steps' }, h('summary', { text: `Turn by turn (${route.steps.length} steps)` }),
       h('ol', {}, ...route.steps.map((s) => h('li', {}, h('span', { text: s.text }), s.meters ? h('small', { text: ' ' + formatDistance(s.meters) }) : null)))) : null;
+    const inc = route.incidents?.length ? h('details', { class: 'ev-route-steps' }, h('summary', { text: `${route.incidents.length} ${route.incidents.length === 1 ? 'incident' : 'incidents'} on this route` }),
+      h('ul', { class: 'ev-inc-list' }, ...route.incidents.map((x) => h('li', {}, h('span', { text: x.text + (x.road ? ' · ' + x.road : '') }), x.delaySeconds >= 60 ? h('small', { text: ' +' + formatDuration(x.delaySeconds) }) : null)))) : null;
     bottom.replaceChildren(h('button', { type: 'button', class: 'btn btn-primary ev-nav-start', 'data-no-icon': '', onclick: begin }, icon('route', 18), 'Start'),
-      h('p', { class: 'ev-note', text: route.estimate }), steps, h('div', { class: 'ev-actions' }, gmaps()));
+      h('p', { class: 'ev-note', text: route.estimate }), inc, steps, h('div', { class: 'ev-actions' }, gmaps()));
     bottom.querySelector('.ev-nav-start')?.focus({ preventScroll: true });
   }
 
@@ -160,12 +163,15 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     bottom.replaceChildren(h('div', { class: 'ev-nav-sum' }, h('strong', { text: `${formatDistance(g.metersLeft)} · ${formatDuration(liveSeconds(g, speed))} left` }), h('small', { text: `Arrive ${clock(Date.now() + liveSeconds(g, speed) * 1000)}` + (route.live && route.delaySeconds >= 60 ? ` · ${formatDuration(route.delaySeconds)} traffic delay` : '') }), h('small', { text: weak ? 'GPS signal is weak. Waiting for a better fix.' : speed ? 'Updated from your speed. ' + route.estimate : route.estimate })),
       h('div', { class: 'ev-actions' }, endBtn(), gmaps()));
     if (g.step !== lastStep) { lastStep = g.step; live.textContent = s?.text ?? ''; }
-    if (state === 'navigating') for (const line of duePrompts(route, g, said, mode, speed)) speak(line);
+    if (state === 'navigating') {
+      for (const line of duePrompts(route, g, said, mode, speed)) speak(line);
+      for (const x of dueIncidents(route, incAt, g.along, said, speed)) { const line = `${x.text} in ${spokenDistance(x.ahead)}.`; live.textContent = line; speak(line); }
+    }
   }
   const endBtn = () => h('button', { type: 'button', class: 'btn btn-secondary', 'data-no-icon': '', onclick: () => close() }, icon('x', 16), 'End');
 
   function swap(out) {
-    route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); said = new Set(); lastStep = -1; offCount = 0;
+    route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); incAt = incidentPositions(out, cum); said = new Set(); lastStep = -1; offCount = 0;
     draw(); lastG = progress(route, cum, stepAt, from); renderNav(lastG);
   }
   const ask = () => request('/api/events', 'POST', { action: 'route', slug: event.slug, from, mode });

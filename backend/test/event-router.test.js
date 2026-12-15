@@ -74,10 +74,30 @@ test('a TomTom answer keeps the live delay, steps and slow stretches', () => {
 
 test('with a TomTom key it asks TomTom with traffic on and never shows the key', async () => {
   let url = '';
-  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'secret-tt' }, fetcher: async (u) => { url = u; return { ok: true, json: async () => tomtom }; } });
+  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'secret-tt' }, fetcher: async (u) => { if (!url) url = u; return { ok: true, json: async () => tomtom }; } });
   assert.equal(router.live, true);
   const out = await router.route({ from, to, mode: 'drive' });
   assert.match(url, /api\.tomtom\.com\/routing\/1\/calculateRoute\/12\.9716,77\.5946:12\.9784,77\.6408/); assert.match(url, /traffic=true/);
   assert.ok(!JSON.stringify(out).includes('secret-tt')); assert.equal(out.live, true);
   const walk = await router.route({ from, to, mode: 'walk' }); assert.equal(walk.live, false);
+});
+
+import { shapeIncidents } from '../src/event-router.js';
+test('incidents are kept only when they are on the route, in order along it', () => {
+  const path = [[12.97, 77.59], [12.97, 77.62], [12.98, 77.64]];
+  const data = { incidents: [
+    { geometry: { type: 'Point', coordinates: [77.63, 12.9751] }, properties: { iconCategory: 9, magnitudeOfDelay: 2, delay: 120, events: [{ description: 'Road works' }] } },
+    { geometry: { type: 'Point', coordinates: [77.60, 12.9701] }, properties: { iconCategory: 1, magnitudeOfDelay: 3, events: [{ description: 'Accident near Indiranagar' }] } },
+    { geometry: { type: 'Point', coordinates: [77.60, 13.05] }, properties: { iconCategory: 8 } },
+    { geometry: { type: 'Point', coordinates: [999, 999] }, properties: {} }] };
+  const out = shapeIncidents(data, path);
+  assert.deepEqual(out.map((x) => x.kind), ['accident', 'roadworks']);
+  assert.equal(out[0].text, 'Accident near Indiranagar'); assert.equal(out[1].delaySeconds, 120);
+  assert.deepEqual(shapeIncidents({}, path), []);
+});
+
+test('a failed incident lookup never breaks the route', async () => {
+  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'k' }, fetcher: async (u) => { if (u.includes('incidentDetails')) throw Error('down'); return { ok: true, json: async () => tomtom }; } });
+  const out = await router.route({ from, to, mode: 'drive' });
+  assert.deepEqual(out.incidents, []); assert.equal(out.seconds, 900);
 });

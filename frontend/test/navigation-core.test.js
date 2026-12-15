@@ -66,3 +66,14 @@ test('speed comes from the recent fixes and moves the time left', () => {
 test('voice prompts come earlier when you are fast', () => {
   assert.equal(promptDistances(null).far, 300); assert.ok(promptDistances(30).far >= 700); assert.equal(promptDistances(null, 'walk').far, 120);
 });
+
+import { incidentPositions, dueIncidents } from '../src/features/events/navigation-core.js';
+test('incidents ahead are spoken once, only when close enough', () => {
+  const r = { ...route, incidents: [{ at: path[2], text: 'Road works' }, { at: path[3], text: 'Accident' }] };
+  const pos = incidentPositions(r, cum), said = new Set();
+  assert.deepEqual(dueIncidents(r, pos, 0, said), []);
+  const first = dueIncidents(r, pos, pos[0] - 400, said);
+  assert.deepEqual(first.map((x) => x.text), ['Road works']);
+  assert.deepEqual(dueIncidents(r, pos, pos[0] - 300, said), []);
+  assert.deepEqual(dueIncidents(r, pos, pos[0] + 10, said).map((x) => x.text), []);
+});

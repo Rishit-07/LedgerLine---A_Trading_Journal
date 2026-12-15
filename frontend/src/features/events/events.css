@@ -770,3 +770,11 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-nav-delay { color: #b4540d; font-weight: 600; }
 .ev-nav-clear { color: var(--sub); }
 :root.dark .ev-nav-delay { color: #f0a15a; }
+
+/* Incidents on the route. */
+.ev-inc { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #e26a1b; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.ev-inc-closure, .ev-inc-accident { background: #d03a3a; }
+.ev-inc-jam, .ev-inc-roadworks { background: #e8a317; color: #1b1300; }
+.ev-inc svg { width: 14px; height: 14px; }
+.ev-inc-list { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 6px; font-size: 14px; }
+.ev-inc-list small { color: var(--sub); }

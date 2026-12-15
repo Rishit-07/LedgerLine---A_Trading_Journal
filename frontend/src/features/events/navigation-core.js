@@ -41,7 +41,7 @@ export function progress(route, cum, stepAlong, pos) {
   stepAlong.forEach((a, i) => { if (a != null && a <= s.along + 15) step = i; });
   const next = stepAlong.findIndex((a, i) => i > step && a != null);
   return {
-    off: s.off, offRoute: s.off > OFF_ROUTE_M,
+    along: s.along, off: s.off, offRoute: s.off > OFF_ROUTE_M,
     arrived: meters(pos, route.path[route.path.length - 1]) <= ARRIVED_M,
     metersLeft: left, secondsLeft: total ? Math.round(route.seconds * left / total) : 0,
     step, toNext: next === -1 ? left : Math.max(0, stepAlong[next] - s.along),
@@ -98,5 +98,18 @@ export function duePrompts(route, g, said, mode = 'drive', speed = null) {
   const nearKey = `${g.step + 1}:near`, farKey = `${g.step + 1}:far`;
   if (g.toNext <= near && !said.has(nearKey)) { said.add(nearKey); said.add(farKey); out.push(upcoming.text); }
   else if (g.toNext <= far && g.toNext > near && !said.has(farKey)) { said.add(farKey); out.push(`In ${spokenDistance(g.toNext)}, ${upcoming.text}`); }
+  return out;
+}
+
+/** Where each incident sits along the route, in metres. */
+export const incidentPositions = (route, cum) => (route.incidents ?? []).map((x) => snap(route.path, cum, x.at).along);
+
+/** Incidents just ahead that have not been spoken yet. */
+export function dueIncidents(route, positions, along, said, speed = null) {
+  const reach = Math.min(1500, Math.max(500, (speed ?? 0) * 40)), out = [];
+  (route.incidents ?? []).forEach((x, i) => {
+    const ahead = positions[i] - along;
+    if (ahead > 30 && ahead <= reach && !said.has('inc:' + i)) { said.add('inc:' + i); out.push({ text: x.text, ahead, i }); }
+  });
   return out;
 }
