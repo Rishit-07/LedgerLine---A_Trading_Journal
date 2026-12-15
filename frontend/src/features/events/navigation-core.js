@@ -65,13 +65,38 @@ export function spokenDistance(m) {
   return `${r} ${r === 1 ? 'kilometre' : 'kilometres'}`;
 }
 
+export const MAX_ACCURACY_M = 100;
+/** A fix this vague would make the dot jump around, so keep the last good one. The first fix is always taken. */
+export const acceptFix = (prev, accuracy) => !prev || !Number.isFinite(accuracy) || accuracy <= MAX_ACCURACY_M;
+
+/** Average speed in m/s over the last `windowMs`, from the fixes themselves. */
+export function recentSpeed(fixes, now, windowMs = 60_000) {
+  const use = fixes.filter((f) => now - f.t <= windowMs);
+  if (use.length < 2) return null;
+  const first = use[0], last = use[use.length - 1], dt = (last.t - first.t) / 1000;
+  return dt >= 5 ? meters([first.lat, first.lon], [last.lat, last.lon]) / dt : null;
+}
+
+/** Time left, blending the route's own estimate with how fast you are really going. */
+export function liveSeconds(g, speed) {
+  if (speed == null || speed < 1.2) return g.secondsLeft;
+  const w = Math.min(0.7, 0.7 * Math.min(1, speed / 6));
+  return Math.round(w * (g.metersLeft / speed) + (1 - w) * g.secondsLeft);
+}
+
+/** How early to speak: at least a fixed distance, more when going fast (about 25 s ahead, and 6 s for the turn itself). */
+export function promptDistances(speed, mode = 'drive') {
+  const base = mode === 'walk' ? 120 : 300;
+  return { far: Math.min(1200, Math.max(base, (speed ?? 0) * 25)), near: Math.max(50, (speed ?? 0) * 6) };
+}
+
 /** Which spoken prompts are due for this fix. `said` remembers what has already been spoken. */
-export function duePrompts(route, g, said, mode = 'drive') {
+export function duePrompts(route, g, said, mode = 'drive', speed = null) {
   const upcoming = route.steps[g.step + 1];
   if (!upcoming || g.offRoute) return [];
-  const far = mode === 'walk' ? 120 : 300, out = [];
-  const near = `${g.step + 1}:near`, ahead = `${g.step + 1}:far`;
-  if (g.toNext <= 60 && !said.has(near)) { said.add(near); said.add(ahead); out.push(upcoming.text); }
-  else if (g.toNext <= far && g.toNext > 60 && !said.has(ahead)) { said.add(ahead); out.push(`In ${spokenDistance(g.toNext)}, ${upcoming.text}`); }
+  const { far, near } = promptDistances(speed, mode), out = [];
+  const nearKey = `${g.step + 1}:near`, farKey = `${g.step + 1}:far`;
+  if (g.toNext <= near && !said.has(nearKey)) { said.add(nearKey); said.add(farKey); out.push(upcoming.text); }
+  else if (g.toNext <= far && g.toNext > near && !said.has(farKey)) { said.add(farKey); out.push(`In ${spokenDistance(g.toNext)}, ${upcoming.text}`); }
   return out;
 }

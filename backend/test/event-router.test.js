@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventRouter, shapeRoute, distanceKm } from '../src/event-router.js';
+import { eventRouter, shapeRoute, shapeTomTom, distanceKm } from '../src/event-router.js';
 
 const feature = { properties: { distance: 4210.4, time: 612.2, legs: [{ steps: [
   { instruction: { text: 'Head north on MG Road' }, distance: 300, time: 40, from_index: 0 },
@@ -54,4 +54,30 @@ test('shapeRoute drops bad points, caps long paths and long step text', () => {
   assert.ok(out.path.length <= 4001 && out.path.length > 2);
   assert.ok(out.path.every(([a, b]) => Math.abs(a) <= 85 && Math.abs(b) <= 180));
   assert.equal(out.steps[0].text.length, 200);
+});
+
+const tomtom = { routes: [{ summary: { lengthInMeters: 4210, travelTimeInSeconds: 900, trafficDelayInSeconds: 240 },
+  legs: [{ points: [{ latitude: 12.9716, longitude: 77.5946 }, { latitude: 12.975, longitude: 77.61 }, { latitude: 12.978, longitude: 77.62 }, { latitude: 12.9784, longitude: 77.6408 }] }],
+  guidance: { instructions: [
+    { message: 'Head east on MG Road', pointIndex: 0, routeOffsetInMeters: 0, travelTimeInSeconds: 0 },
+    { message: 'Turn left onto 100 Feet Road', pointIndex: 2, routeOffsetInMeters: 1500, travelTimeInSeconds: 400 }] },
+  sections: [{ sectionType: 'TRAFFIC', simpleCategory: 'JAM', magnitudeOfDelay: 3, startPointIndex: 1, endPointIndex: 3 }, { sectionType: 'CARPOOL', startPointIndex: 0, endPointIndex: 1 }] }] };
+
+test('a TomTom answer keeps the live delay, steps and slow stretches', () => {
+  const out = shapeTomTom(tomtom);
+  assert.equal(out.seconds, 900); assert.equal(out.delaySeconds, 240); assert.equal(out.live, true);
+  assert.equal(out.path.length, 4); assert.deepEqual(out.steps.map((x) => x.meters), [1500, 2710]);
+  assert.deepEqual(out.steps[1].at, [12.978, 77.62]);
+  assert.deepEqual(out.traffic, [{ from: 1, to: 3, level: 3, kind: 'jam' }]);
+  assert.equal(shapeTomTom({ routes: [] }), null);
+});
+
+test('with a TomTom key it asks TomTom with traffic on and never shows the key', async () => {
+  let url = '';
+  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'secret-tt' }, fetcher: async (u) => { url = u; return { ok: true, json: async () => tomtom }; } });
+  assert.equal(router.live, true);
+  const out = await router.route({ from, to, mode: 'drive' });
+  assert.match(url, /api\.tomtom\.com\/routing\/1\/calculateRoute\/12\.9716,77\.5946:12\.9784,77\.6408/); assert.match(url, /traffic=true/);
+  assert.ok(!JSON.stringify(out).includes('secret-tt')); assert.equal(out.live, true);
+  const walk = await router.route({ from, to, mode: 'walk' }); assert.equal(walk.live, false);
 });

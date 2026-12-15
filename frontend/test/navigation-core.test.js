@@ -50,3 +50,19 @@ test('a turn is announced once ahead and once at the corner, never while off rou
   assert.deepEqual(duePrompts(route, g(30), said), []);
   assert.deepEqual(duePrompts(route, g(10, { offRoute: true }), new Set()), []);
 });
+
+import { acceptFix, recentSpeed, liveSeconds, promptDistances } from '../src/features/events/navigation-core.js';
+test('vague fixes are ignored after the first', () => {
+  assert.equal(acceptFix(null, 900), true); assert.equal(acceptFix([1, 2], 900), false); assert.equal(acceptFix([1, 2], 12), true);
+});
+test('speed comes from the recent fixes and moves the time left', () => {
+  const t0 = 1_000_000, fixes = [{ t: t0, lat: 12, lon: 77 }, { t: t0 + 30_000, lat: 12.0027, lon: 77 }]; // about 300 m in 30 s
+  const v = recentSpeed(fixes, t0 + 31_000);
+  assert.ok(v > 9 && v < 11);
+  const g = { metersLeft: 5000, secondsLeft: 900 };
+  assert.equal(liveSeconds(g, null), 900); assert.equal(liveSeconds(g, 0.3), 900);
+  assert.ok(liveSeconds(g, 20) < 900 && liveSeconds(g, 4) > 900);
+});
+test('voice prompts come earlier when you are fast', () => {
+  assert.equal(promptDistances(null).far, 300); assert.ok(promptDistances(30).far >= 700); assert.equal(promptDistances(null, 'walk').far, 120);
+});

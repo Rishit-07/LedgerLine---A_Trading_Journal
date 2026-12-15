@@ -7,6 +7,7 @@ export const PROVIDER_BUDGETS = Object.freeze({
   OPENROUTER: [40, 800],
   GROQ: [40, 800],
   GEOAPIFY: [35, 800],
+  TOMTOM: [35, 2_000],
   MODERATION: [40, 1_000],
   UPSTOX_HISTORY: [40, 1_000],
   UPSTOX_CALENDAR: [50, 600],

@@ -68,7 +68,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         }
       }
       if (request.method === 'GET' && params.get('config') === '1') {
-        return send(response, 200, { cities: CITIES, venueSearch: search.enabled, routing: router.enabled, googleCalendar: Boolean(deps.calendar?.enabled), googleClientId: deps.calendar?.enabled ? deps.calendar.clientId : null });
+        return send(response, 200, { cities: CITIES, venueSearch: search.enabled, routing: router.enabled, liveTraffic: Boolean(router.live), googleCalendar: Boolean(deps.calendar?.enabled), googleClientId: deps.calendar?.enabled ? deps.calendar.clientId : null });
       }
       db = await pool.connect();
       await db.query('BEGIN');

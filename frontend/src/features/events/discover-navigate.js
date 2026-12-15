@@ -4,12 +4,21 @@
 import { h, icon, iconButton } from './ui.js';
 import { venueMapUrls } from './venue.js';
 import { formatDistance, formatDuration } from './discover-map-points.js';
-import { pathLengths, progress, stepPositions, turnIcon, duePrompts } from './navigation-core.js';
+import { pathLengths, progress, stepPositions, turnIcon, duePrompts, acceptFix, recentSpeed, liveSeconds, } from './navigation-core.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const MODES = [['drive', 'car', 'Drive'], ['motorcycle', 'motorcycle', 'Motorcycle'], ['walk', 'walk', 'Walk']];
+const clock = (ms) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOCUSABLE = 'a[href],button:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
+
+/** The most natural voice the device has for this language: network and enhanced voices over the basic robot one. */
+function bestVoice(lang) {
+  const base = lang.slice(0, 2).toLowerCase();
+  const pool = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base));
+  const score = (v) => (/natural|enhanced|premium|neural|google/i.test(v.name) ? 3 : 0) + (v.localService ? 0 : 1) + (v.lang.toLowerCase() === lang.toLowerCase() ? 1 : 0);
+  return pool.sort((a, b) => score(b) - score(a))[0] ?? null;
+}
 
 const here = () => new Promise((resolve, reject) => {
   if (!navigator.geolocation) return reject(new Error('Your browser can’t share its location.'));
@@ -23,13 +32,13 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   const prevFocus = document.activeElement;
   let state = 'locating', route = null, cum = null, stepAt = null, from = null, mode = 'drive';
   let following = true, watch = null, wake = null, closed = false, offCount = 0, lastStep = -1, busy = false, flight = Promise.resolve();
-  let layer = null, you = null, map, said = new Set(), muted = false;
+  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null;
   try { muted = localStorage.getItem('ll-nav-muted') === '1'; } catch { /* storage can be unavailable */ }
   /* Spoken prompts use the device's own voice, so there is nothing to download and nothing leaves the phone. */
   const canSpeak = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
   function speak(text) {
     if (!canSpeak || muted || !text) return;
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = document.documentElement.lang || navigator.language || 'en'; speechSynthesis.speak(u); } catch { /* speech is a nice extra, never required */ }
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = document.documentElement.lang || navigator.language || 'en'; const v = bestVoice(u.lang); if (v) u.voice = v; speechSynthesis.speak(u); } catch { /* speech is a nice extra, never required */ }
   }
 
   const canvas = h('div', { class: 'ev-nav-map' });
@@ -77,7 +86,8 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   function draw() {
     layer?.remove();
     const line = L.polyline(route.path, { className: 'ev-route-line', interactive: false });
-    layer = L.layerGroup([line, L.circleMarker(route.path[0], { radius: 7, className: 'ev-route-start', interactive: false })]).addTo(map);
+    const slow = (route.traffic ?? []).map((t) => L.polyline(route.path.slice(t.from, t.to + 1), { className: `ev-traffic ev-traffic-${t.level}`, interactive: false }));
+    layer = L.layerGroup([line, ...slow, L.circleMarker(route.path[0], { radius: 7, className: 'ev-route-start', interactive: false })]).addTo(map);
     return line;
   }
   function youAt(pos) {
@@ -87,7 +97,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   async function plan() {
     busy = true; status('Planning your route…');
     try {
-      const out = await request('/api/events', 'POST', { action: 'route', slug: event.slug, from, mode });
+      const out = await ask();
       if (closed) return;
       route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); lastStep = -1; offCount = 0;
       const line = draw(); youAt(from);
@@ -100,7 +110,8 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
 
   function preview() {
     state = 'preview';
-    top.replaceChildren(h('div', { class: 'ev-nav-sum' }, h('strong', { text: `${formatDistance(route.meters)} · ${formatDuration(route.seconds)}` }), h('small', { text: 'to ' + event.title })),
+    top.replaceChildren(h('div', { class: 'ev-nav-sum' }, h('strong', { text: `${formatDistance(route.meters)} · ${formatDuration(route.seconds)}` }), h('small', { text: `Arrive ${clock(Date.now() + route.seconds * 1000)} · ${event.title}` }),
+        route.live ? h('small', { class: route.delaySeconds >= 60 ? 'ev-nav-delay' : 'ev-nav-clear', text: route.delaySeconds >= 60 ? `${formatDuration(route.delaySeconds)} added by traffic` : 'Live traffic: no major delays' }) : null),
       h('div', { class: 'ev-route-modes', role: 'group', 'aria-label': 'Travel mode' }, ...MODES.map(([key, ic, label]) => h('button', {
         type: 'button', class: 'btn btn-secondary ev-ib', 'aria-label': label, title: label, 'aria-pressed': String(key === mode), 'data-no-icon': '',
         onclick: () => { if (key !== mode && !busy) { mode = key; plan(); } } }, icon(ic, 18)))));
@@ -112,9 +123,11 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   }
 
   async function begin() {
-    state = 'navigating'; following = true; recenter.hidden = true;
+    state = 'navigating'; following = true; recenter.hidden = true; fixes = []; speed = null; reroutes = 0;
     try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
     map.flyTo(from, 17, { duration: reduced() ? 0 : 1 });
+    document.addEventListener('visibilitychange', onVisible);
+    if (route.live) refresh = setInterval(refreshTraffic, 180_000);
     watch = navigator.geolocation.watchPosition(onFix, () => { live.textContent = 'Your location is not updating.'; }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20_000 });
     said = new Set(); speak(route.steps[0] ? `Starting route. ${route.steps[0].text}` : 'Starting route.');
     renderNav(progress(route, cum, stepAt, from));
@@ -122,10 +135,15 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
 
   function onFix(p) {
     if (state !== 'navigating' || closed) return;
+    weak = !acceptFix(from, p.coords.accuracy);
+    if (weak) { if (lastG) renderNav(lastG); return; }
     from = [p.coords.latitude, p.coords.longitude]; youAt(from);
-    const g = progress(route, cum, stepAt, from);
+    fixes.push({ t: Date.now(), lat: from[0], lon: from[1] }); if (fixes.length > 40) fixes.shift();
+    speed = recentSpeed(fixes, Date.now()) ?? (p.coords.speed > 0 ? p.coords.speed : null);
+    const g = lastG = progress(route, cum, stepAt, from);
     offCount = g.offRoute ? offCount + 1 : 0;
     if (g.arrived) return arrive();
+    if (offCount >= 3 && !busy && reroutes < 5 && Date.now() - lastReroute > 30_000) replan();
     renderNav(g);
     if (following) map.panTo(from, { animate: !reduced() });
   }
@@ -135,21 +153,47 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     if (offCount === 3) speak('You are off the route.');
     if (offCount >= 3) {
       top.replaceChildren(h('div', { class: 'ev-nav-turn' }, icon('route', 28), h('div', {}, h('strong', { text: 'You’re off the route' }), h('small', { text: 'Plan a new route from where you are.' }))));
-      bottom.replaceChildren(h('div', { class: 'ev-actions' }, h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', disabled: busy, onclick: reroute }, icon('route', 16), 'Reroute'), endBtn()));
+      bottom.replaceChildren(h('div', { class: 'ev-actions' }, h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', disabled: busy, onclick: replan }, icon('route', 16), 'Reroute'), endBtn()));
       return;
     }
     top.replaceChildren(h('div', { class: 'ev-nav-turn' }, icon(turnIcon(s?.text), 28), h('div', {}, h('strong', { text: s?.text ?? 'Follow the route' }), h('small', { text: 'In ' + formatDistance(g.toNext) }))));
-    bottom.replaceChildren(h('div', { class: 'ev-nav-sum' }, h('strong', { text: `${formatDistance(g.metersLeft)} · ${formatDuration(g.secondsLeft)} left` }), h('small', { text: route.estimate })),
+    bottom.replaceChildren(h('div', { class: 'ev-nav-sum' }, h('strong', { text: `${formatDistance(g.metersLeft)} · ${formatDuration(liveSeconds(g, speed))} left` }), h('small', { text: `Arrive ${clock(Date.now() + liveSeconds(g, speed) * 1000)}` + (route.live && route.delaySeconds >= 60 ? ` · ${formatDuration(route.delaySeconds)} traffic delay` : '') }), h('small', { text: weak ? 'GPS signal is weak. Waiting for a better fix.' : speed ? 'Updated from your speed. ' + route.estimate : route.estimate })),
       h('div', { class: 'ev-actions' }, endBtn(), gmaps()));
     if (g.step !== lastStep) { lastStep = g.step; live.textContent = s?.text ?? ''; }
-    if (state === 'navigating') for (const line of duePrompts(route, g, said, mode)) speak(line);
+    if (state === 'navigating') for (const line of duePrompts(route, g, said, mode, speed)) speak(line);
   }
   const endBtn = () => h('button', { type: 'button', class: 'btn btn-secondary', 'data-no-icon': '', onclick: () => close() }, icon('x', 16), 'End');
 
-  async function reroute() {
-    if (busy) return;
-    state = 'preview'; stopWatch(); await plan();
-    if (state === 'preview') begin();
+  function swap(out) {
+    route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); said = new Set(); lastStep = -1; offCount = 0;
+    draw(); lastG = progress(route, cum, stepAt, from); renderNav(lastG);
+  }
+  const ask = () => request('/api/events', 'POST', { action: 'route', slug: event.slug, from, mode });
+
+  /* A new route from where you are, swapped in without leaving the navigation view. */
+  async function replan() {
+    if (busy || state !== 'navigating') return;
+    busy = true; lastReroute = Date.now(); reroutes++;
+    live.textContent = 'Finding a new route.'; speak('Finding a new route.');
+    if (lastG) renderNav(lastG);
+    try {
+      const out = await ask();
+      if (closed || state !== 'navigating') return;
+      swap(out); live.textContent = 'Route updated.'; speak('Route updated.');
+    } catch { live.textContent = 'Couldn’t find a new route. Keep following the map.'; } finally { busy = false; if (lastG && !closed && state === 'navigating') renderNav(lastG); }
+  }
+
+  /* With live traffic, ask again every few minutes: the delay and the coloured stretches stay current, and a clearly faster way is taken. */
+  async function refreshTraffic() {
+    if (busy || state !== 'navigating' || !route?.live || !lastG || lastG.offRoute || document.visibilityState !== 'visible') return;
+    busy = true;
+    try {
+      const before = liveSeconds(lastG, speed), out = await ask();
+      if (closed || state !== 'navigating') return;
+      const saved = Math.round((before - out.seconds) / 60);
+      swap(out);
+      if (saved >= 3) { live.textContent = `Faster route found, saving ${saved} minutes.`; speak(`Faster route found, saving ${saved} minutes.`); }
+    } catch { /* keep the current route and try again at the next refresh */ } finally { busy = false; }
   }
 
   function arrive() {
@@ -159,7 +203,15 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     live.textContent = 'You have arrived.'; speak('You have arrived.');
   }
 
+  /* Wake locks end when the page is hidden, and a phone can sleep the GPS. On return, ask for both again and catch up at once. */
+  async function onVisible() {
+    if (document.visibilityState !== 'visible' || state !== 'navigating' || closed) return;
+    try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
+    navigator.geolocation.getCurrentPosition(onFix, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 10_000 });
+  }
+
   function stopWatch() {
+    document.removeEventListener('visibilitychange', onVisible); clearInterval(refresh); refresh = null;
     if (watch != null) navigator.geolocation.clearWatch(watch); watch = null;
     try { wake?.release(); } catch { /* the lock may already be gone */ } wake = null;
   }
