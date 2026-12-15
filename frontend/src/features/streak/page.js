@@ -9,6 +9,7 @@ import {milestoneTrack,rewardLabels,ceremonyReward} from './track.js';
 import {celebrateMilestone} from './celebrate.js';
 import {bindFriends} from './friends.js';
 import {bindMonthlyQuest} from './monthly-quest.js';
+import {isStreakDayPending,pendingStreakCopy} from './daily-status.js';
 import './page.css';
 
 const NS='http://www.w3.org/2000/svg';
@@ -73,11 +74,12 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
    if(signal?.aborted)return;
    heroBot?.destroy();
    hero.replaceChildren();
+   hero.classList.toggle('sk-hero-pending',isStreakDayPending(state));
    const now=reached(),next=upcoming();
    const text=node('div','','sk-hero-text');
    const pill=node('span','','sk-pill');pill.append(flameIcon('sk-pill-flame'),node('span',now?'Past '+now.days+' days':state.current?'Getting started':'Ready when you are'));
    const big=node('div',String(state.current),'sk-big');big.setAttribute('aria-label',state.current+' day streak');
-   text.append(pill,big,node('div','day streak','sk-big-label'),node('p',stateMessage(state),'sk-hero-note'),node('p','Results never count here, only your process.','sk-hero-sub'));
+   text.append(pill,big,node('div','day streak','sk-big-label'),node('p',pendingStreakCopy(state)||stateMessage(state),'sk-hero-note'),node('p','Results never count here, only your process.','sk-hero-sub'));
    const stage=node('div','','sk-stage');
    const R=148,C=2*Math.PI*R,pct=next?Math.min(1,state.current/next.days):1;
    const ring=svg('svg',{viewBox:'0 0 320 320',class:'sk-ring',role:'img','aria-label':next?state.current+' of '+next.days+' days to '+next.name:'All milestones reached'},
@@ -131,7 +133,13 @@ export const streakHubPage={title:'Streak',description:'Your journaling streak, 
     if(kind){cell.classList.add('sk-on','sk-'+kind);
      if(!(col>0&&d>1&&counted(d-1)))cell.classList.add('sk-start');if(!(col<6&&d<len&&counted(d+1)))cell.classList.add('sk-end');
      cell.setAttribute('aria-label',d+' '+MONTHS[view.m]+': '+({trade:'trade journaled',review:'trade journaled',rest:'rest day',freeze:'market closed, streak protected'}[kind]));}
-    if(ymd(view.y,view.m,d)===state.today)cell.classList.add('sk-today');
+    if(ymd(view.y,view.m,d)===state.today){
+     cell.classList.add('sk-today');cell.setAttribute('aria-current','date');
+     if(!kind&&isStreakDayPending(state)){
+      cell.classList.add('sk-today-pending');
+      cell.setAttribute('aria-label',d+' '+MONTHS[view.m]+': today, not counted yet');
+     }
+    }
     grid.append(cell);
    }
    const status=node('p',stateMessage(state),'n-in sk-today-note');

@@ -10,6 +10,8 @@ import {subscriptionsPath,subscriptionNext} from './features/billing/route.js';
 import {planCelebrationSessionKey} from './features/billing/celebration-flow.js';
 import {completedPlanPromptMoment,recordPlanPromptActivity} from './features/billing/plan-prompt-activity.js';
 import {clubInviteDestination,clubInvitePageHash} from './features/clubs/invite-route.js';
+import {mentorInvitePath,mentorInviteToken,mentorInviteHash,mentorInviteDestination,
+  rememberMentorVerification,resumeMentorVerification,clearMentorVerification} from './features/mentorship/invite-route.js';
 import {avatarUrl} from './pages/profile-picture.js';
 import {
   createUserWithEmailAndPassword,
@@ -69,13 +71,17 @@ const errorFields = {
 
 const signInPath = (next) => {
   const club = clubInviteDestination(next);
-  return '/auth?' + new URLSearchParams({ next: club ? '/clubs' : next }) + (club?.slice('/clubs'.length) ?? '');
+  const mentor = mentorInviteDestination(next);
+  return '/auth?' + new URLSearchParams({ next: club ? '/clubs' : mentor ? mentorInvitePath : next }) +
+    (club?.slice('/clubs'.length) ?? mentor?.slice(mentorInvitePath.length) ?? '');
 };
 
 function verifyEmail(page, user, next, sendAutomatically) {
+  const mentor = mentorInviteDestination(next);
+  if (mentor) rememberMentorVerification(user.uid, mentor);
   renderEmailVerification(page, auth, user, {
     authPath: signInPath(next),
-    verificationReturnPath: clubInviteDestination(next) ? signInPath('/clubs') : undefined,
+    verificationReturnPath: clubInviteDestination(next) ? signInPath('/clubs') : mentor ? signInPath(mentorInvitePath) : undefined,
     sendAutomatically,
     onVerified: (verificationPage) => void enterVerified(verificationPage, user, next),
   });
@@ -531,10 +537,11 @@ async function enterVerified(page, user, next) {
   const invite = next.startsWith('/dashboard?') ? streakInviteCode(next.slice('/dashboard'.length)) : '';
   const subscription=subscriptionNext(next);
   const club=clubInviteDestination(next);
+  const mentor=mentorInviteDestination(next);
   const replay = tourReplayDestination('/dashboard', next.split('?')[1]);
   const adminNext = tourReplayDestination('/admin', next.split('?')[1]) ?? '/admin';
   const destination = account?.admin === true ? adminNext : account?.onboardingCompleted === false
-    ? (club?'/onboarding'+club.slice('/clubs'.length):subscription?'/onboarding?'+new URLSearchParams({next:subscription}):replay?'/onboarding?'+new URLSearchParams({next:replay}):streakInvitePath('/onboarding',invite)) : (subscription??next);
+    ? (club?'/onboarding'+club.slice('/clubs'.length):mentor?'/onboarding'+mentor.slice(mentorInvitePath.length):subscription?'/onboarding?'+new URLSearchParams({next:subscription}):replay?'/onboarding?'+new URLSearchParams({next:replay}):streakInvitePath('/onboarding',invite)) : (subscription??next);
   try { sessionStorage.removeItem(planCelebrationSessionKey(user.uid)); } catch {}
   showWelcome(page, { displayName: account?.displayName || user.displayName }, destination);
 }
@@ -564,9 +571,12 @@ export async function renderAccountPage(path, landing, appPages) {
     const destination = parameters.get('next');
     const invite = destination?.startsWith('/dashboard?') ? streakInviteCode(destination.slice('/dashboard'.length)) : '';
     const club = destination==='/clubs'?clubInvitePageHash(destination,location.hash):'';
+    const mentor = destination === mentorInvitePath
+      ? mentorInviteDestination(mentorInvitePath + location.hash) ?? resumeMentorVerification(user?.uid)
+      : null;
     const [nextPath, nextQuery] = (destination ?? '').split('?', 2);
-    const next = club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||Object.hasOwn(adminPages,destination)||roomPath(destination)||eventPageKey(nextPath)||destination==='/dashboard#streak'
-      ? destination : streakInvitePath('/dashboard',invite));
+    const next = mentor ?? (club?'/clubs'+club:tourReplayDestination(nextPath, nextQuery) ?? subscriptionNext(destination) ?? (Object.hasOwn(appPages,destination)||Object.hasOwn(adminPages,destination)||roomPath(destination)||eventPageKey(nextPath)||destination==='/dashboard#streak'
+      ? destination : streakInvitePath('/dashboard',invite)));
     if (user?.emailVerified === true && parameters.get('complete') === '1') await enterVerified(landing, user, next);
     else if (user?.emailVerified === true) location.replace(next);
     else if (user) verifyEmail(landing, user, next, false);
@@ -578,10 +588,14 @@ export async function renderAccountPage(path, landing, appPages) {
   const setupNext=path==='/onboarding'?new URLSearchParams(location.search).get('next'):null;
   const setupReplay = setupNext?.startsWith('/dashboard?') ? tourReplayDestination('/dashboard', setupNext.split('?')[1]) : null;
   const club = clubInvitePageHash(path,location.hash);
-  const dashboardDestination=(club?'/clubs'+club:null)??setupReplay??subscriptionNext(setupNext)??(['billing','subscriptions'].includes(setupNext)?subscriptionsPath:streakInvitePath('/dashboard',invite));
+  const mentorHash = [mentorInvitePath, '/onboarding'].includes(path)
+    ? mentorInviteHash(mentorInviteToken(path === mentorInvitePath ? location.search : '',location.hash))
+    : '';
+  const mentor = mentorHash ? mentorInvitePath + mentorHash : null;
+  const dashboardDestination=mentor??(club?'/clubs'+club:null)??setupReplay??subscriptionNext(setupNext)??(['billing','subscriptions'].includes(setupNext)?subscriptionsPath:streakInvitePath('/dashboard',invite));
   const requestedSubscription=path===subscriptionsPath?subscriptionNext(path+location.search+location.hash):null;
   if (user?.emailVerified !== true) {
-    const next = tourReplayDestination(path, location.search) ?? requestedSubscription ?? (invite ? dashboardDestination : path === '/dashboard' && location.hash === '#streak' ? '/dashboard#streak' : path);
+    const next = mentor ?? tourReplayDestination(path, location.search) ?? requestedSubscription ?? (invite ? dashboardDestination : path === '/dashboard' && location.hash === '#streak' ? '/dashboard#streak' : path);
     location.replace(signInPath(club?'/clubs'+club:next));
     return;
   }
@@ -628,7 +642,7 @@ export async function renderAccountPage(path, landing, appPages) {
   }
   if (!account.onboardingCompleted) {
     const afterSetup = requestedSubscription ?? tourReplayDestination(path, location.search);
-    location.replace(club?'/onboarding'+club:afterSetup?'/onboarding?'+new URLSearchParams({next:afterSetup}):streakInvitePath('/onboarding',invite));
+    location.replace(mentor?'/onboarding'+mentorHash:club?'/onboarding'+club:afterSetup?'/onboarding?'+new URLSearchParams({next:afterSetup}):streakInvitePath('/onboarding',invite));
     return;
   }
 
@@ -665,6 +679,7 @@ export async function renderAccountPage(path, landing, appPages) {
     return;
   }
   if ([subscriptionsPath,'/rewards','/streak','/messages','/history','/plan','/mentor-verification','/tickets','/mentorship','/mentor/join','/notifications','/mistake','/sizing','/forecast','/reports','/portfolio','/clubs','/people','/spaces','/coach','/calendar'].includes(path) || eventPageKey(path)) {
+    if (path === mentorInvitePath && mentor) clearMentorVerification(user.uid);
     const options = { path, request, uid:user.uid, name:account.displayName || user.displayName, email:user.email, plan:account.plan,
       photoUrl:avatarUrl(account.avatar)||user.photoURL, signOut: () => signOutCleanly(() => signOut(auth)) };
     const { renderWorkspace } = await import('./pages/workspace.js');

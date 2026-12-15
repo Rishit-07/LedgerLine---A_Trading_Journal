@@ -1,3 +1,4 @@
+import {mentorInviteToken} from './invite-route.js';
 import { el, btn, field, check, path, fail, copyText, connectTabs } from './ui.js';
 import { consentFlow, tokenFrom } from './join.js';
 import { SPONSORED_SEATS } from './seats.js';
@@ -327,7 +328,7 @@ export const mentorJoinPage = {
   content: '<section class="n-out ws-card mt-card mt-consent" data-join></section>',
   bind(page, { data, request }) {
     const root = page.querySelector('[data-join]');
-    const token = new URLSearchParams(location.search).get('token') ?? '';
+    const token = mentorInviteToken(location.search, location.hash);
     const go = async () => {
       if (data.role === 'mentor') { root.replaceChildren(el('h3', '', 'You are a mentor'), el('p', '', 'A user cannot be a student and a mentor at once. Change your role first.')); return; }
       if (data.role === 'none') await request(path, 'POST', { action: 'choose_role', role: 'student' });
