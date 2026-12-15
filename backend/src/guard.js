@@ -51,16 +51,24 @@ export function createSharedLimiter({ url, token, windowMs, max, fallback, fetch
   };
 }
 
+// Only our Cloudflare forwarder may supply LedgerLine-specific network metadata.
+export function trustedProxyMetadata(request, env = process.env) {
+  if (!env.PROXY_KEY) return null;
+  const headers = request.headers;
+  const sent = Buffer.from(String(headers['x-ledgerline-proxy-key'] ?? ''));
+  const expected = Buffer.from(env.PROXY_KEY);
+  if (sent.length !== expected.length || !timingSafeEqual(sent, expected)) return null;
+  return {
+    ip: String(headers['x-ledgerline-client-ip'] ?? '').trim().slice(0, 64),
+    city: headers['x-ledgerline-city'],
+    country: headers['x-ledgerline-country'],
+  };
+}
+
 /** The client address. X-Forwarded-For is only believed when TRUST_PROXY=true (the server sits behind a proxy). */
 export function clientAddress(request, trustProxy = process.env.TRUST_PROXY === 'true', env = process.env) {
-  // The Cloudflare Pages /api forwarder sends the visitor's address with a shared secret. It is believed only when the secret matches.
-  const key = env.PROXY_KEY;
-  if (key) {
-    const sent = Buffer.from(String(request.headers['x-ledgerline-proxy-key'] ?? ''));
-    const expected = Buffer.from(key);
-    const ip = String(request.headers['x-ledgerline-client-ip'] ?? '').trim().slice(0, 64);
-    if (ip && sent.length === expected.length && timingSafeEqual(sent, expected)) return ip;
-  }
+  const forwardedIp = trustedProxyMetadata(request, env)?.ip;
+  if (forwardedIp) return forwardedIp;
   if (trustProxy) {
     const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',').pop().trim();
     if (forwarded) return forwarded;

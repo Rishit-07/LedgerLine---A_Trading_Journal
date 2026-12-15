@@ -13,7 +13,9 @@ Second pass after `AUDIT_REPORT.md`. This one looked at who can reach what, not 
 ## Fixed in this branch
 - Sign-ins are now checked for **revocation** on every change and on data export, so a stolen or deleted session stops working at once. Plain reads skip the extra check for speed.
 - Admin access requires the explicitly configured `REVIEWER_EMAIL` and a verified authenticator step. No address is built into the application.
-- Sign-up now asks for passwords of **10+ characters** (was 6). Firebase still enforces its own minimum; raise it in the console too.
+- Create account asks for **15+ characters**, blocks a small set of obvious patterns, and shows a live strength estimate. It does not revalidate existing passwords at sign-in. The strength estimate and pattern checks run only in the browser, not in the API.
+- Match the minimum in [Firebase Authentication → Settings](https://console.firebase.google.com/project/ledger-line-d2e8c/authentication/settings): select **Password policy → Require**, set minimum length to **15**, and leave character-class rules off. Do not force existing users to upgrade at sign-in. Firebase must enforce the minimum itself; editing the frontend does not change the provider's policy. See [Firebase password policy](https://firebase.google.com/docs/auth/web/password-auth#recommended_set_a_password_policy).
+- Receipt and payment status requests now recheck Firebase revocation. Support requests can still be submitted anonymously; linking an account requires a valid session. Device notices use location metadata only from the authenticated edge proxy.
 - `.env.example` documents `REVIEWER_EMAIL` and `TRUST_PROXY`.
 
 ## Known and left as is

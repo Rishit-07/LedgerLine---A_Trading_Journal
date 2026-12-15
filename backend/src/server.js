@@ -21,7 +21,7 @@ import pg from 'pg';
 import { databaseConnectionString } from './database-connection.js';
 import { isEmail, readJson, send } from './http.js';
 import { createAccountDataApi } from './account-data.js';
-import { acceptsSignup, createNewAccount, hasAccount } from './signup.js';
+import { acceptsSignup, createNewAccount } from './signup.js';
 import { moderationAccount, moderationDenial, activeModerationView } from './account-moderation.js';
 import { LIMITS, clientAddress, createRateLimiter, createSharedLimiter, limitClassFor, safely } from './guard.js';
 import { createDashboardHandler, createTradeHandler } from './dashboard.js';
@@ -105,10 +105,11 @@ function signupRequired(response) {
   send(response, 403, { error: 'Confirm you are 18 or older and accept the terms to create your Ledgerline account.', reason: 'signup_required' });
 }
 
-async function authenticateRequest(request, response, { skipSecondStep = false, skipDevice = false, allowUnenrolled = false } = {}) {
+async function authenticateRequest(request, response, { skipSecondStep = false, skipDevice = false, allowUnenrolled = false, optional = false } = {}) {
+  const deny = (status, body) => { if (!optional) send(response, status, body); };
   const token = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) {
-    send(response, 401, { error: 'Sign in to continue.' });
+    deny(401, { error: 'Sign in to continue.' });
     return;
   }
   let claims;
@@ -119,44 +120,44 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
     const path = target.pathname;
     const privilegedRead = path.startsWith('/api/admin') || path.endsWith('-admin')
       || (path === '/api/events' && target.searchParams.get('scope') === 'moderation')
-      || ['/api/account/export', '/api/mentor-review', '/api/billing/needs-review', '/api/ticket-files'].includes(path);
+      || ['/api/account/export', '/api/mentor-review', '/api/billing/needs-review', '/api/billing/invoice', '/api/billing/status', '/api/mfa/status', '/api/ticket-files'].includes(path);
     const sensitive = (hasAdminCreds || process.env.NODE_ENV === 'production')
       && (!['GET', 'HEAD'].includes(request.method) || privilegedRead);
     claims = await auth.verifyIdToken(token, sensitive);
   } catch {
-    send(response, 401, { error: 'Sign in again to continue.' });
+    deny(401, { error: 'Sign in again to continue.' });
     return;
   }
   if (claims.email_verified !== true) {
-    send(response, 403, { error: 'Verify your email address to continue.' });
+    deny(403, { error: 'Verify your email address to continue.' });
     return;
   }
   const accountState = await moderationAccount(pool, claims.uid, { includeMfa: true });
   if (!allowUnenrolled && !accountState) {
-    signupRequired(response);
+    if (!optional) signupRequired(response);
     return;
   }
   // Accounts that turned on two-step sign-in need the code entered for this sign-in before anything else.
   claims.mfa = false;
   if (accountState?.mfaEnrolledAt) {
     if (!process.env.FIELD_ENCRYPTION_KEY) {
-      send(response, 503, { error: 'Two-step verification is temporarily unavailable.' });
+      deny(503, { error: 'Two-step verification is temporarily unavailable.' });
       return;
     }
     if ((!isReviewerEmail(claims.email) && passkeySession(claims)) || checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time, accountState.mfaEnrolledAt)) claims.mfa = true;
     else if (!skipSecondStep) {
-      send(response, 401, { error: 'Enter your two-step code to continue.', mfaRequired: true });
+      deny(401, { error: 'Enter your two-step code to continue.', mfaRequired: true });
       return;
     }
   }
   const denied = moderationDenial(accountState,request.method,request.url,{skipSecondStep,mfa:claims.mfa});
-  if (denied) { send(response,403,denied); return; }
+  if (denied) { deny(403, denied); return; }
   claims.moderation = activeModerationView(accountState);
   if (!skipDevice && !skipSecondStep) {   // the two-step routes must work before a device is registered
     const blocked = await devices.check(claims, request).catch(() => ({
       status: 503, body: { error: 'Device verification is temporarily unavailable. Try again shortly.' },
     }));
-    if (blocked) { send(response, blocked.status, blocked.body); return; }
+    if (blocked) { deny(blocked.status, blocked.body); return; }
   }
   if (!allowUnenrolled) chat?.touch?.(claims.uid);
   return claims;
@@ -202,12 +203,9 @@ async function loadAccount(request, response) {
 
 // A visitor can open a ticket; if they are signed in the ticket is linked to their account.
 const identify = async (request) => {
-  const token = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
-  if (!token) return null;
-  try {
-    const claims = await auth.verifyIdToken(token);
-    return claims.email_verified === true && claims.email && await hasAccount(pool, claims.uid) ? claims : null;
-  } catch { return null; }
+  // A denied or unavailable identity must not attach this report to an account.
+  const claims = await authenticateRequest(request, null, { optional: true }).catch(() => null);
+  return claims?.email ? claims : null;
 };
 const chat = createChat(pool, { authenticate: authenticateRequest, auth, notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });
 const tickets = createTicketApi(pool, mailConfig, { authenticate: authenticateRequest, identify, auth, notify: (uid, kind, details) => notify(pool, uid, kind, details).catch(() => null) });

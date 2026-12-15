@@ -5,14 +5,32 @@ export function authEmail(value, valid = true) {
   return valid && email ? email : null;
 }
 
+export const SIGNUP_PASSWORD_MIN = 15;
+const minPasswordMessage = `Use at least ${SIGNUP_PASSWORD_MIN} characters.`;
+const predictable = /^(?:password|passw0rd|qwerty|letmein|ledgerline|1234567890|0987654321)[0-9\p{P}\p{S}\p{Zs}]*$/iu;
+
+export function signupPasswordStrength(secret) {
+  if (!secret) return { level: 0, label: 'Password strength', problem: null };
+  const length = [...secret].length;
+  const trimmed = secret.trim();
+  const weak = problem => ({ level: 1, label: 'Weak', problem });
+  if (!trimmed) return weak('Choose a password that contains something other than spaces.');
+  if (length < SIGNUP_PASSWORD_MIN) return weak(minPasswordMessage);
+  if (predictable.test(trimmed) || /^(.{1,4})\1+$/iu.test(trimmed)
+    || [...new Set(trimmed.toLowerCase())].length < 5) {
+    return weak('Avoid common or repeated patterns. Try several unrelated words.');
+  }
+  return length >= 20
+    ? { level: 4, label: 'Strong', problem: null }
+    : { level: 3, label: 'Good', problem: null };
+}
+
 export function passwordProblem(secret, creating) {
   if (!secret) return 'Enter your password.';
   // Do not trim the secret sent to Firebase. Existing credentials are not
   // revalidated against a newer signup rule.
   if (!creating) return null;
-  if (!secret.trim()) return 'Choose a password that contains something other than spaces.';
-  if (secret.length < 10) return 'Choose a password with at least 10 characters.';
-  return null;
+  return signupPasswordStrength(secret).problem;
 }
 
 export const hasExistingAccount = code =>

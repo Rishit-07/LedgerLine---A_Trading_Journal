@@ -1,6 +1,6 @@
 import { playMilestoneSound, playUiSound, tradeSound } from './ui-sounds.js';
 import { responseHaptics } from './haptics.js';
-import { authEmail, hasExistingAccount, passwordProblem } from './auth-input.js';
+import { authEmail, hasExistingAccount, passwordProblem, signupPasswordStrength, SIGNUP_PASSWORD_MIN } from './auth-input.js';
 import { isConstrainedConnection } from './network-quality.js';
 import { offlineError } from './connectivity.js';
 import { showUpgradeNudge } from './components/upgrade-nudge.js';
@@ -111,6 +111,8 @@ function renderSignIn(landing, next, startWithSignup = false) {
   const actions = [emailToggle, resetPassword, recovery, submitButton, google, passkey, ...modes];
   const setParticleMode = mountAuthParticles(page, { constrained:isConstrainedConnection() });
   const meter = form.querySelector('[data-meter]');
+  const meterHint = form.querySelector('#auth-password-hint');
+  const passphraseHint = `Use at least ${SIGNUP_PASSWORD_MIN} characters. Try a few unrelated words.`;
   const segments = [...form.querySelectorAll('.au-seg2')];
   let creating = startWithSignup;
   let emailExpanded = false;
@@ -182,18 +184,13 @@ function renderSignIn(landing, next, startWithSignup = false) {
   }
 
   function updateMeter() {
-    const value = password.value;
-    const strength = value.trim().length
-      ? Math.max(
-          1,
-          Number(value.length >= 8) +
-            Number(/[a-z]/.test(value) && /[A-Z]/.test(value)) +
-            Number(/\d/.test(value)) +
-            Number(/[^a-z\d]/i.test(value)),
-        )
-      : 0;
-    segments.forEach((segment, index) => segment.classList.toggle('on' + index, index < strength));
-    meter.textContent = ['STRENGTH', 'WEAK', 'FAIR', 'GOOD', 'STRONG'][strength];
+    if (!creating) return;
+    const { level, label, problem } = signupPasswordStrength(password.value);
+    segments.forEach((segment, index) => segment.classList.toggle('is-filled', index < level));
+    meter.parentElement.dataset.strength = String(level);
+    if (meter.textContent !== label) meter.textContent = label;
+    const hint = problem ?? passphraseHint;
+    if (meterHint.textContent !== hint) meterHint.textContent = hint;
   }
 
   function paintEmailPanel() {
@@ -218,13 +215,11 @@ function renderSignIn(landing, next, startWithSignup = false) {
     });
     for (const button of modes) button.setAttribute('aria-pressed',String((button.dataset.authMode==='signup')===creating));
     password.autocomplete = creating ? 'new-password' : 'current-password';
-    password.placeholder = creating ? 'At least 10 characters' : 'Your password';
+    password.placeholder = creating ? `At least ${SIGNUP_PASSWORD_MIN} characters` : 'Your password';
     paintEmailPanel();
     adult.required = consent.required = creating;
     if (!creating) adult.checked = consent.checked = false;
     displayName.required = creating;
-    if (creating) password.minLength = 10;
-    else password.removeAttribute('minlength');
     clearFeedback();
     updateMeter();
   }
@@ -332,9 +327,7 @@ function renderSignIn(landing, next, startWithSignup = false) {
         field.name === 'email'
           ? 'Enter a valid email address.'
           : field.name === 'password'
-            ? field.validity.tooShort
-              ? 'Choose a password with at least 10 characters.'
-              : 'Enter your password.'
+            ? 'Enter your password.'
             : field === displayName ? 'Enter your name to create an account.' : consentProblem(field);
       showError(text, [field.name]);
     },

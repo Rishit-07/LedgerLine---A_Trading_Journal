@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { bindBrowserThemeColor } from '../src/browser-theme.js';
-import { currentTheme, clearVisitTheme, setVisitTheme } from '../src/theme-preference.js';
+import { bindSavedTheme, currentTheme, clearVisitTheme, setVisitTheme } from '../src/theme-preference.js';
 import { resolveNavLayout } from '../src/pages/workspace-nav-layout.js';
 
 test('resizing preserves open navigation and the focused link while changing presentation', () => {
@@ -103,4 +103,26 @@ test('temporary selection and sign-out cleanup never write to optional storage',
   clearVisitTheme(env);
   assert.equal(currentTheme(env), 'light');
   assert.equal(memory.size, 0);
+});
+
+test('a saved theme from an open tab takes effect across LedgerLine pages', () => {
+  const data = new Map();
+  const localStorage = { getItem: key => data.get(key) };
+  const sessionStorage = new Map();
+  let receive, painted;
+  const env = {
+    localStorage,
+    sessionStorage: { getItem: key => sessionStorage.get(key), setItem: (key, value) => sessionStorage.set(key, value) },
+    addEventListener: (name, callback) => { assert.equal(name, 'storage'); receive = callback; },
+    removeEventListener: (name, callback) => { assert.equal(name, 'storage'); assert.equal(callback, receive); receive = null; },
+  };
+  setVisitTheme(false, env);
+  const stop = bindSavedTheme(dark => { painted = dark; }, env);
+  data.set('ledgerline-theme', 'dark');
+  receive({ key: 'ledgerline-theme', storageArea: {}, newValue: 'dark' });
+  assert.equal(painted, undefined);
+  receive({ key: 'ledgerline-theme', storageArea: localStorage, newValue: 'dark' });
+  assert.equal(painted, true);
+  assert.equal(currentTheme(env), 'dark');
+  stop();
 });

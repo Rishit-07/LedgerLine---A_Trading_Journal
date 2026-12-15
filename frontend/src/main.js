@@ -25,7 +25,7 @@ import { startSiteAnalytics } from './site-analytics.js';
 startErrorCapture();
 import './pendulum.css';
 import { paintPageTheme } from './pages/shared.js';
-import { clearVisitTheme, currentTheme } from './theme-preference.js';
+import { bindSavedTheme, clearVisitTheme, currentTheme } from './theme-preference.js';
 import { bindBrowserThemeColor } from './browser-theme.js';
 import './styles/auth.css';
 import { animatePageEntry, bindPageNavigation } from './pages/navigation.js';
@@ -64,6 +64,7 @@ const appCheckReady = accountReady.then(() => import.meta.env.VITE_APPCHECK_SITE
 const landing = document.querySelector('#landing');
 const root = document.documentElement;
 bindBrowserThemeColor(root, document.querySelector('meta[name="theme-color"]'));
+bindSavedTheme(paintPageTheme);
 addEventListener('pageshow', (event) => {
   if (event.persisted) paintPageTheme(currentTheme() === 'dark');
 });

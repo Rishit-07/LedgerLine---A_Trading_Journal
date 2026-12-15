@@ -20,3 +20,17 @@ export function setVisitTheme(dark, env = window) {
 export function clearVisitTheme(env = window) {
   try { env.sessionStorage.removeItem(KEY); } catch { /* storage unavailable */ }
 }
+
+/** Synchronize saved preferences across open tabs without persisting an unsaved visit choice. */
+export function bindSavedTheme(paint, env = window) {
+  function onStorage(event) {
+    if (event.key !== KEY || !valid(event.newValue) || event.storageArea !== env.localStorage) return;
+    const theme = read(env, 'localStorage');
+    if (!theme) return;
+    const dark = theme === 'dark';
+    setVisitTheme(dark, env);
+    paint(dark);
+  }
+  env.addEventListener('storage', onStorage);
+  return () => env.removeEventListener('storage', onStorage);
+}

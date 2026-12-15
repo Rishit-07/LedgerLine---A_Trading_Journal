@@ -156,7 +156,7 @@ export function createTwoStepApi(pool, authenticate) {
         const enrolledAt = await store.enrollment(claims.uid);
         const enabled = Boolean(enrolledAt);
         send(response, 200, { enabled, available: available(), recoveryLeft: enabled ? await store.recoveryLeft(claims.uid) : 0,
-          verified: enabled && (claims.passkey === true || checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time, enrolledAt)) });
+          verified: enabled && claims.mfa === true });
       } catch (error) { fail(response, error); }
     },
     async setup(request, response) {

@@ -1,5 +1,6 @@
 /* Tracks active browsers and enforces device sign-outs. */
 import { readJson, send } from './http.js';
+import { trustedProxyMetadata } from './guard.js';
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOUCH_SECONDS = 300, CACHE_MS = 15_000, MAX_ROWS = 30;
@@ -81,11 +82,12 @@ export function createDeviceSessions(pool, { authenticate, notify = async () => 
           return send(response, 200, { status: existing.status });
         }
         const ua = String(request.headers['user-agent'] ?? '');
-        const place = [clean(request.headers['x-ledgerline-city'], 40), clean(request.headers['x-ledgerline-country'], 3)].filter(Boolean).join(', ') || null;
+        const proxy = trustedProxyMetadata(request);
+        const place = [clean(proxy?.city, 40), clean(proxy?.country, 3)].filter(Boolean).join(', ') || null;
         const others = snap.count ? [...snap.byId.values()].filter((r) => r.status === 'active').length : 0;
         const status = 'active';
         await pool.query(`INSERT INTO device_sessions(id,user_id,status,label,place,ip_hint) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
-          [target, uid, status, describeDevice(ua), place, coarseIp(request.headers['x-ledgerline-client-ip'])]);
+          [target, uid, status, describeDevice(ua), place, coarseIp(proxy?.ip)]);
         await pool.query(`DELETE FROM device_sessions WHERE id IN (SELECT id FROM device_sessions WHERE user_id=$1 AND status IN ('revoked','denied') ORDER BY ended_at NULLS FIRST, last_seen_at LIMIT greatest(0,(SELECT count(*) FROM device_sessions WHERE user_id=$1)-$2))`, [uid, MAX_ROWS]).catch(() => {});
         forget(uid);
         if (others > 0) {
