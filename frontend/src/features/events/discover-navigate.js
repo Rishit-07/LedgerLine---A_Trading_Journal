@@ -4,7 +4,7 @@
 import { h, icon, iconButton } from './ui.js';
 import { venueMapUrls } from './venue.js';
 import { formatDistance, formatDuration } from './discover-map-points.js';
-import { pathLengths, progress, stepPositions, turnIcon } from './navigation-core.js';
+import { pathLengths, progress, stepPositions, turnIcon, duePrompts } from './navigation-core.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const MODES = [['drive', 'car', 'Drive'], ['motorcycle', 'motorcycle', 'Motorcycle'], ['walk', 'walk', 'Walk']];
@@ -23,16 +23,35 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   const prevFocus = document.activeElement;
   let state = 'locating', route = null, cum = null, stepAt = null, from = null, mode = 'drive';
   let following = true, watch = null, wake = null, closed = false, offCount = 0, lastStep = -1, busy = false, flight = Promise.resolve();
-  let layer = null, you = null, map;
+  let layer = null, you = null, map, said = new Set(), muted = false;
+  try { muted = localStorage.getItem('ll-nav-muted') === '1'; } catch { /* storage can be unavailable */ }
+  /* Spoken prompts use the device's own voice, so there is nothing to download and nothing leaves the phone. */
+  const canSpeak = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+  function speak(text) {
+    if (!canSpeak || muted || !text) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = document.documentElement.lang || navigator.language || 'en'; speechSynthesis.speak(u); } catch { /* speech is a nice extra, never required */ }
+  }
 
   const canvas = h('div', { class: 'ev-nav-map' });
   const live = h('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   const top = h('header', { class: 'ev-nav-top n-out' });
   const bottom = h('div', { class: 'ev-nav-bottom n-out' });
   const recenter = h('button', { type: 'button', class: 'btn btn-secondary ev-ib ev-nav-recenter', 'aria-label': 'Recenter on me', title: 'Recenter on me', hidden: true, 'data-no-icon': '', onclick: () => { following = true; recenter.hidden = true; if (from) map.flyTo(from, Math.max(map.getZoom(), 17), { duration: reduced() ? 0 : .5 }); } }, icon('pin', 18));
+  const voiceBtn = canSpeak ? h('button', { type: 'button', class: 'btn btn-secondary ev-ib ev-nav-voice', 'data-no-icon': '', onclick: () => {
+    muted = !muted; try { localStorage.setItem('ll-nav-muted', muted ? '1' : '0'); } catch { /* ignore */ }
+    if (muted) try { speechSynthesis.cancel(); } catch { /* ignore */ }
+    paintVoice(); live.textContent = muted ? 'Voice guidance off.' : 'Voice guidance on.';
+  } }) : null;
+  function paintVoice() {
+    if (!voiceBtn) return;
+    const label = muted ? 'Turn voice guidance on' : 'Turn voice guidance off';
+    voiceBtn.setAttribute('aria-label', label); voiceBtn.title = label; voiceBtn.setAttribute('aria-pressed', String(!muted));
+    voiceBtn.replaceChildren(icon(muted ? 'muted' : 'volume', 18));
+  }
+  paintVoice();
   const closeBtn = iconButton('x', 'Close directions', () => close(), { 'data-no-icon': '', class: 'btn btn-secondary ev-ib ev-nav-close' });
   const root = h('div', { class: 'ev-nav', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Directions to ' + event.title },
-    canvas, h('div', { class: 'ev-nav-vignette', 'aria-hidden': 'true' }), top, bottom, recenter, closeBtn, live);
+    canvas, h('div', { class: 'ev-nav-vignette', 'aria-hidden': 'true' }), top, bottom, recenter, voiceBtn, closeBtn, live);
 
   const urls = venueMapUrls(event);
   const gmaps = () => urls ? h('a', { class: 'btn btn-secondary', href: urls.directions, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('link', 16), 'Open in Google Maps') : null;
@@ -97,6 +116,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
     map.flyTo(from, 17, { duration: reduced() ? 0 : 1 });
     watch = navigator.geolocation.watchPosition(onFix, () => { live.textContent = 'Your location is not updating.'; }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20_000 });
+    said = new Set(); speak(route.steps[0] ? `Starting route. ${route.steps[0].text}` : 'Starting route.');
     renderNav(progress(route, cum, stepAt, from));
   }
 
@@ -111,7 +131,8 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   }
 
   function renderNav(g) {
-    const s = route.steps[g.step];
+    const s = route.steps[g.step + 1] ?? route.steps[g.step];
+    if (offCount === 3) speak('You are off the route.');
     if (offCount >= 3) {
       top.replaceChildren(h('div', { class: 'ev-nav-turn' }, icon('route', 28), h('div', {}, h('strong', { text: 'You’re off the route' }), h('small', { text: 'Plan a new route from where you are.' }))));
       bottom.replaceChildren(h('div', { class: 'ev-actions' }, h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', disabled: busy, onclick: reroute }, icon('route', 16), 'Reroute'), endBtn()));
@@ -121,6 +142,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     bottom.replaceChildren(h('div', { class: 'ev-nav-sum' }, h('strong', { text: `${formatDistance(g.metersLeft)} · ${formatDuration(g.secondsLeft)} left` }), h('small', { text: route.estimate })),
       h('div', { class: 'ev-actions' }, endBtn(), gmaps()));
     if (g.step !== lastStep) { lastStep = g.step; live.textContent = s?.text ?? ''; }
+    if (state === 'navigating') for (const line of duePrompts(route, g, said, mode)) speak(line);
   }
   const endBtn = () => h('button', { type: 'button', class: 'btn btn-secondary', 'data-no-icon': '', onclick: () => close() }, icon('x', 16), 'End');
 
@@ -134,7 +156,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     state = 'arrived'; stopWatch();
     top.replaceChildren(h('div', { class: 'ev-nav-turn' }, icon('pin', 28), h('div', {}, h('strong', { text: 'You’ve arrived' }), h('small', { text: event.title }))));
     bottom.replaceChildren(h('div', { class: 'ev-actions' }, h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', onclick: () => close() }, 'Done')));
-    live.textContent = 'You have arrived.';
+    live.textContent = 'You have arrived.'; speak('You have arrived.');
   }
 
   function stopWatch() {
@@ -144,7 +166,8 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
 
   function close() {
     if (closed) return; closed = true;
-    stopWatch(); document.removeEventListener('keydown', keys, true); signal?.removeEventListener('abort', close);
+    stopWatch(); if (canSpeak) try { speechSynthesis.cancel(); } catch { /* ignore */ }
+    document.removeEventListener('keydown', keys, true); signal?.removeEventListener('abort', close);
     const done = () => { map.remove(); root.remove(); prevFocus?.focus?.({ preventScroll: true }); onClose?.(); };
     root.classList.remove('open');
     if (reduced()) done(); else setTimeout(done, 520);

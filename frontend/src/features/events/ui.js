@@ -50,6 +50,8 @@ const PATHS = {
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   car: '<path d="M5 16V11l2-4.5A1.5 1.5 0 0 1 8.4 5.5h7.2A1.5 1.5 0 0 1 17 6.5L19 11v5M4 16h16M7.5 13h.01M16.5 13h.01"/><path d="M6 16v2.5M18 16v2.5"/>',
   motorcycle: '<circle cx="6" cy="16" r="3"/><circle cx="18" cy="16" r="3"/><path d="M6 16l3-7h4l2 4h3M9 9H7M13 9l-2 7"/>',
+  volume: '<path d="M4 10v4h3.5L12 18V6L7.5 10zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  muted: '<path d="M4 10v4h3.5L12 18V6L7.5 10zM16 9.5l4 5M20 9.5l-4 5"/>',
   walk: '<circle cx="13" cy="4.5" r="1.8"/><path d="M12 8.5l-2.5 3.5 2.5 2.5V20M12 8.5l3 3h3M9.5 12L7 14.5"/>',
 };
 export function icon(name, size = 20) {

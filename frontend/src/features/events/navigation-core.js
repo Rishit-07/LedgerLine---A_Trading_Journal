@@ -57,3 +57,21 @@ export function turnIcon(text = '') {
   if (/arriv|destination/i.test(text)) return 'pin';
   return 'up';
 }
+
+/** Distance as it is said aloud: rounded so it sounds natural. */
+export function spokenDistance(m) {
+  if (m < 950) { const r = m < 100 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50; return `${r} metres`; }
+  const km = m / 1000, r = km < 10 ? Math.round(km * 10) / 10 : Math.round(km);
+  return `${r} ${r === 1 ? 'kilometre' : 'kilometres'}`;
+}
+
+/** Which spoken prompts are due for this fix. `said` remembers what has already been spoken. */
+export function duePrompts(route, g, said, mode = 'drive') {
+  const upcoming = route.steps[g.step + 1];
+  if (!upcoming || g.offRoute) return [];
+  const far = mode === 'walk' ? 120 : 300, out = [];
+  const near = `${g.step + 1}:near`, ahead = `${g.step + 1}:far`;
+  if (g.toNext <= 60 && !said.has(near)) { said.add(near); said.add(ahead); out.push(upcoming.text); }
+  else if (g.toNext <= far && g.toNext > 60 && !said.has(ahead)) { said.add(ahead); out.push(`In ${spokenDistance(g.toNext)}, ${upcoming.text}`); }
+  return out;
+}

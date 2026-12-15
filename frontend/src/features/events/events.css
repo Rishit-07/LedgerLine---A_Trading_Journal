@@ -760,3 +760,4 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 @media (prefers-reduced-motion: reduce) { .ev-nav, .ev-nav-map, .ev-nav-vignette { transition: none; transform: none; filter: none; } .ev-nav-vignette { display: none; } }
 .ev-nav-bottom:empty { display: none; }
 .ev-nav-sum strong { white-space: nowrap; }
+.ev-nav-voice { position: absolute; z-index: 950; inset-inline-end: 12px; inset-block-start: calc(68px + env(safe-area-inset-top, 0px)); }

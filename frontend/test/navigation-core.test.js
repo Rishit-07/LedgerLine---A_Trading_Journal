@@ -34,3 +34,19 @@ test('turn arrows come from the wording', () => {
   assert.equal(turnIcon('Turn left onto X'), 'back'); assert.equal(turnIcon('Turn right'), 'forward');
   assert.equal(turnIcon('You have arrived'), 'pin'); assert.equal(turnIcon('Continue'), 'up');
 });
+
+import { spokenDistance, duePrompts } from '../src/features/events/navigation-core.js';
+test('distances are said the way people say them', () => {
+  assert.equal(spokenDistance(280), '300 metres'); assert.equal(spokenDistance(42), '40 metres');
+  assert.equal(spokenDistance(1000), '1 kilometre'); assert.equal(spokenDistance(2700), '2.7 kilometres');
+});
+test('a turn is announced once ahead and once at the corner, never while off route', () => {
+  const said = new Set();
+  const g = (toNext, over = {}) => ({ step: 0, toNext, offRoute: false, ...over });
+  assert.deepEqual(duePrompts(route, g(900), said), []);
+  assert.deepEqual(duePrompts(route, g(290), said), ['In 300 metres, Turn right']);
+  assert.deepEqual(duePrompts(route, g(250), said), []);
+  assert.deepEqual(duePrompts(route, g(40), said), ['Turn right']);
+  assert.deepEqual(duePrompts(route, g(30), said), []);
+  assert.deepEqual(duePrompts(route, g(10, { offRoute: true }), new Set()), []);
+});
