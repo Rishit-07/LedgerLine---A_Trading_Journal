@@ -11,12 +11,15 @@ test('blank or invalid email cannot start Firebase auth; aliases remain unchange
 
 test('signup checks length and obvious weak choices without changing existing credentials', () => {
   assert.match(passwordProblem(' \u2002  \t   ', true), /other than spaces/);
-  assert.match(passwordProblem('short', true), /at least 15/);
+  assert.match(passwordProblem('Gr8!qx', true), /at least 7/);
   assert.match(passwordProblem('', false), /Enter your password/);
+  assert.equal(passwordProblem('Gr8!qxW', true), null);
+  assert.match(passwordProblem('1234567', true), /common or repeated/);
   assert.equal(passwordProblem('  cabin kettle ivy  ', true), null);
   assert.match(passwordProblem('Password20267890!', true), /common or repeated/);
   assert.match(passwordProblem('Ab!7Ab!7Ab!7Ab!7', true), /common or repeated/);
-  assert.match(passwordProblem('🔒🚀🌈☕🎉🪴📙🎲', true), /at least 15/);
+  assert.match(passwordProblem('🔒🚀🌈☕🎉🪴', true), /at least 7/);
+  assert.equal(passwordProblem('🔒🚀🌈☕🎉🪴📙', true), null);
   assert.equal(passwordProblem(' xyz ', false), null);
 });
 
@@ -36,6 +39,7 @@ test('relay delivery hints apply only to actual Apple private relay addresses', 
 test('the live meter flags invalid passwords and rewards length without requiring symbols', () => {
   assert.equal(signupPasswordStrength('').level, 0);
   assert.equal(signupPasswordStrength('Pass1!').label, 'Weak');
+  assert.equal(signupPasswordStrength('Gr8!qxW').label, 'Fair');
   assert.equal(signupPasswordStrength('lilac fern kiwi').label, 'Good');
   assert.equal(signupPasswordStrength('turquoise cabin kettle ivy').label, 'Strong');
 });

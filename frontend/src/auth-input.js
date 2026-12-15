@@ -5,9 +5,9 @@ export function authEmail(value, valid = true) {
   return valid && email ? email : null;
 }
 
-export const SIGNUP_PASSWORD_MIN = 15;
+export const SIGNUP_PASSWORD_MIN = 7;
 const minPasswordMessage = `Use at least ${SIGNUP_PASSWORD_MIN} characters.`;
-const predictable = /^(?:password|passw0rd|qwerty|letmein|ledgerline|1234567890|0987654321)[0-9\p{P}\p{S}\p{Zs}]*$/iu;
+const predictable = /^(?:password|passw0rd|qwerty|letmein|ledgerline|1234567|7654321|0987654|abcdefg)[0-9\p{P}\p{S}\p{Zs}]*$/iu;
 
 export function signupPasswordStrength(secret) {
   if (!secret) return { level: 0, label: 'Password strength', problem: null };
@@ -20,9 +20,9 @@ export function signupPasswordStrength(secret) {
     || [...new Set(trimmed.toLowerCase())].length < 5) {
     return weak('Avoid common or repeated patterns. Try several unrelated words.');
   }
-  return length >= 20
-    ? { level: 4, label: 'Strong', problem: null }
-    : { level: 3, label: 'Good', problem: null };
+  if (length >= 20) return { level: 4, label: 'Strong', problem: null };
+  if (length >= 12) return { level: 3, label: 'Good', problem: null };
+  return { level: 2, label: 'Fair', problem: null };
 }
 
 export function passwordProblem(secret, creating) {
