@@ -1,3 +1,5 @@
+const reviewerEmail = 'reviewer@example.test';
+process.env.REVIEWER_EMAIL = reviewerEmail;
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -26,7 +28,7 @@ test('chat moderation, both users’ deletion views, read receipts, and private 
     await db.query(`CREATE TABLE support_ticket_files(id bigint,ticket_id bigint,author text,name text,mime text,size int,created_at timestamptz)`);
     const pool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
     const authenticate=async req=>req.uid==='admin'
-      ? {uid:'admin',admin:true,mfa:true,email_verified:true,email:process.env.REVIEWER_EMAIL||'rishitsunku@gmail.com'}
+      ? {uid:'admin',admin:true,mfa:true,email_verified:true,email:reviewerEmail}
       : {uid:req.uid};
     const {handler,admin}=createChat(pool,{authenticate});
     let emails=0;

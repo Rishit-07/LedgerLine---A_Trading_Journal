@@ -134,7 +134,7 @@ export const billingAdminPage = {
       for (const line of [
         'Order ' + order.id,
         'Account ' + order.user_id,
-        order.provider_payment_id ? 'NOWPayments payment ' + order.provider_payment_id : 'No payment has been made on this checkout yet',
+        order.provider_payment_id ? 'NOWPayments payment ' + order.provider_payment_id : 'No payment is linked to this order yet',
         order.provider_ref ? 'NOWPayments invoice ' + order.provider_ref : null,
         order.intro_months > 0 ? 'Second-payment 30% off applied' : null,
         order.invoice_id ? 'Receipt LL-' + String(order.invoice_id).padStart(6, '0') : null,
@@ -150,6 +150,26 @@ export const billingAdminPage = {
         };
         row.append(primary('Credit the plan', decide('credit')), button('Dismiss review', decide('dismiss')));
         box.append(row);
+        root.append(box);
+      }
+
+      if (order.provider_ref && !order.paid_until) {
+        const box = node('div', '', 'n-in ws-stat');
+        const id = input({ inputMode: 'numeric', maxLength: 24, autocomplete: 'off' });
+        const recover = primary('Verify payment and credit plan', async () => {
+          const paymentId = id.value.trim();
+          if (!/^\d{1,24}$/.test(paymentId)) { fail(new Error('Enter the numeric Payment ID from NOWPayments.')); id.focus(); return; }
+          recover.disabled = true;
+          try {
+            await request('/api/billing/needs-review', 'POST', { id: order.id, action: 'recover', paymentId });
+            await open(order.id);
+            status.textContent = 'Payment verified and credited.';
+          } catch (error) { fail(error); }
+          finally { recover.disabled = false; }
+        });
+        box.append(node('strong', 'Recover a missing payment'),
+          node('p', 'If someone paid but this order wasn’t updated, look up the Payment ID in NOWPayments. Only a completed payment matching this invoice and amount can be credited.'),
+          field('NOWPayments Payment ID', id), recover);
         root.append(box);
       }
 

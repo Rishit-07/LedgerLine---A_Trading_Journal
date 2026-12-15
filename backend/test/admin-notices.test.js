@@ -1,3 +1,5 @@
+const reviewerEmail = 'reviewer@example.test';
+process.env.REVIEWER_EMAIL = reviewerEmail;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
@@ -14,7 +16,7 @@ async function run(body) {
   const client = { query: async (sql, params) => answer(sql, params), release() {} };
   const pool = { query: async (sql, params) => answer(sql, params), connect: async () => client };
   const auth = { updateUser: async () => {}, revokeRefreshTokens: async () => {} };
-  const api = createAdminUsersApi(pool, { authenticate: async () => ({ uid: 'admin1', admin: true, email_verified: true, email: (process.env.REVIEWER_EMAIL || 'rishitsunku@gmail.com') }), auth });
+  const api = createAdminUsersApi(pool, { authenticate: async () => ({ uid: 'admin1', admin: true, mfa: true, email_verified: true, email: (reviewerEmail) }), auth });
   const request = Readable.from([Buffer.from(JSON.stringify(body))]);
   Object.assign(request, { method: 'POST', url: '/api/admin/users', headers: { 'content-type': 'application/json' } });
   let status = 0;

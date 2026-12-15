@@ -1,6 +1,6 @@
 // The operator's home page: what needs attention now (most urgent first), a few platform numbers, and links to every admin tool.
 // Reviewer only. It counts rows and shows no customer text, so it is cheap and safe to open often.
-import { eligibleReviewer } from './mentor-verification.js';
+import { eligibleReviewer, reviewerIdentity } from './mentor-verification.js';
 import { send } from './http.js';
 import { GRACE_DAYS } from './billing-config.js';
 
@@ -60,9 +60,11 @@ export function createAdminHubApi(pool, { authenticate }) {
     try {
       const claims = await authenticate(request, response);
       if (!claims) return;
-      if (!eligibleReviewer(claims)) return send(response, 403, { error: 'Reviewers only.' });
+      if (!eligibleReviewer(claims)) return send(response, 403, reviewerIdentity(claims)
+        ? { error: 'Turn on two-step sign-in to open the admin console.', reason: 'admin_two_step_required' }
+        : { error: 'Reviewers only.' });
       const view = new URL(request.url ?? '/api/admin', 'http://localhost').searchParams.get('view');
-      if (view === 'account') return send(response, 200, { twoStepRequired: process.env.REQUIRE_REVIEWER_MFA === 'true' });
+      if (view === 'account') return send(response, 200, { twoStepRequired: true });
       return send(response, 200, await summary());
     } catch {
       console.error('Admin hub failed.');

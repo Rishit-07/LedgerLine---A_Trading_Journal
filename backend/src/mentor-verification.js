@@ -11,21 +11,19 @@ const keys=fields.flat().map(([name])=>name);
 const editable=['draft','needs_info','rejected','revoked'];
 const DOC_KINDS=['certificate','id','other'],MAX_DOCS=3;
 const STATUSES=['pending','needs_info','approved','rejected','revoked'];
-// The one address allowed to review mentor applications. Set REVIEWER_EMAIL to change it without editing code.
-const adminEmail=(process.env.REVIEWER_EMAIL||'rishitsunku@gmail.com').toLowerCase();
-export const isReviewerEmail=email=>String(email||'').trim().toLowerCase()===adminEmail;
-// With REQUIRE_REVIEWER_MFA=true the reviewer must have turned on two-step sign-in and entered the code for this sign-in.
-const needsMfa=()=>process.env.REQUIRE_REVIEWER_MFA==='true';
-export const eligibleReviewer=u=>u.email_verified===true&&u.email?.toLowerCase()===adminEmail&&(!needsMfa()||u.mfa===true);
-export async function reviewer(u,auth){
- if(!eligibleReviewer(u))return false;
- if(u.admin===true||u.reviewer===true)return true;
- const record=await auth.getUser(u.uid);
- if(!record.emailVerified||record.email?.toLowerCase()!==adminEmail)return false;
- if(!record.customClaims?.reviewer&&!record.customClaims?.admin)await auth.setCustomUserClaims(u.uid,{...record.customClaims,reviewer:true});
- const claims=(await auth.getUser(u.uid)).customClaims;
- return claims?.admin===true||claims?.reviewer===true;
-}
+// A verified, explicitly configured identity is required; no built-in admin account.
+// REVIEWER_UID can also pin the configured address to one Firebase account.
+const normalizedEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+export const isReviewerEmail = email => {
+ const configured = normalizedEmail(process.env.REVIEWER_EMAIL);
+ return Boolean(configured) && normalizedEmail(email) === configured;
+};
+export const reviewerIdentity = u => u?.email_verified === true && isReviewerEmail(u.email)
+ && (!process.env.REVIEWER_UID?.trim() || u.uid === process.env.REVIEWER_UID.trim());
+export const eligibleReviewer = u => reviewerIdentity(u) && u.mfa === true;
+// The verified ID token, explicit allowlist, and server-verified two-step proof are sufficient.
+// Never grant new Firebase custom claims as a side effect of opening an admin page.
+export const reviewer = eligibleReviewer;
 const reject=(msg,status=400)=>{throw Object.assign(new Error(msg),{status});};
 function view(row){
  if(!row)return {status:'draft',step:0};

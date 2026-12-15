@@ -269,9 +269,10 @@ export function createPasskeyApi(pool, { authenticate, firebaseAuth, notify = as
           });
         } catch { throw refuse(); }
         if (!result.verified || !result.authenticationInfo.userVerified) throw refuse();
-        // The counter may only move forward. Two sign-ins using the same counter value are not both accepted.
+        // Require an atomic counter advance for counters in use. Authenticators that do not implement a
+        // counter can keep reporting zero; their one-time challenge still prevents reuse of a response.
         const advanced = await pool.query(
-          'UPDATE passkeys SET counter = $2, last_used_at = $3, backed_up = $4 WHERE credential_id = $1 AND counter <= $2 RETURNING user_id',
+          'UPDATE passkeys SET counter = $2, last_used_at = $3, backed_up = $4 WHERE credential_id = $1 AND (counter < $2 OR (counter = 0 AND $2 = 0)) RETURNING user_id',
           [stored.credential_id, result.authenticationInfo.newCounter, new Date(now()), result.authenticationInfo.credentialBackedUp]);
         if (!advanced.rowCount) throw refuse();
         const uid = stored.user_id;

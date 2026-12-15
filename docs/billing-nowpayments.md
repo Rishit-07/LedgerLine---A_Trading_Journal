@@ -40,7 +40,7 @@ NOWPayments answers an IPN within 3 seconds or retries, so the handler is fast a
 5. Confirm the prices, and have an accountant confirm how GST and invoices apply to USD crypto sales. Set `BILLING_*` variables only after that.
 6. Run migrations 031, 032, 040, 050, 051, 052, 053, 054, 055, 056 and 057 if you have not (in that order; rollbacks are in `database/rollback`).
 7. Keep the API process running: expired and stuck checkouts are cleaned up by `sweep()` every 5 minutes inside the server. It is skipped when `STREAK_NEON_SCHEDULE=true`, so if you set that, run the maintenance from your own scheduler instead.
-8. Set `REVIEWER_EMAIL` in production so the built-in fallback is not used.
+8. Set `REVIEWER_EMAIL` and enroll that account in two-step sign-in before opening the admin console.
 9. After the first real payment, check the needs-review list and the webhook log before announcing the plans.
 
 ## Not built
@@ -48,7 +48,7 @@ Refunds, chargebacks and partial-payment top-ups (these go to needs review and a
 
 ## Refunds and the billing admin panel
 Crypto cannot be reversed from the app, so a refund is a record plus a manual payment from your own wallet.
-- **Where:** open `/billing-admin` while signed in as the reviewer account (`REVIEWER_EMAIL`, with two-step sign-in if `REQUIRE_REVIEWER_MFA=true`). It shows paid orders, orders that need a look, and refunds you owe. Search by email, order id or account id.
+- **Where:** open `/billing-admin` while signed in as the reviewer account (`REVIEWER_EMAIL`, with two-step sign-in). It shows paid orders, orders that need a look, and refunds you owe. Search by email, order id or account id.
 - **Record a refund:** open an order, enter the amount (never more than was paid, in total), a reason, and the customer's public wallet address if you have it. Tick "End the access this payment gave" only for a full refund; it removes that period immediately, with no grace.
 - **Send it yourself:** send the coins from your Trust Wallet to the customer's address, then paste the transaction hash and press "Mark as sent". The customer gets an in-app notice at each step.
 - **Safety:** every action is one database transaction on the locked order, repeats of the same form are ignored, and each action is written to `payment_events` and `admin_audit_log`. A sent refund cannot be cancelled. The page never asks for or stores a recovery phrase or private key.
@@ -90,3 +90,7 @@ My tickets has a New ticket form (topic, priority, subject, message) that create
 ## Student seats
 
 A Mentor plan covers up to 20 student seats. A student joins a mentor space free with the mentor's invite. The seat is not stored: it exists only while the student is an active member of an active space whose owner has a live, verified Mentor plan (grace period included). It covers the space only and does not make the account Pro. When the mentor plan lapses past the grace period, the space turns read-only and the seats stop. Change the number in `backend/src/billing-config.js` (`SPONSORED_SEATS`) and `frontend/src/features/mentorship/seats.js`, then update `frontend/index.html`, the Terms and this page; `frontend/test/sponsored-seats-copy.test.js` checks the code and the landing page agree.
+
+### Recover a missed payment update
+
+In **Admin → Billing**, open the order and choose **Recover a missing payment**. Paste the Payment ID from the NOWPayments dashboard. LedgerLine checks the payment with the provider and credits it only if the exact order and invoice match and the full payment finished. A second attempt cannot credit the order twice. This is a manual fallback when no provider update was received.

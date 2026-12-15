@@ -5,7 +5,7 @@ import {startBillingMail} from './billing-mail.js';
 import {createBillingApi} from './report-billing.js';
 import {billingProfile} from './billing-profile.js';
 import {startMentorMail} from './mentor-mail.js';
-import {mentorVerification,eligibleReviewer} from './mentor-verification.js';
+import {mentorVerification,eligibleReviewer,isReviewerEmail} from './mentor-verification.js';
 import {reportApi} from './reports.js';
 import {createEventsApi,createEventCardHandler} from './events-api.js';
 import {sendEventReminders} from './events.js';
@@ -115,8 +115,10 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
   try {
     // Changes and data downloads also check that the sign-in was not revoked or its account deleted.
     // Plain reads skip that extra Firebase round trip to stay fast.
-    const path = new URL(request.url, 'http://localhost').pathname;
+    const target = new URL(request.url, 'http://localhost');
+    const path = target.pathname;
     const privilegedRead = path.startsWith('/api/admin') || path.endsWith('-admin')
+      || (path === '/api/events' && target.searchParams.get('scope') === 'moderation')
       || ['/api/account/export', '/api/mentor-review', '/api/billing/needs-review', '/api/ticket-files'].includes(path);
     const sensitive = (hasAdminCreds || process.env.NODE_ENV === 'production')
       && (!['GET', 'HEAD'].includes(request.method) || privilegedRead);
@@ -141,7 +143,7 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
       send(response, 503, { error: 'Two-step verification is temporarily unavailable.' });
       return;
     }
-    if (passkeySession(claims) || checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time, accountState.mfaEnrolledAt)) claims.mfa = true;
+    if ((!isReviewerEmail(claims.email) && passkeySession(claims)) || checkSession(request.headers['x-mfa-session'], claims.uid, claims.auth_time, accountState.mfaEnrolledAt)) claims.mfa = true;
     else if (!skipSecondStep) {
       send(response, 401, { error: 'Enter your two-step code to continue.', mfaRequired: true });
       return;

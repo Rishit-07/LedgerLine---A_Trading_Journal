@@ -80,6 +80,20 @@ export async function renderAdminConsole(path, landing) {
       return;
     }
     if ([401, 403, 404].includes(error.status)) {
+      let setupRequired = error.reason === 'admin_two_step_required';
+      if (!setupRequired && error.status === 403 && endpoint !== '/api/admin?view=account') {
+        try { await request('/api/admin?view=account', 'GET'); }
+        catch (gate) { setupRequired = gate.reason === 'admin_two_step_required'; }
+      }
+      if (setupRequired) {
+        mountPage(landing, `<main class="n-root ad-shell"><div class="ad-main">
+          <header class="ad-head"><h1>Protect your admin account</h1>
+          <p>Turn on two-step sign-in in Settings to open the admin console.</p></header>
+          <a class="btn btn-primary" href="/settings#security">Open security settings</a>
+        </div></main>`);
+        loading.remove();
+        return;
+      }
       const { renderNotFound } = await import('../screens/notfound.js');
       renderNotFound(landing);
       return;

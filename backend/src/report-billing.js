@@ -42,9 +42,9 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
  /** Apply what NOWPayments says about one order. The update that woke us is never trusted: the payment is fetched from NOWPayments
   *  and must be for this order, at this price, finished. `paymentId` comes from the update, or from an earlier one for the sweep.
   *  The provider is asked outside any transaction, so no database lock is held during a network call. */
- async function settle(orderId,source='webhook',paymentId){
+ async function settle(orderId,source='webhook',paymentId,recoverBy=null){
   const {rows:[peek]}=await pool.query("SELECT provider_payment_id,price_usd_cents,paid_until FROM report_checkouts WHERE id=$1 AND method='Crypto'",[orderId]);
-  if(!peek||peek.paid_until)return null;
+  if(!peek||peek.paid_until)return peek?.paid_until && recoverBy ? 'already_credited' : null;
   const pid=String(paymentId??peek.provider_payment_id??'');
   if(!pid)return 'waiting';   // nothing has been paid yet, so there is nothing to check
   const payment=await getPayment(env,fetcher,pid);
@@ -58,8 +58,14 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
    await db.query('BEGIN');
    ({rows:[order]}=await db.query("SELECT * FROM report_checkouts WHERE id=$1 FOR UPDATE",[orderId]));
    if(!order||order.method!=='Crypto'){await db.query('COMMIT');return null;}
-   if(order.paid_until){await db.query('COMMIT');return 'paid';}   // another delivery got here first
+   if(order.paid_until){await db.query('COMMIT');return recoverBy ? 'already_credited' : 'paid';}   // another delivery got here first
    result=classify(payment,order.id,order.price_usd_cents,order.provider_ref);
+   // Reviewer-supplied payment IDs are merely lookup hints. Recovery requires an exact
+   // hosted invoice match and a full, finished payment; nothing else changes the order.
+   if(recoverBy && (!order.provider_ref || String(payment.invoice_id ?? '')!==String(order.provider_ref) || result.state!=='paid')){
+    await db.query('ROLLBACK');
+    return null;
+   }
    if(order.provider_payment_id!==pid)await db.query('UPDATE report_checkouts SET provider_payment_id=$2 WHERE id=$1',[order.id,pid]);
    if(result.state==='paid')until=await credit(db,order,'np-'+pid,now(),source,result.paid?` · payment ${pid} · ${result.paid}`:` · payment ${pid}`);
    else{
@@ -68,6 +74,11 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
      await db.query('UPDATE report_checkouts SET payment_state=$2,needs_review=$3,review_note=$4 WHERE id=$1',[order.id,result.state,flag,result.note??null]);
      await log(db,order.id,source,result.state,result.note);
     }
+   }
+   if(recoverBy){
+    await queuePlanCelebration(db,{userId:order.user_id,plan:order.plan,kind:'paid',activeUntil:until,checkoutId:order.id});
+    await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)',
+      [recoverBy,'billing_payment_recovered',order.id,JSON.stringify({paymentId:pid,activeUntil:until})]);
    }
    await db.query('COMMIT');
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
@@ -189,6 +200,13 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
     if(!eligibleReviewer(claims))return send(res,403,{error:'Reviewers only.'});
     if(req.method==='GET')return send(res,200,{items:(await pool.query('SELECT id,user_id,plan,months,price_usd_cents,payment_state,review_note,provider_ref,created_at FROM report_checkouts WHERE needs_review ORDER BY created_at DESC LIMIT 100')).rows});
     const {data,error}=await readJson(req,1024);
+    if(!error&&data?.action==='recover'){
+     if(!cleanId(data.id)||typeof data.paymentId!=='string'||!/^\d{1,24}$/.test(data.paymentId))return send(res,400,{error:'Enter a valid NOWPayments payment ID.'});
+     const recovered=await settle(data.id,'reviewer',data.paymentId,claims.uid);
+     if(recovered==='already_credited')return send(res,409,{error:'This order already has access credited. No changes were made.'});
+     if(recovered!=='paid')return send(res,409,{error:'No completed payment matching this order, invoice and amount was found. No changes were made.'});
+     return send(res,200,{ok:true});
+    }
     if(error||!cleanId(data?.id)||!['credit','dismiss'].includes(data?.action))return send(res,error??400,{error:'Choose a checkout and a review action.'});
     const id=data.id;
     // Verify independently before taking the checkout lock. An offline or short payment can still be

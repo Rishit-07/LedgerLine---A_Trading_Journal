@@ -1,3 +1,5 @@
+const reviewerEmail = 'reviewer@example.test';
+process.env.REVIEWER_EMAIL = reviewerEmail;
 // Real flow against a real Postgres: checkout, a signed payment update, extension, perks, replay, refund and the admin view.
 // Runs only when BILLING_TEST_DATABASE_URL points at a database that has every migration applied.
 import test from 'node:test';
@@ -137,7 +139,7 @@ test('buy, extend, perks, replay, refund and the admin view', { skip: !url }, as
     const mine = await call(api.handler, 'GET', '/api/billing/overview');
     assert.equal(mine.body.current, 'mentor');
     assert.equal(mine.body.payments.filter((p) => p.payment_state === 'paid').length, 4);
-    const admin = createBillingAdminApi(pool, { authenticate: async () => ({ uid: 'rev', email: process.env.REVIEWER_EMAIL || 'rishitsunku@gmail.com', email_verified: true, mfa: true }), now: () => clock });
+    const admin = createBillingAdminApi(pool, { authenticate: async () => ({ uid: 'rev', email: reviewerEmail, email_verified: true, mfa: true }), now: () => clock });
     const list = await call(admin.handler, 'GET', '/api/billing-admin?filter=paid&q=' + encodeURIComponent(email));
     assert.equal(list.status, 200, JSON.stringify(list.body));
     assert.equal(list.body.paymentCount, 4);
@@ -176,7 +178,7 @@ test('reviewed payments and complimentary grants are claimed once by the recipie
   const pool = new pg.Pool({ connectionString:url });
   const uid='celebration-'+randomUUID(), other=uid+'-other', email=uid+'@example.com';
   const adminClaims={uid:'test-reviewer',admin:true,mfa:true,email_verified:true,
-    email:process.env.REVIEWER_EMAIL || 'rishitsunku@gmail.com'};
+    email:reviewerEmail};
   const held=new Map();
   const fetcher=async (u, init)=>{
     const ok = (data)=>({ok:true,status:200,text:async()=>JSON.stringify(data)});

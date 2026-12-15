@@ -1,3 +1,5 @@
+const reviewerEmail = 'reviewer@example.test';
+process.env.REVIEWER_EMAIL = reviewerEmail;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
@@ -5,7 +7,7 @@ import { createBillingApi } from '../src/report-billing.js';
 import { createAdminUsersApi } from '../src/admin-users.js';
 
 const env = { NOWPAYMENTS_API_KEY:'test-key' };
-const reviewer = { uid:'operator', admin:true, mfa:true, email_verified:true, email:process.env.REVIEWER_EMAIL || 'rishitsunku@gmail.com' };
+const reviewer = { uid:'operator', admin:true, mfa:true, email_verified:true, email:reviewerEmail };
 const at = new Date('2026-12-12T00:00Z'), until = new Date('2027-01-12T00:00Z');
 
 async function request(handler, url, data, method = 'POST') {

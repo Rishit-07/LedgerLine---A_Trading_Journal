@@ -12,7 +12,7 @@ Second pass after `AUDIT_REPORT.md`. This one looked at who can reach what, not 
 
 ## Fixed in this branch
 - Sign-ins are now checked for **revocation** on every change and on data export, so a stolen or deleted session stops working at once. Plain reads skip the extra check for speed.
-- The reviewer address can be set with `REVIEWER_EMAIL` instead of editing source (same default as before).
+- Admin access requires the explicitly configured `REVIEWER_EMAIL` and a verified authenticator step. No address is built into the application.
 - Sign-up now asks for passwords of **10+ characters** (was 6). Firebase still enforces its own minimum; raise it in the console too.
 - `.env.example` documents `REVIEWER_EMAIL` and `TRUST_PROXY`.
 
@@ -56,7 +56,7 @@ Checked by our own server, so it needs **no Firebase upgrade, no billing and no 
 **To switch it on (you do this):**
 1. Set `FIELD_ENCRYPTION_KEY` on the backend (generate with the command in `.env.example`). Without it the 2FA settings show "not switched on for this server yet" and nothing is enforced.
 2. Run `npm run db:migrate` (adds migration `026`).
-3. Optionally set `REQUIRE_REVIEWER_MFA=true`, but only after the reviewer account has turned 2FA on.
+3. Configure `REVIEWER_EMAIL` and optionally pin it with `REVIEWER_UID`. The reviewer enrolls from Settings → Sign-in and security. Admin pages are unavailable until enrollment and a verified authenticator step; ordinary account settings remain available.
 
 **If someone loses their phone and recovery codes:** an admin can run `DELETE FROM user_totp WHERE user_id = '<uid>'` in the database after confirming who they are.
 
@@ -77,7 +77,7 @@ Set `FIELD_ENCRYPTION_KEY` (generate with the command in `.env.example`), then r
 
 ## Support tickets
 
-- `POST /api/support` opens a ticket (visitors allowed; signed-in users are linked to their account and their email is taken from the verified token, not the form). `GET/POST /api/tickets` is the user's own tickets only. `GET/POST /api/ticket-admin` needs the reviewer/admin account (same check, and MFA when `REQUIRE_REVIEWER_MFA=true`). Every admin reply or status change is written to `admin_audit_log`.
+- `POST /api/support` opens a ticket (visitors allowed; signed-in users are linked to their account and their email is taken from the verified token, not the form). `GET/POST /api/tickets` is the user's own tickets only. `GET/POST /api/ticket-admin` needs the reviewer/admin account (same check, including mandatory MFA). Every admin reply or status change is written to `admin_audit_log`.
 - Technical details (browser, device, screen, page, language, time zone, last 5 page errors) are sent only if the user leaves the box ticked; the server keeps a fixed whitelist of short text fields. No IP address, token, journal or trade data is stored.
 - Tickets linked to an account are exported and deleted with it. Visitor tickets (email only) are not linked to an account; delete them by email on request.
 - Run `npm run db:migrate` to apply `027_support_tickets.sql`.
@@ -97,4 +97,4 @@ Checked and found sound
 
 Left for the owner
 - `npm audit` reports high and moderate issues inside the Firebase packages' own dependencies (`@grpc/grpc-js`, `uuid`). Fixing them needs a major Firebase upgrade; do it on its own branch and retest sign-in.
-- The reviewer address falls back to a hard-coded default in `mentor-verification.js` when `REVIEWER_EMAIL` is not set. Set `REVIEWER_EMAIL` in production.
+- Without `REVIEWER_EMAIL`, admin access is disabled.
