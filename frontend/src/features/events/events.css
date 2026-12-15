@@ -676,6 +676,7 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
   .ev-detail-layout > .ev-cover { align-self: start; }
   .ev-detail-register .ev-card h2 { font-size: 18px; }
   .ev:not(:has(.ev-split)) .ev-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ev.ev .ev-discover-layout .ev-list { grid-template-columns: minmax(0, 1fr); }
   .ev-cal-day { min-height: 44px; }
 }
 @media (min-width: 1024px) and (pointer: fine) {
