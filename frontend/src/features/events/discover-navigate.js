@@ -20,12 +20,20 @@ function bestVoice(lang) {
   return pool.sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
-const here = () => new Promise((resolve, reject) => {
-  if (!navigator.geolocation) return reject(new Error('Your browser can’t share its location.'));
-  navigator.geolocation.getCurrentPosition((p) => resolve([p.coords.latitude, p.coords.longitude]),
-    () => reject(new Error('Allow location to get directions here, or open them in Google Maps.')),
-    { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 });
-});
+/** One position fix. Tries the precise way first, then a coarser one (desktops often have no GPS), and says why when it fails. */
+function here() {
+  const ask = (opts) => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition((p) => resolve([p.coords.latitude, p.coords.longitude]), reject, opts));
+  if (!navigator.geolocation) return Promise.reject(Object.assign(new Error('Your browser can’t share its location. Open the directions in Google Maps instead.'), { code: 0 }));
+  return ask({ enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 }).catch((e) => {
+    if (e.code === 1) throw e;
+    return ask({ enableHighAccuracy: false, timeout: 15_000, maximumAge: 300_000 });
+  }).catch((e) => {
+    const message = e.code === 1
+      ? 'Location is blocked for this site. Click the lock icon in the address bar, set Location to Allow, then try again.'
+      : 'We couldn’t find your location. Check that location is on for this device, then try again.';
+    throw Object.assign(new Error(message), { code: e.code ?? 2 });
+  });
+}
 
 export function openNavigation({ L, event, request, originEl, signal, onClose }) {
   const dest = [event.venuePin.lat, event.venuePin.lon];
@@ -66,10 +74,10 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   const gmaps = () => urls ? h('a', { class: 'btn btn-secondary', href: urls.directions, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('link', 16), 'Open in Google Maps') : null;
   const status = (text) => { top.replaceChildren(h('p', { class: 'ev-nav-status', text })); bottom.replaceChildren(); };
 
-  function fail(message) {
+  function fail(message, retry) {
     state = 'error';
     top.replaceChildren(h('p', { class: 'ev-nav-status', text: message || 'Couldn’t plan that route right now.' }));
-    bottom.replaceChildren(h('div', { class: 'ev-actions' }, gmaps(), h('button', { type: 'button', class: 'btn btn-secondary', 'data-no-icon': '', onclick: () => close() }, icon('x', 16), 'Close')));
+    bottom.replaceChildren(h('div', { class: 'ev-actions' }, retry ? h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', onclick: retry }, icon('route', 16), 'Try again') : null, gmaps(), h('button', { type: 'button', class: 'btn btn-secondary', 'data-no-icon': '', onclick: () => close() }, icon('x', 16), 'Close')));
   }
 
   /* The dive: start high above the map, fall onto the venue, then settle on the route. */
@@ -255,8 +263,11 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   if (reduced()) root.classList.add('open'); else requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('open')));
   closeBtn.focus({ preventScroll: true });
 
-  status('Finding your location…');
   flight = dive();
-  here().then((pos) => { from = pos; return plan(); }, (e) => fail(e.message));
+  function locate() {
+    status('Finding your location…'); busy = false;
+    here().then((pos) => { from = pos; youAt(pos); return plan(); }, (e) => fail(e.message, locate));
+  }
+  locate();
   return close;
 }

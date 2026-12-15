@@ -47,7 +47,7 @@ const rules = [
   '  Referrer-Policy: strict-origin-when-cross-origin',
   // Events and Messages can open from the same document via SPA navigation.
   // Same-origin camera use still needs the browser's permission.
-  '  Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=()',
+  '  Permissions-Policy: camera=(self), microphone=(self), geolocation=(self), payment=()',
   '  Cross-Origin-Opener-Policy: same-origin-allow-popups',
   '  X-Frame-Options: DENY',
   '',

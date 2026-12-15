@@ -5,7 +5,7 @@ import { cameraFailure, parseTicket } from '../src/features/events/scanner.js';
 
 test('the SPA deployment lets the same origin request camera, without granting any cross-origin access', async () => {
   const code = await readFile(new URL('../scripts/write-headers.mjs', import.meta.url), 'utf8');
-  assert.match(code, /Permissions-Policy: camera=\(self\), microphone=\(self\), geolocation=\(\), payment=\(\)/);
+  assert.match(code, /Permissions-Policy: camera=\(self\), microphone=\(self\), geolocation=\(self\), payment=\(\)/);
   assert.doesNotMatch(code, /Permissions-Policy:[^\n]*camera=\(\)/);
 });
 
