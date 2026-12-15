@@ -381,3 +381,8 @@ Invalid fields use the existing error color with a short, localized outline glow
 - A seat is never stored. It is worked out each time (`sponsoredSeatExistsSql` in `entitlements.js`): the student has an active place in an active space whose owner has a live, verified Mentor plan (3-day grace included). It ends when the student leaves, is removed or paused, or when the space, the verification or the mentor plan stops. No migration is needed.
 - A seat covers the mentor space only (joining, taking part, sharing progress). It does not make the account Pro, so AI limits, Trade Replay, MetaTrader live sync and the rest stay as on Free. This is smaller than first proposed (a lower AI allowance for students), so there is no new AI cost.
 - Not built: a bigger tier for more than 20 students. Mentors who need more cannot add seats yet.
+
+## Discover map-first and in-app directions
+- Discover gets a full map view (Leaflet, OSM tiles, themed with CSS filters) and a phone map preview that loads no tiles. OSM's public tile policy is not meant for heavy traffic, so a paid tile provider is the plan at scale.
+- In-app directions are optional: they run only when `EVENT_GEOAPIFY_KEY` is set and the plan includes Routing. They show estimates without live traffic and can differ from Google Maps, so a Google Maps link always stays beside them. The browser location is sent to our server and Geoapify only when Directions is tapped, and is not stored.
+- Real tiles, real Geoapify responses and real phone geolocation were only tested with mocks in the sandbox.

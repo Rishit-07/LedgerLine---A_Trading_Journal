@@ -791,3 +791,16 @@ test('event reports enforce visibility, stay private, and allow audited reversib
     await q('DELETE FROM event_reports WHERE event_id=$1 OR id = ANY($2::uuid[])', [event.id, reportIds]);
   }
 });
+
+test('route target is the exact venue pin and only for people who may see it', opts, async () => {
+  const host = await user(), guest = await user();
+  const pin = { lat: 19.08123, lon: 72.883456 };
+  const { slug } = await as((s) => s.create(host, base({ title: 'Route privacy', venue: '', venuePin: pin })));
+  assert.deepEqual(await as((s) => s.routeTarget(host, slug)), pin);
+  await rejects(as((s) => s.routeTarget(guest, slug)), 404); // a private venue gives a stranger no route
+  await as((s) => s.update(host, slug, { venuePublic: true }));
+  assert.deepEqual(await as((s) => s.routeTarget(guest, slug)), pin);
+  await as((s) => s.update(host, slug, { venuePublic: false }));
+  await rejects(as((s) => s.routeTarget(guest, slug)), 404);
+  await rejects(as((s) => s.routeTarget(guest, 'no-such-event')), 404);
+});

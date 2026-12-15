@@ -45,6 +45,12 @@ const PATHS = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 8l8 6 8-6"/>',
   bookmark: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+  map: '<path d="M9 5L3.5 7v12L9 17l6 2 5.5-2V5L15 7z"/><path d="M9 5v12M15 7v12"/>',
+  route: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  car: '<path d="M5 16V11l2-4.5A1.5 1.5 0 0 1 8.4 5.5h7.2A1.5 1.5 0 0 1 17 6.5L19 11v5M4 16h16M7.5 13h.01M16.5 13h.01"/><path d="M6 16v2.5M18 16v2.5"/>',
+  motorcycle: '<circle cx="6" cy="16" r="3"/><circle cx="18" cy="16" r="3"/><path d="M6 16l3-7h4l2 4h3M9 9H7M13 9l-2 7"/>',
+  walk: '<circle cx="13" cy="4.5" r="1.8"/><path d="M12 8.5l-2.5 3.5 2.5 2.5V20M12 8.5l3 3h3M9.5 12L7 14.5"/>',
 };
 export function icon(name, size = 20) {
   const span = document.createElement('span');
