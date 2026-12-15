@@ -4,10 +4,10 @@
 import { h, icon, iconButton, dayLabel, timeOf, coverStyle } from './ui.js';
 import { whereLine } from './parts.js';
 import { venueMapUrls } from './venue.js';
-import { validPin, formatDistance, formatDuration } from './discover-map-points.js';
+import { validPin } from './discover-map-points.js';
+import { openNavigation } from './discover-navigate.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const MODES = [['drive', 'car', 'Drive'], ['motorcycle', 'motorcycle', 'Motorcycle'], ['walk', 'walk', 'Walk']];
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export async function mountDiscoverMap(root, { request, routing = false, signal, coverLoader, onChange } = {}) {
@@ -18,9 +18,8 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
   const tilesNote = h('p', { class: 'ev-note ev-mapv-note', role: 'status', hidden: true });
   const emptyNote = h('div', { class: 'ev-mapv-empty', hidden: true }, h('strong', { text: 'No events to show on the map' }),
     h('span', { text: 'Online events and events without a location stay in the list. Try another filter.' }));
-  const panel = h('div', { class: 'ev-route n-out', hidden: true, 'aria-live': 'polite' });
   const strip = h('div', { class: 'ev-mapv-strip', role: 'list', 'aria-label': 'Events on the map, soonest first' });
-  root.replaceChildren(canvas, emptyNote, tilesNote, panel, strip);
+  root.replaceChildren(canvas, emptyNote, tilesNote, strip);
 
   const map = L.map(canvas, { zoomControl: true, scrollWheelZoom: true, attributionControl: true, zoomAnimation: !reduced(), fadeAnimation: !reduced(), maxZoom: 19, minZoom: 2, worldCopyJump: true })
     .setView([20, 0], 2);
@@ -32,7 +31,7 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
   const resize = new ResizeObserver(() => map.invalidateSize());
   resize.observe(canvas);
 
-  let cards = [], markers = new Map(), index = -1, routeLayer = null, active = null;
+  let cards = [], markers = new Map(), index = -1, closeNav = null;
   const layer = L.layerGroup().addTo(map);
 
   const markerEl = (point) => {
@@ -63,7 +62,7 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
     coverLoader?.(thumb, event);
     const day = dayLabel(event.startsAt);
     const actions = [h('a', { class: 'btn btn-primary ev-mc-open', href: '/e/' + event.slug, 'data-no-icon': '' }, icon('forward', 18), 'Open')];
-    if (exact && routing) actions.push(iconButton('route', 'Directions on this map', () => { select(i, { pan: true, scroll: true }); startRoute(i); }, { 'data-no-icon': '' }));
+    if (exact && routing) actions.push(iconButton('route', 'Directions', (ev) => { select(i, { pan: true, scroll: true }); closeNav?.(); closeNav = openNavigation({ L, event, request, originEl: ev.currentTarget, signal, onClose: () => { closeNav = null; } }); }, { 'data-no-icon': '' }));
     else if (urls) actions.push(h('a', { class: 'btn btn-secondary ev-ib', href: urls.directions, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Get directions in Google Maps', title: 'Get directions in Google Maps', 'data-no-icon': '' }, icon('route', 18)));
     return h('article', { class: 'ev-mc', role: 'listitem', 'data-slug': event.slug, onclick: (ev) => { if (!ev.target.closest('a,button')) select(i, { pan: true, scroll: true }); } },
       h('div', { class: 'ev-mc-top' }, thumb, h('div', { class: 'ev-mc-copy' },
@@ -78,7 +77,6 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
 
   function select(i, { pan = true, scroll = true } = {}) {
     if (i < 0 || i >= cards.length) return;
-    const changed = i !== index;
     index = i;
     const { point, event } = cards[i];
     for (const [id, m] of markers) m.el.classList.toggle('sel', id === point.id);
@@ -88,7 +86,6 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
       if (reduced()) map.setView([point.lat, point.lon], zoom, { animate: false }); else map.flyTo([point.lat, point.lon], zoom, { duration: .6 });
     }
     if (scroll) scrollToCard(i);
-    if (changed && active && active.slug !== event.slug) clearRoute();
     onChange?.(event);
   }
 
@@ -110,62 +107,13 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
     }, 110);
   }, { passive: true });
 
-  /* Directions inside the map. Needs the person's location, asked for only here. */
-  const here = () => new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(Object.assign(new Error('Your browser can’t share its location.'), { soft: true }));
-    navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
-      () => reject(Object.assign(new Error('Allow location to plan a route here, or open the directions in Google Maps.'), { soft: true })),
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 });
-  });
-  const externalLink = (event) => {
-    const urls = venueMapUrls(event);
-    return urls ? h('a', { class: 'btn btn-secondary', href: urls.directions, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('link', 16), 'Open in Google Maps') : null;
-  };
-  function clearRoute() {
-    routeLayer?.remove(); routeLayer = null; active = null; panel.hidden = true; panel.replaceChildren();
-  }
-  async function startRoute(i, mode = 'drive') {
-    const { event } = cards[i];
-    active = { slug: event.slug, from: active?.slug === event.slug ? active.from : null, mode };
-    panel.hidden = false;
-    panel.replaceChildren(h('p', { class: 'ev-note', text: 'Finding your location…' }));
-    try {
-      if (!active.from) active.from = await here();
-      if (signal?.aborted) return;
-      panel.replaceChildren(h('p', { class: 'ev-note', text: 'Planning your route…' }));
-      const out = await request('/api/events', 'POST', { action: 'route', slug: event.slug, from: active.from, mode });
-      if (signal?.aborted || active?.slug !== event.slug) return;
-      showRoute(i, out);
-    } catch (error) {
-      if (signal?.aborted || active?.slug !== event.slug) return;
-      panel.replaceChildren(h('div', { class: 'ev-route-head' }, h('strong', { text: 'Directions' }), iconButton('x', 'Close directions', clearRoute, { 'data-no-icon': '' })),
-        h('p', { class: 'ev-note', text: error?.message || 'Couldn’t plan that route right now.' }), externalLink(event));
-    }
-  }
-  function showRoute(i, out) {
-    const { event } = cards[i];
-    routeLayer?.remove();
-    const line = L.polyline(out.path, { className: 'ev-route-line', interactive: false });
-    const start = L.circleMarker(out.path[0], { radius: 7, className: 'ev-route-start', interactive: false });
-    routeLayer = L.layerGroup([line, start]).addTo(map);
-    map.fitBounds(line.getBounds(), { padding: [48, 48], maxZoom: 16, animate: !reduced() });
-    const modes = h('div', { class: 'ev-route-modes', role: 'group', 'aria-label': 'Travel mode' }, ...MODES.map(([key, ic, label]) =>
-      h('button', { type: 'button', class: 'btn btn-secondary ev-ib', 'aria-label': label, title: label, 'aria-pressed': String(key === out.mode), 'data-no-icon': '', onclick: () => { if (key !== out.mode) startRoute(i, key); } }, icon(ic, 18))));
-    const steps = out.steps.length ? h('details', { class: 'ev-route-steps' }, h('summary', { text: `Turn by turn (${out.steps.length} steps)` }),
-      h('ol', {}, ...out.steps.map((s) => h('li', {}, h('span', { text: s.text }), s.meters ? h('small', { text: ' ' + formatDistance(s.meters) }) : null)))) : null;
-    panel.replaceChildren(
-      h('div', { class: 'ev-route-head' }, h('div', {}, h('strong', { text: `${formatDistance(out.meters)} · ${formatDuration(out.seconds)}` }), h('small', { class: 'ev-note', text: ' to ' + event.title })), modes,
-        iconButton('x', 'Close directions', clearRoute, { 'data-no-icon': '' })),
-      h('p', { class: 'ev-note', text: out.estimate }), steps, externalLink(event));
-  }
-
   function setCards(next) {
     const keep = cards[index]?.event.slug;
     cards = next;
     drawPins();
     strip.replaceChildren(...cards.map(cardEl));
     emptyNote.hidden = cards.length > 0; strip.hidden = !cards.length;
-    if (!cards.length) { index = -1; clearRoute(); return; }
+    if (!cards.length) { index = -1; return; }
     const at = Math.max(0, cards.findIndex((c) => c.event.slug === keep));
     index = -1;
     const pts = [...new Map(cards.map((c) => [c.point.id, [c.point.lat, c.point.lon]])).values()];
@@ -183,6 +131,6 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
       if (card) markers.get(card.point.id)?.el.classList.add('hover');
     },
     invalidate: () => map.invalidateSize(),
-    destroy() { clearTimeout(timer); clearTimeout(settle); resize.disconnect(); map.remove(); root.replaceChildren(); },
+    destroy() { closeNav?.(); clearTimeout(timer); clearTimeout(settle); resize.disconnect(); map.remove(); root.replaceChildren(); },
   };
 }

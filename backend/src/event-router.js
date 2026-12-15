@@ -34,10 +34,16 @@ export function shapeRoute(data) {
   const stride = Math.max(1, Math.ceil(points.length / MAX_POINTS));
   const path = points.filter((_, i) => i % stride === 0 || i === points.length - 1);
   const steps = [];
-  for (const leg of Array.isArray(props.legs) ? props.legs : []) for (const step of Array.isArray(leg?.steps) ? leg.steps : []) {
-    const say = text(step?.instruction?.text, 200);
-    if (say && steps.length < MAX_STEPS) steps.push({ text: say, meters: Math.max(0, Math.round(num(step.distance) ?? 0)), seconds: Math.max(0, Math.round(num(step.time) ?? 0)) });
-  }
+  const legs = Array.isArray(props.legs) ? props.legs : [];
+  legs.forEach((leg, legIndex) => {
+    for (const step of Array.isArray(leg?.steps) ? leg.steps : []) {
+      const say = text(step?.instruction?.text, 200);
+      if (!say || steps.length >= MAX_STEPS) continue;
+      // Where this step begins on the route, so the app can tell which step you are on.
+      const c = lines[legIndex]?.[step.from_index], at = c ? venueCoordinates({ lat: c[1], lon: c[0] }) : null;
+      steps.push({ text: say, meters: Math.max(0, Math.round(num(step.distance) ?? 0)), seconds: Math.max(0, Math.round(num(step.time) ?? 0)), at: at ? [at.lat, at.lon] : null });
+    }
+  });
   return { meters: Math.round(distance), seconds: Math.round(time), path, steps };
 }
 

@@ -515,8 +515,8 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 /* The full map: themed to the app, with cards that move with the pins. */
 .ev-mapv { position: relative; height: clamp(480px, 70dvh, 780px); overflow: hidden; border-radius: var(--radius-raised); background: var(--inset-bg); isolation: isolate; }
 .ev-mapv-canvas { position: absolute; inset: 0; z-index: 0; background: var(--inset-bg); font-family: var(--font-sans); }
-.ev-mapv .leaflet-tile-pane { filter: grayscale(.5) hue-rotate(188deg) saturate(1.55) brightness(1.04) contrast(.94); }
-:root.dark .ev-mapv .leaflet-tile-pane { filter: invert(1) hue-rotate(200deg) saturate(.55) brightness(.8) contrast(.92); }
+.ev-mapv .leaflet-tile-pane, .ev-nav-map .leaflet-tile-pane { filter: grayscale(.5) hue-rotate(188deg) saturate(1.55) brightness(1.04) contrast(.94); }
+:root.dark .ev-mapv .leaflet-tile-pane, .ev-nav-map .leaflet-tile-pane { filter: invert(1) hue-rotate(200deg) saturate(.55) brightness(.8) contrast(.92); }
 :root.dark .ev-mapv-canvas { background: #0d131e; }
 @media (prefers-reduced-motion: reduce) { .ev-mapv .leaflet-zoom-anim .leaflet-zoom-animated { transition: none; } }
 .ev-mapv .leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--raised-bg) 86%, transparent); color: var(--sub); font-size: 11px; }
@@ -552,8 +552,6 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-halo { fill: var(--acc); fill-opacity: .1; stroke: var(--acc); stroke-opacity: .45; stroke-width: 2; stroke-dasharray: 6 6; }
 .ev-route-line { stroke: var(--acc); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-opacity: .92; fill: none; }
 .ev-route-start { fill: var(--raised-bg); fill-opacity: 1; stroke: var(--acc); stroke-width: 4; }
-.ev-route { position: absolute; z-index: 800; inset-inline: 12px 64px; inset-block-start: 12px; max-height: calc(100% - 240px); overflow: auto; display: grid; gap: 10px; padding: 12px; border-radius: 18px; background: var(--raised-bg); border: 1px solid var(--edge); }
-.ev-route-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .ev-route-modes { display: flex; gap: 6px; }
 .ev-route-modes button[aria-pressed="true"] { background: var(--acc-fill, var(--acc)); color: var(--acc-ink, #fff); border-color: transparent; }
 .ev-route-steps summary { cursor: pointer; font-weight: 650; min-height: 32px; display: flex; align-items: center; }
@@ -732,3 +730,33 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
   .ev-discover-layout[data-view="map"] .ev-discover-map { height: 100%; min-height: 0; }
   .ev-discover-layout[data-view="map"] .ev-mapv { height: 100%; min-height: 360px; }
 }
+
+/* Navigation: a full-screen map you fall into. The map starts zoomed out and drops onto the venue. */
+.ev-nav { position: fixed; inset: 0; z-index: 3000; background: #060a16; overflow: hidden; overscroll-behavior: contain;
+  clip-path: circle(0 at var(--ox, 50%) var(--oy, 50%)); transition: clip-path .62s cubic-bezier(.55, 0, .15, 1); }
+.ev-nav.open { clip-path: circle(150vmax at var(--ox, 50%) var(--oy, 50%)); }
+.ev-nav-map { position: absolute; inset: 0; background: var(--inset-bg); transform: scale(1.25); transition: transform 1.5s cubic-bezier(.2, .7, .2, 1); }
+.ev-nav.open .ev-nav-map { transform: none; }
+.ev-nav-vignette { position: absolute; inset: 0; z-index: 400; pointer-events: none; opacity: 1; background: radial-gradient(circle at 50% 50%, transparent 8%, rgba(6, 10, 22, .55) 55%, rgba(6, 10, 22, .92) 100%); transition: opacity 1.4s ease; }
+.ev-nav.landed .ev-nav-vignette { opacity: 0; }
+.ev-nav-map .leaflet-container { background: var(--inset-bg); font-family: var(--font-sans); }
+.ev-nav-map .leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--raised-bg) 86%, transparent); color: var(--sub); font-size: 11px; margin-block-end: 0; }
+.ev-nav-map .leaflet-container .leaflet-control-attribution a { color: var(--acc); }
+.ev-nav-top, .ev-nav-bottom { position: absolute; z-index: 900; inset-inline: 12px; display: grid; gap: 10px; padding: 12px; border-radius: 18px; background: var(--raised-bg); border: 1px solid var(--edge); }
+.ev-nav-top { inset-block-start: calc(12px + env(safe-area-inset-top, 0px)); inset-inline-end: 68px; grid-auto-flow: column; align-items: center; justify-content: space-between; max-width: 560px; }
+.ev-nav-bottom { inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px)); max-width: 560px; max-height: 46dvh; overflow: auto; }
+@media (min-width: 900px) { .ev-nav-bottom { inset-inline-end: auto; } }
+.ev-nav-close { position: absolute; z-index: 950; inset-block-start: calc(12px + env(safe-area-inset-top, 0px)); inset-inline-end: 12px; }
+.ev-nav-recenter { position: absolute; z-index: 950; inset-inline-end: 12px; inset-block-end: calc(50dvh - 24px); }
+.ev-nav-status { margin: 0; font-weight: 600; color: var(--ink); }
+.ev-nav-sum { display: grid; gap: 2px; }
+.ev-nav-sum small { color: var(--sub); }
+.ev-nav-turn { display: flex; align-items: center; gap: 14px; }
+.ev-nav-turn > svg { flex: none; color: var(--acc); }
+.ev-nav-turn strong { display: block; font-size: 18px; line-height: 1.25; }
+.ev-nav-turn small { color: var(--sub); font-size: 14px; }
+.ev-nav-you { fill: var(--acc); fill-opacity: 1; stroke: #fff; stroke-width: 3; }
+.ev-nav-start { min-height: 48px; }
+@media (prefers-reduced-motion: reduce) { .ev-nav, .ev-nav-map, .ev-nav-vignette { transition: none; transform: none; filter: none; } .ev-nav-vignette { display: none; } }
+.ev-nav-bottom:empty { display: none; }
+.ev-nav-sum strong { white-space: nowrap; }

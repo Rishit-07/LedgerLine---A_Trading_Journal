@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { eventRouter, shapeRoute, distanceKm } from '../src/event-router.js';
 
 const feature = { properties: { distance: 4210.4, time: 612.2, legs: [{ steps: [
-  { instruction: { text: 'Head north on MG Road' }, distance: 300, time: 40 },
-  { instruction: { text: 'Turn left onto 100 Feet Road' }, distance: 3910, time: 572 }] }] },
+  { instruction: { text: 'Head north on MG Road' }, distance: 300, time: 40, from_index: 0 },
+  { instruction: { text: 'Turn left onto 100 Feet Road' }, distance: 3910, time: 572, from_index: 1 }] }] },
   geometry: { type: 'MultiLineString', coordinates: [[[77.6, 12.97], [77.61, 12.98]], [[77.61, 12.98], [77.64, 12.97]]] } };
 const from = { lat: 12.9716, lon: 77.5946 }, to = { lat: 12.9784, lon: 77.6408 };
 const ok = (body) => async () => ({ ok: true, json: async () => body });
@@ -23,7 +23,7 @@ test('a good answer is cut down to path, steps, distance and time', async () => 
   const out = await router.route({ from, to, mode: 'walk' });
   assert.equal(out.meters, 4210); assert.equal(out.seconds, 612); assert.equal(out.mode, 'walk');
   assert.deepEqual(out.path[0], [12.97, 77.6]); assert.equal(out.path.length, 4);
-  assert.equal(out.steps.length, 2); assert.match(out.estimate, /No live traffic/);
+  assert.equal(out.steps.length, 2); assert.deepEqual(out.steps.map((x) => x.at), [[12.97, 77.6], [12.98, 77.61]]); assert.match(out.estimate, /No live traffic/);
   assert.match(urls[0], /waypoints=12\.9716%2C77\.5946%7C12\.9784%2C77\.6408/); assert.match(urls[0], /mode=walk/);
   assert.ok(!JSON.stringify(out).includes('apiKey') && !JSON.stringify(out).includes('"k"'));
 });
