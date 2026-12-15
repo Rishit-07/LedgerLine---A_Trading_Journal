@@ -4,7 +4,7 @@
 import { h, icon, iconButton } from './ui.js';
 import { venueMapUrls } from './venue.js';
 import { formatDistance, formatDuration } from './discover-map-points.js';
-import { pathLengths, progress, stepPositions, turnIcon, duePrompts, acceptFix, recentSpeed, liveSeconds, } from './navigation-core.js';
+import { pathLengths, progress, stepPositions, turnIcon, duePrompts, acceptFix, recentSpeed, liveSeconds, spokenDistance, incidentPositions, dueIncidents, toPoint } from './navigation-core.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const MODES = [['drive', 'car', 'Drive'], ['motorcycle', 'motorcycle', 'Motorcycle'], ['walk', 'walk', 'Walk']];

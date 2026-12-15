@@ -82,3 +82,13 @@ import { toPoint } from '../src/features/events/navigation-core.js';
 test('the server gets a lat/lon object, not a pair', () => {
   assert.deepEqual(toPoint([12.97, 77.59]), { lat: 12.97, lon: 77.59 });
 });
+
+import { readFileSync } from 'node:fs';
+import * as core from '../src/features/events/navigation-core.js';
+test('the navigation screen imports every core helper it calls', () => {
+  const src = readFileSync(new URL('../src/features/events/discover-navigate.js', import.meta.url), 'utf8');
+  const imported = src.match(/import \{([^}]*)\} from '\.\/navigation-core\.js'/)[1].split(',').map((x) => x.trim());
+  for (const name of Object.keys(core)) {
+    if (new RegExp(`\\b${name}\\(`).test(src.replace(/import[^;]*;/, ''))) assert.ok(imported.includes(name), `${name} is used but not imported`);
+  }
+});
