@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { eventRouter, shapeRoute, shapeTomTom, distanceKm } from '../src/event-router.js';
+
+const feature = { properties: { distance: 4210.4, time: 612.2, legs: [{ steps: [
+  { instruction: { text: 'Head north on MG Road' }, distance: 300, time: 40, from_index: 0 },
+  { instruction: { text: 'Turn left onto 100 Feet Road' }, distance: 3910, time: 572, from_index: 1 }] }] },
+  geometry: { type: 'MultiLineString', coordinates: [[[77.6, 12.97], [77.61, 12.98]], [[77.61, 12.98], [77.64, 12.97]]] } };
+const from = { lat: 12.9716, lon: 77.5946 }, to = { lat: 12.9784, lon: 77.6408 };
+const ok = (body) => async () => ({ ok: true, json: async () => body });
+
+test('without a key it is off and never calls out', async () => {
+  let called = false;
+  const router = eventRouter({ env: {}, fetcher: async () => { called = true; } });
+  assert.equal(router.enabled, false);
+  await assert.rejects(router.route({ from, to }), (e) => e.status === 503);
+  assert.equal(called, false);
+});
+
+test('a good answer is cut down to path, steps, distance and time', async () => {
+  const urls = [];
+  const router = eventRouter({ env: { EVENT_GEOAPIFY_KEY: 'k' }, fetcher: async (url, init) => { urls.push(String(url)); assert.equal(init.redirect, 'error'); return ok({ features: [feature] })(); } });
+  const out = await router.route({ from, to, mode: 'walk' });
+  assert.equal(out.meters, 4210); assert.equal(out.seconds, 612); assert.equal(out.mode, 'walk');
+  assert.deepEqual(out.path[0], [12.97, 77.6]); assert.equal(out.path.length, 4);
+  assert.equal(out.steps.length, 2); assert.deepEqual(out.steps.map((x) => x.at), [[12.97, 77.6], [12.98, 77.61]]); assert.match(out.estimate, /No live traffic/);
+  assert.match(urls[0], /waypoints=12\.9716%2C77\.5946%7C12\.9784%2C77\.6408/); assert.match(urls[0], /mode=walk/);
+  assert.ok(!JSON.stringify(out).includes('apiKey') && !JSON.stringify(out).includes('"k"'));
+});
+
+test('bad starting points, modes and far venues are refused before any request', async () => {
+  let calls = 0;
+  const router = eventRouter({ env: { EVENT_GEOAPIFY_KEY: 'k' }, fetcher: async () => { calls++; return ok({ features: [feature] })(); } });
+  await assert.rejects(router.route({ from: { lat: 'x', lon: 1 }, to }), (e) => e.status === 400);
+  await assert.rejects(router.route({ from, to: null }), (e) => e.status === 404);
+  await assert.rejects(router.route({ from, to, mode: 'teleport' }), (e) => e.status === 400);
+  await assert.rejects(router.route({ from: { lat: 28.6, lon: 77.2 }, to }), (e) => e.status === 422);
+  assert.equal(calls, 0);
+  assert.ok(distanceKm(from, to) < 6);
+});
+
+test('a failing or odd provider gives a calm error, never raw text or the key', async () => {
+  for (const fetcher of [async () => ({ ok: false }), async () => { throw new Error('boom apiKey=k'); }, ok({ features: [] }), ok({ nope: 1 })]) {
+    const router = eventRouter({ env: { EVENT_GEOAPIFY_KEY: 'k' }, fetcher });
+    await assert.rejects(router.route({ from, to }), (e) => [404, 503].includes(e.status) && !/apiKey|boom/.test(e.message));
+  }
+});
+
+test('shapeRoute drops bad points, caps long paths and long step text', () => {
+  const many = { ...feature, geometry: { type: 'LineString', coordinates: Array.from({ length: 9000 }, (_, i) => [77 + i / 1e5, 12 + i / 1e5]) } };
+  many.geometry.coordinates.push([999, 999]);
+  many.properties = { ...feature.properties, legs: [{ steps: [{ instruction: { text: 'x'.repeat(900) }, distance: 1, time: 1 }] }] };
+  const out = shapeRoute({ features: [many] });
+  assert.ok(out.path.length <= 4001 && out.path.length > 2);
+  assert.ok(out.path.every(([a, b]) => Math.abs(a) <= 85 && Math.abs(b) <= 180));
+  assert.equal(out.steps[0].text.length, 200);
+});
+
+const tomtom = { routes: [{ summary: { lengthInMeters: 4210, travelTimeInSeconds: 900, trafficDelayInSeconds: 240 },
+  legs: [{ points: [{ latitude: 12.9716, longitude: 77.5946 }, { latitude: 12.975, longitude: 77.61 }, { latitude: 12.978, longitude: 77.62 }, { latitude: 12.9784, longitude: 77.6408 }] }],
+  guidance: { instructions: [
+    { message: 'Head east on MG Road', pointIndex: 0, routeOffsetInMeters: 0, travelTimeInSeconds: 0 },
+    { message: 'Turn left onto 100 Feet Road', pointIndex: 2, routeOffsetInMeters: 1500, travelTimeInSeconds: 400 }] },
+  sections: [{ sectionType: 'TRAFFIC', simpleCategory: 'JAM', magnitudeOfDelay: 3, startPointIndex: 1, endPointIndex: 3 }, { sectionType: 'CARPOOL', startPointIndex: 0, endPointIndex: 1 }] }] };
+
+test('a TomTom answer keeps the live delay, steps and slow stretches', () => {
+  const out = shapeTomTom(tomtom);
+  assert.equal(out.seconds, 900); assert.equal(out.delaySeconds, 240); assert.equal(out.live, true);
+  assert.equal(out.path.length, 4); assert.deepEqual(out.steps.map((x) => x.meters), [1500, 2710]);
+  assert.deepEqual(out.steps[1].at, [12.978, 77.62]);
+  assert.deepEqual(out.traffic, [{ from: 1, to: 3, level: 3, kind: 'jam' }]);
+  assert.equal(shapeTomTom({ routes: [] }), null);
+});
+
+test('with a TomTom key it asks TomTom with traffic on and never shows the key', async () => {
+  let url = '';
+  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'secret-tt' }, fetcher: async (u) => { if (!url) url = u; return { ok: true, json: async () => tomtom }; } });
+  assert.equal(router.live, true);
+  const out = await router.route({ from, to, mode: 'drive' });
+  assert.match(url, /api\.tomtom\.com\/routing\/1\/calculateRoute\/12\.9716,77\.5946:12\.9784,77\.6408/); assert.match(url, /traffic=true/);
+  assert.ok(!JSON.stringify(out).includes('secret-tt')); assert.equal(out.live, true);
+  const walk = await router.route({ from, to, mode: 'walk' }); assert.equal(walk.live, false);
+});
+
+import { shapeIncidents } from '../src/event-router.js';
+test('incidents are kept only when they are on the route, in order along it', () => {
+  const path = [[12.97, 77.59], [12.97, 77.62], [12.98, 77.64]];
+  const data = { incidents: [
+    { geometry: { type: 'Point', coordinates: [77.63, 12.9751] }, properties: { iconCategory: 9, magnitudeOfDelay: 2, delay: 120, events: [{ description: 'Road works' }] } },
+    { geometry: { type: 'Point', coordinates: [77.60, 12.9701] }, properties: { iconCategory: 1, magnitudeOfDelay: 3, events: [{ description: 'Accident near Indiranagar' }] } },
+    { geometry: { type: 'Point', coordinates: [77.60, 13.05] }, properties: { iconCategory: 8 } },
+    { geometry: { type: 'Point', coordinates: [999, 999] }, properties: {} }] };
+  const out = shapeIncidents(data, path);
+  assert.deepEqual(out.map((x) => x.kind), ['accident', 'roadworks']);
+  assert.equal(out[0].text, 'Accident near Indiranagar'); assert.equal(out[1].delaySeconds, 120);
+  assert.deepEqual(shapeIncidents({}, path), []);
+});
+
+test('a failed incident lookup never breaks the route', async () => {
+  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'k' }, fetcher: async (u) => { if (u.includes('incidentDetails')) throw Error('down'); return { ok: true, json: async () => tomtom }; } });
+  const out = await router.route({ from, to, mode: 'drive' });
+  assert.deepEqual(out.incidents, []); assert.equal(out.seconds, 900);
+});

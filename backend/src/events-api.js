@@ -5,14 +5,17 @@ import { eventsStore } from './events.js';
 import { CITIES } from './event-cities.js';
 import { eventCoverJsonLimit, prepareEventCover } from './event-cover.js';
 import { eventGeocoder } from './event-geocoder.js';
+import { eventRouter } from './event-router.js';
 import { eligibleReviewer } from './mentor-verification.js';
 import { eventReportQueue, reviewEventReport } from './event-moderation.js';
 import { isToken } from './events-core.js';
 
 export function createEventsApi(pool, authenticate, deps = {}) {
   const search = deps.geocoder ?? eventGeocoder({ env: deps.env });
+  const router = deps.router ?? eventRouter({ env: deps.env });
   const limits = {
     geocode: createRateLimiter({ windowMs: 60_000, max: 12 }),
+    route: createRateLimiter({ windowMs: 60_000, max: 10 }),
     coverWrite: createRateLimiter({ windowMs: 60_000, max: 5 }),
     coverRead: createRateLimiter({ windowMs: 60_000, max: 180 }),
     scan: createRateLimiter({ windowMs: 60_000, max: 90 }),
@@ -65,7 +68,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         }
       }
       if (request.method === 'GET' && params.get('config') === '1') {
-        return send(response, 200, { cities: CITIES, venueSearch: search.enabled, googleCalendar: Boolean(deps.calendar?.enabled), googleClientId: deps.calendar?.enabled ? deps.calendar.clientId : null });
+        return send(response, 200, { cities: CITIES, venueSearch: search.enabled, routing: router.enabled, liveTraffic: Boolean(router.live), googleCalendar: Boolean(deps.calendar?.enabled), googleClientId: deps.calendar?.enabled ? deps.calendar.clientId : null });
       }
       db = await pool.connect();
       await db.query('BEGIN');
@@ -77,7 +80,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       }
       const store = eventsStore(q, { identify: deps.identify, lookupUid: deps.lookupUid, origin: deps.origin, env: deps.env });
       const slug = params.get('slug') ?? body.slug;
-      let out, calendarTarget, meetTarget;
+      let out, calendarTarget, meetTarget, routeTarget;
       if (request.method === 'GET') {
         if (params.get('scope') === 'discover') out = await store.discover(uid);
         else if (params.get('scope') === 'mine') out = await store.mine(uid);
@@ -117,6 +120,11 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'recap': throttle('message', uid); out = await store.postRecap(uid, slug, body.text); break;
           case 'message': throttle('message', uid); out = await store.message(uid, slug, body); break;
           case 'googleConnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.connect(q, uid, body.code); break;
+          case 'route': {
+            throttle('route', uid);
+            routeTarget = await store.routeTarget(uid, slug);
+            break;
+          }
           case 'setMeetingLink': out = await store.setMeetingLink(uid, slug, body); break;
           case 'createGoogleMeet':
             if (!deps.calendar?.enabled || !deps.calendar.meet) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 });
@@ -132,6 +140,10 @@ export function createEventsApi(pool, authenticate, deps = {}) {
         }
       }
       await db.query('COMMIT');
+      if (routeTarget) {
+        db.release(); db = null; // The routing request must never hold a database connection.
+        return send(response, 200, await router.route({ from: body.from, to: routeTarget, mode: body.mode }));
+      }
       if (meetTarget) {
         db.release(); db = null; // Google network requests must never hold an open database transaction.
         const result = await deps.calendar.meet(uid, meetTarget);

@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pathLengths, snap, progress, stepPositions, turnIcon, meters } from '../src/features/events/navigation-core.js';
+
+// A straight road going north, about 2.2 km, then east about 1.1 km.
+const path = [[12.00, 77.00], [12.01, 77.00], [12.02, 77.00], [12.02, 77.01]];
+const route = { path, seconds: 600, steps: [
+  { text: 'Head north', at: path[0] }, { text: 'Turn right', at: path[2] }, { text: 'Arrive', at: path[3] }] };
+const cum = pathLengths(path), at = stepPositions(route, cum);
+
+test('path lengths and step positions grow along the road', () => {
+  assert.ok(Math.abs(cum[3] - (meters(path[0], path[2]) + meters(path[2], path[3]))) < 1);
+  assert.deepEqual(at.map(Math.round), [0, Math.round(cum[2]), Math.round(cum[3])]);
+});
+
+test('a position on the road is on route and counts down the distance left', () => {
+  const p = progress(route, cum, at, [12.005, 77.0]);
+  assert.equal(p.offRoute, false); assert.equal(p.step, 0);
+  assert.ok(Math.abs(p.metersLeft - (cum[3] - 556)) < 15);
+  assert.ok(p.secondsLeft > 0 && p.secondsLeft < 600);
+});
+
+test('after the corner the next step is current', () => {
+  assert.equal(progress(route, cum, at, [12.0205, 77.003]).step, 1);
+});
+
+test('far from the road is off route, and the end is arrival', () => {
+  assert.equal(progress(route, cum, at, [12.005, 77.01]).offRoute, true);
+  assert.equal(progress(route, cum, at, [12.02, 77.0099]).arrived, true);
+  assert.equal(snap(path, cum, [12.01, 77.0]).off < 1, true);
+});
+
+test('turn arrows come from the wording', () => {
+  assert.equal(turnIcon('Turn left onto X'), 'back'); assert.equal(turnIcon('Turn right'), 'forward');
+  assert.equal(turnIcon('You have arrived'), 'pin'); assert.equal(turnIcon('Continue'), 'up');
+});
+
+import { spokenDistance, duePrompts } from '../src/features/events/navigation-core.js';
+test('distances are said the way people say them', () => {
+  assert.equal(spokenDistance(280), '300 metres'); assert.equal(spokenDistance(42), '40 metres');
+  assert.equal(spokenDistance(1000), '1 kilometre'); assert.equal(spokenDistance(2700), '2.7 kilometres');
+});
+test('a turn is announced once ahead and once at the corner, never while off route', () => {
+  const said = new Set();
+  const g = (toNext, over = {}) => ({ step: 0, toNext, offRoute: false, ...over });
+  assert.deepEqual(duePrompts(route, g(900), said), []);
+  assert.deepEqual(duePrompts(route, g(290), said), ['In 300 metres, Turn right']);
+  assert.deepEqual(duePrompts(route, g(250), said), []);
+  assert.deepEqual(duePrompts(route, g(40), said), ['Turn right']);
+  assert.deepEqual(duePrompts(route, g(30), said), []);
+  assert.deepEqual(duePrompts(route, g(10, { offRoute: true }), new Set()), []);
+});
+
+import { acceptFix, recentSpeed, liveSeconds, promptDistances } from '../src/features/events/navigation-core.js';
+test('vague fixes are ignored after the first', () => {
+  assert.equal(acceptFix(null, 900), true); assert.equal(acceptFix([1, 2], 900), false); assert.equal(acceptFix([1, 2], 12), true);
+});
+test('speed comes from the recent fixes and moves the time left', () => {
+  const t0 = 1_000_000, fixes = [{ t: t0, lat: 12, lon: 77 }, { t: t0 + 30_000, lat: 12.0027, lon: 77 }]; // about 300 m in 30 s
+  const v = recentSpeed(fixes, t0 + 31_000);
+  assert.ok(v > 9 && v < 11);
+  const g = { metersLeft: 5000, secondsLeft: 900 };
+  assert.equal(liveSeconds(g, null), 900); assert.equal(liveSeconds(g, 0.3), 900);
+  assert.ok(liveSeconds(g, 20) < 900 && liveSeconds(g, 4) > 900);
+});
+test('voice prompts come earlier when you are fast', () => {
+  assert.equal(promptDistances(null).far, 300); assert.ok(promptDistances(30).far >= 700); assert.equal(promptDistances(null, 'walk').far, 120);
+});
+
+import { incidentPositions, dueIncidents } from '../src/features/events/navigation-core.js';
+test('incidents ahead are spoken once, only when close enough', () => {
+  const r = { ...route, incidents: [{ at: path[2], text: 'Road works' }, { at: path[3], text: 'Accident' }] };
+  const pos = incidentPositions(r, cum), said = new Set();
+  assert.deepEqual(dueIncidents(r, pos, 0, said), []);
+  const first = dueIncidents(r, pos, pos[0] - 400, said);
+  assert.deepEqual(first.map((x) => x.text), ['Road works']);
+  assert.deepEqual(dueIncidents(r, pos, pos[0] - 300, said), []);
+  assert.deepEqual(dueIncidents(r, pos, pos[0] + 10, said).map((x) => x.text), []);
+});

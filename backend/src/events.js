@@ -821,7 +821,17 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { filename: e.slug + '.ics', text: icsFor(e, { where: e.format === 'online' ? e.meeting_url_private : [e.venue_private, e.city].filter(Boolean).join(', '), url }) };
   }
 
-  return { effects, report, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  /** The exact venue pin, only for someone who may already see it (team, confirmed guest, or an opted-in public venue). */
+  async function routeTarget(uid, slug) {
+    const e = await load(slug);
+    const role = await roleOf(e.id, uid), reg = await regOf(e.id, uid);
+    if (!await canSee(e, uid, role, reg)) throw fail(404, 'This event was not found.');
+    const pin = shapeEvent(e, { role, status: reg?.status }).venuePin;
+    if (!pin) throw fail(404, 'This event has no exact venue to route to.');
+    return pin;
+  }
+
+  return { effects, routeTarget, report, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

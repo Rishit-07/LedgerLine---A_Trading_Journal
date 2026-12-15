@@ -1,10 +1,13 @@
-/* Discover: fixed search controls, a bounded timeline, and the city-level globe. */
+/* Discover: fixed search controls, quick time filters, a bounded timeline, a full map and the city-level globe. */
 import { h, icon, iconButton, dayKey, dayLabel } from './ui.js';
 import { eventRow, empty, aLink, eventIconLink } from './parts.js';
 import { createCoverLoader } from './cover-image.js';
 import { mountGlobe } from './globe.js';
 import { discoverLocations, discoverResults, groupDiscoverPins } from './discover-filters.js';
 import { discoverVoice } from './discover-voice.js';
+import { mapPoints, mapCards, chipRanges } from './discover-map-points.js';
+import { buildMiniMap } from './discover-minimap.js';
+import { buildGlance } from './discover-glance.js';
 
 const pageSize = 12;
 
@@ -12,7 +15,7 @@ export function buildDiscover(root, { data, request, signal }) {
   const events = data.events ?? [];
   const covers = createCoverLoader(request, signal);
   const isNarrow = window.matchMedia('(max-width: 899px)');
-  let view = 'timeline', page = 0, selectedCity = null, cities = new Map(), globe;
+  let view = 'timeline', page = 0, selectedCity = null, cities = new Map(), globe, mapCtl = null, mapLoading = false, routing = false, currentCards = [];
   const list = h('div', { class: 'ev-days' });
   const count = h('p', { class: 'ev-note', 'aria-live': 'polite', 'aria-atomic': 'true' });
   const prev = iconButton('back', 'Previous events', () => { page--; paint(true); });
@@ -28,9 +31,20 @@ export function buildDiscover(root, { data, request, signal }) {
     h('div', { class: 'ev-discover-heading' }, cityTitle, cityCount), cityDays);
   const foot = h('p', { class: 'ev-globe-foot' });
   const globeSide = h('section', { class: 'ev-side ev-discover-globe', id: 'ev-globe-view', 'aria-label': 'Globe view' }, globeRoot, cityTimeline);
-  const layout = h('div', { class: 'ev-discover-layout', 'data-view': view }, timeline, globeSide);
+  const mapRoot = h('div', { class: 'ev-mapv' });
+  const glance = buildGlance({
+    onDay: (key) => { const on = from.value === key && through.value === key; from.value = through.value = on ? '' : key; week.checked = false; update(); },
+    onCity: (key) => { city.value = city.value === key ? '' : key; update(); },
+  });
+  const mapSide = h('section', { class: 'ev-side ev-discover-map', id: 'ev-map-view', 'aria-label': 'Map view' }, mapRoot, glance.el);
+  const mini = buildMiniMap(() => setView('map'));
+  mini.el.hidden = true;
+  timeline.prepend(mini.el);
+  const layout = h('div', { class: 'ev-discover-layout', 'data-view': view, 'data-side': 'globe' }, timeline, globeSide, mapSide);
   const results = h('div', { class: 'ev-discover-results', role: 'region', tabindex: 0, 'aria-label': 'Event results' }, layout);
-  const wideView = () => !isNarrow.matches || view === 'globe';
+  /** Which panel is showing. On a phone it is the chosen view; on a laptop the list is always there and the side is the map or the globe. */
+  const side = () => (isNarrow.matches ? view : 'map');
+  const wideView = () => side() === 'globe';
 
   function syncGlobe() {
     if (!wideView()) {
@@ -43,6 +57,25 @@ export function buildDiscover(root, { data, request, signal }) {
     }
     globe.setPins(cities.values());
     if (selectedCity) globe.select(selectedCity, { turn: false });
+  }
+
+  async function syncMap() {
+    layout.dataset.side = side();
+    if (side() !== 'map') return;
+    if (mapCtl) { mapCtl.invalidate(); return; }
+    if (mapLoading) return;
+    mapLoading = true;
+    mapRoot.replaceChildren(h('p', { class: 'ev-note ev-mapv-loading', role: 'status', text: 'Loading the map…' }));
+    try {
+      routing = await request('/api/events?config=1', 'GET').then((c) => Boolean(c?.routing), () => false);
+      const { mountDiscoverMap } = await import('./discover-map-view.js');
+      const ctl = await mountDiscoverMap(mapRoot, { request, routing, signal, coverLoader: covers });
+      if (!ctl) return;
+      mapCtl = ctl; ctl.setCards(currentCards);
+    } catch {
+      mapRoot.replaceChildren(empty('The map didn’t load', 'Check your connection and try again. The list still works.',
+        h('button', { type: 'button', class: 'btn btn-secondary', 'data-no-icon': '', onclick: () => { mapLoading = false; syncMap(); } }, icon('back', 16), 'Try again')));
+    } finally { mapLoading = false; }
   }
 
   function renderCity() {
@@ -126,15 +159,23 @@ export function buildDiscover(root, { data, request, signal }) {
   const outside = (ev) => { if (filters.open && !filters.contains(ev.target)) closeFilters(false); };
   const escape = (ev) => { if (filters.open && ev.key === 'Escape') { ev.preventDefault(); closeFilters(true); } };
 
-  const timelineButton = h('button', { type: 'button', 'aria-pressed': 'true', 'aria-controls': timeline.id, onclick: () => setView('timeline') }, icon('timeline', 15), 'Timeline');
+  const timelineButton = h('button', { type: 'button', class: 'ev-narrow-only', 'aria-pressed': 'true', 'aria-controls': timeline.id, onclick: () => setView('timeline') }, icon('timeline', 15), 'Timeline');
+  const mapButton = h('button', { type: 'button', 'aria-pressed': 'false', 'aria-controls': mapSide.id, onclick: () => setView('map') }, icon('map', 15), 'Map');
   const globeButton = h('button', { type: 'button', 'aria-pressed': 'false', 'aria-controls': globeSide.id, onclick: () => setView('globe') }, icon('globe', 15), 'Globe');
-  const toggle = h('div', { class: 'ev-discover-view', role: 'group', 'aria-label': 'Events view' }, timelineButton, globeButton);
+  const toggle = h('div', { class: 'ev-discover-view ev-phone-only', role: 'group', 'aria-label': 'Events view' }, timelineButton, mapButton, globeButton);
+  function syncView() {
+    const now = side();
+    layout.dataset.view = view;
+    root.classList.toggle('ev-map-mode', isNarrow.matches && view === 'map');
+    timelineButton.setAttribute('aria-pressed', String(isNarrow.matches && view === 'timeline'));
+    mapButton.setAttribute('aria-pressed', String(now === 'map'));
+    globeButton.setAttribute('aria-pressed', String(now === 'globe' && !(isNarrow.matches && view === 'timeline')));
+    syncGlobe(); syncMap();
+  }
   function setView(key) {
     if (view === key) return;
-    layout.dataset.view = view = key;
-    timelineButton.setAttribute('aria-pressed', String(key === 'timeline'));
-    globeButton.setAttribute('aria-pressed', String(key === 'globe'));
-    syncGlobe();
+    view = key;
+    syncView();
     results.scrollTop = 0;
   }
 
@@ -152,11 +193,18 @@ export function buildDiscover(root, { data, request, signal }) {
     const options = { query: query.value, format: format.value, location: city.value, week: week.checked, going: going.checked, following: following.checked, saved: savedOnly.checked, from: from.value, through: through.value };
     const shown = discoverResults(events, options);
     cities = groupDiscoverPins(shown);
+    const points = mapPoints(shown);
+    currentCards = mapCards(points);
+    mini.update(points, currentCards.length);
+    mapCtl?.setCards(currentCards);
+    syncChips();
+    glance.update(discoverResults(events, { ...options, from: '', through: '', week: false }), discoverResults(events, { ...options, location: '' }), { day: from.value && from.value === through.value ? from.value : '', cityKeyOn: city.value });
     if (!cities.has(selectedCity)) selectedCity = null;
     const maxPage = Math.max(0, Math.ceil(shown.length / pageSize) - 1);
     page = Math.max(0, Math.min(page, maxPage));
     const first = page * pageSize, last = Math.min(first + pageSize, shown.length);
     const active = [options.format, options.location, options.week, options.going, options.following, options.saved, options.from || options.through].filter(Boolean).length;
+    resetAll.hidden = !active && !query.value.trim();
     filterTrigger.setAttribute('aria-label', active ? `Filter events (${active} active)` : 'Filter events');
     filterLabel.hidden = !active; filterLabel.textContent = active;
     count.textContent = shown.length ? (maxPage ? `${first + 1}–${last} of ${shown.length}` : `${shown.length} ${shown.length === 1 ? 'event' : 'events'}`) : '0 events';
@@ -190,23 +238,48 @@ export function buildDiscover(root, { data, request, signal }) {
   function refreshTopButton() {
     topButton.hidden = results.scrollTop < 220;
   }
+  /* Quick time filters. They set the same fields as the Filters panel, so the two always agree. */
+  const isOn = (key) => {
+    const r = chipRanges();
+    if (key === 'online') return format.value === 'online';
+    if (key === 'week') return week.checked && !from.value && !through.value;
+    return from.value === r[key].from && through.value === r[key].through;
+  };
+  function toggleChip(key) {
+    const r = chipRanges(), on = isOn(key);
+    if (key === 'online') format.value = on ? '' : 'online';
+    else if (key === 'week') { week.checked = !on; if (!on) from.value = through.value = ''; }
+    else if (on) from.value = through.value = '';
+    else { from.value = r[key].from; through.value = r[key].through; week.checked = false; }
+    update();
+  }
+  const chipDefs = [['today', 'clock', 'Today'], ['weekend', 'cal', 'This weekend'], ['week', 'timeline', 'Next 7 days'], ['online', 'video', 'Online']];
+  const chipButtons = chipDefs.map(([key, ic, label]) => h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': 'false', 'data-no-icon': '', onclick: () => toggleChip(key) }, icon(ic, 16), label));
+  const resetAll = h('button', { type: 'button', class: 'ev-chip ev-chip-reset', hidden: true, 'data-no-icon': '', onclick: () => {
+    query.value = ''; format.value = city.value = from.value = through.value = ''; week.checked = going.checked = following.checked = savedOnly.checked = false; update();
+  } }, icon('x', 16), 'Clear all');
+  const chips = h('div', { class: 'ev-chips', role: 'group', 'aria-label': 'Quick filters' }, ...chipButtons, resetAll);
+  const syncChips = () => chipDefs.forEach(([key], i) => chipButtons[i].setAttribute('aria-pressed', String(isOn(key))));
   const controls = h('div', { class: 'ev-discover-controls' },
-    h('div', { class: 'ev-discover-tools' }, form, h('div', { class: 'ev-actions ev-discover-utility' }, filters, topButton)), status, toggle);
+    h('div', { class: 'ev-discover-tools' }, form, h('div', { class: 'ev-actions ev-discover-utility' }, filters, topButton)), chips, status, toggle);
   root.classList.add('ev-discover-page');
   root.replaceChildren(h('div', { class: 'ev-discover-header' }, top, controls), results);
   results.addEventListener('scroll', refreshTopButton, { passive: true });
   document.addEventListener('pointerdown', outside);
   document.addEventListener('keydown', escape);
-  isNarrow.addEventListener('change', syncGlobe);
+  isNarrow.addEventListener('change', syncView);
+  list.addEventListener('pointerover', (ev) => { const a = ev.target.closest?.('a.ev-row'); mapCtl?.preview(a ? decodeURIComponent(a.getAttribute('href').slice(3)) : null); });
+  list.addEventListener('pointerleave', () => mapCtl?.preview(null));
   update();
+  syncView();
   return () => {
-    voice.dispose(); globe?.destroy();
-    isNarrow.removeEventListener('change', syncGlobe);
+    voice.dispose(); globe?.destroy(); mapCtl?.destroy();
+    isNarrow.removeEventListener('change', syncView);
     results.removeEventListener('scroll', refreshTopButton);
     filters.removeEventListener('toggle', fitFilters);
     window.removeEventListener('resize', fitFilters);
     window.visualViewport?.removeEventListener('resize', fitFilters);
-    root.classList.remove('ev-discover-page');
+    root.classList.remove('ev-discover-page', 'ev-map-mode');
     document.removeEventListener('pointerdown', outside);
     document.removeEventListener('keydown', escape);
   };
