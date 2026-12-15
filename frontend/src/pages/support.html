@@ -35,7 +35,7 @@
       <h1>Support</h1>
       <p>Find an answer fast, or talk to a person.</p>
     </div>
-    <a class="btn btn-secondary support-contact-link" href="#contact">Contact support directly</a>
+    <div class="support-contact-actions"><a class="btn btn-secondary support-contact-link" href="#contact">Contact support directly</a><a class="support-feedback-link" href="/support?topic=feedback#contact">Give feedback</a></div>
     <section class="n-out support-hero support-rise" aria-labelledby="support-hero-title">
       <h2 id="support-hero-title">How can we help?</h2>
       <p>Search the help center or message the team.</p>
@@ -69,7 +69,7 @@
       </section>
       <section id="contact" class="n-out support-panel support-rise" aria-labelledby="support-contact-title">
         <h2 id="support-contact-title">Contact support</h2>
-        <p>Opens a ticket the team can answer and resolve. For further queries you can also write to <a href="mailto:ledgerline.team@gmail.com">ledgerline.team@gmail.com</a>.</p>
+        <p data-support-intro>Opens a ticket the team can answer and resolve. For further queries you can also write to <a href="mailto:ledgerline.team@gmail.com">ledgerline.team@gmail.com</a>.</p>
         <form class="support-form">
           <div class="support-field-group"><label for="support-email">Your email address</label><div class="n-in support-field"><input id="support-email" name="email" aria-describedby="support-email-error" type="email" autocomplete="email" required maxlength="254" /></div><p class="support-field-error" id="support-email-error"></p></div>
           <div class="support-field-group"><label for="support-subject">Subject</label><div class="n-in support-field"><input id="support-subject" name="subject" aria-describedby="support-subject-error" required maxlength="100" /></div><p class="support-field-error" id="support-subject-error"></p></div>
@@ -80,7 +80,7 @@
             <label><input type="radio" name="topic" value="Data request" /><span class="n-out">Data request</span></label>
             <label><input type="radio" name="topic" value="Grievance" /><span class="n-out">Account, safety or appeal</span></label>
           </fieldset>
-          <fieldset><legend>Priority</legend>
+          <fieldset data-support-priority><legend>Priority</legend>
             <label><input type="radio" name="priority" value="Low" /><span class="n-out">Low</span></label>
             <label><input type="radio" name="priority" value="Normal" checked /><span class="n-out">Normal</span></label>
             <label><input type="radio" name="priority" value="Urgent" /><span class="n-out">Urgent</span></label>
@@ -88,11 +88,12 @@
           <div class="support-field-group"><label for="support-message">Describe what happened</label><div class="n-in support-field"><textarea id="support-message" name="message" aria-describedby="support-message-error" rows="5" required maxlength="1200"></textarea></div><p class="support-field-error" id="support-message-error"></p></div>
           <label class="support-diagnostics"><input type="checkbox" name="diagnostics" checked /> <span>Include technical details to help us fix this faster</span></label>
           <details class="support-diagnostics-list"><summary>What is sent</summary><pre data-diagnostics-preview></pre><p>Browser, device, screen size, page, language, time zone and the last few page errors. No passwords, trades or journal content.</p></details>
-          <p>Attach screenshots in your email reply if they help explain the issue.</p>
+          <p data-support-attachments>Attach screenshots in your email reply if they help explain the issue.</p>
           <div data-turnstile></div>
           <button type="submit" class="btn btn-primary">Send message</button>
           <button type="button" class="btn btn-secondary" data-support-draft>Open email draft</button>
           <p role="status" data-contact-status></p>
+          <a href="/tickets" data-feedback-tickets hidden>Open My tickets</a>
         </form>
         <a data-support-email></a>
       </section>

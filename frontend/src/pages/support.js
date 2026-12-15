@@ -114,7 +114,9 @@ function bindHelpSearch(page) {
   });
 }
 
-function bindContactForm(page) {
+function bindContactForm(page, feedbackMode) {
+  let feedbackRequest;
+  const feedbackTickets = page.querySelector('[data-feedback-tickets]');
   const link = page.querySelector('[data-support-email]');
   link.href = `mailto:${inbox}`;
   link.textContent = inbox;
@@ -123,7 +125,26 @@ function bindContactForm(page) {
   const status = form.querySelector('[data-contact-status]');
   const send = form.querySelector('button[type="submit"]');
   let edits = 0;
-  const fieldMessages = { email: 'Enter your email address.', subject: 'Enter a subject for the ticket.', message: 'Describe what happened.' };
+  let uncertain = false;
+  if (feedbackMode) {
+    page.querySelector('#support-contact-title').textContent = 'Give feedback';
+    page.querySelector('[data-support-intro]').textContent = 'Found a bug or have an idea? Tell us what would make LedgerLine better. Avoid including passwords or broker credentials.';
+    form.querySelector('label[for="support-message"]').textContent = 'What would you like us to know?';
+    form.querySelector('[data-support-priority]').hidden = true;
+    form.querySelector('[data-support-attachments]').hidden = true;
+    for (const option of form.querySelectorAll('[name=topic]')) {
+      if (option.value === 'Bug') option.nextElementSibling.textContent = 'Report a bug';
+      else if (option.value !== 'Feature idea') option.closest('label').hidden = true;
+    }
+    const idea = form.querySelector('[name=topic][value="Feature idea"]');
+    form.querySelector('[name=topic][value=Bug]').defaultChecked = false;
+    idea.defaultChecked = true;
+    idea.checked = true;
+    form.elements.diagnostics.defaultChecked = false;
+    form.elements.diagnostics.checked = false;
+    send.textContent = 'Send feedback';
+  }
+  const fieldMessages = { email: 'Enter your email address.', subject: 'Enter a subject for the ticket.', message: feedbackMode ? 'Enter your feedback.' : 'Describe what happened.' };
   function fieldError(field, text) {
     const detail = form.querySelector('#support-' + field.name + '-error');
     if (!detail) return;
@@ -156,29 +177,51 @@ function bindContactForm(page) {
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (send.disabled) return;
+    if (send.disabled || uncertain) return;
     const fields = readForm();
     if (!fields) return;
     const submittedVersion = edits;
     send.disabled = true;
-    status.textContent = 'Sending your message…';
+    status.textContent = feedbackMode ? 'Sending your feedback…' : 'Sending your message…';
+    const accountRequest = feedbackRequest;
+    const body = { ...fields, ...(form.elements.diagnostics.checked ? { diagnostics: collectDiagnostics() } : {}) };
     try {
-      const response = await fetch('/api/support', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...check.headers() },
-        body: JSON.stringify({ ...fields, ...(form.elements.diagnostics.checked ? { diagnostics: collectDiagnostics() } : {}) }), signal: AbortSignal.timeout(40000),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || data?.sent !== true) {
-        if (response.status === 403) check.reset();
-        status.textContent = data?.error ?? 'We couldn’t send your message. Try opening an email draft.';
-        return;
+      let data;
+      if (accountRequest) {
+        const { email: _email, ...ticket } = body;
+        data = await accountRequest('/api/tickets', 'POST', { ...ticket, action: 'create' });
+        if (data?.sent !== true || !data.ref) throw new Error('Ticket creation could not be confirmed.');
+      } else {
+        const response = await fetch('/api/support', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...check.headers() },
+          body: JSON.stringify(body), signal: AbortSignal.timeout(40000),
+        });
+        data = await response.json().catch(() => null);
+        if (!response.ok || data?.sent !== true) {
+          if (response.status === 403) check.reset();
+          if (feedbackMode && (response.ok || response.status >= 500)) throw new Error('Delivery could not be confirmed.');
+          status.textContent = data?.error ?? 'We couldn’t send your message. Try opening an email draft.';
+          return;
+        }
       }
       if (edits === submittedVersion) form.reset();
-      status.textContent = `Ticket ${data.ref} created. Replies come to your inbox; quote ${data.ref} if you write to ${inbox}.`;
-    } catch {
-      status.textContent = 'Delivery could not be confirmed. Check your connection or open an email draft.';
+      if (feedbackMode) {
+        status.textContent = `Feedback received. Your reference is ${data.ref}.`;
+        feedbackTickets.hidden = !accountRequest;
+        if (!accountRequest) check.reset();
+      } else status.textContent = `Ticket ${data.ref} created. Replies come to your inbox; quote ${data.ref} if you write to ${inbox}.`;
+    } catch (error) {
+      if (feedbackMode && error?.status >= 400 && error.status < 500 && error.status !== 408) {
+        status.textContent = error.message;
+      } else if (feedbackMode) {
+        uncertain = true;
+        feedbackTickets.hidden = !accountRequest;
+        status.textContent = accountRequest
+          ? 'We couldn’t confirm delivery. Check My tickets before sending another copy.'
+          : 'We couldn’t confirm delivery. Check your inbox or contact support before sending another copy.';
+      } else status.textContent = 'Delivery could not be confirmed. Check your connection or open an email draft.';
     } finally {
-      send.disabled = false;
+      send.disabled = uncertain;
     }
   });
   form.querySelector('[data-support-draft]').addEventListener('click', () => {
@@ -201,6 +244,11 @@ function bindContactForm(page) {
     }
     if (!send.disabled) status.textContent = '';
   });
+  return (request) => {
+    if (!feedbackMode) return;
+    feedbackRequest = request;
+    form.querySelector('[data-turnstile]').hidden = true;
+  };
 }
 
 export function renderSupport(landing) {
@@ -208,16 +256,16 @@ export function renderSupport(landing) {
   const page = mountPage(landing, pageMarkup);
   bindPageTheme(page);
   bindHelpSearch(page);
-  bindContactForm(page);
   const topic = new URLSearchParams(location.search).get('topic');
+  const setFeedbackAccount = bindContactForm(page, topic === 'feedback');
   if(topic==='account')page.querySelector('[name=topic][value=Grievance]').checked=true;
   if(topic==='billing')page.querySelector('[name=topic][value=Billing]').checked=true;
   if (location.hash === '#contact') page.querySelector('#contact').scrollIntoView();
-  void attachAccountNavigation(page).catch(()=>{});
+  void attachAccountNavigation(page,setFeedbackAccount).catch(()=>{});
   return page;
 }
 
-async function attachAccountNavigation(page) {
+async function attachAccountNavigation(page,setFeedbackAccount) {
   const {auth}=await import('../firebase-session.js');
   await auth.authStateReady();
   const user=auth.currentUser;
@@ -226,6 +274,7 @@ async function attachAccountNavigation(page) {
   if(email&&user.email){email.value=user.email;email.readOnly=true;}
   const {authenticatedRequest}=await import('../auth.js');
   const request=(path,method,body)=>authenticatedRequest(user,path,method,body);
+  if(page.isConnected && auth.currentUser===user)setFeedbackAccount(request);
   const account=await request('/api/onboarding','GET');
   if(!account.completedAt || !page.isConnected || auth.currentUser!==user)return;
   const note=page.querySelector('[data-tickets-note]');

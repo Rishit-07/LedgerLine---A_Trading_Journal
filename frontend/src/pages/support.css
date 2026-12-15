@@ -150,6 +150,9 @@
 .support-faq[open] summary svg { transform: rotate(180deg); }
 .support-faq p { padding: 14px 16px; animation: support-rise 260ms ease both; }
 
+.support-contact-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.support-feedback-link { display:inline-flex; align-items:center; min-height:40px; color:var(--acc); }
+.support-form fieldset[hidden], .support-form label[hidden] { display:none; }
 .support-form { display: grid; gap: 14px; margin-top: 16px; }
 .support-form fieldset { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
 .support-form legend { margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--sub); }

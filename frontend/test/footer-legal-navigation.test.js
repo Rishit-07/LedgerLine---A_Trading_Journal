@@ -9,6 +9,7 @@ const footer = shell.match(/<footer class="lp-ft"[\s\S]*?<\/footer>/)?.[0] ?? ''
 const landing = source('../src/pages/editorial-chapters.js');
 const about = source('../src/pages/about.html');
 const legal = source('../src/pages/legal.html');
+const support = source('../src/pages/support.html');
 
 test('landing footer uses registered pages and specific sections in both layouts', () => {
   const destinations = [...footer.matchAll(/\bhref="([^"]*)"/g)].map(([, href]) => href);
@@ -21,9 +22,13 @@ test('landing footer uses registered pages and specific sections in both layouts
       assert.ok(id && shell.includes(`id="${id}"`) && landing.includes(`id="${id}"`), href);
       continue;
     }
-    const [path, hash] = href.split('#');
+    const { pathname: path, hash, search } = new URL(href, 'https://ledgerline.test');
     assert.ok(registered.has(path), href);
-    if (hash) assert.ok(path === '/about' && about.includes(`id="${hash}"`), href);
+    if (hash || search) {
+      const target = path === '/about' && !search ? about
+        : path === '/support' && search === '?topic=feedback' ? support : '';
+      assert.ok(hash && target.includes(`id="${hash.slice(1)}"`), href);
+    }
   }
   for (const path of ['/privacy', '/terms', '/cookies']) assert.ok(destinations.includes(path));
 });
