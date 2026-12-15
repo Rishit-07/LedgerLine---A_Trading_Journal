@@ -470,7 +470,7 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
   .ev-discover-layout[data-view="globe"] :is(.ev-discover-timeline, .ev-discover-map) { display: none; }
 }
 @media (min-width: 900px) {
-  .ev-discover-view .ev-narrow-only, .ev-discover-timeline .ev-minimap { display: none; }
+  .ev-discover-view .ev-narrow-only, .ev-discover-timeline .ev-minimap, .ev-discover-view.ev-phone-only { display: none; }
   .ev-discover-layout[data-side="map"] .ev-discover-globe, .ev-discover-layout[data-side="globe"] .ev-discover-map { display: none; }
   .ev-discover-map { position: sticky; top: 0; }
 }

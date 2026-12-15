@@ -38,7 +38,7 @@ export function buildDiscover(root, { data, request, signal }) {
   const layout = h('div', { class: 'ev-discover-layout', 'data-view': view, 'data-side': 'globe' }, timeline, globeSide, mapSide);
   const results = h('div', { class: 'ev-discover-results', role: 'region', tabindex: 0, 'aria-label': 'Event results' }, layout);
   /** Which panel is showing. On a phone it is the chosen view; on a laptop the list is always there and the side is the map or the globe. */
-  const side = () => (isNarrow.matches ? view : view === 'map' ? 'map' : 'globe');
+  const side = () => (isNarrow.matches ? view : 'map');
   const wideView = () => side() === 'globe';
 
   function syncGlobe() {
@@ -157,7 +157,7 @@ export function buildDiscover(root, { data, request, signal }) {
   const timelineButton = h('button', { type: 'button', class: 'ev-narrow-only', 'aria-pressed': 'true', 'aria-controls': timeline.id, onclick: () => setView('timeline') }, icon('timeline', 15), 'Timeline');
   const mapButton = h('button', { type: 'button', 'aria-pressed': 'false', 'aria-controls': mapSide.id, onclick: () => setView('map') }, icon('map', 15), 'Map');
   const globeButton = h('button', { type: 'button', 'aria-pressed': 'false', 'aria-controls': globeSide.id, onclick: () => setView('globe') }, icon('globe', 15), 'Globe');
-  const toggle = h('div', { class: 'ev-discover-view', role: 'group', 'aria-label': 'Events view' }, timelineButton, mapButton, globeButton);
+  const toggle = h('div', { class: 'ev-discover-view ev-phone-only', role: 'group', 'aria-label': 'Events view' }, timelineButton, mapButton, globeButton);
   function syncView() {
     const now = side();
     layout.dataset.view = view;
