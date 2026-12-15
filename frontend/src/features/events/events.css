@@ -472,8 +472,27 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 @media (min-width: 900px) {
   .ev-discover-view .ev-narrow-only, .ev-discover-timeline .ev-minimap, .ev-discover-view.ev-phone-only { display: none; }
   .ev-discover-layout[data-side="map"] .ev-discover-globe, .ev-discover-layout[data-side="globe"] .ev-discover-map { display: none; }
-  .ev-discover-map { position: sticky; top: 0; }
+  .ev-discover-map { position: sticky; top: 0; display: grid; gap: 14px; align-content: start; }
+  .ev-discover-map .ev-mapv { height: calc(100dvh - 410px); min-height: 340px; }
 }
+.ev-glance { display: grid; gap: 10px; }
+.ev-glance h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); }
+.ev-glance[hidden] { display: none; }
+.ev-glance-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.ev-gday { display: grid; justify-items: center; gap: 1px; padding: 8px 0; border: 1px solid var(--edge); border-radius: var(--radius-control); background: var(--raised-bg); color: var(--ink); font: 500 13px var(--font-sans); cursor: pointer; }
+.ev-gday small { color: var(--mut); font-size: 11px; }
+.ev-gday b { font-size: 15px; }
+.ev-gday i { font: 500 11px var(--font-mono); font-style: normal; color: var(--acc); }
+.ev-gday:disabled { opacity: .5; cursor: default; }
+.ev-gday[aria-pressed="true"] { background: var(--acc-fill); border-color: var(--acc-fill); color: var(--on-acc-fill); }
+.ev-gday[aria-pressed="true"] small, .ev-gday[aria-pressed="true"] i { color: inherit; }
+.ev-glance-cities ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; }
+.ev-glance-cities button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 36px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--edge); background: transparent; color: var(--ink); font: 500 14px var(--font-sans); text-align: start; cursor: pointer; }
+.ev-glance-cities button span { flex: 1; text-align: start; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-glance-cities button b { font: 500 12px var(--font-mono); color: var(--sub); }
+.ev-glance-cities button[aria-pressed="true"] { color: var(--acc); }
+.ev-glance :is(button, a):focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+@media (max-width: 899px) { .ev-glance { display: none; } }
 
 /* Quick time filters, always at the top. */
 .ev-chips { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding: 2px 1px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }

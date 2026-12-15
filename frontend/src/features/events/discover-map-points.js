@@ -39,8 +39,8 @@ export function project(points, w, h, pad = 28) {
   return points.map((_, i) => ({ x: offX + (xs[i] - minX) * scale, y: offY + (ys[i] - minY) * scale }));
 }
 
-const ymd = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v, i) => String(v).padStart(i === 0 ? 4 : 2, '0')).join('-');
-const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; };
+export const ymd = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v, i) => String(v).padStart(i === 0 ? 4 : 2, '0')).join('-');
+export const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; };
 /** Date ranges (viewer's own calendar days) for the quick time chips. */
 export function chipRanges(now = new Date()) {
   const day = now.getDay();

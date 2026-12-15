@@ -7,6 +7,7 @@ import { discoverLocations, discoverResults, groupDiscoverPins } from './discove
 import { discoverVoice } from './discover-voice.js';
 import { mapPoints, mapCards, chipRanges } from './discover-map-points.js';
 import { buildMiniMap } from './discover-minimap.js';
+import { buildGlance } from './discover-glance.js';
 
 const pageSize = 12;
 
@@ -31,7 +32,11 @@ export function buildDiscover(root, { data, request, signal }) {
   const foot = h('p', { class: 'ev-globe-foot' });
   const globeSide = h('section', { class: 'ev-side ev-discover-globe', id: 'ev-globe-view', 'aria-label': 'Globe view' }, globeRoot, cityTimeline);
   const mapRoot = h('div', { class: 'ev-mapv' });
-  const mapSide = h('section', { class: 'ev-side ev-discover-map', id: 'ev-map-view', 'aria-label': 'Map view' }, mapRoot);
+  const glance = buildGlance({
+    onDay: (key) => { const on = from.value === key && through.value === key; from.value = through.value = on ? '' : key; week.checked = false; update(); },
+    onCity: (key) => { city.value = city.value === key ? '' : key; update(); },
+  });
+  const mapSide = h('section', { class: 'ev-side ev-discover-map', id: 'ev-map-view', 'aria-label': 'Map view' }, mapRoot, glance.el);
   const mini = buildMiniMap(() => setView('map'));
   mini.el.hidden = true;
   timeline.prepend(mini.el);
@@ -193,6 +198,7 @@ export function buildDiscover(root, { data, request, signal }) {
     mini.update(points, currentCards.length);
     mapCtl?.setCards(currentCards);
     syncChips();
+    glance.update(discoverResults(events, { ...options, from: '', through: '', week: false }), discoverResults(events, { ...options, location: '' }), { day: from.value && from.value === through.value ? from.value : '', cityKeyOn: city.value });
     if (!cities.has(selectedCity)) selectedCity = null;
     const maxPage = Math.max(0, Math.ceil(shown.length / pageSize) - 1);
     page = Math.max(0, Math.min(page, maxPage));
