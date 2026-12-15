@@ -172,7 +172,7 @@ export function bindFriends({ root, state, request, params, pin, dayNumber, sign
     }
     inviteCard.append(tiles);
     const field = node('div', '', 'n-in fr-link'); field.append(node('span', link ? link.replace(/^https?:\/\//, '') : 'Your invite link is not ready yet.'));
-    const copy = button('Copy', async () => { if (!link) return; if (!(await copyText(link, copy))) say('Select the link and copy it.'); }); pri(copy); field.append(copy);
+    const copy = button('Copy', async () => { if (!link) return; if (!(await copyText(link, copy))) say('Select the link and copy it.'); }); pri(copy); copy.classList.add('fr-copy'); field.append(copy);
     inviteCard.append(field);
     const targets = node('div', '', 'fr-targets');
     const enc = encodeURIComponent(shareText + link);

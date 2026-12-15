@@ -88,6 +88,13 @@ html:root body .auth-portal .auth-portal-password > input { padding-inline-end:3
 .auth-portal .auth-message { color:inherit;margin:0; }
 .auth-portal :is(button,a,p):focus-visible { outline:2px solid var(--auth-focus);outline-offset:3px; }
 .auth-portal [aria-busy="true"] button:disabled { cursor:progress; }
+/* Give the artwork more room on wide displays without turning the form into a full-width row. */
+@media (min-width: 1440px) {
+  .auth-portal { padding-inline:clamp(2rem,3.5vw,4rem); }
+  .auth-portal-top,.auth-portal-grid { width:min(100%,112rem); }
+  .auth-portal-field { width:min(100%,clamp(36rem,calc(100svh - 19rem),44rem)); }
+  .auth-portal-body { width:min(100% - 3rem,32rem); }
+}
 @media(max-width: 760px) {
   .auth-portal { padding:1rem clamp(1rem,5vw,2rem) 1.75rem; }
   .auth-portal-top,.auth-portal-grid { width:min(100%,30rem); }

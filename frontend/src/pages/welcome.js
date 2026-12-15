@@ -1,4 +1,5 @@
 import welcomeMarkup from './welcome.html?raw';
+import './welcome.css';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
 
@@ -12,9 +13,6 @@ export async function showWelcome(page,user,next) {
   const template = document.createElement('template');
   template.innerHTML = welcomeMarkup;
   const overlay = template.content.firstElementChild;
-  overlay.setAttribute('role','dialog');
-  overlay.setAttribute('aria-modal','true');
-  overlay.setAttribute('aria-labelledby','welcome-title');
   overlay.querySelector('[data-welcome-name]').textContent = user.displayName?.trim().split(/\s+/)[0] || 'trader';
   const destination = new URL(next,location.origin).pathname;
   const captions = {'/dashboard':'Opening your dashboard','/onboarding':'Opening your setup','/journal':'Opening your journal'};
@@ -31,12 +29,11 @@ export async function showWelcome(page,user,next) {
     location.replace(next);
   }
   skip.onclick = event => {event.preventDefault();void leave(true);};
-  overlay.onkeydown = event => {
-    if (event.key === 'Escape') void leave(true);
-    if (event.key === 'Tab') {event.preventDefault();skip.focus();}
-  };
-  (page.querySelector('.au-root') ?? page.firstElementChild).inert = true;
-  page.append(overlay);
+  overlay.oncancel = event => {event.preventDefault();void leave(true);};
+  // The top layer keeps the transition above the sign-in form and its artwork.
+  document.body.append(overlay);
+  try { overlay.showModal(); }
+  catch { overlay.remove(); return location.replace(next); }
   skip.focus({preventScroll:true});
   const logo = overlay.querySelector('.welcome-mark');
   const playback = renderer.then(module => module?.revealLogo(logo)).catch(() => {});

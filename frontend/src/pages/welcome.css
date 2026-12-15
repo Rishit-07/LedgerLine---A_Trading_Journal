@@ -1,0 +1,81 @@
+/* The sign-in and email verification pages have different shells. Keep the welcome
+   layout on the dialog itself, in the browser's top layer. */
+.sign-in-welcome {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--bg, #fff);
+  color: var(--ink, #1d2030);
+  font-family: var(--font-sans, sans-serif);
+}
+.sign-in-welcome .in2-ov {
+  block-size: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: clamp(.65rem, 2vh, 1.25rem);
+  overflow-y: auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+.sign-in-welcome .in-top,
+.sign-in-welcome .in-logo,
+.sign-in-welcome .in2-prog {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+.sign-in-welcome .in-logo i { display: grid; place-items: center; color: var(--acc); }
+.sign-in-welcome .in-live {
+  border: 1px solid var(--line, var(--edge));
+  border-radius: 999px;
+  padding: .25rem .55rem;
+  color: var(--sub);
+  font-size: .65rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.sign-in-welcome .welcome-mark {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: clamp(124px, min(25vw, 34vh), 220px);
+  aspect-ratio: 1;
+}
+.sign-in-welcome .welcome-mark img {
+  inline-size: 54%;
+  border-radius: 24%;
+  box-shadow: var(--surface-raised);
+  animation: sign-in-welcome-rise .55s ease-out both;
+}
+.sign-in-welcome .welcome-mark canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sign-in-welcome .in2-g {
+  margin: 0;
+  font: 400 clamp(2.5rem, 7vw, 4.75rem)/1.05 'Instrument Serif', Georgia, serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.sign-in-welcome .in2-g span { display: inline-block; animation: sign-in-welcome-rise .6s ease-out calc(var(--i) * .1s) both; }
+.sign-in-welcome .in2-g em { color: var(--acc); }
+.sign-in-welcome .in2-prog { color: var(--sub); font-size: .9rem; }
+.sign-in-welcome .in-bar { width: 52px; height: 3px; border-radius: 999px; background: var(--edge, #ddd); overflow: hidden; }
+.sign-in-welcome .in-bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--acc); animation: sign-in-welcome-progress 1s ease-in-out infinite alternate; }
+.sign-in-welcome .in-skip { color: var(--sub); min-height: 44px; display: inline-flex; align-items: center; padding-inline: .75rem; text-underline-offset: .2em; }
+.sign-in-welcome .in-skip:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: .5rem; }
+@keyframes sign-in-welcome-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes sign-in-welcome-progress { to { transform: translateX(150%); } }
+@media (prefers-reduced-motion: reduce) {
+  .sign-in-welcome :is(.welcome-mark img, .in2-g span, .in-bar i) { animation: none; }
+}

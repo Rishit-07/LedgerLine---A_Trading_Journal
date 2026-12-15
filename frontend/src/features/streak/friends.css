@@ -32,7 +32,11 @@
 .fr-tile-action svg { flex: none; }
 .fr-tile-ic { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; color: var(--acc); }
 .fr-link { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .6rem .6rem .6rem 1rem; border-radius: 16px; font-size: .85rem; color: var(--sub); }
-.fr-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fr-link > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fr-link > .fr-copy.btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding-inline: .75rem; min-inline-size: 6rem; white-space: nowrap; }
+.fr-link > .fr-copy :is(svg, .btn-tick) { flex: none; }
+:is(.sk-me, .sk-av).community-initial { position: relative; }
+:is(.sk-me, .sk-av).community-initial > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--bg); }
 .fr-btns { display: flex; gap: .6rem; flex-wrap: wrap; }
 .fr-targets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
 .fr-target { display: grid; justify-items: center; gap: .45rem; padding: .9rem .4rem; border: 0; border-radius: 20px; font: inherit; font-size: .8rem; font-weight: 700; color: var(--ink); text-decoration: none; cursor: pointer; min-width: 0; }
