@@ -84,3 +84,10 @@
 @media (prefers-reduced-motion:reduce){.sk-tab{transition:none}}
 .sk-mile-card{padding:1.5rem 1.6rem;border-radius:var(--radius-raised);display:grid;gap:.9rem}
 .sk-step-reward{margin:0;color:var(--acc);font-weight:700}
+
+/* Unfinished today: mute the count and flame, not the earned calendar days. */
+.sk-hero-pending .sk-big{background:none;color:var(--sub)}
+.sk-hero-pending .sk-big-label,.sk-hero-pending .sk-pill{color:var(--sub)}
+.sk-hero-pending .sk-pill-flame{fill:currentColor}
+.sk-hero-pending .sk-arc{stroke:var(--mut)}
+.sk-day.sk-today-pending{outline:2px solid var(--mut);outline-offset:-2px;color:var(--ink);background:var(--inset-bg);width:min(100%,2.5rem);justify-self:center}
