@@ -113,3 +113,6 @@ export function dueIncidents(route, positions, along, said, speed = null) {
   });
   return out;
 }
+
+/** The server wants { lat, lon }, the map works with [lat, lon]. */
+export const toPoint = ([lat, lon]) => ({ lat, lon });

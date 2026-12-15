@@ -77,3 +77,8 @@ test('incidents ahead are spoken once, only when close enough', () => {
   assert.deepEqual(dueIncidents(r, pos, pos[0] - 300, said), []);
   assert.deepEqual(dueIncidents(r, pos, pos[0] + 10, said).map((x) => x.text), []);
 });
+
+import { toPoint } from '../src/features/events/navigation-core.js';
+test('the server gets a lat/lon object, not a pair', () => {
+  assert.deepEqual(toPoint([12.97, 77.59]), { lat: 12.97, lon: 77.59 });
+});

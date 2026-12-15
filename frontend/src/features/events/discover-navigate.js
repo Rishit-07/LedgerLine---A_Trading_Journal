@@ -182,7 +182,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); incAt = incidentPositions(out, cum); said = new Set(); lastStep = -1; offCount = 0;
     draw(); lastG = progress(route, cum, stepAt, from); renderNav(lastG);
   }
-  const ask = () => request('/api/events', 'POST', { action: 'route', slug: event.slug, from, mode });
+  const ask = () => request('/api/events', 'POST', { action: 'route', slug: event.slug, from: toPoint(from), mode });
 
   /* A new route from where you are, swapped in without leaving the navigation view. */
   async function replan() {
