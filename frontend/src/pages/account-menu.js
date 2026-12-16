@@ -1,3 +1,4 @@
+import { paintAvatarPhoto } from './profile-picture.js';
 import { profileInitials } from './profile-name.js';
 import { bindPageTheme } from './shared.js';
 import { clearVisitTheme } from '../theme-preference.js';
@@ -77,10 +78,7 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
   for (const label of account.querySelectorAll('[data-account-initials]')) label.textContent = initials;
   if (typeof photoUrl === 'string' && /^(https:\/\/|data:image\/jpeg;base64,)/i.test(photoUrl)) {
     for (const photo of account.querySelectorAll('[data-account-photo]')) {
-      photo.addEventListener('load', () => { photo.hidden = false; });
-      photo.addEventListener('error', () => { photo.hidden = true; });
-      photo.src = photoUrl;
-      if (photo.complete && photo.naturalWidth) photo.hidden = false;
+      paintAvatarPhoto(photo, photoUrl);
     }
   }
   [...panel.querySelectorAll('a[href]')].find(a=>a.pathname===location.pathname)?.setAttribute('aria-current','page');

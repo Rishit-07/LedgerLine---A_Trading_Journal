@@ -1,0 +1,62 @@
+.ev-flip-frame {
+  --ev-flip-tint: #3448bd;
+  display: grid;
+  gap: 14px;
+  padding: clamp(8px, 3.5vw, 20px);
+  border-radius: 22px;
+  color: #fff;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--ev-flip-tint) 52%, #080e24), color-mix(in srgb, var(--ev-flip-tint) 72%, #121730));
+  perspective: 1000px;
+  overflow: clip;
+}
+.ev-flip-paper { display: grid; min-width: 0; transform-style: preserve-3d; transition: transform .72s cubic-bezier(.22,.68,.24,1); }
+.ev-flip-paper.is-flipped { transform: rotateY(180deg); }
+.ev-flip-face {
+  display: grid;
+  grid-area: 1 / 1;
+  min-width: 0;
+  align-content: start;
+  border-radius: 18px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background: #fcfaf5;
+  color: #151b2e;
+  box-shadow: 0 4px 0 #070b293d, 0 8px 22px #070b2930;
+  overflow-wrap: anywhere;
+}
+.ev-flip-front { grid-template-rows: auto 1fr auto; }
+.ev-flip-art {
+  position: relative; display: flex; align-items: end; overflow: hidden;
+  margin: 5px 5px 0; padding: 12px; border-radius: 15px;
+  aspect-ratio: 1.9; isolation: isolate;
+}
+.ev-flip-art::before { content: ''; position: absolute; inset: 0; background: repeating-radial-gradient(ellipse at 82% 105%, transparent 0 21px, #ffffff22 22px, transparent 23px 31px); z-index: -1; }
+.ev-flip-art > img { z-index: -1; }
+.ev-flip-art > span { padding: 3px 6px; border-radius: 5px; background: #121730a8; color: #fff; font: 10px var(--font-mono); text-transform: uppercase; }
+.ev-flip-detail { display: grid; gap: 7px; padding: 13px clamp(10px,3vw,21px) 16px; }
+.ev-flip-title { font: 400 clamp(25px, 4vw, 39px)/1.02 var(--font-serif, Georgia, serif); color: inherit; letter-spacing: -.035em; }
+.ev-flip-kicker,.ev-flip-detail dt { font: 10px var(--font-mono); text-transform: uppercase; letter-spacing: .045em; color: #505772; }
+.ev-flip-detail dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 0; }
+.ev-flip-detail dl > :last-child { grid-column: 1 / -1; }
+.ev-flip-detail dd { font-weight: 650; font-size: 13px; margin: 2px 0 0; }
+.ev-flip-stub { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 13px; border-top: 1px dashed #a9adc1; transform-origin: left top; font: 10px var(--font-mono); text-transform: uppercase; }
+.ev-flip-stub .ev-pass-rip { border-color: #3d4fae; }
+.ev-flip-back { transform: rotateY(180deg); align-content: center; justify-items: center; text-align: center; padding: 16px 10px 0; gap: 9px; }
+.ev-flip-back [data-qr] { width: min(216px, 85%); aspect-ratio: 1; display: grid; place-items: center; border-radius: 13px; padding: 4px; background: #fff; }
+.ev-flip-back canvas { width: 100%; height: auto; image-rendering: pixelated; }
+.ev-flip-back-caption { display: grid; justify-items: center; gap: 2px; align-self: end; width: 100%; padding: 10px 0 12px; border-top: 1px dashed #a9adc1; font-size: 13px; }
+.ev-flip-back-caption span { font: 11px var(--font-mono); }
+.ev-flip-actions { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 7px; }
+.ev-flip-download,.ev-flip-slider { min-height: 44px; border: 1px solid #ffffff52; border-radius: 999px; background: #ffffff29; color: #fff; cursor: pointer; }
+.ev-flip-download { display: grid; place-items: center; }
+.ev-flip-download:disabled { opacity: .55; cursor: default; }
+.ev-flip-slider { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 6px; text-align: center; padding: 3px 9px 3px 4px; font-weight: 650; font-size: 12px; touch-action: pan-y; position: relative; }
+.ev-flip-grip { display: grid; place-items: center; background: #dcfca3; color: #233628; width: 32px; height: 32px; border-radius: 50%; transform: translateX(var(--ev-flip-drag, 0px)); transition: transform .2s ease-out; }
+.ev-flip-slider[aria-expanded=true] .ev-flip-grip { background: #ffffff26; color: white; }
+.ev-flip-arrows { font-size: 19px; letter-spacing: 1px; animation: ev-ticket-pull 1.5s ease-in-out 3; }
+.ev-flip-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@keyframes ev-ticket-pull { 50% { transform: translateX(3px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) {
+  .ev-flip-paper,.ev-flip-grip { transition: none; }
+  .ev-flip-arrows { animation: none; }
+}

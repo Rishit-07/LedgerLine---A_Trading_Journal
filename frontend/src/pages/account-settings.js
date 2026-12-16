@@ -11,7 +11,7 @@ import {screenshotData} from '../components/trade-screenshots.js';
 import { createFileUpload } from '../components/file-upload.js';
 import { enrolTotp, removeTotp, twoStepStatus } from '../mfa.js';
 import { bindPasskeys, passkeysMarkup } from './account-passkeys.js';
-import {avatarUrl} from './profile-picture.js';
+import {avatarUrl, paintAvatarPhoto} from './profile-picture.js';
 import { portfolioPath, portfolioVisibilityMarkup, fillPortfolioVisibility, readPortfolioVisibility } from './portfolio-preferences.js';
 import { markets, submit, formValues } from './workspace-ui.js';
 import { savePop, localPop } from '../features/ledger-bot/index.js';
@@ -332,18 +332,8 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
   const identityPhoto=page.querySelector('.account-settings-identity [data-account-photo]');
   let currentPhoto=typeof photoUrl==='string'&&/^(https:\/\/|data:image\/jpeg;base64,)/i.test(photoUrl) ? photoUrl : '';
   let previewUrl='', selectedAvatar;
-  function paintPhoto(image,url) {
-    image.hidden=true;
-    if(!url){image.removeAttribute('src');return;}
-    image.src=url;
-    if(image.complete&&image.naturalWidth)image.hidden=false;
-  }
-  for(const image of [identityPhoto,avatarPreview]){
-    image.addEventListener('load',()=>{image.hidden=!image.naturalWidth;});
-    image.addEventListener('error',()=>{image.hidden=true;});
-    paintPhoto(image,currentPhoto);
-  }
-  const showPhoto=url=>paintPhoto(avatarPreview,url);
+  for(const image of [identityPhoto,avatarPreview]) paintAvatarPhoto(image,currentPhoto);
+  const showPhoto=url=>paintAvatarPhoto(avatarPreview,url);
   function clearPreviewPhoto() {
     if(previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl='';
@@ -374,7 +364,7 @@ export async function bindAccountSettings(page,request,{photoUrl,uid,signal}={})
     try{
       const {avatar}=await request('/api/profile-picture','PUT',{image:remove?null:await screenshotData(file)});
       currentPhoto=avatarUrl(avatar);
-      for(const photo of page.querySelectorAll('[data-account-photo]:not([data-account-preview-image])'))paintPhoto(photo,currentPhoto);
+      for(const photo of page.querySelectorAll('[data-account-photo]:not([data-account-preview-image])'))paintAvatarPhoto(photo,currentPhoto);
       avatarUpload.clear();
       if(!remove)avatarUpload.setFeedback({phase:'uploaded',file,detail:'Profile picture saved.'});
       avatarStatus.textContent=remove?'Profile picture removed.':'Profile picture saved.';

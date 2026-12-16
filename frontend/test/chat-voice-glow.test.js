@@ -175,7 +175,7 @@ test('composer only exposes Send for trimmed drafts and never hides a live recor
   assert.equal(text.readOnly,true);
   context.sends.clear();
   pending=true;
-  assertControls('', ['attach','camera','mic'], ['attach','camera','mic']);
+  assertControls('', ['attach','camera','mic','send'], ['attach','camera','mic','send']);
   assertControls('Text is permitted', ['attach','send'], ['attach']);
   delete controls['[data-chat-control=mic]'];
   assert.doesNotThrow(()=>context.syncComposer(form));

@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Avatar fallback checks</title>
+<body>
+<script type="module">
+import '../../src/styles/avatar.css';
+import '../../src/features/chat/page.css';
+import { communityAvatar, paintAvatarPhoto } from '../../src/pages/profile-picture.js';
+const sample = document.createElement('canvas');
+sample.width = sample.height = 2;
+const sampleBrush = sample.getContext('2d');
+sampleBrush.fillStyle = '#485ac7'; sampleBrush.fillRect(0, 0, 2, 2);
+const syntheticPhoto = sample.toDataURL('image/jpeg');
+for (const [id, photo] of [['valid', syntheticPhoto.split(',')[1]], ['missing', null], ['broken', 'not-an-image']]) {
+  const avatar = communityAvatar('Rishi S', photo);
+  avatar.id = id;
+  document.body.append(avatar);
+}
+const live = document.querySelector('#valid img');
+window.replacePhoto = (value) => paintAvatarPhoto(live, value === 'valid' ? syntheticPhoto : value);
+</script>

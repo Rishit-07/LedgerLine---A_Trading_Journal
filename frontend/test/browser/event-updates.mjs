@@ -18,13 +18,15 @@ try {
     await photo.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('.notif-row[data-id="4"] img')?.naturalWidth > 0);
     const av = await photo.evaluate((el) => {
-      const a=el.getBoundingClientRect(), b=el.firstElementChild.getBoundingClientRect();
-      return {delta:Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y),Math.abs(a.width-b.width),Math.abs(a.height-b.height)),bg:getComputedStyle(el.firstElementChild).backgroundColor};
+      const image=el.querySelector('img');
+      const a=el.getBoundingClientRect(), b=image.getBoundingClientRect();
+      return {delta:Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y),Math.abs(a.width-b.width),Math.abs(a.height-b.height)),bg:getComputedStyle(image).backgroundColor};
     });
     assert.ok(av.delta<=1 && av.bg!=='rgba(0, 0, 0, 0)');
     const broken = page.locator('.notif-row[data-id="5"] .notif-photo');
     await broken.scrollIntoViewIfNeeded();
-    await broken.locator('img').waitFor({state:'detached'});
+    assert.equal(await broken.locator('img').isVisible(),false);
+    assert.equal(await broken.locator('[data-avatar-text]').isVisible(),true);
     assert.ok((await broken.textContent()).trim());
 
     await page.goto(route);
@@ -68,7 +70,34 @@ try {
     const support = updates.getByRole('link',{name:'Get support'});
     assert.equal(await support.getAttribute('href'),'/support#contact');
     assert.equal(await support.evaluate(el => getComputedStyle(el).textDecorationLine),'none');
+    await page.goto(route + '?roster=one');
+    const going = page.getByRole('region', {name:'Going', exact:true});
+    const guest = going.getByRole('img', {name:'Sam Rivera', exact:true});
+    assert.equal(await guest.textContent(),'SR');
+    assert.equal(await page.getByText('1 going', {exact:true}).count(),0);
+    const layout = await guest.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const card = document.querySelector('.ev-detail-register').getBoundingClientRect();
+      return {before:box.bottom < card.top, round:getComputedStyle(el).borderRadius, bg:getComputedStyle(el).backgroundColor};
+    });
+    assert.equal(layout.before,true);
+    assert.equal(layout.round,'50%');
+    assert.notEqual(layout.bg,await avatar.evaluate(el => getComputedStyle(el).backgroundColor));
+    const settings = page.getByRole('region', {name:'Settings', exact:true});
+    assert.equal(await settings.evaluate(el => el === el.parentElement.lastElementChild),true);
+    assert.equal(await settings.getByRole('link',{name:'Event reminder settings'}).getAttribute('href'),'/notifications#settings');
+
+    await page.goto(route + '?roster=many');
+    assert.equal(await going.getByRole('img').count(),4);
+    assert.equal(await going.getByText('+7 others going', {exact:true}).isVisible(),true);
+    assert.equal(await going.getByRole('img',{name:'Eli Cole'}).count(),0);
+    assert.equal(new Set(await going.getByRole('img').evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor))).size,4);
+
+    await page.goto(route + '?roster=private');
+    assert.equal(await guest.count(),0);
+    assert.equal(await page.getByText('1 going',{exact:true}).count(),1);
+    assert.equal(await settings.count(),0);
     await page.close();
   }
-  console.log('Inbox and event updates passed at desktop and mobile widths.');
+  console.log('Inbox, event updates, and Going layouts passed at desktop and mobile widths.');
 } finally { await browser.close(); }

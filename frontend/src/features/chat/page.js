@@ -888,8 +888,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
    show(camera,!hasText&&!capture);
    text.readOnly=busy;
-   show(send,hasText&&!capture);
-   send.disabled=busy||send.hidden;
+   show(send,(hasText||form.hasAttribute('data-media-pending'))&&!capture);
+   send.disabled=busy||!hasText||send.hidden;
    if(mic){
     show(mic,!hasText||Boolean(capture));
     mic.disabled=capture?!capture.ready:mediaDisabled;
@@ -926,7 +926,16 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
    const stamp=createUploadStamp({compact:true});attachmentStamps.set(form,stamp);
    if(attachmentFeedback?.chatId===t.id)paintAttachment(form,attachmentFeedback.state);
-   const row=node('div','','ch-compose-row');row.append(text,tools,file,photo);form.append(stamp.root);form.append(meter,row,glow.element);
+   const row=node('div','','ch-compose-row');row.append(text,tools,file,photo);form.append(stamp.root);
+   if(pendingDirect){
+    const limit=Number.isInteger(t.requestLimit)&&t.requestLimit>0?t.requestLimit:null;
+    const detail=limit?'You can send up to '+limit+' text messages now.':'You can send a text message now.';
+    const hint=node('p',detail+' Photos, files, links and voice notes unlock when they accept.','ch-request-note');
+    hint.id='chat-request-next-step';
+    text.setAttribute('aria-describedby',hint.id);
+    form.append(hint);
+   }
+   form.append(meter,row,glow.element);
    syncComposer(form);
    text.addEventListener('input',()=>{
     if(attachmentFeedback?.chatId===t.id&&attachmentFeedback.state.phase==='uploaded')showAttachment(t.id,null);

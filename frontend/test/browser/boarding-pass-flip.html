@@ -1,0 +1,15 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<main class="ev" style="max-width:480px;margin:auto"></main>
+<script type="module">
+import '/src/styles/tokens.css';
+import '/src/features/events/events.css';
+import '/src/features/events/boarding-pass-flip.css';
+import jsQR from 'jsqr';
+import {buildBoardingPass} from '/src/features/events/boarding-pass.js';
+const checked = new URLSearchParams(location.search).has('checked');
+window.payload = location.origin + '/e/sample-event/t/' + '0123456789abcdefghijklmnopqrstuvwxyz'.repeat(2);
+window.pass = buildBoardingPass({event:{slug:'sample-event',title:'Sample event at market close',format:'in_person',cover:'rose',city:'Bengaluru',country:'IN',startsAt:'2027-01-02T12:00:00Z',endsAt:'2027-01-02T14:00:00Z'},ticket:{code:'LL-TEST',url:payload},viewer:{status:checked?'checked_in':'going'},onAccepted:()=>{window.accepted=true},onContinue:()=>{window.continued=true}});
+document.querySelector('main').append(pass.el);
+window.decodeCanvas = canvas => { const data = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);return jsQR(data.data,data.width,data.height)?.data; };
+</script>

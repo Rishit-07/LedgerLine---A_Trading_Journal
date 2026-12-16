@@ -121,6 +121,7 @@
 .ch-msg-action{display:inline-flex;align-items:center;gap:.25rem;min-height:27px;padding:0 .3rem;background:none;border:0;border-radius:6px;color:var(--sub);font:600 .71rem var(--font-sans);cursor:pointer}
 .ch-msg-action:hover,.ch-msg-action:focus-visible{background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--acc)}
 .ch-compose{display:grid;padding:.5rem .6rem}
+.ch-request-note{margin:0 0 .35rem;font-size:.82rem;line-height:1.4;color:var(--mut)}
 .ch-compose-row{display:flex;align-items:flex-end;gap:.4rem;min-width:0}
 .ch-input{height:auto;min-height:2.5rem;max-height:9rem;resize:vertical;align-self:stretch}
 .ch-input:focus-visible{outline:2px solid var(--acc);outline-offset:3px}

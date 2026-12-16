@@ -8,6 +8,10 @@ const root=document.querySelector('#fixture');
 const now=new Date().toISOString();
 const thread={id:'fixture',title:'Demo conversation',status:'active',kind:'direct',updatedAt:now,unread:0,repliesEnabled:true,hasOlder:false,
  members:[{uid:'me',you:true,status:'active'},{uid:'other',name:'Demo',status:'active'}],messages:[]};
+if(new URLSearchParams(location.search).has('pending')){
+ thread.members[1].status='request';
+ thread.requestLimit=3;
+}
 root.innerHTML=messagesPage.content;
 window.recordedMotion=[];
 const animate=Element.prototype.animate;

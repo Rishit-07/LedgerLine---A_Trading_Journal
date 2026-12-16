@@ -1,3 +1,4 @@
+import { paintAvatarPhoto } from '../../pages/profile-picture.js';
 import { profileInitials } from '../../pages/profile-name.js';
 import { bindPageTheme } from '../../pages/shared.js';
 import { bindAccountDevices, devicesMarkup } from '../../pages/account-devices.js';
@@ -42,9 +43,7 @@ export const adminProfilePage = {
     input.value = name;
     const image = root.querySelector('img');
     if (/^https:\/\//i.test(identity.photoUrl || '')) {
-      image.addEventListener('load', () => { image.hidden = false; });
-      image.addEventListener('error', () => { image.hidden = true; });
-      image.src = identity.photoUrl;
+      paintAvatarPhoto(image, identity.photoUrl);
     }
     let saving = false;
     const update = () => { button.disabled = saving || !input.value.trim() || input.value.trim() === name; };

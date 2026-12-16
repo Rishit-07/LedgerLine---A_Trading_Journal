@@ -14,6 +14,7 @@ import { arrive, revealList, burst } from './motion.js';
 import { saveButton, followRow, feedbackBlock, detailsBlock, recapBlock, seriesLine } from './event-extras.js';
 
 import { buildBoardingPass, watchTicket } from './boarding-pass.js';
+import './boarding-pass-flip.css';
 
 const until = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 
@@ -99,16 +100,19 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       avatar,
       h('span', {}, 'Hosted by ', h('strong', { text: hostNames.join(', ') || 'a LedgerLine member' })),
       followRow(data, request, slug, signal));
-    const guests = data.guests?.length
-      ? h('section', { class: 'ev-detail-block' }, h('h2', { text: `${counts.going} going` }),
-          h('div', { class: 'ev-people ev-stacked-people' },
-            ...data.guests.slice(0, 8).map((n) => h('span', { class: 'ev-av', title: n, 'aria-label': n, text: initials(n) })),
-            counts.going > 8 ? h('span', { class: 'ev-av ev-more-guests', text: '+' + (counts.going - 8) }) : null))
+    const visibleGuests = data.guests?.slice(0, 4) ?? [];
+    const othersGoing = Math.max(0, counts.going - visibleGuests.length);
+    const guests = visibleGuests.length
+      ? h('section', { class: 'ev-going', 'aria-label': 'Going' },
+          h('div', { class: 'ev-stacked-people' },
+            ...visibleGuests.map((name, index) => h('span', { class: 'ev-av ev-going-avatar', 'data-tone': index, role: 'img', title: name, 'aria-label': name, text: initials(name) }))),
+          othersGoing ? h('span', { class: 'ev-going-label', text: `+${othersGoing} ${othersGoing === 1 ? 'other' : 'others'} going` })
+            : h('span', { class: 'ev-going-label', text: 'Going' }))
       : null;
 
     const intro = h('section', { class: 'ev-detail-intro' },
       h('h1', { text: e.title, tabindex: -1, 'data-event-title': '' }), host,
-      data.club ? h('p', { class: 'ev-note', text: 'Club: ' + data.club.name }) : null, seriesLine(data), meta);
+      data.club ? h('p', { class: 'ev-note', text: 'Club: ' + data.club.name }) : null, seriesLine(data), guests, meta);
     const side = h('section', { class: 'ev-detail-register' }, h('div', { class: 'ev-card ev-surface', 'data-side': '' }));
     const about = e.about ? h('section', { class: 'ev-detail-block' }, h('h2', { text: 'About this event' }), h('p', { class: 'ev-about', text: e.about })) : null;
     const cover = h('div', { class: 'ev-cover ev-cover-square', style: coverStyle(e.cover), 'aria-hidden': 'true' },
@@ -122,7 +126,13 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       h('div', { class: 'ev-actions' }, edit, copy, h('div', { class: 'ev-actions ev-guest-actions' }, bookmark, ...updates),
         shareEventButton(e), reportEventButton(slug, request, signal)));
     const ready = going && e.status === 'live' && !ended ? getReady(e) : null;
-    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, recapBlock(data), detailsBlock(data), feedbackBlock(data, request, slug, refresh), about, guests);
+    const settings = ready ? h('section', { class: 'ev-detail-block ev-ready', 'aria-labelledby': 'event-settings-heading' },
+      h('h2', { id: 'event-settings-heading', text: 'Settings' }),
+      h('div', { class: 'ev-ready-item' },
+        h('div', {}, h('strong', { text: 'Event reminders' }),
+          h('span', { class: 'ev-note', text: 'Manage how LedgerLine sends event reminders.' })),
+        h('div', { class: 'ev-ready-actions' }, eventIconLink('/notifications#settings', 'sliders', 'Event reminder settings')))) : null;
+    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, recapBlock(data), detailsBlock(data), feedbackBlock(data, request, slug, refresh), about, settings);
     root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
@@ -184,8 +194,13 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       });
       if (err?.problems) ff.problems(err.problems);
     } }, ff.el, submit, fail);
+    const countOnly = !e.capacity && !data.guests?.length && data.counts.going > 0
+      ? h('div', { class: 'ev-going' }, h('span', { class: 'ev-av', 'aria-hidden': 'true' }, icon('users', 16)),
+          h('span', { class: 'ev-going-label', text: `${data.counts.going} going` })) : null;
+    const note = (e.capacity ? `${data.counts.going} of ${e.capacity} places taken. ` : '') +
+      (approval ? 'The host reviews each request.' : full && e.waitlist ? 'It is full. You can join the waitlist.' : '');
     box.append(h('h2', { text: reapplying ? 'Request declined' : approval ? 'Ask to join' : 'Register' }),
-      h('p', { class: 'ev-note', text: (e.capacity ? `${data.counts.going} of ${e.capacity} places taken. ` : `${data.counts.going} going. `) + (approval ? 'The host reviews each request.' : full && e.waitlist ? 'It is full. You can join the waitlist.' : '') }), f);
+      countOnly, note ? h('p', { class: 'ev-note', text: note }) : null, f);
   }
 
   function getReady(e) {
@@ -245,7 +260,6 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       h('ul', { class: 'ev-ready-list' },
         travel,
         controls('Calendar', 'Download a calendar file' + (calendar.length > 1 ? ' or save straight to Google Calendar.' : '. Open it in Apple Calendar, Outlook or another calendar app.'), ...calendar),
-        controls('Event reminders', 'Choose where you get reminders in notification settings.', eventIconLink('/notifications#settings', 'clock', 'Event reminder settings')),
         controls('Invite a friend', 'Share the event page, not your ticket or private details.', shareEventButton(e))),
       feedback);
   }
@@ -263,6 +277,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
   async function ticketSide(box, e, fail, act) {
     const pass = buildBoardingPass({
       event: e, ticket: data.ticket, viewer: data.viewer,
+      loadCover: (slot) => covers(slot, e, 'full'),
       onContinue: () => {
         const title = root.querySelector('[data-event-title]');
         title?.focus({ preventScroll: true });

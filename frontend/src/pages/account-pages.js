@@ -1,6 +1,6 @@
 import { openPortfolioShare } from './portfolio-share-card.js';
 import { portfolioPath } from './portfolio-preferences.js';
-import { communityAvatar } from './profile-picture.js';
+import { communityAvatar, paintAvatarPhoto } from './profile-picture.js';
 import { node, stat, signedR, rate, formatDate, markets } from './workspace-ui.js';
 import { accountAction, accountInitials, accountTags, animateAccountEntry, bindAccountSignOut } from './account-ui.js';
 import './account-pages.css';
@@ -83,8 +83,9 @@ export function paintProfile(page,state,dashboard,portfolio,name,photoUrl,friend
   const avatar=page.querySelector('[data-avatar]');
   avatar.replaceChildren(node('span',accountInitials(display)));
   if(typeof photoUrl==='string' && /^(https:\/\/|data:image\/jpeg;base64,)/i.test(photoUrl)) {
-    const img=document.createElement('img'); img.alt=''; img.referrerPolicy='no-referrer'; img.src=photoUrl;
-    img.onerror=()=>img.remove(); avatar.append(img);
+    const img=document.createElement('img'); img.alt=''; img.referrerPolicy='no-referrer';
+    avatar.append(img);
+    paintAvatarPhoto(img, photoUrl);
   }
   accountTags(page.querySelector('[data-card-chips]'),['Level '+state.level, state.current+'-day streak']);
   accountTags(page.querySelector('[data-markets]'),(dashboard.markets ?? []).map(m=>markets[m] || m));

@@ -3,6 +3,7 @@
 <script type="module">
 import '/src/styles/tokens.css';
 import '/src/styles/controls.css';
+import '/src/styles/avatar.css';
 import '/src/features/events/events.css';
 import {buildEventPage} from '/src/features/events/event-page.js';
 import {notificationsPage} from '/src/features/notifications/page.js';
@@ -15,7 +16,7 @@ const event = item('1', {title:'Request sent', body:'Demo (live): the host will 
 const eventMessage = item('2', {title:'New message from the event team', body:'Doors open soon.', source_name:'Demo (live)'});
 const club = item('3', {title:'Friday in <Club>', body:'A member replied.', source_name:'<Club>', target_url:'/clubs/aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'});
 const actors = {
-  good:{name:'Photo Loaded',avatar:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII='},
+  good:{name:'Photo Loaded',avatar:document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]},
   broken:{name:'No Photo',avatar:'AAAA'},
 };
 const items = [event,eventMessage,club,item('4',{title:'Photo loaded', actor_id:'good'}),item('5',{title:'Photo unavailable', actor_id:'broken'})];
@@ -42,6 +43,14 @@ if (params.has('inbox')) {
     hosts:[{name:'Event host',role:'host',avatar:params.has('visitor') ? 'AAAA' : hostPhoto}], follow:{host:false}, form:[], counts:{going:0}, viewer:{status:params.has('visitor') ? null : 'pending'},
     canContactHost:!params.has('visitor'),
   };
+  if (params.has('roster')) {
+    const roster = params.get('roster');
+    Object.assign(data.event, {about:'Event information for the Going layout check.'});
+    data.viewer.status = roster === 'private' ? null : 'going';
+    data.counts.going = roster === 'many' ? 11 : 1;
+    if (roster !== 'private') data.guests = ['Sam Rivera', ...(roster === 'many'
+      ? ['Asha Shah', 'Charlie Dean', 'Dev Lee', 'Eli Cole'] : [])];
+  }
   buildEventPage(root,{request,data,signal,reload:async()=>data,config:{}});
 }
 </script>

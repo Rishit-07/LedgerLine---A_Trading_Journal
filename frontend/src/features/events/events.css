@@ -342,9 +342,14 @@ html body .ev-editor label.ev-switch[hidden] { display: none; }
 .ev-detail-register .ev-card h2 { font-size: 21px; }
 .ev-detail-block h2 { border-bottom: 1px solid var(--edge); padding-bottom: 11px; font-size: 16px; margin: 0 0 12px; }
 .ev-detail-block .ev-about { margin: 0; overflow-wrap: anywhere; }
-.ev-stacked-people { display: flex; gap: 0; flex-wrap: wrap; padding-inline-start: 6px; }
-.ev-stacked-people .ev-av { margin-inline-start: -6px; border: 2px solid var(--bg); }
-.ev-more-guests { width: auto; min-width: 35px; padding-inline: 5px; }
+.ev-going { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.ev-going-label { color: var(--sub); font-size: 13px; font-weight: 650; }
+.ev-stacked-people { display: inline-flex; align-items: center; padding-inline-start: 6px; }
+.ev-stacked-people .ev-av { flex: none; margin-inline-start: -6px; border: 2px solid var(--bg); }
+.ev-going-avatar { background: color-mix(in srgb, var(--acc) 20%, var(--raised-bg)); color: var(--ink); }
+.ev-going-avatar[data-tone="1"] { background: color-mix(in srgb, #7261c4 22%, var(--raised-bg)); }
+.ev-going-avatar[data-tone="2"] { background: color-mix(in srgb, #388b99 23%, var(--raised-bg)); }
+.ev-going-avatar[data-tone="3"] { background: color-mix(in srgb, #5279bc 32%, var(--raised-bg)); }
 .ev-editor-artwork { max-width: 390px; width: 100%; justify-self: center; }
 .ev-editor-art .ev-image-controls { position: absolute; z-index: 1; inset: 12px 12px auto auto; align-items: center; gap: 6px; padding: 4px; background: #0f182ca8; border-radius: 13px; }
 .ev-editor-art .ev-image-controls .ev-cover-name { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }

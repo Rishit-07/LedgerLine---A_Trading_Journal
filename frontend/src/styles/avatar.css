@@ -1,0 +1,4 @@
+.community-initial { display:grid; place-items:center; width:42px; height:42px; border-radius:50%; color:var(--acc); font:600 17px var(--font-sans); }
+.community-initial { position:relative; overflow:hidden; box-sizing:border-box; aspect-ratio:1; flex:none; }
+.community-initial img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+[data-avatar-photo][hidden], [data-avatar-text][hidden] { display: none !important; }

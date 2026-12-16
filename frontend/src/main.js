@@ -10,6 +10,7 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './styles/tokens.css';
+import './styles/avatar.css';
 import './styles/selects.css';
 import './styles/landing.css';
 import './styles/responsive.css';

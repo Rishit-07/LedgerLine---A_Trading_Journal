@@ -2,7 +2,7 @@ import { PORTFOLIO_BIO_MAX, portfolioBioLength } from '../../../src/config/portf
 import { profileInitials, takeNameGraphemes } from './profile-name.js';
 import {bindShareQrPreview} from '../components/share-card-qr.js';
 import {medal} from './badge-shelf.js';
-import {avatarUrl} from './profile-picture.js';
+import {avatarUrl, paintAvatarPhoto} from './profile-picture.js';
 import { portfolioPath, portfolioSections, readPortfolioVisibility } from './portfolio-preferences.js';
 import {buildPortfolioCard, openPortfolioShare, portfolioCardFormats, portfolioCardMetrics, portfolioStatKeys, portfolioQrBounds} from './portfolio-share-card.js';
 import { node, select, stat, rate, submit, formValues, markets } from './workspace-ui.js';
@@ -440,10 +440,9 @@ function buildPortfolioSheets(data, headingTag = 'h1') {
     const portrait = node('div','','portfolio-cover-portrait');
     portrait.setAttribute('aria-hidden','true');
     const photo = node('img');
-    photo.src = avatarUrl(data.avatar);
     photo.alt = '';
-    photo.onerror = () => photo.remove();
     portrait.append(node('span',profileInitials(data.displayName, 1)),photo);
+    paintAvatarPhoto(photo, avatarUrl(data.avatar));
     cover.append(portrait);
   }
   cover.append(title);
