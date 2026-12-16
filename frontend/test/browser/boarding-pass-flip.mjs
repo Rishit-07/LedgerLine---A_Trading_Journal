@@ -27,7 +27,10 @@ try {
     const image='data:image/png;base64,'+(await readFile(await media[0].path())).toString('base64');
     const decoded=await page.evaluate(async src=>{const img=new Image();img.src=src;await img.decode();const copy=document.createElement('canvas');copy.width=img.naturalWidth;copy.height=img.naturalHeight;copy.getContext('2d').drawImage(img,0,0);return window.decodeCanvas(copy)},image);
     assert.equal(decoded,await page.evaluate(()=>payload));
-    await page.getByRole('button',{name:'Show ticket details'}).click();
+    const details=page.getByRole('button',{name:'Show ticket details',exact:true});
+    assert.equal(await details.textContent(),'Show ticket details');
+    await details.click();
+    assert.equal(await slide.textContent(),'Slide to show QR›››');
     assert.equal(await page.getByRole('img',{name:'Ticket QR code'}).count(),0);
     await page.evaluate(()=>pass.accept());
     await page.getByText('Entry accepted').waitFor();
