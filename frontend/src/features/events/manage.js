@@ -1,5 +1,6 @@
 /* Manage one event. Which tabs you see depends on your role; the server decides what each one may do. */
 import { h, icon, iconButton, say, initials, fullWhen, download } from './ui.js';
+import { paintAvatarPhoto } from '../../pages/profile-picture.js';
 import { choiceInputs } from './choice-inputs.js';
 import { choiceValues } from './choice-values.js';
 import { aLink, empty } from './parts.js';
@@ -15,7 +16,7 @@ const MATRIX = [
   ['Message guests', 'Yes', 'Yes', 'No'], ['Invite team', 'Yes', 'Switch', 'No'], ['Change roles and switches', 'Yes', 'No', 'No'], ['Cancel the event', 'Yes', 'Switch', 'No'], ['Permanently delete the event', 'Yes', 'No', 'No'],
 ];
 
-export function buildManage(root, { data, request, reload, signal }) {
+export function buildManage(root, { data, request, reload, signal, uid, viewer }) {
   const slug = data.event.slug, p = data.permissions;
   const role = data.role;
   const lead = role === 'host' || role === 'co_host';
@@ -217,12 +218,25 @@ export function buildManage(root, { data, request, reload, signal }) {
     permissions() {
       const canSwitch = p.setPermissions;
       const sw = data.switches ?? {};
-      const mk = (key, label, sub) => { const i = h('input', { type: 'checkbox', checked: sw[key], disabled: !canSwitch, style: 'width:22px;height:22px', 'aria-label': label }); i.addEventListener('change', () => guard(i, async () => {
+      const mk = (key, label, sub) => { const i = h('input', { type: 'checkbox', checked: sw[key], disabled: !canSwitch, 'aria-label': label, 'aria-describedby': 'ev-switch-help-' + key }); i.addEventListener('change', () => guard(i, async () => {
         const checked = i.checked;
         try { await call({ action: 'switches', [key]: checked }); sw[key] = checked; say('Permissions saved.'); }
         catch (e) { i.checked = Boolean(sw[key]); throw e; }
-      })); return h('label', { class: 'ev-switch' }, h('span', {}, label, h('small', { text: sub })), i); };
-      const team = h('div', {}, ...(data.team ?? []).map((m) => h('div', { class: 'ev-guest' }, h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(m.name) }), h('span', {}, h('b', { text: m.name }), h('small', { 'data-team-role': '', style: 'display:block;color:var(--mut)', text: { host: 'Host', co_host: 'Co-host', checkin: 'Check-in staff' }[m.role] })),
+      })); return h('label', { class: 'ev-switch' }, i, h('span', { class: 'ev-switch-copy' }, label, h('small', { id: 'ev-switch-help-' + key, text: sub }))); };
+      function teamAvatar(member) {
+        const fallback = h('span', { text: initials(member.name) });
+        const avatar = h('span', { class: 'ev-av ev-host-avatar', 'aria-hidden': 'true' }, fallback);
+        // The management response deliberately contains names and roles, not team photos.
+        // Use exactly the signed-in viewer's own photo shown in the workspace header.
+        const photoUrl = uid && member.userId === uid ? viewer?.photoUrl : null;
+        if (typeof photoUrl === 'string' && /^(https:\/\/|data:image\/jpeg;base64,)/i.test(photoUrl)) {
+          const photo = h('img', { alt: '', width: 32, height: 32, decoding: 'async', referrerpolicy: 'no-referrer' });
+          avatar.append(photo);
+          paintAvatarPhoto(photo, photoUrl);
+        }
+        return avatar;
+      }
+      const team = h('div', {}, ...(data.team ?? []).map((m) => h('div', { class: 'ev-guest' }, teamAvatar(m), h('span', {}, h('b', { text: m.name }), h('small', { 'data-team-role': '', style: 'display:block;color:var(--mut)', text: { host: 'Host', co_host: 'Co-host', checkin: 'Check-in staff' }[m.role] })),
         m.role !== 'host' && p.changeRoles ? (() => {
           const role = h('select', { 'aria-label': `Role for ${m.name}` }, h('option', { value: 'checkin', text: 'Check-in staff' }), h('option', { value: 'co_host', text: 'Co-host' }));
           role.value = m.role;

@@ -14,7 +14,7 @@ import { travelLabel } from './discover-travel.js';
 
 const pageSize = 12;
 
-export function buildDiscover(root, { data, request, signal }) {
+export function buildDiscover(root, { data, request, signal, viewer }) {
   const events = data.events ?? [];
   const covers = createCoverLoader(request, signal);
   const isNarrow = window.matchMedia('(max-width: 899px)');
@@ -73,7 +73,7 @@ export function buildDiscover(root, { data, request, signal }) {
     try {
       routing = Boolean((await configP)?.routing);
       const { mountDiscoverMap } = await import('./discover-map-view.js');
-      const ctl = await mountDiscoverMap(mapRoot, { request, routing, signal, coverLoader: covers, travelOf: (slug) => travel.get(slug) });
+      const ctl = await mountDiscoverMap(mapRoot, { request, routing, signal, coverLoader: covers, viewer, travelOf: (slug) => travel.get(slug) });
       if (!ctl) return;
       mapCtl = ctl; ctl.setCards(currentCards);
     } catch {
@@ -110,7 +110,7 @@ export function buildDiscover(root, { data, request, signal }) {
         group = h('section', { class: 'ev-day' }, h('h3', {}, label.main, ' ', h('span', { text: label.sub })), h('div', { class: 'ev-list' }));
         target.append(group);
       }
-      group.lastChild.append(eventRow(e, { coverLoader: covers }));
+      group.lastChild.append(eventRow(e, { coverLoader: covers, viewer }));
     }
   }
 

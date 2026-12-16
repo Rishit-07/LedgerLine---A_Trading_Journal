@@ -8,6 +8,7 @@ try {
     const page = await browser.newPage({viewport, reducedMotion:'reduce', hasTouch:narrow, isMobile:narrow});
     const errors=[];
     page.on('pageerror', error => errors.push(error.message));
+    await page.route('https://tile.openstreetmap.org/**', route => route.abort());
     await page.goto(host+'/test/browser/events-discover-layout.html');
     await page.locator('body[data-ready=true]').waitFor();
     const results = page.getByRole('region', {name:'Event results'});
@@ -20,6 +21,13 @@ try {
     assert.equal(await saved.isVisible(),true);
     const first = page.getByRole('link', {name:/Trade meetup 0/});
     assert.equal(await first.getAttribute('href'), '/e/sample-event-0');
+    assert.equal(await first.locator('.ev-going-badge > span:last-child').textContent(), 'You’re going');
+    await first.locator('.ev-going-mini img:not([hidden])').waitFor();
+    assert.equal(await first.locator('[data-avatar-text]').isVisible(), false);
+    assert.equal(await timeline.locator('[href="/e/sample-event-1"] .ev-going-badge > span:last-child').textContent(), 'You +2 others going');
+    const pending = timeline.locator('[href="/e/sample-event-2"] .ev-going-badge');
+    assert.equal(await pending.textContent(), '2 going');
+    assert.equal(await pending.locator('img').count(), 0);
     const map = page.getByRole('region', {name:'Map view'});
     assert.equal(await map.isVisible(), !narrow);
     assert.equal(await world.isVisible(), false);
@@ -74,12 +82,21 @@ try {
       assert.equal((await search.boundingBox()).y, before.y);
       await page.getByRole('button',{name:'Map',exact:true}).click();
     }
+    const mapBadge = map.locator('[data-slug="sample-event-0"] .ev-going-badge');
+    await mapBadge.locator('img:not([hidden])').waitFor();
+    assert.equal(await mapBadge.locator(':scope > span:last-child').textContent(), 'You’re going');
+    assert.equal(await mapBadge.locator('[data-avatar-text]').isVisible(), false);
     const shortcut = narrow ? page.getByRole('link',{name:'Saved events',exact:true}) : saved;
     assert.equal(await shortcut.getAttribute('href'), '/events/mine?tab=saved');
     await page.route('**/events/mine?tab=saved', route => route.fulfill({contentType:'text/html',body:'Saved events'}));
     await shortcut.click();
     await page.waitForURL('**/events/mine?tab=saved');
     assert.deepEqual(errors, []);
+    await page.goto(host+'/test/browser/events-discover-layout.html?broken-photo');
+    await page.locator('body[data-ready=true]').waitFor();
+    const fallback = page.locator('#ev-timeline [href="/e/sample-event-0"] .ev-going-mini');
+    assert.equal(await fallback.locator('[data-avatar-text]').isVisible(), true);
+    assert.equal(await fallback.locator('img').isVisible(), false);
     await page.close();
   }
   console.log('Discover Events: fixed search and heading, one scroll region, filters, card links and city timelines pass at desktop and phone sizes.');

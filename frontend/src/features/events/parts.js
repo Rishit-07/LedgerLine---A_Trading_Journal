@@ -1,5 +1,6 @@
 /* Pieces shared by the Events pages. */
-import { h, icon, timeOf, coverStyle } from './ui.js';
+import { h, icon, timeOf, coverStyle, initials } from './ui.js';
+import { paintAvatarPhoto } from '../../pages/profile-picture.js';
 import { timeState } from './calendar-core.js';
 
 const TAGS = { going: ['Going', 'go'], checked_in: ['Checked in', 'go'], pending: ['Pending', 'wait'], waitlisted: ['Waitlist', 'wait'], offered: ['Seat offered', 'wait'], declined: ['Declined', 'stop'] };
@@ -19,8 +20,27 @@ export function stateTag(e) {
 }
 export const whereLine = (e) => (e.format === 'online' ? 'Online' : e.city ? `${e.city}${e.country ? ', ' + e.country : ''}` : 'In person');
 
+/** Discover exposes a count, not the guest list. Only show the viewer's own identity. */
+export function goingBadge(event, viewer) {
+  const count = Number(event.going);
+  if (!Number.isSafeInteger(count) || count < 1) return null;
+  const own = Boolean(viewer && ['going', 'checked_in'].includes(event.myStatus));
+  const avatar = h('span', { class: 'ev-av ev-going-avatar ev-going-mini', 'aria-hidden': 'true' },
+    viewer?.name && own ? h('span', { text: initials(viewer.name) }) : icon('users', 14));
+  if (own && viewer.photoUrl) {
+    const photo = h('img', { alt: '', decoding: 'async', width: 24, height: 24 });
+    avatar.append(photo);
+    paintAvatarPhoto(photo, viewer.photoUrl);
+  }
+  const remaining = count - 1;
+  const label = own
+    ? (remaining ? `You +${remaining} ${remaining === 1 ? 'other' : 'others'} going` : 'You’re going')
+    : `${count} going`;
+  return h('span', { class: 'ev-going-badge' }, avatar, h('span', { text: label }));
+}
+
 /** Each event row is a link, so it opens its page in one action. */
-export function eventRow(e, { coverLoader, href = '/e/' + e.slug } = {}) {
+export function eventRow(e, { coverLoader, viewer, href = '/e/' + e.slug } = {}) {
   const thumb = h('span', { class: 'ev-thumb', style: coverStyle(e.cover), 'aria-hidden': 'true' });
   coverLoader?.(thumb, e);
   const inner = [
@@ -29,7 +49,7 @@ export function eventRow(e, { coverLoader, href = '/e/' + e.slug } = {}) {
       h('b', { text: e.title }),
       h('small', { class: 'ev-row-location' }, icon(e.format === 'online' ? 'video' : 'pin', 14), h('span', { text: whereLine(e) })),
       e.venue && e.format === 'in_person' ? h('small', { text: e.venue }) : null,
-      h('span', { class: 'ev-row-social' }, stateTag(e), myTag(e), e.going ? h('small', { text: `${e.going} going` }) : null)),
+      h('span', { class: 'ev-row-social' }, stateTag(e), myTag(e), goingBadge(e, viewer))),
     thumb,
   ];
   return h('a', { class: 'ev-row', href }, ...inner);

@@ -77,7 +77,7 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
       endLoading();
       status.textContent='';
       content.forEach((element)=>{element.hidden=false;});
-      await screen.bind(page,{data,request,save,reload,uid,signal,morph,openWithinWorkspace});
+      await screen.bind(page,{data,request,save,reload,uid,viewer:{name,photoUrl},signal,morph,openWithinWorkspace});
       if (signal?.aborted) return;
       pendingActions.forEach((element)=>{element.inert=false;});
       bindWorkspaceGuide(page,path,request,signal);

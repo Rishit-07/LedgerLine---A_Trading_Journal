@@ -29,9 +29,16 @@
     startsAt: startsAt(i),
     endsAt: startsAt(i + 1),
     format: i === 14 ? 'online' : 'in_person',
+    ...(i === 0 ? { going: 1, myStatus: 'going' } : i === 1 ? { going: 3, myStatus: 'checked_in' } : i === 2 ? { going: 2, myStatus: 'pending' } : {}),
     city: 'Bengaluru', country: 'IN', pin: {lat: 12.97, lon: 77.59},
   }));
-  buildDiscover(document.querySelector('[data-ev]'), {data:{events}, request:async () => null});
+  const swatch = document.createElement('canvas');
+  swatch.width = swatch.height = 4;
+  const brush = swatch.getContext('2d');
+  brush.fillStyle = '#6546bf';
+  brush.fillRect(0, 0, 4, 4);
+  const photoUrl = location.search ? '/missing-attendance-photo.png' : swatch.toDataURL();
+  buildDiscover(document.querySelector('[data-ev]'), {data:{events}, viewer: { name: 'Morgan Test', photoUrl }, request:async () => null});
   document.body.dataset.ready = 'true';
 </script>
 </html>

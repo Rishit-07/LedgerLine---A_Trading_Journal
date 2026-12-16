@@ -38,6 +38,14 @@ try {
     await withdraw.click();
     await submit.waitFor();
 
+    const permissions = page.getByRole('tab', { name: 'Permissions' });
+    await permissions.click();
+    const ownAvatar = page.locator('.ev-guest').filter({ has: page.getByText('Test Host', { exact: true }) }).locator('.ev-av');
+    await ownAvatar.locator('img').waitFor();
+    assert.equal(await ownAvatar.locator('[data-avatar-text]').isVisible(), false);
+    const coAvatar = page.locator('.ev-guest').filter({ has: page.getByText('Co Host', { exact: true }) }).locator('.ev-av');
+    assert.equal(await coAvatar.locator('img').count(), 0);
+    assert.equal(await coAvatar.locator('span').isVisible(), true);
     const guests = page.getByRole('tab', { name: 'Guests', exact: true });
     assert.equal(await guests.locator('.ev-ico[aria-hidden=true] svg').count(), 1);
     const messages = page.getByRole('tab', { name: 'Messages' });
@@ -52,10 +60,27 @@ try {
     assert.equal(await page.getByRole('tab', { name: 'Form' }).locator('.ev-tab-badge').textContent(), '1');
     assert.match(await page.getByRole('tab', { name: 'Messages' }).locator('.ev-tab-badge').getAttribute('class'), /is-dot/);
     assert.equal(await page.getByRole('tab', { name: 'Overview' }).locator('.ev-tab-badge').isVisible(), false);
+    await page.getByRole('tab', { name: 'Permissions' }).click();
+    const switchbox = page.getByRole('checkbox', { name: 'Co-hosts can invite team' });
+    assert.ok(await switchbox.evaluate(input => {
+      const box = input.getBoundingClientRect(), text = input.nextElementSibling.getBoundingClientRect();
+      return text.left > box.right && Math.abs(text.y + text.height / 2 - box.y - box.height / 2) < 2;
+    }), 'Host switch label and hint sit beside the checkbox');
+    await switchbox.locator('xpath=following-sibling::span').click();
+    await page.waitForFunction(() => window.lastSwitchRequest?.cohostCanInvite === true);
+    assert.equal(await switchbox.isChecked(), true);
+    await switchbox.focus();
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.lastSwitchRequest?.cohostCanInvite === false);
+    assert.equal(await switchbox.isChecked(), false);
     await guests.click();
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('#event-manage-guests .ev-tab-badge')?.textContent === '2');
     assert.doesNotMatch(await guestBadge.getAttribute('class'), /needs-review/);
+    await page.goto(origin + '/test/browser/events-control-states.html?broken-photo');
+    await permissions.click();
+    await ownAvatar.locator('[data-avatar-text]').waitFor();
+    assert.equal(await ownAvatar.locator('img').isVisible(), false);
     await page.close();
   }
   console.log('Event filter alignment, RSVP action color and management badges passed on desktop and mobile.');
