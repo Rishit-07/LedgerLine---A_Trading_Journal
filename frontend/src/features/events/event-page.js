@@ -125,7 +125,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     if (team) return box.append(h('h2', { text: 'You run this event' }), h('p', { class: 'ev-note', text: 'Guests, check-in and messages are in Manage.' }), aLink(`/e/${slug}/manage`, 'Open Manage', 'btn btn-primary'));
     if (ended) return box.append(h('h2', { text: 'This event has ended' }));
     if (viewer.status === 'pending') {
-      const b = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => act(b, { action: 'cancel' }, () => { say('Request withdrawn.'); return refresh(); }) }, 'Withdraw request');
+      const b = h('button', { type: 'button', class: 'btn btn-danger', onclick: () => act(b, { action: 'cancel' }, () => { say('Request withdrawn.'); return refresh(); }) }, 'Withdraw request');
       return box.append(h('h2', { text: 'Request sent' }), h('p', { class: 'ev-note', text: 'The host will look at it. We tell you as soon as they decide.' }), b, fail);
     }
     if (viewer.status === 'waitlisted') {

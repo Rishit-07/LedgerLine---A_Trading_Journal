@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE, args: ['--no-sandbox'] });
+const origin = process.env.TEST_ORIGIN || 'http://127.0.0.1:5173';
+
+try {
+  for (const [width, dark] of [[1280, false], [390, true]]) {
+    const page = await browser.newPage({ viewport: { width, height: 850 }, reducedMotion: 'reduce' });
+    await page.addInitScript((dark) => {
+      if (dark) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('dark'));
+    }, dark);
+    await page.goto(origin + '/test/browser/events-discover-layout.html');
+    await page.getByLabel('Filter events', { exact: true }).click();
+    for (const name of ['Next 7 days', 'My events', 'From people I follow', 'Saved']) {
+      const checkbox = page.getByRole('checkbox', { name, exact: true });
+      const aligned = await checkbox.evaluate(input => {
+        const text = document.createRange();
+        text.selectNode(input.labels[0].lastChild);
+        const label = text.getBoundingClientRect(), box = input.getBoundingClientRect();
+        return label.left > box.right && Math.abs((label.top + label.height / 2) - (box.top + box.height / 2)) <= 3;
+      });
+      assert.ok(aligned, name + ' sits beside its checkbox');
+    }
+    const week = page.getByRole('checkbox', { name: 'Next 7 days', exact: true });
+    const label = page.locator('.ev-filter-panel label.ev-check').filter({ has: week });
+    const box = await label.boundingBox();
+    await label.click({ position: { x: 45, y: box.height / 2 } });
+    assert.ok(await week.isChecked());
+
+    await page.goto(origin + '/test/browser/events-control-states.html');
+    const submit = page.getByRole('button', { name: 'Request to join', exact: true });
+    const original = await submit.evaluate(el => getComputedStyle(el).backgroundColor);
+    await submit.click();
+    const withdraw = page.getByRole('button', { name: 'Withdraw request', exact: true });
+    assert.match(await withdraw.getAttribute('class'), /btn-danger/);
+    assert.notEqual(await withdraw.evaluate(el => getComputedStyle(el).backgroundColor), original);
+    await withdraw.click();
+    await submit.waitFor();
+
+    const guests = page.getByRole('tab', { name: 'Guests', exact: true });
+    const guestBadge = guests.locator('.ev-tab-badge');
+    assert.equal(await guestBadge.textContent(), '1');
+    assert.match(await guestBadge.getAttribute('class'), /needs-review/);
+    assert.equal(await guests.locator('[data-badge-description]').textContent(), '1 request awaiting approval');
+    assert.equal(await page.getByRole('tab', { name: 'Check-in' }).locator('.ev-tab-badge').textContent(), '1');
+    assert.equal(await page.getByRole('tab', { name: 'Form' }).locator('.ev-tab-badge').textContent(), '1');
+    assert.match(await page.getByRole('tab', { name: 'Messages' }).locator('.ev-tab-badge').getAttribute('class'), /is-dot/);
+    assert.equal(await page.getByRole('tab', { name: 'Overview' }).locator('.ev-tab-badge').isVisible(), false);
+    await guests.click();
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('#event-manage-guests .ev-tab-badge')?.textContent === '2');
+    assert.doesNotMatch(await guestBadge.getAttribute('class'), /needs-review/);
+    await page.close();
+  }
+  console.log('Event filter alignment, RSVP action color and management badges passed on desktop and mobile.');
+} finally { await browser.close(); }

@@ -1,0 +1,31 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<div class="workspace-content ev"><div id="event"></div><div id="manage"></div></div>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/controls.css';
+import '../../src/features/events/events.css';
+import {buildEventPage} from '../../src/features/events/event-page.js';
+import {buildManage} from '../../src/features/events/manage.js';
+const data={event:{slug:'demo',title:'Demo',status:'live',format:'online',requireApproval:true,startsAt:new Date(Date.now()+86400000).toISOString(), endsAt:new Date(Date.now()+90000000).toISOString()}, viewer:{status:null},hosts:[],form:[],counts:{going:0}};
+const request=async (_,method,body)=>{
+ if(method==='POST'&&body.action==='register')data.viewer.status='pending';
+ if(method==='POST'&&body.action==='cancel')data.viewer.status=null;
+ return {status:data.viewer.status};
+};
+buildEventPage(document.querySelector('#event'),{data,request,reload:async()=>data,config:{}});
+const managed={
+  event:{...data.event,format:'in_person'}, role:'host',
+  permissions:{decide:true,scan:true,edit:true,message:true},
+  counts:{going:1,checkedIn:1,pending:1,waitlist:0}, fullList:true, guestTotal:2, guestPage:1, guestPageSize:25,
+  guests:[{id:'pending',name:'Sample attendee',status:'pending'}],
+  form:[{type:'short',label:'Question'}], team:[{role:'host'},{role:'co_host'}], messages:[{id:'sample'}],
+};
+const manageRequest=async (_,method,body)=>{
+  if(method==='POST'&&body.action==='decide'){
+    managed.counts.pending=0;
+    managed.guests[0].status='going';
+  }
+  return structuredClone(managed);
+};
+buildManage(document.querySelector('#manage'),{data:structuredClone(managed),request:manageRequest,reload:async()=>structuredClone(managed)});
+</script>

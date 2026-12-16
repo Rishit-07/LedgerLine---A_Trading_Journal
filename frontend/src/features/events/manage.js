@@ -24,6 +24,7 @@ export function buildManage(root, { data, request, reload, signal }) {
   const openCheckIn = requested === 'checkin' && p.scan && data.event.status === 'live' && data.event.format === 'in_person' && Date.parse(data.event.endsAt) >= Date.now();
   let current = openCheckIn ? 'checkin' : tabs[0][0], cleanup = null, requestId = 0, dirtyGuests = false;
   let formDraft = null, messageDraft = '', audience = 'going';
+  let savedQuestionCount = data.form?.length ?? 0;
   const query = { search: '', filter: '', page: 1 };
   const panel = h('div', { id: 'event-manage-panel', role: 'tabpanel', tabindex: '0' });
   const bar = h('div', { class: 'ev-tabs ev-manage-tabs', role: 'tablist', 'aria-label': 'Manage event' });
@@ -206,6 +207,8 @@ export function buildManage(root, { data, request, reload, signal }) {
         }
         try {
           await call({ action: 'form', fields: items.map(({ type, label, options, required }) => ({ type, label, options: type === 'choice' ? choiceValues(options) : [], required })) });
+          savedQuestionCount = items.length;
+          syncTabBadges();
           feedback.textContent = 'Form saved. Existing answers are unchanged.';
         } catch (e) { problem.textContent = e.message; problem.hidden = false; }
       }) }, 'Save form');
@@ -253,7 +256,7 @@ export function buildManage(root, { data, request, reload, signal }) {
       const note = h('p', { class: 'ev-error', role: 'alert', hidden: true }), info = h('p', { class: 'ev-note', role: 'status' });
       const send = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(send, async () => {
         note.hidden = true; info.textContent = '';
-        try { await call({ action: 'recap', text: body.value.trim() }); info.textContent = data.details?.recapAt ? 'Recap updated.' : 'Recap posted. Guests who were going are told.'; data.details = { ...data.details, recap: body.value.trim(), recapAt: new Date().toISOString() }; }
+        try { await call({ action: 'recap', text: body.value.trim() }); info.textContent = data.details?.recapAt ? 'Recap updated.' : 'Recap posted. Guests who were going are told.'; data.details = { ...data.details, recap: body.value.trim(), recapAt: new Date().toISOString() }; syncTabBadges(); }
         catch (e) { note.textContent = e.message; note.hidden = false; }
       }) }, icon('mail'), data.details?.recapAt ? 'Update recap' : 'Post recap');
       return h('div', { class: 'ev-form' }, h('p', { class: 'ev-note', text: 'What you covered and what comes next. Guests who were going can read it on the event page. No trade calls, signals or results.' }),
@@ -311,6 +314,8 @@ export function buildManage(root, { data, request, reload, signal }) {
     const next = await reload();
     if (signal?.aborted || id !== requestId) return;
     data = next;
+    savedQuestionCount = data.form?.length ?? 0;
+    syncTabBadges();
     if ((render && current === view) || (view !== 'overview' && current === 'overview')) show(current, false);
   }
   function show(key, animate = true) {
@@ -324,7 +329,43 @@ export function buildManage(root, { data, request, reload, signal }) {
     panel.replaceChildren(views[key]());
     if (animate) revealList(panel, ':scope > *', { y: 6, stagger: 0 });
   }
-  for (const [key, label] of tabs) bar.append(h('button', { type: 'button', id: 'event-manage-' + key, role: 'tab', 'aria-controls': panel.id, 'data-key': key, onclick: () => key !== current && show(key) }, label));
+  function syncTabBadges() {
+    const { pending = 0, checkedIn = 0 } = data.counts ?? {};
+    const count = (n, one, many = one + 's', attention = false) => n > 0
+      ? { text: n > 99 ? '99+' : String(n), description: `${n} ${n === 1 ? one : many}`, attention }
+      : null;
+    const dot = (on, description) => on ? { text: '', description } : null;
+    const badges = {
+      guests: p.decide && pending > 0
+        ? count(pending, 'request awaiting approval', 'requests awaiting approval', true)
+        : count(data.fullList ? data.guestTotal : 0, 'registration'),
+      checkin: count(checkedIn, 'guest checked in', 'guests checked in'),
+      form: count(savedQuestionCount, 'saved question'),
+      insights: count(data.feedback?.count, 'feedback response'),
+      permissions: count(data.team?.filter(m => m.role !== 'host').length, 'additional team member'),
+      messages: dot(data.messages?.length, 'Has sent messages'),
+      recap: dot(data.details?.recapAt, 'Recap published'),
+    };
+    for (const tab of bar.querySelectorAll('button')) {
+      const badge = badges[tab.dataset.key];
+      const mark = tab.querySelector('.ev-tab-badge');
+      const description = tab.querySelector('[data-badge-description]');
+      mark.hidden = !badge;
+      mark.textContent = badge?.text ?? '';
+      mark.classList.toggle('is-dot', Boolean(badge && !badge.text));
+      mark.classList.toggle('needs-review', Boolean(badge?.attention));
+      description.textContent = badge?.description ?? '';
+      if (badge) tab.setAttribute('aria-describedby', description.id);
+      else tab.removeAttribute('aria-describedby');
+    }
+  }
+  for (const [key, label] of tabs) {
+    const id = 'event-manage-' + key;
+    bar.append(h('button', { type: 'button', id, role: 'tab', 'aria-controls': panel.id, 'data-key': key, onclick: () => key !== current && show(key) },
+      label, h('span', { class: 'ev-tab-badge', 'aria-hidden': 'true', hidden: true }),
+      h('span', { id: id + '-badge-description', 'data-badge-description': '', hidden: true })));
+  }
+  syncTabBadges();
   bar.addEventListener('keydown', (ev) => {
     const keys = tabs.map((t) => t[0]), i = keys.indexOf(current);
     const next = ({ ArrowRight: keys[(i + 1) % keys.length], ArrowLeft: keys[(i - 1 + keys.length) % keys.length], Home: keys[0], End: keys.at(-1) })[ev.key];
