@@ -36,6 +36,7 @@ const ICONS={
  pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
  bellOff:'<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/>',
+ close:'<path d="m6 6 12 12M18 6 6 18"/>',
  dots:'<circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/>',
  attach:'<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
  camera:'<path d="M20 6h-3l-2-3H9L7 6H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Z"/><circle cx="12" cy="13" r="4"/>',
@@ -740,20 +741,23 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     const byline=node('div','','ch-from');
     if(fresh)byline.append(node('strong',mineMsg?'You':m.sender));
     const when=node('time',clock(m.created_at),'ch-time');when.dateTime=m.created_at;when.title=new Date(m.created_at).toLocaleString('en-IN',{dateStyle:'long',timeStyle:'short'});when.setAttribute('aria-label','Sent '+when.title);byline.append(when);card.append(byline);
+    const content=node('div','','ch-message-content');
+    const parts=node('div','','ch-message-parts');
     if(m.deleted)card.append(node('em','This message was deleted.','ch-deleted'));
     else{
+     content.append(parts);card.append(content);
      if(m.reply){
       const quote=m.reply.deleted?node('p','Original message is no longer available','ch-quote'):
        iconBtn('','',(m.reply.sender||'Member')+': '+excerpt(m.reply)+'. Jump to original message',()=>void jumpTo(m.reply.id,t),'ch-quote');
       if(!m.reply.deleted)quote.append(node('strong',m.reply.sender||'Member'),node('span',excerpt(m.reply)));
-      card.append(quote);
+      parts.append(quote);
      }
      const links=chatLinks(m.body);
-     if(m.kind==='text')card.append(linkedBody(m.body??'',links));
-     else if(m.kind==='file')card.append(fileCard(m));
-     else card.append(voiceCard(m));
-     if(m.kind!=='text'&&m.body)card.append(linkedBody(m.body,links));
-     if(links[0]?.href.startsWith('https:')&&t.status==='active'&&(!other||other.status==='active'))card.append(linkPreviewCard(t,m,links[0]));
+     if(m.kind==='text')parts.append(linkedBody(m.body??'',links));
+     else if(m.kind==='file')parts.append(fileCard(m));
+     else parts.append(voiceCard(m));
+     if(m.kind!=='text'&&m.body)parts.append(linkedBody(m.body,links));
+     if(links[0]?.href.startsWith('https:')&&t.status==='active'&&(!other||other.status==='active'))parts.append(linkPreviewCard(t,m,links[0]));
     }
     if(!m.deleted){
      const foot=node('div','','ch-foot');
@@ -812,8 +816,9 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
      hideButton.disabled=Boolean(hide);
      if(!mineMsg)action('report','flag','Report','Report this message',()=>openReport({id:t.id},m.id));
      foot.append(moreActions);
-     if(m.id===seenId)foot.append(node('small','Seen','ch-time'));
-     card.append(foot,choices);
+     content.append(foot);
+     card.append(choices);
+     if(m.id===seenId)card.append(node('small','Seen','ch-time'));
      if(picker)card.append(picker);
     }
     bubble.append(card);log.append(bubble);
@@ -999,7 +1004,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     const preview=node('div','','ch-reply-draft');const quoted=node('span');
     const mine=t.members.some(member=>member.you&&member.uid===reply.sender_id);
     quoted.append(node('strong',mine?'Replying to yourself':'Replying to '+reply.sender),node('small',excerpt(reply)));
-    preview.append(quoted,iconBtn('','Cancel','Cancel reply',()=>{if(recording)return;replies.delete(t.id);renderThread(t);main.querySelector('.ch-input')?.focus();},'ch-pill'));
+    preview.append(quoted,iconBtn('close','','Close reply preview',()=>{if(recording)return;replies.delete(t.id);renderThread(t);main.querySelector('.ch-input')?.focus();},'ch-ibtn ch-reply-close'));
     form.append(preview);
    }
    const stamp=createUploadStamp({compact:true});attachmentStamps.set(form,stamp);

@@ -213,3 +213,14 @@
 .ch-tab-pin{min-width:1rem;height:1rem;font-size:.62rem;padding-inline:.25rem;font-variant-numeric:tabular-nums}
 .ch-request-pin{background:var(--inset-bg);color:var(--ink);outline:1px solid var(--edge)}
 .ch-request-dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--acc)}
+
+.ch-message-content,.ch-message-parts{display:grid;gap:.2rem;min-width:0}
+.ch-reply-close{display:inline-grid;place-items:center;flex:none;padding:0;inline-size:32px;block-size:32px}
+@media (pointer:coarse){.ch .ch-reply-close{min-inline-size:44px;min-block-size:44px}}
+/* Touch keeps the controls available. On a mouse, only this message reveals them. */
+@media (hover:hover) and (pointer:fine){
+ .ch-message-content{display:flex;align-items:flex-start;gap:.3rem;justify-self:start;max-width:100%}
+ .ch-message-content .ch-foot{flex:none;flex-wrap:nowrap;gap:.15rem;opacity:0;pointer-events:none}
+ .ch-message-content:is(:hover,:focus-within) .ch-foot,
+ .ch-msg-row:has(.ch-foot [aria-expanded=true]) .ch-foot{opacity:1;pointer-events:auto}
+}
