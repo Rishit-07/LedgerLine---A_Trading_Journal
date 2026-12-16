@@ -199,8 +199,10 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
           h('span', { class: 'ev-going-label', text: `${data.counts.going} going` })) : null;
     const note = (e.capacity ? `${data.counts.going} of ${e.capacity} places taken. ` : '') +
       (approval ? 'The host reviews each request.' : full && e.waitlist ? 'It is full. You can join the waitlist.' : '');
-    box.append(h('h2', { text: reapplying ? 'Request declined' : approval ? 'Ask to join' : 'Register' }),
-      countOnly, note ? h('p', { class: 'ev-note', text: note }) : null, f);
+    box.append(h('h2', { text: reapplying ? 'Request declined' : approval ? 'Ask to join' : 'Register' }));
+    if (countOnly) box.append(countOnly);
+    if (note) box.append(h('p', { class: 'ev-note', text: note }));
+    box.append(f);
   }
 
   function getReady(e) {
@@ -269,9 +271,10 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       if (confirm('Cancel your registration?')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); });
     } }, icon('x', 16), 'Cancel registration');
     const join = e.meetingUrl ? h('a', { class: 'btn btn-primary', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('video', 18), 'Join meeting') : null;
-    box.append(h('h2', { text: 'You’re in' }),
-      !join ? h('p', { class: 'ev-note', text: 'The host hasn’t added the meeting link yet. It will appear here when ready.' }) : null,
-      h('div', { class: 'ev-actions' }, join), leave, fail);
+    box.append(h('h2', { text: 'You’re in' }));
+    if (join) box.append(h('div', { class: 'ev-actions' }, join));
+    else box.append(h('p', { class: 'ev-note', text: 'The host hasn’t added the meeting link yet. It will appear here when ready.' }));
+    box.append(leave, fail);
   }
 
   async function ticketSide(box, e, fail, act) {

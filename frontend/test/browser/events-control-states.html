@@ -9,6 +9,13 @@ import '../../src/features/events/events.css';
 import {buildEventPage} from '../../src/features/events/event-page.js';
 import {buildManage} from '../../src/features/events/manage.js';
 const data={event:{slug:'demo',title:'Demo',status:'live',format:'online',requireApproval:true,startsAt:new Date(Date.now()+86400000).toISOString(), endsAt:new Date(Date.now()+90000000).toISOString()}, viewer:{status:null},hosts:[],form:[],counts:{going:0}};
+const variant=new URLSearchParams(location.search).get('registration');
+if(variant==='going-count')data.counts.going=2;
+if(variant==='open')data.event.requireApproval=false;
+if(variant==='online-with-link'||variant==='online-no-link'){
+  data.viewer.status='going';
+  if(variant==='online-with-link')data.event.meetingUrl='https://example.com/meeting';
+}
 const request=async (_,method,body)=>{
  if(method==='POST'&&body.action==='register')data.viewer.status='pending';
  if(method==='POST'&&body.action==='cancel')data.viewer.status=null;

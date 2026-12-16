@@ -93,6 +93,21 @@ try {
     assert.equal(removal.confirm, true);
     assert.equal(removal.registrationUpdatedAt, '2026-12-16T10:05:00.000Z');
     await page.getByRole('tab', { name: 'Check-in', exact:true }).locator('.ev-tab-badge').waitFor({ state:'hidden' });
+    const side = page.locator('#event [data-side]');
+    for (const {variant, heading, expected, absent} of [
+      {variant:'approval', heading:'Ask to join', expected:'The host reviews each request.', absent:'2 going'},
+      {variant:'going-count', heading:'Ask to join', expected:'2 going'},
+      {variant:'open', heading:'Register', expected:'Register', absent:'The host reviews each request.'},
+      {variant:'online-with-link', heading:'You’re in', expected:'Join meeting', absent:/host hasn’t added/},
+      {variant:'online-no-link', heading:'You’re in', expected:/host hasn’t added/, absent:'Join meeting'},
+    ]) {
+      await page.goto(origin + '/test/browser/events-control-states.html?registration=' + variant);
+      await side.getByRole('heading', {name:heading, exact:true}).waitFor();
+      await side.getByText(expected, {exact:true}).last().waitFor();
+      if(absent) assert.equal(await side.getByText(absent, {exact:true}).count(), 0);
+      assert.equal(await side.evaluate(card => [...card.childNodes].some(
+        node => node.nodeType === Node.TEXT_NODE && node.textContent.trim() === 'null')), false, variant);
+    }
     await page.goto(origin + '/test/browser/events-control-states.html?broken-photo');
     await permissions.click();
     await ownAvatar.locator('[data-avatar-text]').waitFor();
