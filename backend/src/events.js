@@ -466,7 +466,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     else if (e.waitlist) status = 'waitlisted';
     else throw fail(409, 'This event is full.');
     const row = reg
-      ? await one(`UPDATE event_registrations SET status=$2, answers=$3::jsonb, offer_expires_at=NULL, created_at=now(), updated_at=now() WHERE id=$1 RETURNING *`, [reg.id, status, JSON.stringify(checked.answers)])
+      ? await one(`UPDATE event_registrations SET status=$2, answers=$3::jsonb, offer_expires_at=NULL, decided_by=NULL, created_at=now(), updated_at=now() WHERE id=$1 RETURNING *`, [reg.id, status, JSON.stringify(checked.answers)])
       : await one(`INSERT INTO event_registrations (event_id, user_id, status, answers) VALUES ($1,$2,$3,$4::jsonb) RETURNING *`, [e.id, uid, status, JSON.stringify(checked.answers)]);
     if (status === 'going') { await ticketFor(row, e); ping(uid, 'event_updates', 'You are going', `${e.title}, ${when(e)}.`, e); mailGuest(uid, 'confirmed', e); later(async (d) => d.calendar?.sync?.(uid, e, row)); }
     if (status === 'pending') { ping(uid, 'event_updates', 'Request sent', `${e.title}: the host will reply soon.`, e); mailGuest(uid, 'requested', e);
@@ -478,6 +478,8 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   async function confirmOffer(uid, slug) {
     const e = await load(slug, { lock: true });
     const reg = await regOf(e.id, uid);
+    if (reg && ['going', 'checked_in'].includes(reg.status)) return { status: 'going', already: true };
+    if (e.status !== 'live' || new Date(e.ends_at) < now()) throw fail(409, 'This event is no longer active.');
     if (!reg || reg.status !== 'offered') throw fail(409, 'There is no place waiting for you.');
     // Not thrown: a thrown error rolls the transaction back and the seat would never move on. The API turns this into a 409 after COMMIT.
     if (new Date(reg.offer_expires_at) < now()) { await promote(e); return { status: 'expired', message: 'The 12 hours to confirm have passed. The place went to the next person.' }; }
@@ -508,12 +510,19 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   async function decide(actor, slug, registrationId, approve) {
     const { e } = await need(slug, actor, 'decide', { lock: true });
     const reg = await one('SELECT * FROM event_registrations WHERE id=$1 AND event_id=$2 FOR UPDATE', [registrationId, e.id]);
+    if (reg?.decided_by && approve && ['going', 'checked_in', 'waitlisted', 'offered'].includes(reg.status)) {
+      return { status: reg.status === 'checked_in' ? 'going' : reg.status, already: true };
+    }
+    if (reg?.status === 'declined' && !approve) return { status: 'declined', already: true };
     if (!reg || reg.status !== 'pending') throw fail(409, 'This request was already answered.');
+    if (e.status !== 'live' || new Date(e.ends_at) < now()) throw fail(409, 'This event is no longer active.');
     if (!approve) {
       await q(`UPDATE event_registrations SET status='declined', decided_by=$2, updated_at=now() WHERE id=$1`, [reg.id, actor]);
       ping(reg.user_id, 'event_updates', 'Request declined', e.title, e);
       return { status: 'declined' };
     }
+    // Still under the event lock: expire stale offers and give existing waiters priority.
+    await promote(e);
     const full = e.capacity != null && await taken(e.id) >= e.capacity;
     if (full && !e.waitlist) throw fail(409, 'This event is full.');
     if (full) { await q(`UPDATE event_registrations SET status='waitlisted', decided_by=$2, updated_at=now() WHERE id=$1`, [reg.id, actor]); ping(reg.user_id, 'event_updates', 'Approved, on the waitlist', e.title, e); return { status: 'waitlisted' }; }

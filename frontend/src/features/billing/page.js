@@ -35,7 +35,7 @@ export const billing={
   + '<section class="bill-questions" aria-labelledby="bill-faq-title"><div><p class="bill-kicker">GOOD TO KNOW</p><h2 id="bill-faq-title">Before you pay</h2><p>Know what happens after checkout and when your access ends.</p><a href="/support">Get billing help</a></div><div data-bill="faq"></div></section></div>'
   + '<div id="bill-panel-usage" role="tabpanel" aria-labelledby="bill-tab-usage" tabindex="0" data-bill-panel="usage" hidden>'+section('usage','Your usage and limits')+'</div>'
   + '<div id="bill-panel-invoices" role="tabpanel" aria-labelledby="bill-tab-invoices" tabindex="0" data-bill-panel="invoices" hidden>'+section('invoices','Payments and receipts')+section('profile','Billing details')+section('complimentary','Complimentary access history')+'<p class="n-in bill-free"><strong>Never behind a paywall</strong> · Loss limits, cooldowns, pre-trade checklist, export and delete account.</p></div>'
-  + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title" aria-describedby="bill-payment-summary"><span class="bill-payment-grip" aria-hidden="true"></span><header><h2 id="bill-payment-title">Review payment</h2><button class="btn btn-secondary" type="button" data-close-payment data-hit-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="bill-payment-summary" class="n-in bill-payment-summary"><span data-bill="payment-plan"></span><strong data-bill="payment-total"></strong><small data-bill="payment-explain"></small></div><p class="bill-sample"><a href="/terms" target="_blank" rel="noopener">Read the payment, cancellation and refund terms</a></p><div data-bill="crypto"></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" class="bill-feedback" role="status" aria-atomic="true"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div></dialog></div>',
+  + '<dialog class="bill-payment n-out" aria-labelledby="bill-payment-title" aria-describedby="bill-payment-summary"><span class="bill-payment-grip" aria-hidden="true"></span><header><h2 id="bill-payment-title">Review payment</h2><button class="btn btn-secondary" type="button" data-close-payment data-hit-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="bill-payment-summary" class="n-in bill-payment-summary"><span data-bill="payment-plan"></span><strong data-bill="payment-total"></strong><small data-bill="payment-explain"></small><small class="bill-payment-fees">Any wallet or network fees are separate and depend on how you pay.</small></div><div data-bill="payment-status"><span id="bill-payment-feedback" data-bill="payment-message" class="bill-feedback" role="status" aria-atomic="true"></span><div class="bill-pay-actions" data-bill="pay-actions"></div></div><div data-bill="confirm-payment"></div><div data-bill="crypto"></div><p class="bill-sample"><a href="/terms" target="_blank" rel="noopener">Read the payment, cancellation and refund terms</a></p></dialog></div>',
  async bind(page,{data,request,uid,signal}){
   const el=k=>page.querySelector('[data-bill="'+k+'"]');
   const announcePlan=(plan,activeUntil)=>{
@@ -129,8 +129,8 @@ export const billing={
   function paintQuote() {
     if(plan==='free'){el('payment-plan').textContent='';el('payment-total').textContent='';return;}
     el('payment-plan').textContent=labels[plan]+' · '+periodLabel(months)+' prepaid';
-    el('payment-total').textContent=busy && orderCents == null ? 'See hosted total' : money(orderCents ?? price(plan).total)+' USD';
-    el('payment-explain').textContent=busy && orderCents!=null?'Order total. The crypto amount is shown by NOWPayments.':'The crypto amount and final order total are shown before you send payment.';
+    el('payment-total').textContent=busy && orderCents == null ? 'Checking total…' : (orderCents == null ? 'Estimated total · ' : 'Total due · ')+money(orderCents ?? price(plan).total)+' USD';
+    el('payment-explain').textContent=busy && orderCents!=null?'NOWPayments shows the equivalent crypto amount.':'The final total is confirmed before you send payment.';
   }
   function paint(){
    choices(el('period'),periods,months,n=>{months=n;paint();});
@@ -190,10 +190,16 @@ export const billing={
    if(!verify&&plan!=='free')start.setAttribute('aria-haspopup','dialog');
    actions.replaceChildren(start);
   }
+  let lastPaymentLinkOpen = null;
   function showPaymentLink(url,label) {
    const link=node('a',label,'btn btn-primary subscription-cta');
    link.href=url;link.target='_blank';link.rel='noopener noreferrer';
    link.setAttribute('aria-describedby','bill-payment-feedback');
+   link.addEventListener('click',event=>{
+     const now=performance.now();
+     if(lastPaymentLinkOpen?.id===activeOrder&&now-lastPaymentLinkOpen.at<1000){event.preventDefault();return;}
+     lastPaymentLinkOpen={id:activeOrder,at:now};
+   });
    payActions().replaceChildren(link,cancelButton());
    return link;
   }

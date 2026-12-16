@@ -196,3 +196,10 @@
 @media (max-width: 350px) {
   .bill-checkout-copy strong, .bill-footer .bill-start { font-size: .84rem; }
 }
+
+@media (max-width: 600px) {
+  .bill-payment [data-bill=confirm-payment]:empty { display: none; }
+  .bill-payment .subscription-cta { width: 100%; box-sizing: border-box; justify-content: center; }
+  .bill-payment .bill-pay-actions button { margin-inline: auto; }
+  .bill-payment-summary strong { font-size: clamp(1rem,5vw,1.36rem); }
+}

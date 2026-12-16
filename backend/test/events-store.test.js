@@ -95,6 +95,50 @@ test('capacity race: 9 people at once for 3 places gives exactly 3 going and 6 w
   const m = await as((s) => s.manage(host, slug)); assert.equal(m.counts.going, 3); assert.equal(m.counts.waitlist, 6);
 });
 
+test('parallel retries of the same RSVP create exactly one registration and ticket', opts, async () => {
+  const host = await user(), guest = await user();
+  const { slug } = await as((s) => s.create(host, base({ capacity: 1 })));
+  const results = await Promise.all([1, 2, 3].map(() => as((s) => s.register(guest, slug, {}))));
+  assert.ok(results.every((r) => r.status === 'going'));
+  assert.equal(results.filter((r) => !r.already).length, 1);
+  const counts = (await pool.query(`SELECT count(DISTINCT r.id)::int AS registrations, count(t.id)::int AS tickets
+    FROM events e JOIN event_registrations r ON r.event_id=e.id
+    LEFT JOIN event_tickets t ON t.registration_id=r.id WHERE e.slug=$1`, [slug])).rows[0];
+  assert.deepEqual(counts, { registrations: 1, tickets: 1 });
+});
+
+test('concurrent approvals for the last seat are serialized and retries do not issue another ticket', opts, async () => {
+  const host = await user(), a = await user(), b = await user();
+  const { slug } = await as((s) => s.create(host, base({ capacity: 1, requireApproval: true })));
+  await Promise.all([a, b].map((uid) => as((s) => s.register(uid, slug, {}))));
+  const { guests } = await as((s) => s.manage(host, slug));
+  const results = await Promise.all(guests.map((g) => as((s) => s.decide(host, slug, g.id, true))));
+  assert.deepEqual(results.map((r) => r.status).sort(), ['going', 'waitlisted']);
+  const winner = guests[results.findIndex((r) => r.status === 'going')];
+  assert.deepEqual(await as((s) => s.decide(host, slug, winner.id, true)), { status: 'going', already: true });
+  const { rows } = await pool.query('SELECT t.id FROM event_tickets t JOIN events e ON e.id=t.event_id WHERE e.slug=$1', [slug]);
+  assert.equal(rows.length, 1);
+});
+
+test('host approval reclaims an expired offer and does not seat after cancellation', opts, async () => {
+  const host = await user(), a = await user(), b = await user(), c = await user();
+  const { slug } = await as((s) => s.create(host, base({ capacity: 1, requireApproval: true })));
+  await Promise.all([a, b, c].map((uid) => as((s) => s.register(uid, slug, {}))));
+  const { guests } = await as((s) => s.manage(host, slug));
+  await as((s) => s.decide(host, slug, guests[0].id, true));
+  await as((s) => s.decide(host, slug, guests[1].id, true));
+  const { rows: [seated] } = await pool.query('SELECT user_id FROM event_registrations WHERE id=$1', [guests[0].id]);
+  await as((s) => s.cancelMine(seated.user_id, slug));
+  await pool.query("UPDATE event_registrations SET offer_expires_at=now()-interval '1 minute' WHERE id=$1", [guests[1].id]);
+  assert.equal((await as((s) => s.decide(host, slug, guests[2].id, true))).status, 'going');
+
+  const event = await as((s) => s.create(host, base({ requireApproval: true })));
+  await as((s) => s.register(a, event.slug, {}));
+  const req = (await as((s) => s.manage(host, event.slug))).guests[0];
+  await as((s) => s.cancelEvent(host, event.slug));
+  await rejects(as((s) => s.decide(host, event.slug, req.id, true)), 409);
+});
+
 test('waitlist: oldest is offered the freed seat, 12 hours to confirm, then it passes on', opts, async () => {
   const host = await user(); const [a, b, c] = [await user(), await user(), await user()];
   const { slug } = await as((s) => s.create(host, base({ capacity: 1 })));
@@ -107,6 +151,7 @@ test('waitlist: oldest is offered the freed seat, 12 hours to confirm, then it p
   assert.equal((await as((s) => s.confirmOffer(b, slug))).status, 'expired'); // too late
   assert.equal((await as((s) => s.view(c, slug))).viewer.status, 'offered'); // passed to the next person
   assert.equal((await as((s) => s.confirmOffer(c, slug))).status, 'going');
+  assert.deepEqual(await as((s) => s.confirmOffer(c, slug)), { status: 'going', already: true });
 });
 
 test('tickets are single use under a race, work by code, and die on cancel', opts, async () => {
