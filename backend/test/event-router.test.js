@@ -116,6 +116,13 @@ test('jam stretches keep their shape so they can be drawn on the route', () => {
   assert.equal(out[0].kind, 'jam'); assert.equal(out[0].shape.length, 2);
 });
 
+test('a jam on a parallel road is not drawn as if it were the route', () => {
+  const path = [[12.97, 77.59], [12.97, 77.62]];
+  const jam = { geometry: { type: 'LineString', coordinates: [[77.60, 12.9712], [77.61, 12.9712]] }, properties: { iconCategory: 6, magnitudeOfDelay: 3 } };
+  const out = shapeIncidents({ incidents: [jam] }, path);
+  assert.equal(out[0]?.shape, undefined);
+});
+
 import { shapeParking, shapeTimes } from '../src/event-router.js';
 const clock = new Date('2026-12-20T10:00:00Z');
 

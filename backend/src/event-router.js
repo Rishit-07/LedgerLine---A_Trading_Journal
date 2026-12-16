@@ -120,6 +120,7 @@ function nearPath(path, [lat, lon]) {
 }
 
 /** Keep only incidents on the route itself, first along the way first. Anything odd is dropped. */
+const SHAPE_M = 40;
 export function shapeIncidents(data, path) {
   const out = [];
   for (const f of Array.isArray(data?.incidents) ? data.incidents : []) {
@@ -136,7 +137,12 @@ export function shapeIncidents(data, path) {
     if (!hit) continue;
     const kind = CATEGORY[num(p.iconCategory)] ?? 'hazard';
     const say = text(p.events?.[0]?.description, 120) || ({ accident: 'Accident', closure: 'Road closed', roadworks: 'Road works', jam: 'Traffic jam', breakdown: 'Broken down vehicle' }[kind] ?? 'Hazard');
-    const line = g.type === 'LineString' ? coords.slice(0, 40).map((c) => venueCoordinates({ lat: c?.[1], lon: c?.[0] })).filter(Boolean).map((c) => [c.lat, c.lon]) : null;
+    // The coloured stretch is the route's own road between the first and last incident points that lie on it, never the incident's own line, which can run along a parallel road.
+    let line = null;
+    if (g.type === 'LineString') {
+      const on = coords.slice(0, 200).map((c) => venueCoordinates({ lat: c?.[1], lon: c?.[0] })).filter(Boolean).map((c) => nearPath(path, [c.lat, c.lon])).filter((n) => n.m <= SHAPE_M).map((n) => n.i);
+      if (on.length >= 2) line = path.slice(Math.min(...on), Math.max(...on) + 2);
+    }
     out.push({ at: hit.at, ...(line && line.length > 1 ? { shape: line } : {}), kind, text: say, road: text(p.roadNumbers?.[0], 20), delaySeconds: Math.max(0, Math.round(num(p.delay) ?? 0)), level: Math.max(1, Math.min(4, Math.round(num(p.magnitudeOfDelay) ?? 1))), i: hit.i });
   }
   return out.sort((a, b) => a.i - b.i).slice(0, MAX_INCIDENTS).map(({ i, ...rest }) => rest);

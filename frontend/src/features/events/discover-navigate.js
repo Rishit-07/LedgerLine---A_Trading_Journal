@@ -182,6 +182,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
       state = 'preview'; const line = draw(); youAt(from);
       await flight;
       if (closed) return;
+      map.once('moveend', () => { if (!closed && state === 'preview') draw(); });
       map.fitBounds(line.getBounds(), { paddingTopLeft: [40, 110], paddingBottomRight: [40, 230], maxZoom: 16, animate: !reduced() });
       preview();
     } catch (error) { if (!closed) fail(error?.message); } finally { busy = false; }
