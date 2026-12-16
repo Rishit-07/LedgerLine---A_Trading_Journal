@@ -218,6 +218,8 @@
 .club-identity-tags { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
 .club-hero .club-room-nav { background:color-mix(in srgb,var(--club-soft) 55%,var(--club-card)); border-color:var(--club-edge); }
 .club-hero .club-room-nav .btn { border-radius:99px; padding-inline:clamp(9px,1.3vw,17px); }
+/* The filled pill already marks selection; keep the underline off these tabs. */
+.club-hero .club-room-nav > .mi-tab-marker { visibility:hidden; }
 .club-leaderboard-wrap { min-width:0; }
 .clubs-hub :is(.club-compose,.club-context,.community-topic,.club-profile-card) { border-radius:18px; background:var(--club-card); }
 .club-leaderboard-shortcut { background:var(--club-card); }
