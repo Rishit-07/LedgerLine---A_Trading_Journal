@@ -9,8 +9,8 @@ import {people} from '../../src/pages/community.js';
 const root=document.querySelector('#people');
 root.innerHTML=people.content;
 const profiles=[
-  {name:'Sample trader',slug:'sample',code:'demo',streak:2,metAt:'Journal meetup'},
-  {name:'Another trader',slug:'other',code:'demo2',streak:0},
+  {name:'Sample trader',slug:'sample',code:'demo',streak:2,headline:'Futures and risk management',metAt:'Journal meetup'},
+  {name:'Another trader',slug:'other',code:'demo2',streak:0,connection:'active'},
 ];
 const friends=[
   {id:'first',name:'Incoming trader',status:'pending',outgoing:false},
@@ -25,6 +25,7 @@ await people.bind(root,{
     if(method==='POST'){
       window.lastAction={url,body};
       if(url.endsWith('/invite'))profiles[0].connection='pending';
+      if(url.endsWith('/accept'))friends[0].status='active';
     }
     return {friends};
   },
