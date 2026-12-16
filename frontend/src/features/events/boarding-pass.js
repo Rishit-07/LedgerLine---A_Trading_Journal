@@ -114,9 +114,12 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
     back.inert = !show; front.inert = show;
     back.setAttribute('aria-hidden', String(!show)); front.setAttribute('aria-hidden', String(show));
     slide.setAttribute('aria-expanded', String(show));
-    slide.replaceChildren(h('span', { class: 'ev-flip-grip' }, icon(show ? 'back' : 'scan', 18)),
+    const controls = [
+      h('span', { class: 'ev-flip-grip' }, icon(show ? 'back' : 'scan', 18)),
       h('span', { text: show ? 'Show ticket details' : 'Slide to show QR' }),
-      show ? null : h('span', { class: 'ev-flip-arrows', 'aria-hidden': 'true', text: '›››' }));
+    ];
+    if (!show) controls.push(h('span', { class: 'ev-flip-arrows', 'aria-hidden': 'true', text: '›››' }));
+    slide.replaceChildren(...controls);
   }
   const download = iconButton('download', 'Download ticket QR', () => {
     if (!canvas || accepted || disposed) return;
