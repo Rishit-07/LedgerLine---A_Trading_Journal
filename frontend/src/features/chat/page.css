@@ -208,3 +208,8 @@
 .ch-message-option{justify-content:flex-start;min-height:34px;padding-inline:.5rem;text-align:start}
 .ch-message-option:is([data-message-action=unsend],[data-message-action=hide],[data-message-action=report]){color:var(--down)}
 @media(pointer:coarse),(max-width:680px){.ch-message-more{inline-size:44px;min-height:44px}.ch-message-option{min-height:44px}}
+
+.ch-tab{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 5px}
+.ch-tab-pin{min-width:1rem;height:1rem;font-size:.62rem;padding-inline:.25rem;font-variant-numeric:tabular-nums}
+.ch-request-pin{background:var(--inset-bg);color:var(--ink);outline:1px solid var(--edge)}
+.ch-request-dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--acc)}

@@ -13,7 +13,7 @@ import {createTicketApi} from '../src/support-tickets.js';
 test('chat moderation, both users’ deletion views, read receipts, and private follow-up', {
   skip: process.env.RUN_LOCAL_ENCRYPTION_DB_TEST!=='1',
 }, async()=>{
-  const db=new pg.Client({connectionString:'postgresql://postgres:local-ci-only@127.0.0.1:55432/ledgerline_encryption_test'});
+  const db=new pg.Client({connectionString:process.env.LOCAL_CHAT_TEST_DATABASE_URL || 'postgresql://postgres:local-ci-only@127.0.0.1:55432/ledgerline_encryption_test'});
   const schema='chat_test_'+randomUUID().replaceAll('-','');
   await db.connect();
   try{
@@ -100,6 +100,20 @@ test('chat moderation, both users’ deletion views, read receipts, and private 
     assert.equal((await thread('bob')).result.messages.find(m=>m.id===old).body,null);
     assert.equal((await review('admin','?report='+expiredReport.id)).result.reports[0].excerpt[0].body,'Expired message');
 
+    assert.equal((await review('admin','?report='+expiredReport.id)).result.reports[0].can_restore,true);
+    assert.equal((await review('admin','',{id:expiredReport.id,action:'restore_message'})).status,200);
+    assert.equal((await thread('bob')).result.messages.find(m=>m.id===old).body,'Expired message');
+    assert.equal((await post('alice','hide_message',old)).status,200);
+    assert.equal((await review('admin','',{id:expiredReport.id,action:'restore_message'})).status,409);
+
+    const unsent=await message(room,'bob','Do not restore me');
+    await post('alice','report',unsent);
+    const unsentReport=(await review()).result.reports.find(r=>r.message_id===unsent);
+    assert.equal((await review('admin','',{id:unsentReport.id,action:'remove'})).status,200);
+    assert.equal((await post('bob','delete_message',unsent)).status,200);
+    assert.equal((await review('admin','',{id:unsentReport.id,action:'restore_message'})).status,409);
+    assert.equal((await db.query('SELECT body FROM chat_messages WHERE id=$1',[unsent])).rows[0].body,null);
+
     const audit=(await db.query('SELECT action,target,detail FROM admin_audit_log WHERE target=$1 ORDER BY id',[report.id])).rows;
     assert.deepEqual(audit.map(r=>r.action),['chat_report_submitted','chat_report_contacted']);
     assert.ok(!JSON.stringify(audit).includes('Exactly this message'));
@@ -125,6 +139,14 @@ test('chat moderation, both users’ deletion views, read receipts, and private 
       await handler(req,res);
       return {status,headers,bytes:Buffer.concat(chunks)};
     };
+    await post('alice','report',attached);
+    const photoReport=(await review()).result.reports.find(r=>r.message_id===attached);
+    assert.equal((await review('admin','',{id:photoReport.id,action:'remove'})).status,200);
+    assert.equal((await invoke(handler,'bob','/api/chat?file='+included)).status,404);
+    const hiddenArchive=unzipSync((await exportZip('bob',room)).bytes);
+    assert.ok(!Object.keys(hiddenArchive).some(name=>name.startsWith('attachments/')));
+    assert.equal((await review('admin','',{id:photoReport.id,action:'restore_message'})).status,200);
+    assert.equal((await invoke(handler,'bob','/api/chat?file='+included)).status,200);
     assert.equal((await exportZip('outsider',room)).status,404);
     const exported=await exportZip('alice',room);
     assert.equal(exported.status,200);

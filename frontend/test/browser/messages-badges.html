@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<main id="fixture"></main>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/controls.css';
+import {messagesPage} from '../../src/features/chat/page.js';
+const root=document.querySelector('#fixture');
+const chat=(id,title,unread,status='active',otherStatus='active')=>({
+ id,title,kind:'direct',status,unread,repliesEnabled:true,members:[
+  {uid:'me',you:true,status},{uid:'other',name:title,status:otherStatus}
+ ],messages:[],
+});
+let chats=[
+ chat('fresh','New messages',105),chat('incoming','Incoming',2,'request'),
+ chat('outgoing','Outgoing',0,'active','request'),
+];
+root.innerHTML=messagesPage.content;
+messagesPage.bind(root,{data:{chats:structuredClone(chats)},signal:new AbortController().signal,request:async(path,method,body)=>{
+ const id=new URL(path,location.origin).searchParams.get('id');
+ if(id){const found=chats.find(chat=>chat.id===id);if(found.status==='active')found.unread=0;return structuredClone(found);}
+ if(body?.action==='decline'){chats=chats.filter(chat=>chat.id!==body.id);return {ok:true};}
+ return {chats:structuredClone(chats),unread:chats.filter(chat=>chat.status==='active').reduce((n,chat)=>n+chat.unread,0)};
+}});
+</script>

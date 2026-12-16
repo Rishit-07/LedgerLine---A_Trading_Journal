@@ -255,6 +255,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   });
 
   /* ---------- list ---------- */
+  const badgeText=count=>count>99?'99+':String(count);
+  const counted=(count,word)=>count+' '+word+(count===1?'':'s');
   function paintList(){
    const activeEl=document.activeElement;
    const keepFocus=side.contains(activeEl)&&activeEl?.classList?.contains('ch-search');
@@ -269,10 +271,18 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const search=node('input','','ch-search');search.type='search';search.placeholder='Search chats…';search.value=query;search.setAttribute('aria-label','Search chats');
    search.addEventListener('input',()=>{query=search.value.trim().toLowerCase();paintRows();});
    const tabs=node('div','','ch-tabs');
-   const unreadCount=chats.filter(c=>c.status==='active'&&c.unread>0).length;
+   const unreadCount=chats.reduce((sum,c)=>sum+(c.status==='active'?Math.max(0,Number(c.unread)||0):0),0);
    const reqCount=chats.filter(c=>c.status==='request').length;
-   for(const [k,lbl] of [['all','All'],['unread','Unread'+(unreadCount?' ('+unreadCount+')':'')],['requests','Requests'+(reqCount?' ('+reqCount+')':'')],['groups','Groups']]){
-    const tab=node('button',lbl,'ch-tab'+(filter===k?' is-on':''));tab.type='button';
+   for(const [k,lbl,count,description] of [
+    ['all','All',0,''],['unread','Unread',unreadCount,'unread message'],['requests','Requests',reqCount,'incoming request'],['groups','Groups',0,''],
+   ]){
+    const tab=node('button','','ch-tab'+(filter===k?' is-on':''));tab.type='button';
+    tab.append(node('span',lbl));
+    if(count){
+     const pin=node('span',badgeText(count),'ch-badge ch-tab-pin'+(k==='requests'?' ch-request-pin':''));
+     pin.setAttribute('aria-hidden','true');tab.append(pin);
+     tab.setAttribute('aria-label',lbl+', '+counted(count,description));
+    }
     tab.dataset.inboxFilter=k;tab.setAttribute('aria-pressed',String(filter===k));
     tab.addEventListener('click',()=>{filter=k;paintList();});
     tabs.append(tab);
@@ -307,7 +317,12 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    nameWrap.append(node('strong',(c.pinned_at?'📌 ':'')+(c.title||'Chat')));
    if(c.kind==='direct')nameWrap.append(statusDot(c.active));
    top.append(nameWrap);
-   if(c.unread)top.append(node('span',String(c.unread),'ch-badge'));
+   if(c.status==='request'){
+    const dot=node('span','','ch-request-dot');dot.setAttribute('role','img');dot.setAttribute('aria-label','Incoming request');top.append(dot);
+   }else if(c.status==='active'&&Number(c.unread)>0){
+    const count=Number(c.unread), pin=node('span',badgeText(count),'ch-badge');
+    pin.setAttribute('role','img');pin.setAttribute('aria-label',counted(count,'unread message'));top.append(pin);
+   }
    const draft=drafts.get(c.id);
    t.append(top,node('small',draft?.trim()?'Draft: '+draft.trim():c.status==='request'?'Wants to chat':(c.preview||'No messages yet'),draft?.trim()?'ch-draft':''));
    r.append(t);

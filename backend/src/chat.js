@@ -364,11 +364,6 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
   const audit = (db, uid, action, reportId, detail) => db.query(
     'INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)',
     [uid, 'chat_' + action, reportId, JSON.stringify(detail)]);
-  const hideMessage = async (db, messageId) => {
-    await db.query('UPDATE chat_messages SET deleted_at=clock_timestamp(),body=NULL WHERE id=$1', [messageId]);
-    await db.query('UPDATE chat_files SET data=NULL WHERE message_id=$1', [messageId]);
-  };
-
   async function actions(request, response, claims, data) {
     const uid = claims.uid, action = String(data.action ?? '');
     if (action === 'ping') return send(response, 200, { ok: true });
@@ -565,16 +560,22 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       await membership(pool, id, uid);
       if (!NUM.test(String(data.message ?? ''))) fail(404, 'Message not found.');
       await transaction(async (db) => {
-        const { rowCount } = await db.query(`UPDATE chat_messages SET deleted_at=clock_timestamp(),body=NULL
-          WHERE id=$1 AND conversation_id=$2 AND sender_id=$3 AND deleted_at IS NULL AND kind<>'system'
-          AND created_at > clock_timestamp() - interval '15 minutes'`, [data.message, id, uid]);
-        if (!rowCount) {
-          const { rows: [message] } = await db.query(`SELECT deleted_at FROM chat_messages
-            WHERE id=$1 AND conversation_id=$2 AND sender_id=$3 AND kind<>'system'`, [data.message, id, uid]);
-          if (!message) fail(404, 'Message not found.');
-          if (message.deleted_at) return;
-          fail(409, 'You can only delete a message for everyone within 15 minutes of sending it.');
+        // Lock before checking provenance so an unsend waiting on a concurrent moderator hide
+        // sees its committed audit entry in the next statement's snapshot.
+        const { rows: [message] } = await db.query(`SELECT
+          extract(epoch FROM deleted_at)::text AS stamp
+          FROM chat_messages WHERE id=$1 AND conversation_id=$2 AND sender_id=$3 AND kind<>'system'
+          FOR UPDATE`, [data.message,id,uid]);
+        if (!message) fail(404, 'Message not found.');
+        if (message.stamp !== null) {
+          const hidden = await db.query(`SELECT 1 FROM admin_audit_log
+            WHERE action='chat_report_message_hidden' AND detail->>'messageId'=$1
+              AND detail->>'stamp'=$2 LIMIT 1`, [String(data.message), message.stamp]);
+          if (!hidden.rowCount) return; // Already unsent or purged.
         }
+        const { rowCount } = await db.query(`UPDATE chat_messages SET deleted_at=clock_timestamp(),body=NULL
+          WHERE id=$1 AND created_at > clock_timestamp() - interval '15 minutes'`, [data.message]);
+        if (!rowCount) fail(409, 'You can only delete a message for everyone within 15 minutes of sending it.');
         await db.query('UPDATE chat_files SET data=NULL WHERE message_id=$1', [data.message]);
       });
       return send(response, 200, { ok: true });
@@ -683,6 +684,9 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
           r.reason,r.note,r.status,r.excerpt,r.created_at,r.handled_at,r.reported_id,
           ${nameOf('a')} AS reporter, ${nameOf('b')} AS reported,
           EXISTS(SELECT 1 FROM chat_messages g WHERE g.id=r.message_id AND g.conversation_id=r.conversation_id AND g.deleted_at IS NULL) AS can_remove,
+          EXISTS(SELECT 1 FROM chat_messages g JOIN admin_audit_log a ON a.target=r.id::text
+            WHERE g.id=r.message_id AND g.conversation_id=r.conversation_id AND a.action='chat_report_message_hidden'
+            AND a.detail->>'messageId'=g.id::text AND a.detail->>'stamp'=extract(epoch FROM g.deleted_at)::text) AS can_restore,
           coalesce((SELECT jsonb_object_agg(c.recipient_role,c.ticket_id::text) FROM chat_report_contacts c WHERE c.report_id=r.id),'{}') AS contacts
           FROM chat_reports r LEFT JOIN user_profile a ON a.user_id=r.reporter_id LEFT JOIN user_profile b ON b.user_id=r.reported_id
           WHERE ($1::bigint IS NULL OR r.id=$1) ORDER BY (r.status='open') DESC,r.id DESC LIMIT 100`, [id]);
@@ -690,7 +694,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       }
       const { data, error } = await readJson(request, 12_000);
       const action = data?.action;
-      if (error || !NUM.test(String(data?.id ?? '')) || (!['dismiss','resolve','remove','block','contact','reopen'].includes(action) && !reportAccessAction(action))) fail(400,'Choose a valid moderation action.');
+      if (error || !NUM.test(String(data?.id ?? '')) || (!['dismiss','resolve','remove','restore_message','block','contact','reopen'].includes(action) && !reportAccessAction(action))) fail(400,'Choose a valid moderation action.');
       const result = await transaction(async (db) => {
         const { rows: [r] } = await db.query('SELECT * FROM chat_reports WHERE id=$1 FOR UPDATE', [data.id]);
         if (!r) fail(404,'Report not found.');
@@ -725,12 +729,24 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
           await audit(db, claims.uid, 'report_reopened', r.id, { previousStatus: r.status });
           return { status: 'open' };
         }
+        if (action === 'restore_message') {
+          const { rowCount } = await db.query(`UPDATE chat_messages g SET deleted_at=NULL
+            WHERE g.id=$1 AND g.conversation_id=$2 AND EXISTS (
+              SELECT 1 FROM admin_audit_log a WHERE a.action='chat_report_message_hidden' AND a.target=$3
+              AND a.detail->>'messageId'=g.id::text AND a.detail->>'stamp'=extract(epoch FROM g.deleted_at)::text)`,
+            [r.message_id,r.conversation_id,String(r.id)]);
+          if (!rowCount) fail(409,'This report did not hide the current message, or the message was unsent or permanently removed.');
+          await audit(db,claims.uid,'report_message_restored',r.id,{ messageId:String(r.message_id) });
+          return { status:r.status };
+        }
         if (r.status !== 'open') fail(409,'This report is already closed.');
         if (action === 'remove') {
           if (!r.message_id) fail(400,'Only an individually reported message can be removed here.');
-          const { rowCount } = await db.query(`SELECT 1 FROM chat_messages WHERE id=$1 AND conversation_id=$2 AND deleted_at IS NULL FOR UPDATE`, [r.message_id,r.conversation_id]);
-          if (!rowCount) fail(409,'The reported message is no longer visible.');
-          await hideMessage(db,r.message_id);
+          const { rows: [hidden] } = await db.query(`UPDATE chat_messages SET deleted_at=clock_timestamp()
+            WHERE id=$1 AND conversation_id=$2 AND deleted_at IS NULL RETURNING extract(epoch FROM deleted_at)::text AS stamp`,
+            [r.message_id,r.conversation_id]);
+          if (!hidden) fail(409,'The reported message is no longer visible.');
+          await audit(db,claims.uid,'report_message_hidden',r.id,{ messageId:String(r.message_id), stamp:hidden.stamp });
         }
         if (action === 'block') {
           if (!r.reported_id) fail(400,'There is no reported account to block.');
@@ -738,7 +754,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
         }
         const status = action === 'dismiss' ? 'dismissed' : 'actioned';
         await db.query('UPDATE chat_reports SET status=$2,handled_at=now() WHERE id=$1', [r.id,status]);
-        await audit(db,claims.uid,'report_'+({ dismiss:'dismissed',resolve:'resolved',remove:'message_removed',block:'dm_blocked' })[action],r.id,{ status });
+        if (action !== 'remove') await audit(db,claims.uid,'report_'+({ dismiss:'dismissed',resolve:'resolved',remove:'message_removed',block:'dm_blocked' })[action],r.id,{ status });
         return { status };
       });
       return send(response, 200, { ok:true,...result });

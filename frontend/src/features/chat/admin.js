@@ -50,11 +50,12 @@ export const chatAdminPage={
      const row=node('div','','btn-row');
      row.append(button('Dismiss report',()=>act({action:'dismiss'})),
       button('Resolve without removal',()=>act({action:'resolve'})));
-     if(r.can_remove)row.append(button('Permanently remove message',()=>act({action:'remove'},'Permanently remove this message and its attachments? Reopening the report cannot restore them.')));
+     if(r.can_remove)row.append(button('Hide message for everyone',()=>act({action:'remove'},'Hide this message from the conversation and close the report? It can be restored from this report unless the sender unsends it.')));
      if(r.reported_id)row.append(button('Block DMs for reporter and close',()=>act({action:'block'},'Prevent these two accounts from DMing each other and close the report?')));
      card.append(row);
     }
     else card.append(button('Reopen report',()=>act({action:'reopen'},'Reopen this report for review? This does not restore removed messages or change account access.')));
+    if(r.can_restore)card.append(button('Restore hidden message',()=>act({action:'restore_message'},'Restore this message to the conversation? This will not override anyone’s Delete for me choice.')));
     if(r.reported_id)card.append(reportAccessControls(act));
     if(r.reported_id)card.append(link('Review account access: ban, suspend, disable or restore','/admin/users?uid='+encodeURIComponent(r.reported_id)+'&report='+encodeURIComponent(r.id)));
     const contacts=node('div','','btn-row');
