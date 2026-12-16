@@ -765,9 +765,13 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   }
 
   async function update(actor, slug, input, image) {
-    const { e } = await need(slug, actor, 'edit', { lock: true });
+    const { e, role } = await need(slug, actor, 'edit', { lock: true });
     if (e.status === 'cancelled') throw fail(409, 'A cancelled event cannot be edited.');
     const f = fieldsFrom(input, e);
+    // The event editor must honor the same host-only policy as the meeting panel.
+    if ((role !== 'host' || e.host_user_id !== actor) && f.meeting !== (e.meeting_url_private ?? '')) {
+      throw fail(403, 'Only the host can change the online meeting link.');
+    }
     if (f.visibility === 'club' && !e.host_club_id) throw clubRequired();
     const row = await one(`UPDATE events SET title=$2, about=$3, cover=$4, format=$5, city=$6, country=$7, lat=$8, lon=$9, venue_private=$10, meeting_url_private=$11, starts_at=$12, ends_at=$13, tz=$14,
         capacity=$15, require_approval=$16, waitlist=$17, show_guests=$18, visibility=$19, host_calendar=$20, venue_public=$21, cover_image_version=$22, venue_lat=$23, venue_lon=$24, updated_at=now() WHERE id=$1 RETURNING *`,

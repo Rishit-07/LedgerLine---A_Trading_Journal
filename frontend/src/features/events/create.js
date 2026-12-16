@@ -33,6 +33,7 @@ export function buildCreate(root, { data, request, signal }) {
   const cur = data.current?.event;
   const copying = Boolean(cur) && Boolean(data.copy);
   const editing = Boolean(cur) && !copying;
+  const hostControlsMeeting = !editing || data.current?.role === 'host';
   // A copy starts one week after the original, or the next week that is still ahead.
   let start = cur ? new Date(cur.startsAt) : (() => { const d = new Date(Date.now() + 2 * 864e5); d.setMinutes(0, 0, 0); return d; })();
   const length = cur ? +new Date(cur.endsAt) - +new Date(cur.startsAt) : 2 * 36e5;
@@ -170,11 +171,14 @@ export function buildCreate(root, { data, request, signal }) {
   title.addEventListener('input', () => { preview.querySelector('.ev-cover-title').textContent = title.value || 'Your event'; });
   const format = h('select', { name: 'format' }, h('option', { value: 'in_person', text: 'In person' }), h('option', { value: 'online', text: 'Online' }));
   format.value = cur?.format ?? 'in_person';
+  const formatLocked = !hostControlsMeeting && format.value === 'online' && Boolean(cur.meetingUrl);
+  format.disabled = formatLocked;
   const city = h('select', { name: 'cityKey' }, h('option', { value: '', text: 'Choose a city' }), ...data.config.cities.map((c) => h('option', { value: c.key, text: `${c.name}, ${c.country}` })));
   city.value = cityKey ?? '';
   let venuePin = cur?.venuePin ?? null;
   const venue = h('input', { name: 'venue', maxlength: 300, value: cur?.venue ?? '', placeholder: 'Venue or street address' });
   const meeting = h('input', { name: 'meetingUrl', type: 'url', value: cur?.meetingUrl ?? '', placeholder: 'https://', maxlength: 500 });
+  meeting.readOnly = !hostControlsMeeting;
   const publicVenueRow = toggle('venuePublic', 'Show venue in Discover', 'Anyone who can see the public event can see its exact pin and address. Leave off for a private venue.', cur?.venuePublic ?? false);
   const publicVenue = publicVenueRow.querySelector('input');
   const pinNote = h('p', { class: 'ev-note', 'aria-live': 'polite', id: 'ev-pin-note' });
@@ -218,7 +222,7 @@ export function buildCreate(root, { data, request, signal }) {
   });
   const inPerson = h('div', { class: 'ev-form' }, field('City', city, 'The globe shows the city, not the exact pin.'), pinField,
     field('Venue address', venue, 'Optional if you have a pin. Add entrance details if needed.'), publicVenueRow);
-  const online = h('div', {}, field('Meeting link', meeting, 'Guests see this only after they’re confirmed. You can also create a Google Meet after saving, if Google Calendar is set up. Share the event page for RSVPs.'));
+  const online = h('div', {}, field('Meeting link', meeting, !hostControlsMeeting ? 'Only the host can change this link. Confirmed guests can see it.' : 'Guests see this only after they’re confirmed. You can also create a Google Meet after saving, if Google Calendar is set up. Share the event page for RSVPs.'));
   const syncFormat = () => {
     inPerson.hidden = format.value !== 'in_person'; online.hidden = format.value !== 'online';
     publicVenueRow.hidden = visibility.value !== 'public'; publicVenue.disabled = inPerson.hidden || publicVenueRow.hidden;
@@ -291,14 +295,14 @@ export function buildCreate(root, { data, request, signal }) {
     const shareVenue = !publicVenue.disabled && publicVenue.checked;
     const problems = eventFormProblems({
       title: title.value, ...dates, format: format.value, city: city.value, venue: venue.value, venuePin: format.value === 'in_person' ? venuePin : null, venuePublic: shareVenue,
-      meeting: meeting.value.trim(), capacity: capacity.value, capacityBad: capacity.validity.badInput,
+      meeting: hostControlsMeeting ? meeting.value.trim() : '', capacity: capacity.value, capacityBad: capacity.validity.badInput,
       visibility: visibility.value, hostClub: editing ? data.current?.club?.id : host.value, questions, coverProblem,
     });
     if (highlight(problems, form)) return;
     const body = {
       action: editing ? 'update' : 'create', slug: cur?.slug, title: title.value.trim(), about: about.value, cover, format: format.value,
       cityKey: format.value === 'in_person' ? city.value : undefined, venue: venue.value, venuePin: format.value === 'in_person' ? venuePin : null, venuePublic: shareVenue,
-      meetingUrl: format.value === 'online' ? meeting.value.trim() : '',
+      ...(hostControlsMeeting ? { meetingUrl: format.value === 'online' ? meeting.value.trim() : '' } : {}),
       startsAt: dates.starts.toISOString(), endsAt: dates.ends.toISOString(), tz: tzName(),
       capacity: capacity.value ? Number(capacity.value) : null, visibility: visibility.value, form: questions.map((q) => ({ ...q, options: q.type === 'choice' ? choiceValues(q.options) : [] })),
       agenda: agenda.value, resources: readResources(),
@@ -348,7 +352,7 @@ export function buildCreate(root, { data, request, signal }) {
       field('Start', starts), field('End', ends),
       h('p', { class: 'ev-note' }, icon('globe', 16), ` ${tzName()} · Guests see their local time`), editing ? null : repeatRow),
     h('section', { class: 'ev-editor-section ev-surface' },
-      h('h2', {}, icon('pin', 18), ' Location'), field('Event format', format), inPerson, online),
+      h('h2', {}, icon('pin', 18), ' Location'), field('Event format', format, formatLocked ? 'Only the host can change the format while a meeting link is set.' : null), inPerson, online),
     field('About this event', about),
     h('section', { class: 'ev-editor-section' }, h('h2', { text: 'Event options' }),
       h('div', { class: 'ev-surface ev-editor-options' }, field('Capacity', capacity, 'Leave empty for no limit.'), toggles)),

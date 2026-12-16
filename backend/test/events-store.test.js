@@ -639,6 +639,9 @@ test('manual meeting link is host-controlled, privacy-gated, validated and safe 
     await rejects(as((s) => s.setMeetingLink(host, slug, { ...body, meetingUrl: value })), 422);
   }
   assert.deepEqual(await as((s) => s.setMeetingLink(host, slug, body)), { meetingUrl });
+  await rejects(as((s) => s.update(cohost, slug, { meetingUrl: '' })), 403);
+  await as((s) => s.update(cohost, slug, { about: 'Co-host can still edit details.' }));
+  assert.equal((await as((s) => s.load(slug))).meeting_url_private, meetingUrl);
   await rejects(as((s) => s.finishGoogleMeet(host, snapshot, result)), 409);
   const updated = await as((s) => s.load(slug));
   assert.equal(updated.title, original.title);
