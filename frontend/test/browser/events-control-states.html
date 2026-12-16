@@ -24,6 +24,12 @@ const managed={
 };
 const manageRequest=async (_,method,body)=>{
   if(method==='POST'&&body.action==='switches') window.lastSwitchRequest=body;
+  if(method==='POST'&&body.action==='checkin'&&body.undo){
+    const guest=managed.guests.find(guest=>guest.id===body.registrationId);
+    guest.status='going';guest.checkedInAt=null;guest.registrationUpdatedAt='2026-12-16T10:05:00.000Z';
+    managed.counts.checkedIn=0;
+    return {status:'going'};
+  }
   if(method==='POST'&&body.action==='removeGuest'){
     window.lastRemoval=body;
     managed.counts.going=0;managed.counts.checkedIn=0;managed.guestTotal=1;

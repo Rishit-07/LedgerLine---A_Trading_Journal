@@ -12,7 +12,7 @@ const STATUS = { going: ['Going', 'go'], checked_in: ['Checked in', 'go'], pendi
 // The same table the server enforces, shown so a co-host or staff member can see what they may do.
 const MATRIX = [
   ['See guest names', 'Yes', 'Yes', 'Yes'], ['Read registration answers', 'Yes', 'Yes', 'No'], ['See the full guest list', 'Yes', 'Yes', 'Switch'],
-  ['Approve or decline', 'Yes', 'Yes', 'No'], ['Check guests in', 'Yes', 'Yes', 'Yes'], ['Remove checked-in guests', 'Yes', 'No', 'No'], ['Edit event and form', 'Yes', 'Yes', 'No'],
+  ['Approve or decline', 'Yes', 'Yes', 'No'], ['Check guests in', 'Yes', 'Yes', 'Yes'], ['Remove confirmed guests', 'Yes', 'No', 'No'], ['Edit event and form', 'Yes', 'Yes', 'No'],
   ['Message guests', 'Yes', 'Yes', 'No'], ['Invite team', 'Yes', 'Switch', 'No'], ['Change roles and switches', 'Yes', 'No', 'No'], ['Cancel the event', 'Yes', 'Switch', 'No'], ['Permanently delete the event', 'Yes', 'No', 'No'],
 ];
 
@@ -316,13 +316,18 @@ export function buildManage(root, { data, request, reload, signal, uid, viewer }
     const act = (text, symbol, fn, cls = 'btn btn-secondary') => { const b = h('button', { type: 'button', class: cls, onclick: () => guard(b, async () => { await fn(); dirtyGuests = true; await Promise.all([refresh({ render: false }), refreshGuests()]); }) }, icon(symbol, 16), text); btns.append(b); };
     if (g.status === 'pending' && p.decide) { act('Approve', 'check', () => call({ action: 'decide', registrationId: g.id, requestAt: g.at, approve: true }), 'btn btn-primary'); act('Decline', 'x', () => call({ action: 'decide', registrationId: g.id, requestAt: g.at, approve: false })); }
     if (g.status === 'going' && p.scan) act('Check in', 'scan', () => call({ action: 'checkin', registrationId: g.id }));
-    if (g.status === 'checked_in' && p.scan) act('Undo', 'back', () => call({ action: 'checkin', registrationId: g.id, undo: true }));
-    if (g.canRemove === true && g.status === 'checked_in' && g.checkedInAt && p.removeGuest) {
-      const remove = iconButton('trash', 'Remove checked-in guest: ' + g.name, () => {
-        if (!confirm(`Remove ${g.name} from this event? Their ticket will stop working and their seat may go to someone on the waitlist.`)) return;
+    if (g.status === 'checked_in' && p.scan) act('Undo check-in', 'back', async () => {
+      await call({ action: 'checkin', registrationId: g.id, undo: true });
+      say('Check-in undone. Registration is still confirmed.');
+    });
+    const removalVersion = g.status === 'checked_in' && g.checkedInAt ? { checkedInAt: g.checkedInAt }
+      : g.status === 'going' && g.registrationUpdatedAt ? { registrationUpdatedAt: g.registrationUpdatedAt } : null;
+    if (g.canRemove === true && removalVersion && p.removeGuest) {
+      const remove = iconButton('trash', 'Remove registration: ' + g.name, () => {
+        if (!confirm(`Cancel ${g.name}’s registration? The guest will no longer count as Going, the ticket will stop working, and the seat may go to someone on the waitlist.`)) return;
         void guard(remove, async () => {
-          await call({ action: 'removeGuest', registrationId: g.id, checkedInAt: g.checkedInAt, confirm: true });
-          say('Guest removed.'); dirtyGuests = true;
+          await call({ action: 'removeGuest', registrationId: g.id, ...removalVersion, confirm: true });
+          say('Registration removed.'); dirtyGuests = true;
           await Promise.all([refresh({ render: false }), refreshGuests()]);
         });
       });

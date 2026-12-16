@@ -77,7 +77,12 @@ try {
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('#event-manage-guests .ev-tab-badge')?.textContent === '2');
     assert.doesNotMatch(await guestBadge.getAttribute('class'), /needs-review/);
-    const removeGuest = page.getByRole('button', { name: 'Remove checked-in guest: Checked-in attendee', exact: true });
+    const checkedGuest = page.locator('.ev-guest').filter({ hasText:'Checked-in attendee' });
+    await checkedGuest.getByRole('button', {name:'Undo check-in',exact:true}).click();
+    await checkedGuest.getByText('Going', {exact:true}).waitFor();
+    await page.getByRole('tab', { name: 'Check-in', exact:true }).locator('.ev-tab-badge').waitFor({ state:'hidden' });
+    assert.equal(await guestBadge.textContent(), '2');
+    const removeGuest = checkedGuest.getByRole('button', { name: 'Remove registration: Checked-in attendee', exact: true });
     page.once('dialog', dialog => dialog.dismiss());
     await removeGuest.click();
     assert.equal(await page.evaluate(() => window.lastRemoval), undefined);
@@ -86,7 +91,7 @@ try {
     await removeGuest.waitFor({ state:'detached' });
     const removal = await page.evaluate(() => window.lastRemoval);
     assert.equal(removal.confirm, true);
-    assert.equal(removal.checkedInAt, '2026-12-16T10:00:00.000Z');
+    assert.equal(removal.registrationUpdatedAt, '2026-12-16T10:05:00.000Z');
     await page.getByRole('tab', { name: 'Check-in', exact:true }).locator('.ev-tab-badge').waitFor({ state:'hidden' });
     await page.goto(origin + '/test/browser/events-control-states.html?broken-photo');
     await permissions.click();

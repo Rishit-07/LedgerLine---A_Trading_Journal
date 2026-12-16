@@ -221,6 +221,45 @@ test('only the original host can remove the checked-in guest; their seat and tic
   await rejects(as((s) => s.removeGuest(host, slug, id, at)), 409);
 });
 
+test('undo reverses check-in without cancelling; the host can then remove the registration', opts, async () => {
+  const host = await user(), guest = await user(), waiting = await user();
+  const { slug } = await as((s) => s.create(host, base({ capacity: 1 })));
+  await as((s) => s.register(guest, slug, {}));
+  await as((s) => s.register(waiting, slug, {}));
+  const first = await as((s) => s.view(guest, slug));
+  const id = first.viewer.registrationId;
+  await as((s) => s.checkin(host, slug, id));
+  const checked = (await as((s) => s.manage(host, slug))).guests.find((g) => g.id === id);
+  assert.equal((await as((s) => s.checkin(host, slug, id, true))).status, 'going');
+  const undone = await as((s) => s.manage(host, slug));
+  const going = undone.guests.find((g) => g.id === id);
+  assert.equal(undone.counts.going, 1);
+  assert.equal(undone.counts.checkedIn, 0);
+  assert.equal(going.status, 'going');
+  assert.equal(going.canRemove, true);
+  assert.equal((await as((s) => s.scan(host, slug, { token: first.ticket.token, peek: true }))).result, 'valid');
+  await rejects(as((s) => s.removeGuest(host, slug, id, checked.checkedInAt)), 409);
+  await rejects(as((s) => s.removeGuest(host, slug, id, null, 'stale')), 409);
+  assert.equal((await as((s) => s.removeGuest(host, slug, id, null, going.registrationUpdatedAt))).status, 'cancelled');
+  const removed = await as((s) => s.manage(host, slug));
+  assert.equal(removed.counts.going, 0);
+  assert.ok(!removed.guests.some((g) => g.id === id));
+  assert.equal((await as((s) => s.view(waiting, slug))).viewer.status, 'offered');
+  assert.equal((await as((s) => s.scan(host, slug, { token: first.ticket.token, peek: true }))).result, 'not_on_list');
+});
+
+test('the host can remove their own RSVP without losing event management', opts, async () => {
+  const host = await user();
+  const { slug } = await as((s) => s.create(host, base()));
+  await as((s) => s.register(host, slug, {}));
+  const { guests: [own] } = await as((s) => s.manage(host, slug));
+  assert.equal(own.canRemove, true);
+  await as((s) => s.removeGuest(host, slug, own.id, null, own.registrationUpdatedAt));
+  const after = await as((s) => s.manage(host, slug));
+  assert.equal(after.role, 'host');
+  assert.equal(after.guestTotal, 0);
+});
+
 test('role matrix over the API: what each role may do and read', opts, async () => {
   const host = await user(), co = await user(), staff = await user(), guest = await user(), nobody = await user();
   const { slug } = await as((s) => s.create(host, base({ title: 'Matrix event', requireApproval: true, form: [{ type: 'short', label: 'Phone', required: false }] })));

@@ -110,7 +110,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'cancel': out = await store.cancelMine(uid, slug); break;
           case 'removeGuest':
             if (body.confirm !== true) throw Object.assign(new Error('Confirm that you want to remove this guest.'), { status: 400 });
-            throttle('register', uid); out = await store.removeGuest(uid, slug, body.registrationId, body.checkedInAt); break;
+            throttle('register', uid); out = await store.removeGuest(uid, slug, body.registrationId, body.checkedInAt, body.registrationUpdatedAt); break;
           case 'decide': out = await store.decide(uid, slug, body.registrationId, body.approve === true, body.requestAt); break;
           case 'scan': throttle('scan', uid); out = await store.scan(uid, slug, { token: body.token, code: body.code }); break;
           case 'checkin': throttle('scan', uid); out = await store.checkin(uid, slug, body.registrationId, body.undo === true); break;
