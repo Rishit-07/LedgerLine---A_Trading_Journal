@@ -92,7 +92,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     compassBtn.firstChild?.style.setProperty('transform', `rotate(${-rot}deg)`);
   }
   function setHeadingUp(on) {
-    headingUp = on; sizeStage();
+    headingUp = on; root.classList.toggle('heading-up', on); sizeStage();
     if (on) { map.dragging.disable(); following = true; recenter.hidden = true; if (from) map.panTo(from, { animate: false }); setBearing(bearing); }
     else { map.dragging.enable(); setBearing(0); }
     const label = on ? 'Heading up. Switch to north up' : 'North up. Switch to heading up';
@@ -109,10 +109,10 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   /* The dive: start high above the map, fall onto the venue, then settle on the route. */
   function dive() {
     if (reduced()) { map.setView(dest, 15, { animate: false }); root.classList.add('landed'); return Promise.resolve(); }
-    map.setView(dest, 3, { animate: false });
+    map.setView(dest, 6, { animate: false });
     return new Promise((resolve) => {
       let done = false; const land = () => { if (done) return; done = true; root.classList.add('landed'); resolve(); };
-      setTimeout(() => { if (closed) return land(); map.once('moveend', land); map.flyTo(dest, 15, { duration: 2.8, easeLinearity: .08 }); }, 420);
+      setTimeout(() => { if (closed) return land(); map.once('moveend', land); map.flyTo(dest, 15, { duration: 2.4, easeLinearity: .08 }); }, 420);
       setTimeout(land, 4600);
     });
   }
@@ -338,7 +338,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   document.body.append(root);
   map = L.map(canvas, { zoomControl: false, attributionControl: false, zoomAnimation: !reduced(), fadeAnimation: !reduced(), maxZoom: 19, minZoom: 2, worldCopyJump: true });
   sizeStage(); addEventListener('resize', sizeStage);
-  L.tileLayer(TILES, { maxZoom: 19, detectRetina: true, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
+  L.tileLayer(TILES, { maxZoom: 19, keepBuffer: 1, updateInterval: 500, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
   L.marker(dest, { icon: L.divIcon({ html: h('div', { class: 'ev-mk sel' }, icon('pin', 20)), className: 'ev-mk-wrap', iconSize: [44, 44], iconAnchor: [22, 22] }), interactive: false, keyboard: false }).addTo(map);
   map.on('dragstart', () => { if (state === 'navigating') { following = false; recenter.hidden = false; } });
   document.addEventListener('keydown', keys, true);
