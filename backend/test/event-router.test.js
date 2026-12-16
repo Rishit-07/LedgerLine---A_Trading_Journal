@@ -101,3 +101,17 @@ test('a failed incident lookup never breaks the route', async () => {
   const out = await router.route({ from, to, mode: 'drive' });
   assert.deepEqual(out.incidents, []); assert.equal(out.seconds, 900);
 });
+
+test('alternatives come back with the fastest first and a road to tell them apart', async () => {
+  const slow = JSON.parse(JSON.stringify(tomtom.routes[0])); slow.summary.travelTimeInSeconds = 1300; slow.guidance.instructions[0].street = 'Old Madras Road';
+  const fast = JSON.parse(JSON.stringify(tomtom.routes[0])); fast.guidance.instructions[0].street = 'NH44';
+  const out = shapeTomTom({ routes: [slow, fast] });
+  assert.equal(out.seconds, 900); assert.equal(out.via, 'NH44');
+  assert.equal(out.alternatives.length, 1); assert.equal(out.alternatives[0].seconds, 1300); assert.equal(out.alternatives[0].via, 'Old Madras Road');
+});
+
+test('jam stretches keep their shape so they can be drawn on the route', () => {
+  const path = [[12.97, 77.59], [12.97, 77.62]];
+  const out = shapeIncidents({ incidents: [{ geometry: { type: 'LineString', coordinates: [[77.60, 12.9701], [77.61, 12.9701]] }, properties: { iconCategory: 6, magnitudeOfDelay: 3, events: [{ description: 'Stationary traffic' }] } }] }, path);
+  assert.equal(out[0].kind, 'jam'); assert.equal(out[0].shape.length, 2);
+});

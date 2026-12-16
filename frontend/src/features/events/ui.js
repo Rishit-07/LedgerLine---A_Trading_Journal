@@ -52,6 +52,7 @@ const PATHS = {
   motorcycle: '<circle cx="6" cy="16" r="3"/><circle cx="18" cy="16" r="3"/><path d="M6 16l3-7h4l2 4h3M9 9H7M13 9l-2 7"/>',
   volume: '<path d="M4 10v4h3.5L12 18V6L7.5 10zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   muted: '<path d="M4 10v4h3.5L12 18V6L7.5 10zM16 9.5l4 5M20 9.5l-4 5"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   walk: '<circle cx="13" cy="4.5" r="1.8"/><path d="M12 8.5l-2.5 3.5 2.5 2.5V20M12 8.5l3 3h3M9.5 12L7 14.5"/>',
 };
 export function icon(name, size = 20) {

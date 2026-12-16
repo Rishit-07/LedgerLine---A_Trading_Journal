@@ -24,3 +24,9 @@ Tapping Directions opens a full-screen map that starts zoomed out and drops onto
 
 ### Incidents on the route
 With `EVENT_TOMTOM_KEY`, the server also asks TomTom's Incident Details API for the route's bounding box and keeps only incidents within 150 m of the route (accidents, closures, road works, jams, hazards; at most 8). They show as markers and in a list before you start, and are spoken once when they are within about 500 m ahead. The lookup is optional: if it fails or the budget is used, the route still works without incidents. Routes whose bounding box is larger than 9,000 km² skip it.
+
+### Route choices, heading-up map and incident labels
+- With `EVENT_TOMTOM_KEY` the server asks for up to 2 alternatives and returns the fastest first. The preview lists each with time, extra minutes, distance and the road it mostly uses; tapping a grey route on the map or a card picks it. During navigation only the chosen route is shown.
+- Jams and closures keep their stretch of road and are drawn on the route. The next incident ahead has a label with distance and delay, and the top bar shows it while navigating (within 10 km).
+- Heading-up: after Start the map turns so the next stretch of the route points up, with you in the lower third. The direction comes from the route itself while you are on it, and from GPS heading when you are off it (no compass sensor is used). The compass button switches to north-up, where you can drag the map. Leaflet cannot rotate, so the map is drawn larger than the screen and turned with CSS; markers are turned back so they stay upright. Dragging is off while heading-up.
+- Tiles: the navigation map now uses plain tiles in light mode (the dark tint was wrongly applied in light mode too), has hairline-seam fixes, and the attribution sits outside the rotating map.

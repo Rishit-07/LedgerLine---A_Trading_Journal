@@ -48,9 +48,28 @@ export function shapeRoute(data) {
   return { meters: Math.round(distance), seconds: Math.round(time), path, steps };
 }
 
+/** The road you spend the most distance on, so routes can be told apart ("via NH44"). */
+function viaOf(list, total) {
+  const by = new Map();
+  list.forEach((ins, i) => {
+    const name = text(ins?.street, 40) || text(ins?.roadNumbers?.[0], 20);
+    if (!name) return;
+    const len = (num(list[i + 1]?.routeOffsetInMeters) ?? total) - (num(ins.routeOffsetInMeters) ?? 0);
+    by.set(name, (by.get(name) ?? 0) + Math.max(0, len));
+  });
+  return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
 /** TomTom's answer: the same route shape, plus live delay and the stretches that are slow. */
 export function shapeTomTom(data) {
-  const r = data?.routes?.[0], sum = r?.summary;
+  const routes = (Array.isArray(data?.routes) ? data.routes : []).map((r, i) => shapeTomTomRoute(r, i === 0 ? MAX_POINTS : 1500)).filter(Boolean).sort((a, b) => a.seconds - b.seconds);
+  if (!routes.length) return null;
+  const [best, ...rest] = routes;
+  return { ...best, alternatives: rest.slice(0, 2) };
+}
+
+function shapeTomTomRoute(r, maxPoints = MAX_POINTS) {
+  const sum = r?.summary;
   const distance = num(sum?.lengthInMeters), time = num(sum?.travelTimeInSeconds);
   if (!r || distance == null || time == null) return null;
   const raw = [];
@@ -61,7 +80,7 @@ export function shapeTomTom(data) {
   const points = raw.filter(Boolean);
   if (points.length < 2) return null;
   const toClean = (i) => { let n = 0; for (let k = 0; k < i && k < raw.length; k++) if (raw[k]) n++; return n; };
-  const stride = Math.max(1, Math.ceil(points.length / MAX_POINTS));
+  const stride = Math.max(1, Math.ceil(points.length / maxPoints));
   const path = points.filter((_, i) => i % stride === 0 || i === points.length - 1);
   const at = (i) => { const j = Math.min(points.length - 1, toClean(i)); return Math.min(path.length - 1, Math.ceil(j / stride)); };
   const steps = [];
@@ -73,14 +92,15 @@ export function shapeTomTom(data) {
     const pin = ins.point ? venueCoordinates({ lat: ins.point.latitude, lon: ins.point.longitude }) : null;
     steps.push({ text: say, meters: Math.max(0, Math.round(next - here)), seconds: Math.max(0, Math.round((num(list[i + 1]?.travelTimeInSeconds) ?? time) - (num(ins.travelTimeInSeconds) ?? 0))), at: pin ? [pin.lat, pin.lon] : (points[Math.min(points.length - 1, toClean(num(ins.pointIndex) ?? 0))] ?? null) });
   });
+  const via = viaOf(list, distance);
   const traffic = [];
   for (const sec of Array.isArray(r.sections) ? r.sections : []) {
-    if (sec?.sectionType !== 'TRAFFIC') continue;
+    if (String(sec?.sectionType ?? '').toUpperCase() !== 'TRAFFIC') continue;
     const level = Math.max(1, Math.min(4, Math.round(num(sec.magnitudeOfDelay) ?? 1)));
     const a = at(num(sec.startPointIndex) ?? 0), b = at(num(sec.endPointIndex) ?? 0);
     if (b > a && traffic.length < 200) traffic.push({ from: a, to: b, level, kind: text(sec.simpleCategory, 24).toLowerCase() });
   }
-  return { meters: Math.round(distance), seconds: Math.round(time), path, steps, traffic, delaySeconds: Math.max(0, Math.round(num(sum.trafficDelayInSeconds) ?? 0)), live: true };
+  return { meters: Math.round(distance), seconds: Math.round(time), via, path, steps, traffic, delaySeconds: Math.max(0, Math.round(num(sum.trafficDelayInSeconds) ?? 0)), live: true };
 }
 
 const CATEGORY = { 1: 'accident', 2: 'hazard', 3: 'hazard', 4: 'hazard', 5: 'hazard', 6: 'jam', 7: 'closure', 8: 'closure', 9: 'roadworks', 10: 'hazard', 11: 'hazard', 14: 'breakdown' };
@@ -116,7 +136,8 @@ export function shapeIncidents(data, path) {
     if (!hit) continue;
     const kind = CATEGORY[num(p.iconCategory)] ?? 'hazard';
     const say = text(p.events?.[0]?.description, 120) || ({ accident: 'Accident', closure: 'Road closed', roadworks: 'Road works', jam: 'Traffic jam', breakdown: 'Broken down vehicle' }[kind] ?? 'Hazard');
-    out.push({ at: hit.at, kind, text: say, road: text(p.roadNumbers?.[0], 20), delaySeconds: Math.max(0, Math.round(num(p.delay) ?? 0)), level: Math.max(1, Math.min(4, Math.round(num(p.magnitudeOfDelay) ?? 1))), i: hit.i });
+    const line = g.type === 'LineString' ? coords.slice(0, 40).map((c) => venueCoordinates({ lat: c?.[1], lon: c?.[0] })).filter(Boolean).map((c) => [c.lat, c.lon]) : null;
+    out.push({ at: hit.at, ...(line && line.length > 1 ? { shape: line } : {}), kind, text: say, road: text(p.roadNumbers?.[0], 20), delaySeconds: Math.max(0, Math.round(num(p.delay) ?? 0)), level: Math.max(1, Math.min(4, Math.round(num(p.magnitudeOfDelay) ?? 1))), i: hit.i });
   }
   return out.sort((a, b) => a.i - b.i).slice(0, MAX_INCIDENTS).map(({ i, ...rest }) => rest);
 }
@@ -149,31 +170,34 @@ export function eventRouter({ env = process.env, fetcher = globalThis.fetch } = 
   }
   /* Optional extra: never lets a failure here stop the route itself. */
   async function incidentsAlong(path) {
+    // Returns the provider's raw answer for the area; each route then keeps only what is on it.
     try {
       const lats = path.map((p) => p[0]), lons = path.map((p) => p[1]);
       const pad = 0.004, box = [Math.min(...lons) - pad, Math.min(...lats) - pad, Math.max(...lons) + pad, Math.max(...lats) + pad];
       const km2 = (box[2] - box[0]) * 111 * Math.cos(path[0][0] * Math.PI / 180) * (box[3] - box[1]) * 111;
-      if (km2 > MAX_BBOX_KM2) return [];
+      if (km2 > MAX_BBOX_KM2) return null;
       await claimProviderRequest('TOMTOM');
       const params = new URLSearchParams({ key: tomtom, bbox: box.map((n) => n.toFixed(5)).join(','), language: 'en-GB', timeValidityFilter: 'present',
         fields: '{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description,iconCategory},delay,roadNumbers}}}' });
       const r = await fetcher(`https://api.tomtom.com/traffic/services/5/incidentDetails?${params}`, { signal: AbortSignal.timeout(4000), redirect: 'error', headers: { Accept: 'application/json' } });
-      return r.ok ? shapeIncidents(await r.json(), path) : [];
-    } catch { return []; }
+      return r.ok ? await r.json() : null;
+    } catch { return null; }
   }
 
   async function tomtomRoute(start, end, mode) {
     let data;
     try {
-      const params = new URLSearchParams({ key: tomtom, traffic: 'true', travelMode: { drive: 'car', motorcycle: 'motorcycle', walk: 'pedestrian' }[mode], instructionsType: 'text', language: 'en-GB', sectionType: 'traffic', routeRepresentation: 'polyline', computeTravelTimeFor: 'all' });
+      const params = new URLSearchParams({ key: tomtom, traffic: 'true', travelMode: { drive: 'car', motorcycle: 'motorcycle', walk: 'pedestrian' }[mode], instructionsType: 'text', language: 'en-GB', sectionType: 'traffic', routeRepresentation: 'polyline', computeTravelTimeFor: 'all', routeType: 'fastest', maxAlternatives: mode === 'walk' ? '0' : '2' });
       const r = await fetcher(`https://api.tomtom.com/routing/1/calculateRoute/${start.lat},${start.lon}:${end.lat},${end.lon}/json?${params}`, { signal: AbortSignal.timeout(6000), redirect: 'error', headers: { Accept: 'application/json' } });
       if (!r.ok) throw Error();
       data = await r.json();
     } catch { throw failure(503, 'Couldn’t plan that route right now. Open it in Google Maps instead.'); }
     const shaped = shapeTomTom(data);
     if (!shaped) throw failure(404, 'No route was found. Open it in Google Maps instead.');
-    const incidents = mode === 'walk' ? [] : await incidentsAlong(shaped.path);
-    return { mode, ...shaped, incidents, live: mode !== 'walk', estimate: mode === 'walk' ? 'Walking times are estimates.' : 'Includes current traffic at the time you asked.' };
+    const all = [shaped, ...(shaped.alternatives ?? [])];
+    const raw = mode === 'walk' ? null : await incidentsAlong(all.flatMap((x) => x.path));
+    for (const x of all) x.incidents = raw ? shapeIncidents(raw, x.path) : [];
+    return { mode, ...shaped, live: mode !== 'walk', estimate: mode === 'walk' ? 'Walking times are estimates.' : 'Includes current traffic at the time you asked.' };
   }
   return { enabled, live, route };
 }

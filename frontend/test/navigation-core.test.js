@@ -92,3 +92,16 @@ test('the navigation screen imports every core helper it calls', () => {
     if (new RegExp(`\\b${name}\\(`).test(src.replace(/import[^;]*;/, ''))) assert.ok(imported.includes(name), `${name} is used but not imported`);
   }
 });
+
+import { bearingDeg, pointAlong, routeBearing, easeBearing } from '../src/features/events/navigation-core.js';
+test('bearings point the way the route goes', () => {
+  assert.ok(Math.abs(bearingDeg([12, 77], [12.01, 77])) < 1);          // north
+  assert.ok(Math.abs(bearingDeg([12, 77], [12, 77.01]) - 90) < 1);     // east
+  assert.ok(Math.abs(routeBearing(path, cum, 10) - 0) < 2);            // first leg goes north
+  assert.ok(Math.abs(routeBearing(path, cum, cum[2] + 50) - 90) < 2);  // after the corner it goes east
+  const mid = pointAlong(path, cum, cum[1] / 2); assert.ok(Math.abs(mid[0] - 12.005) < 0.0005);
+});
+test('the map eases the short way round', () => {
+  assert.ok(easeBearing(350, 10, 1) > 350 && easeBearing(350, 10, 1) <= 370.001);
+  assert.equal(Math.round(easeBearing(0, 90, 0.5)), 45);
+});

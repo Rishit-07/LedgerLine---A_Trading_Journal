@@ -4,7 +4,7 @@
 import { h, icon, iconButton } from './ui.js';
 import { venueMapUrls } from './venue.js';
 import { formatDistance, formatDuration } from './discover-map-points.js';
-import { pathLengths, progress, stepPositions, turnIcon, duePrompts, acceptFix, recentSpeed, liveSeconds, spokenDistance, incidentPositions, dueIncidents, toPoint } from './navigation-core.js';
+import { pathLengths, progress, stepPositions, turnIcon, duePrompts, acceptFix, recentSpeed, liveSeconds, spokenDistance, incidentPositions, dueIncidents, toPoint, routeBearing, easeBearing } from './navigation-core.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const MODES = [['drive', 'car', 'Drive'], ['motorcycle', 'motorcycle', 'Motorcycle'], ['walk', 'walk', 'Walk']];
@@ -40,7 +40,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   const prevFocus = document.activeElement;
   let state = 'locating', route = null, cum = null, stepAt = null, from = null, mode = 'drive';
   let following = true, watch = null, wake = null, closed = false, offCount = 0, lastStep = -1, busy = false, flight = Promise.resolve();
-  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null, incAt = [];
+  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null, incAt = [], options = [], incEls = [], pinned = -1, headingUp = false, rot = 0, bearing = 0;
   try { muted = localStorage.getItem('ll-nav-muted') === '1'; } catch { /* storage can be unavailable */ }
   /* Spoken prompts use the device's own voice, so there is nothing to download and nothing leaves the phone. */
   const canSpeak = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -50,6 +50,8 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   }
 
   const canvas = h('div', { class: 'ev-nav-map' });
+  const stage = h('div', { class: 'ev-nav-stage' }, canvas);
+  const attr = h('a', { class: 'ev-nav-attr', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer', text: '© OpenStreetMap contributors' });
   const live = h('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   const top = h('header', { class: 'ev-nav-top n-out' });
   const bottom = h('div', { class: 'ev-nav-bottom n-out' });
@@ -67,12 +69,36 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   }
   paintVoice();
   const closeBtn = iconButton('x', 'Close directions', () => close(), { 'data-no-icon': '', class: 'btn btn-secondary ev-ib ev-nav-close' });
+  const compassBtn = h('button', { type: 'button', class: 'btn btn-secondary ev-ib ev-nav-compass', 'data-no-icon': '', hidden: true, onclick: () => setHeadingUp(!headingUp) }, icon('compass', 20));
   const root = h('div', { class: 'ev-nav', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Directions to ' + event.title },
-    canvas, h('div', { class: 'ev-nav-vignette', 'aria-hidden': 'true' }), top, bottom, recenter, voiceBtn, closeBtn, live);
+    stage, h('div', { class: 'ev-nav-vignette', 'aria-hidden': 'true' }), attr, top, bottom, recenter, compassBtn, voiceBtn, closeBtn, live);
 
   const urls = venueMapUrls(event);
   const gmaps = () => urls ? h('a', { class: 'btn btn-secondary', href: urls.directions, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('link', 16), 'Open in Google Maps') : null;
   const status = (text) => { top.replaceChildren(h('p', { class: 'ev-nav-status', text })); bottom.replaceChildren(); };
+
+  /* Rotation. The map is drawn as a square big enough to cover the screen at any angle, then turned; the point under you sits in the lower third. */
+  function sizeStage() {
+    const w = root.clientWidth || innerWidth, hh = root.clientHeight || innerHeight, big = Math.ceil(Math.hypot(w, hh));
+    const [mw, mh, mx, my] = headingUp ? [big, big, (w - big) / 2, (hh - big) / 2] : [w, hh, 0, 0];
+    canvas.style.setProperty('--mw', mw + 'px'); canvas.style.setProperty('--mh', mh + 'px');
+    canvas.style.setProperty('--mx', mx + 'px'); canvas.style.setProperty('--my', my + 'px');
+    canvas.style.setProperty('--shift', headingUp ? Math.round(Math.min(hh * 0.2, 150)) + 'px' : '0px');
+    map?.invalidateSize({ animate: false });
+  }
+  function setBearing(target) {
+    bearing = ((target % 360) + 360) % 360; rot = easeBearing(rot, headingUp ? bearing : 0, headingUp ? 0.45 : 1);
+    canvas.style.setProperty('--rot', -rot + 'deg'); canvas.style.setProperty('--unrot', rot + 'deg');
+    compassBtn.firstChild?.style.setProperty('transform', `rotate(${-rot}deg)`);
+  }
+  function setHeadingUp(on) {
+    headingUp = on; sizeStage();
+    if (on) { map.dragging.disable(); following = true; recenter.hidden = true; if (from) map.panTo(from, { animate: false }); setBearing(bearing); }
+    else { map.dragging.enable(); setBearing(0); }
+    const label = on ? 'Heading up. Switch to north up' : 'North up. Switch to heading up';
+    compassBtn.setAttribute('aria-label', label); compassBtn.title = label; compassBtn.setAttribute('aria-pressed', String(on));
+    live.textContent = on ? 'Map follows your direction.' : 'North is up.';
+  }
 
   function fail(message, retry) {
     state = 'error';
@@ -91,13 +117,44 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     });
   }
 
+  const incidentIcon = (kind) => (kind === 'closure' ? 'x' : 'pin');
+  function use(r) { route = r; cum = pathLengths(r.path); stepAt = stepPositions(r, cum); incAt = incidentPositions(r, cum); }
+
   function draw() {
-    layer?.remove();
+    layer?.remove(); incEls = [];
+    const parts = [];
+    // Other ways to go, drawn quietly under the chosen one. Tap one to pick it.
+    if (state !== 'navigating') options.forEach((o, i) => { if (o !== route) parts.push(L.polyline(o.path, { className: 'ev-route-alt', interactive: true, bubblingMouseEvents: false }).on('click', () => pickRoute(i))); });
     const line = L.polyline(route.path, { className: 'ev-route-line', interactive: false });
-    const slow = (route.traffic ?? []).map((t) => L.polyline(route.path.slice(t.from, t.to + 1), { className: `ev-traffic ev-traffic-${t.level}`, interactive: false }));
-    const marks = (route.incidents ?? []).map((x) => L.marker(x.at, { icon: L.divIcon({ html: h('span', { class: `ev-inc ev-inc-${x.kind}` }, icon(x.kind === 'closure' ? 'x' : 'pin', 14)), className: 'ev-inc-wrap', iconSize: [26, 26], iconAnchor: [13, 13] }), title: x.text, alt: x.text, keyboard: false }));
-    layer = L.layerGroup([line, ...slow, ...marks, L.circleMarker(route.path[0], { radius: 7, className: 'ev-route-start', interactive: false })]).addTo(map);
+    parts.push(line);
+    for (const t of route.traffic ?? []) parts.push(L.polyline(route.path.slice(t.from, t.to + 1), { className: `ev-traffic ev-traffic-${t.level}`, interactive: false }));
+    for (const x of route.incidents ?? []) if (x.shape) parts.push(L.polyline(x.shape, { className: `ev-traffic ev-traffic-${x.kind === 'closure' ? 4 : x.level}`, interactive: false }));
+    (route.incidents ?? []).forEach((x, i) => {
+      const label = h('span', { class: 'ev-inc-label', hidden: true });
+      const wrap = h('span', { class: `ev-inc ev-inc-${x.kind}` }, icon(incidentIcon(x.kind), 14), label);
+      incEls[i] = { label };
+      parts.push(L.marker(x.at, { icon: L.divIcon({ html: wrap, className: 'ev-inc-wrap', iconSize: [26, 26], iconAnchor: [13, 13] }), title: x.text, alt: x.text, keyboard: false })
+        .on('click', () => { pinned = pinned === i ? -1 : i; labelIncidents(lastG?.along ?? 0); }));
+    });
+    parts.push(L.circleMarker(route.path[0], { radius: 7, className: 'ev-route-start', interactive: false }));
+    layer = L.layerGroup(parts).addTo(map);
+    labelIncidents(lastG?.along ?? 0);
     return line;
+  }
+
+  /** The next incident ahead gets a label with how far away it is and how long it costs. Tap any pin to see its own. */
+  const nextIncident = (along) => { let best = -1; (route.incidents ?? []).forEach((x, i) => { if (incAt[i] - along > -20 && (best < 0 || incAt[i] < incAt[best])) best = i; }); return best; };
+  const incidentLine = (x, i, along) => `${x.text} · ${formatDistance(Math.max(0, incAt[i] - along))}${x.delaySeconds >= 60 ? ` · +${formatDuration(x.delaySeconds)}` : ''}`;
+  function labelIncidents(along) {
+    const next = nextIncident(along);
+    incEls.forEach((el, i) => { const on = i === next || i === pinned; el.label.hidden = !on; if (on) el.label.textContent = incidentLine(route.incidents[i], i, along); });
+  }
+
+  function pickRoute(i) {
+    if (state !== 'preview' || !options[i] || options[i] === route) return;
+    use(options[i]); pinned = -1; const line = draw();
+    map.fitBounds(line.getBounds(), { paddingTopLeft: [40, 110], paddingBottomRight: [40, 260], maxZoom: 16, animate: !reduced() });
+    preview();
   }
   function youAt(pos) {
     if (!you) you = L.circleMarker(pos, { radius: 9, className: 'ev-nav-you', interactive: false }).addTo(map); else you.setLatLng(pos);
@@ -108,8 +165,8 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     try {
       const out = await ask();
       if (closed) return;
-      route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); incAt = incidentPositions(out, cum); lastStep = -1; offCount = 0;
-      const line = draw(); youAt(from);
+      options = [out, ...(out.alternatives ?? []).map((a) => ({ mode: out.mode, estimate: out.estimate, ...a }))]; use(out); lastStep = -1; offCount = 0; pinned = -1; lastG = null;
+      state = 'preview'; const line = draw(); youAt(from);
       await flight;
       if (closed) return;
       map.fitBounds(line.getBounds(), { paddingTopLeft: [40, 110], paddingBottomRight: [40, 230], maxZoom: 16, animate: !reduced() });
@@ -128,13 +185,19 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
       h('ol', {}, ...route.steps.map((s) => h('li', {}, h('span', { text: s.text }), s.meters ? h('small', { text: ' ' + formatDistance(s.meters) }) : null)))) : null;
     const inc = route.incidents?.length ? h('details', { class: 'ev-route-steps' }, h('summary', { text: `${route.incidents.length} ${route.incidents.length === 1 ? 'incident' : 'incidents'} on this route` }),
       h('ul', { class: 'ev-inc-list' }, ...route.incidents.map((x) => h('li', {}, h('span', { text: x.text + (x.road ? ' · ' + x.road : '') }), x.delaySeconds >= 60 ? h('small', { text: ' +' + formatDuration(x.delaySeconds) }) : null)))) : null;
-    bottom.replaceChildren(h('button', { type: 'button', class: 'btn btn-primary ev-nav-start', 'data-no-icon': '', onclick: begin }, icon('route', 18), 'Start'),
-      h('p', { class: 'ev-note', text: route.estimate }), inc, steps, h('div', { class: 'ev-actions' }, gmaps()));
+    const choices = options.length > 1 ? h('div', { class: 'ev-opts', role: 'group', 'aria-label': 'Route options' }, ...options.map((o, i) => h('button', {
+      type: 'button', class: 'ev-opt', 'aria-pressed': String(o === route), 'data-no-icon': '', onclick: () => pickRoute(i) },
+      h('b', { text: formatDuration(o.seconds) }),
+      h('small', { text: (i === 0 ? 'Fastest' : '+' + formatDuration(o.seconds - options[0].seconds)) + ' · ' + formatDistance(o.meters) }),
+      h('small', { text: o.via ? 'via ' + o.via : 'main roads' })))) : null;
+    bottom.replaceChildren(...[choices, h('button', { type: 'button', class: 'btn btn-primary ev-nav-start', 'data-no-icon': '', onclick: begin }, icon('route', 18), 'Start'),
+      h('p', { class: 'ev-note', text: route.estimate }), inc, steps, h('div', { class: 'ev-actions' }, gmaps())].filter(Boolean));
     bottom.querySelector('.ev-nav-start')?.focus({ preventScroll: true });
   }
 
   async function begin() {
-    state = 'navigating'; following = true; recenter.hidden = true; fixes = []; speed = null; reroutes = 0;
+    state = 'navigating'; following = true; recenter.hidden = true; fixes = []; speed = null; reroutes = 0; options = [route]; draw();
+    compassBtn.hidden = false; bearing = routeBearing(route.path, cum, 0); rot = bearing; setHeadingUp(true);
     try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
     map.flyTo(from, 17, { duration: reduced() ? 0 : 1 });
     document.addEventListener('visibilitychange', onVisible);
@@ -154,6 +217,8 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     const g = lastG = progress(route, cum, stepAt, from);
     offCount = g.offRoute ? offCount + 1 : 0;
     if (g.arrived) return arrive();
+    const heading = !g.offRoute ? routeBearing(route.path, cum, g.along) : (p.coords.heading >= 0 && (p.coords.speed ?? 0) > 1.5 ? p.coords.heading : null);
+    if (heading != null) setBearing(heading);
     if (offCount >= 3 && !busy && reroutes < 5 && Date.now() - lastReroute > 30_000) replan();
     renderNav(g);
     if (following) map.panTo(from, { animate: !reduced() });
@@ -167,7 +232,10 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
       bottom.replaceChildren(h('div', { class: 'ev-actions' }, h('button', { type: 'button', class: 'btn btn-primary', 'data-no-icon': '', disabled: busy, onclick: replan }, icon('route', 16), 'Reroute'), endBtn()));
       return;
     }
-    top.replaceChildren(h('div', { class: 'ev-nav-turn' }, icon(turnIcon(s?.text), 28), h('div', {}, h('strong', { text: s?.text ?? 'Follow the route' }), h('small', { text: 'In ' + formatDistance(g.toNext) }))));
+    const ni = nextIncident(g.along), nx = ni >= 0 && incAt[ni] - g.along < 10_000 ? route.incidents[ni] : null;
+    top.replaceChildren(h('div', { class: 'ev-nav-topin' }, h('div', { class: 'ev-nav-turn' }, icon(turnIcon(s?.text), 28), h('div', {}, h('strong', { text: s?.text ?? 'Follow the route' }), h('small', { text: 'In ' + formatDistance(g.toNext) }))),
+      nx ? h('p', { class: `ev-nav-alert ev-nav-alert-${nx.kind}` }, icon(incidentIcon(nx.kind), 16), incidentLine(nx, ni, g.along)) : null));
+    labelIncidents(g.along);
     bottom.replaceChildren(h('div', { class: 'ev-nav-sum' }, h('strong', { text: `${formatDistance(g.metersLeft)} · ${formatDuration(liveSeconds(g, speed))} left` }), h('small', { text: `Arrive ${clock(Date.now() + liveSeconds(g, speed) * 1000)}` + (route.live && route.delaySeconds >= 60 ? ` · ${formatDuration(route.delaySeconds)} traffic delay` : '') }), h('small', { text: weak ? 'GPS signal is weak. Waiting for a better fix.' : speed ? 'Updated from your speed. ' + route.estimate : route.estimate })),
       h('div', { class: 'ev-actions' }, endBtn(), gmaps()));
     if (g.step !== lastStep) { lastStep = g.step; live.textContent = s?.text ?? ''; }
@@ -179,7 +247,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   const endBtn = () => h('button', { type: 'button', class: 'btn btn-secondary', 'data-no-icon': '', onclick: () => close() }, icon('x', 16), 'End');
 
   function swap(out) {
-    route = out; cum = pathLengths(out.path); stepAt = stepPositions(out, cum); incAt = incidentPositions(out, cum); said = new Set(); lastStep = -1; offCount = 0;
+    options = [out]; use(out); said = new Set(); lastStep = -1; offCount = 0; pinned = -1;
     draw(); lastG = progress(route, cum, stepAt, from); renderNav(lastG);
   }
   const ask = () => request('/api/events', 'POST', { action: 'route', slug: event.slug, from: toPoint(from), mode });
@@ -232,7 +300,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
 
   function close() {
     if (closed) return; closed = true;
-    stopWatch(); if (canSpeak) try { speechSynthesis.cancel(); } catch { /* ignore */ }
+    removeEventListener('resize', sizeStage); stopWatch(); if (canSpeak) try { speechSynthesis.cancel(); } catch { /* ignore */ }
     document.removeEventListener('keydown', keys, true); signal?.removeEventListener('abort', close);
     const done = () => { map.remove(); root.remove(); prevFocus?.focus?.({ preventScroll: true }); onClose?.(); };
     root.classList.remove('open');
@@ -252,9 +320,9 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   root.style.setProperty('--ox', (r ? r.left + r.width / 2 : innerWidth / 2) + 'px');
   root.style.setProperty('--oy', (r ? r.top + r.height / 2 : innerHeight / 2) + 'px');
   document.body.append(root);
-  map = L.map(canvas, { zoomControl: false, attributionControl: true, zoomAnimation: !reduced(), fadeAnimation: !reduced(), maxZoom: 19, minZoom: 2, worldCopyJump: true });
-  map.attributionControl.setPrefix(false);
-  L.tileLayer(TILES, { maxZoom: 19, attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
+  map = L.map(canvas, { zoomControl: false, attributionControl: false, zoomAnimation: !reduced(), fadeAnimation: !reduced(), maxZoom: 19, minZoom: 2, worldCopyJump: true });
+  sizeStage(); addEventListener('resize', sizeStage);
+  L.tileLayer(TILES, { maxZoom: 19, detectRetina: true, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
   L.marker(dest, { icon: L.divIcon({ html: h('div', { class: 'ev-mk sel' }, icon('pin', 20)), className: 'ev-mk-wrap', iconSize: [44, 44], iconAnchor: [22, 22] }), interactive: false, keyboard: false }).addTo(map);
   map.on('dragstart', () => { if (state === 'navigating') { following = false; recenter.hidden = false; } });
   document.addEventListener('keydown', keys, true);

@@ -116,3 +116,30 @@ export function dueIncidents(route, positions, along, said, speed = null) {
 
 /** The server wants { lat, lon }, the map works with [lat, lon]. */
 export const toPoint = ([lat, lon]) => ({ lat, lon });
+
+/** Compass bearing in degrees (0 = north, 90 = east) from one point to another. */
+export function bearingDeg(a, b) {
+  const y = Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0]));
+  const x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1]));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+/** The point `m` metres along the path. */
+export function pointAlong(path, cum, m) {
+  const d = Math.max(0, Math.min(m, cum[cum.length - 1]));
+  let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+  const seg = cum[i] - cum[i - 1], t = seg ? (d - cum[i - 1]) / seg : 0;
+  return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * t, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * t];
+}
+
+/** The way the route goes a little ahead of where you are: what "facing the route" means. */
+export function routeBearing(path, cum, along, ahead = 80) {
+  const total = cum[cum.length - 1], from = Math.min(along, Math.max(0, total - 1));
+  return bearingDeg(pointAlong(path, cum, from), pointAlong(path, cum, Math.min(total, from + ahead)));
+}
+
+/** Turn from `current` toward `target` by the short way round, softened so the map eases instead of snapping. `current` may be past 360. */
+export function easeBearing(current, target, k = 0.4) {
+  const diff = ((target - current + 540) % 360) - 180;
+  return current + diff * k;
+}
