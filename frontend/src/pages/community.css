@@ -1,5 +1,6 @@
 .community-nav,.community-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:6px; border-radius:18px; padding:6px; }
 .community-nav { justify-self:start; }
+.community-nav a { display:inline-flex; align-items:center; gap:8px; }
 .community-nav a,.community-tabs button { padding:10px 18px; font:650 14px var(--font-sans); color:var(--sub); border:0; border-radius:13px; background:transparent; box-shadow:none; text-decoration:none; }
 .community-tabs button { flex:1 1 auto; }
 .community-tabs button[aria-pressed=true],.community-nav a[aria-current] { color:var(--acc); background:var(--bg); box-shadow:var(--surface-outset); }
@@ -11,6 +12,9 @@
 .community-list-head label,[data-room] label:has(select) { display:grid; gap:6px; font-size:13px; font-weight:650; }
 .community-list-head input,.community-list-head select,[data-room-select] { border:0; padding:12px 15px; border-radius:14px; background:var(--bg); color:var(--ink); font:inherit; }
 .community-list-head input { width:min(72vw,380px); }
+.community-search-field { display:block; position:relative; }
+.community-search-field svg { position:absolute; inset-inline-start:12px; top:50%; transform:translateY(-50%); width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; color:var(--sub); pointer-events:none; }
+.community-list-head .community-search-field input { padding-inline-start:36px; }
 .community-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
 .community-person,.community-topic { display:grid; align-content:start; gap:10px; }
 .community-person h2 { margin:0; }

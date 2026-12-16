@@ -1,18 +1,23 @@
 import {communityAvatar} from './profile-picture.js';
-import { node, select, button, message, submit, formatDate } from './workspace-ui.js';
+import { node, select, button, message } from './workspace-ui.js';
 import { paginate } from './pagination.js';
 import './community.css';
 
 function heading(active) {
-  const links=[['people','People'],['clubs','Clubs']];
+  const links=[['people','People','user'],['clubs','Clubs','users']];
   return `<div class="ws-notice"><strong>House rules</strong><p>Share how you plan, trade and review. Keep tips, trade calls and paid signals out of the discussion.</p></div>
-    <nav class="community-nav n-out" aria-label="Community pages">${links.map(([key,text])=>`<a href="/${key}" ${active===key?'aria-current="page"':''}>${text}</a>`).join('')}</nav>`;
+    <nav class="community-nav n-out" aria-label="Community pages">${links.map(([key,text,glyph])=>`<a href="/${key}" data-button-icon="${glyph}" ${active===key?'aria-current="page"':''}>${text}</a>`).join('')}</nav>`;
 }
-function anchor(label,href) {
-  const a=node('a',label,'btn btn-secondary');a.href=href;return a;
+const viewGlyphs = { Discover:'compass', 'From events':'calendar', Connections:'link' };
+
+function action(label, glyph, callback) {
+  const control=button(label,callback);
+  control.dataset.buttonIcon=glyph;
+  return control;
 }
+
 function tabs(root, labels, onChange) {
-  const controls=labels.map(label=>button(label,()=>activate(label)));
+  const controls=labels.map(label=>action(label,viewGlyphs[label],()=>activate(label)));
   root.append(...controls);
   function activate(label) {
     controls.forEach((control,i)=>control.setAttribute('aria-pressed',String(labels[i]===label)));
@@ -23,7 +28,7 @@ function tabs(root, labels, onChange) {
 export const people={
   title:'Community',description:'Find traders and connect over the way you trade.',
   content:heading('people')+`<div class="community-tabs n-in" data-tabs role="group" aria-label="People views"></div><section class="community-body">
-    <div class="community-list-head"><label>Search traders<input type="search" class="n-in" data-search placeholder="Name or headline" autocomplete="off"></label><a class="btn btn-secondary" href="/portfolio">Edit my portfolio</a></div>
+    <div class="community-list-head"><label>Search traders<span class="community-search-field"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12z M14.5 14.5L20 20"/></svg><input type="search" class="n-in" data-search placeholder="Name or headline" autocomplete="off"></span></label><a class="btn btn-secondary" href="/portfolio" data-button-icon="edit">Edit my portfolio</a></div>
     <div class="community-grid" data-people></div><p role="status" data-feedback></p></section>`,
   async bind(page,{data,request,reload}) {
     const list=select(page,'[data-people]'),search=select(page,'[data-search]'),status=select(page,'[data-feedback]');
@@ -51,13 +56,16 @@ export const people={
           if(row.metAt)card.append(node('p','Met at '+row.metAt));
           if(row.headline)card.append(node('p',row.headline));
           if(row.streak!=null)card.append(node('small',row.streak+' day journal streak'));
-          actions.append(anchor('Portfolio','/p/'+encodeURIComponent(row.slug)));
-          if(!row.connection)actions.append(button('Connect',e=>mutate(e.currentTarget,'invite',{code:row.code})));
+          const portfolio=node('a','Portfolio','btn btn-secondary');
+          portfolio.href='/p/'+encodeURIComponent(row.slug);
+          portfolio.dataset.buttonIcon='file';
+          actions.append(portfolio);
+          if(!row.connection)actions.append(action('Connect','invite',e=>mutate(e.currentTarget,'invite',{code:row.code})));
           else actions.append(node('small',row.connection==='active'?'Connected':'Invitation pending'));
         } else {
           card.append(node('p',row.status==='active'?row.current+' day journal streak':row.outgoing?'Invitation sent':'Wants to connect'));
-          if(row.status==='pending'&&!row.outgoing)actions.append(button('Accept',e=>mutate(e.currentTarget,'accept',{id:row.id})));
-          const endBtn=button(row.status==='active'?'End connection':row.outgoing?'Cancel invitation':'Decline',e=>mutate(e.currentTarget,'end',{id:row.id}));
+          if(row.status==='pending'&&!row.outgoing)actions.append(action('Accept','check',e=>mutate(e.currentTarget,'accept',{id:row.id})));
+          const endBtn=action(row.status==='active'?'End connection':row.outgoing?'Cancel invitation':'Decline',row.status==='active'?'out':'close',e=>mutate(e.currentTarget,'end',{id:row.id}));
           endBtn.className='btn btn-danger';
           actions.append(endBtn);
         }
