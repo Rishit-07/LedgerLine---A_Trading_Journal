@@ -143,3 +143,17 @@ export function easeBearing(current, target, k = 0.4) {
   const diff = ((target - current + 540) % 360) - 180;
   return current + diff * k;
 }
+
+const clockOf = (ms) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+const BASIS = { predicted: 'Based on predicted traffic for that hour.', now: 'Based on traffic right now.', typical: 'Based on a typical travel time.' };
+
+/** What to tell someone about when to leave for an event, from the server's leave-by block. */
+export function leaveText(leave, now = Date.now()) {
+  if (!leave?.by) return null;
+  const by = Date.parse(leave.by), start = Date.parse(leave.arriveBy);
+  if (!Number.isFinite(by) || !Number.isFinite(start)) return null;
+  const detail = BASIS[leave.basis] ?? BASIS.typical;
+  if (by - now > 60_000) return { headline: `Leave by ${clockOf(by)}`, detail: `Starts at ${clockOf(start)}. ${detail}` };
+  const late = now + leave.seconds * 1000 > start;
+  return { headline: 'Leave now', detail: (late ? 'You may arrive a little after it starts. ' : `Starts at ${clockOf(start)}. `) + detail, late };
+}

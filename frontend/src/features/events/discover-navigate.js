@@ -4,7 +4,7 @@
 import { h, icon, iconButton } from './ui.js';
 import { venueMapUrls } from './venue.js';
 import { formatDistance, formatDuration } from './discover-map-points.js';
-import { pathLengths, progress, stepPositions, turnIcon, duePrompts, acceptFix, recentSpeed, liveSeconds, spokenDistance, incidentPositions, dueIncidents, toPoint, routeBearing, easeBearing } from './navigation-core.js';
+import { pathLengths, progress, stepPositions, turnIcon, duePrompts, acceptFix, recentSpeed, liveSeconds, spokenDistance, incidentPositions, dueIncidents, toPoint, routeBearing, easeBearing, leaveText } from './navigation-core.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const MODES = [['drive', 'car', 'Drive'], ['motorcycle', 'motorcycle', 'Motorcycle'], ['walk', 'walk', 'Walk']];
@@ -40,7 +40,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   const prevFocus = document.activeElement;
   let state = 'locating', route = null, cum = null, stepAt = null, from = null, mode = 'drive';
   let following = true, watch = null, wake = null, closed = false, offCount = 0, lastStep = -1, busy = false, flight = Promise.resolve();
-  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null, incAt = [], options = [], incEls = [], pinned = -1, headingUp = false, rot = 0, bearing = 0;
+  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null, incAt = [], options = [], incEls = [], parks = [], parkOn = false, parkBusy = false, pinned = -1, headingUp = false, rot = 0, bearing = 0;
   try { muted = localStorage.getItem('ll-nav-muted') === '1'; } catch { /* storage can be unavailable */ }
   /* Spoken prompts use the device's own voice, so there is nothing to download and nothing leaves the phone. */
   const canSpeak = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -136,6 +136,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
       parts.push(L.marker(x.at, { icon: L.divIcon({ html: wrap, className: 'ev-inc-wrap', iconSize: [26, 26], iconAnchor: [13, 13] }), title: x.text, alt: x.text, keyboard: false })
         .on('click', () => { pinned = pinned === i ? -1 : i; labelIncidents(lastG?.along ?? 0); }));
     });
+    if (parkOn && state !== 'navigating') parks.forEach((x) => parts.push(L.marker(x.at, { icon: L.divIcon({ html: h('span', { class: 'ev-park', text: 'P' }), className: 'ev-park-wrap', iconSize: [26, 26], iconAnchor: [13, 13] }), title: `${x.name}, ${formatDistance(x.meters)} from the venue`, alt: x.name, keyboard: false })));
     parts.push(L.circleMarker(route.path[0], { radius: 7, className: 'ev-route-start', interactive: false }));
     layer = L.layerGroup(parts).addTo(map);
     labelIncidents(lastG?.along ?? 0);
@@ -148,6 +149,18 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   function labelIncidents(along) {
     const next = nextIncident(along);
     incEls.forEach((el, i) => { const on = i === next || i === pinned; el.label.hidden = !on; if (on) el.label.textContent = incidentLine(route.incidents[i], i, along); });
+  }
+
+  /* Parking is asked for only when tapped. It shows where parking is, not whether there is space. */
+  async function toggleParking() {
+    if (parkOn) { parkOn = false; draw(); preview(); return; }
+    parkBusy = true; preview();
+    try {
+      parks = (await request('/api/events', 'POST', { action: 'parking', slug: event.slug }))?.places ?? [];
+      parkOn = true;
+      if (parks.length) map.fitBounds(L.latLngBounds([dest, ...parks.map((x) => x.at)]), { paddingTopLeft: [40, 110], paddingBottomRight: [40, 260], maxZoom: 17, animate: !reduced() });
+    } catch (error) { live.textContent = error?.message || 'Couldn’t look up parking.'; parkOn = false; }
+    parkBusy = false; draw(); preview();
   }
 
   function pickRoute(i) {
@@ -165,7 +178,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     try {
       const out = await ask();
       if (closed) return;
-      options = [out, ...(out.alternatives ?? []).map((a) => ({ mode: out.mode, estimate: out.estimate, ...a }))]; use(out); lastStep = -1; offCount = 0; pinned = -1; lastG = null;
+      parks = []; parkOn = false; options = [out, ...(out.alternatives ?? []).map((a) => ({ mode: out.mode, estimate: out.estimate, ...a }))]; use(out); lastStep = -1; offCount = 0; pinned = -1; lastG = null;
       state = 'preview'; const line = draw(); youAt(from);
       await flight;
       if (closed) return;
@@ -177,6 +190,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   function preview() {
     state = 'preview';
     top.replaceChildren(h('div', { class: 'ev-nav-sum' }, h('strong', { text: `${formatDistance(route.meters)} · ${formatDuration(route.seconds)}` }), h('small', { text: `Arrive ${clock(Date.now() + route.seconds * 1000)} · ${event.title}` }),
+        (() => { const lv = leaveText(route.leave); return lv ? h('small', { class: 'ev-nav-leave', title: lv.detail, text: lv.headline + ' · ' + lv.detail }) : null; })(),
         route.live ? h('small', { class: route.delaySeconds >= 60 ? 'ev-nav-delay' : 'ev-nav-clear', text: route.delaySeconds >= 60 ? `${formatDuration(route.delaySeconds)} added by traffic` : 'Live traffic: no major delays' }) : null),
       h('div', { class: 'ev-route-modes', role: 'group', 'aria-label': 'Travel mode' }, ...MODES.map(([key, ic, label]) => h('button', {
         type: 'button', class: 'btn btn-secondary ev-ib', 'aria-label': label, title: label, 'aria-pressed': String(key === mode), 'data-no-icon': '',
@@ -185,13 +199,15 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
       h('ol', {}, ...route.steps.map((s) => h('li', {}, h('span', { text: s.text }), s.meters ? h('small', { text: ' ' + formatDistance(s.meters) }) : null)))) : null;
     const inc = route.incidents?.length ? h('details', { class: 'ev-route-steps' }, h('summary', { text: `${route.incidents.length} ${route.incidents.length === 1 ? 'incident' : 'incidents'} on this route` }),
       h('ul', { class: 'ev-inc-list' }, ...route.incidents.map((x) => h('li', {}, h('span', { text: x.text + (x.road ? ' · ' + x.road : '') }), x.delaySeconds >= 60 ? h('small', { text: ' +' + formatDuration(x.delaySeconds) }) : null)))) : null;
+    const parkBtn = route.live ? h('button', { type: 'button', class: 'btn btn-secondary', 'aria-pressed': String(parkOn), disabled: parkBusy, 'data-no-icon': '', onclick: toggleParking }, h('b', { class: 'ev-park-b', text: 'P' }), parkOn ? 'Hide parking' : 'Parking nearby') : null;
+    const parkList = parkOn && parks.length ? h('ul', { class: 'ev-inc-list' }, ...parks.map((x) => h('li', {}, h('span', { text: x.name }), h('small', { text: ' · ' + formatDistance(x.meters) + ' from the venue' })))) : parkOn && !parkBusy ? h('p', { class: 'ev-note', text: 'No parking found within 700 m of the venue.' }) : null;
     const choices = options.length > 1 ? h('div', { class: 'ev-opts', role: 'group', 'aria-label': 'Route options' }, ...options.map((o, i) => h('button', {
       type: 'button', class: 'ev-opt', 'aria-pressed': String(o === route), 'data-no-icon': '', onclick: () => pickRoute(i) },
       h('b', { text: formatDuration(o.seconds) }),
       h('small', { text: (i === 0 ? 'Fastest' : '+' + formatDuration(o.seconds - options[0].seconds)) + ' · ' + formatDistance(o.meters) }),
       h('small', { text: o.via ? 'via ' + o.via : 'main roads' })))) : null;
     bottom.replaceChildren(...[choices, h('button', { type: 'button', class: 'btn btn-primary ev-nav-start', 'data-no-icon': '', onclick: begin }, icon('route', 18), 'Start'),
-      h('p', { class: 'ev-note', text: route.estimate }), inc, steps, h('div', { class: 'ev-actions' }, gmaps())].filter(Boolean));
+      h('p', { class: 'ev-note', text: route.estimate }), inc, steps, parkList, h('div', { class: 'ev-actions' }, parkBtn, gmaps())].filter(Boolean));
     bottom.querySelector('.ev-nav-start')?.focus({ preventScroll: true });
   }
 

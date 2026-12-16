@@ -16,6 +16,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
   const limits = {
     geocode: createRateLimiter({ windowMs: 60_000, max: 12 }),
     route: createRateLimiter({ windowMs: 60_000, max: 10 }),
+    times: createRateLimiter({ windowMs: 60_000, max: 6 }),
     coverWrite: createRateLimiter({ windowMs: 60_000, max: 5 }),
     coverRead: createRateLimiter({ windowMs: 60_000, max: 180 }),
     scan: createRateLimiter({ windowMs: 60_000, max: 90 }),
@@ -122,7 +123,17 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'googleConnect': if (!deps.calendar?.enabled) throw Object.assign(new Error('Google Calendar is not set up.'), { status: 404 }); out = await deps.calendar.connect(q, uid, body.code); break;
           case 'route': {
             throttle('route', uid);
-            routeTarget = await store.routeTarget(uid, slug);
+            routeTarget = { kind: 'route', ...(await store.routePlan(uid, slug)) };
+            break;
+          }
+          case 'parking': {
+            throttle('route', uid);
+            routeTarget = { kind: 'parking', pin: await store.routeTarget(uid, slug) };
+            break;
+          }
+          case 'times': {
+            throttle('times', uid);
+            routeTarget = { kind: 'times', targets: await store.routeTargets(uid, body.slugs) };
             break;
           }
           case 'setMeetingLink': out = await store.setMeetingLink(uid, slug, body); break;
@@ -142,7 +153,9 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       await db.query('COMMIT');
       if (routeTarget) {
         db.release(); db = null; // The routing request must never hold a database connection.
-        return send(response, 200, await router.route({ from: body.from, to: routeTarget, mode: body.mode }));
+        if (routeTarget.kind === 'parking') return send(response, 200, await router.parking(routeTarget.pin));
+        if (routeTarget.kind === 'times') return send(response, 200, await router.times({ from: body.from, targets: routeTarget.targets, mode: body.mode }));
+        return send(response, 200, await router.route({ from: body.from, to: routeTarget.pin, mode: body.mode, arriveBy: routeTarget.startsAt }));
       }
       if (meetTarget) {
         db.release(); db = null; // Google network requests must never hold an open database transaction.

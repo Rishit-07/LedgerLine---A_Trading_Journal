@@ -6,11 +6,12 @@ import { whereLine } from './parts.js';
 import { venueMapUrls } from './venue.js';
 import { validPin } from './discover-map-points.js';
 import { openNavigation } from './discover-navigate.js';
+import { travelLabel } from './discover-travel.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export async function mountDiscoverMap(root, { request, routing = false, signal, coverLoader, onChange } = {}) {
+export async function mountDiscoverMap(root, { request, routing = false, signal, coverLoader, onChange, travelOf = () => null } = {}) {
   const [{ default: L }] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]);
   if (signal?.aborted) return null;
 
@@ -69,7 +70,7 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
         h('small', { class: 'ev-mc-when', text: `${day.main} · ${timeOf(event.startsAt)}` }),
         h('b', { text: event.title }),
         h('small', { class: 'ev-row-location' }, icon('pin', 14), h('span', { text: event.venue && event.format === 'in_person' ? event.venue : whereLine(event) })))),
-      h('div', { class: 'ev-mc-facts' },
+      h('div', { class: 'ev-mc-facts' }, travelOf(event.slug) ? h('span', { class: 'ev-travel' }, icon('car', 13), travelLabel(travelOf(event.slug))) : null,
         event.going ? h('span', { class: 'ev-tag', text: `${event.going} going` }) : null,
         point.kind === 'area' ? h('span', { class: 'ev-mc-note' }, icon('lock', 13), 'Exact spot shared after you RSVP') : null),
       h('div', { class: 'ev-actions ev-mc-actions' }, ...actions));

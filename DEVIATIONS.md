@@ -388,3 +388,10 @@ Invalid fields use the existing error color with a short, localized outline glow
 - Real tiles, real Geoapify responses and real phone geolocation were only tested with mocks in the sandbox.
 - Directions open a full-screen navigation screen (dive-in animation, optional position following) instead of a small panel. Following uses the browser's watchPosition only while the screen is open; spoken prompts use the device voice and can be muted, no live traffic, and rerouting is manual. Tested with mocked routes and positions only.
 - Live traffic needs a paid-capable provider key (`EVENT_TOMTOM_KEY`, free tier available). It is built from TomTom's documented response and tested only with mocks, because the sandbox cannot reach TomTom. Check one real route after adding the key. Traffic colours (amber, orange, red) are data colours, not brand colours. A browser page cannot track location when the phone is locked or the page is in the background; that needs a native app.
+
+## Leave-by, parking, travel times
+- All of this needs `EVENT_TOMTOM_KEY` and was built from TomTom's documented responses and tested with mocks only (Calculate Route with `departAt`, Search for parking, Matrix Routing v2). Check one real event after the key is live.
+- "Events within 30 min / 1 h" uses Matrix Routing results from the Travel times chip, not the Reachable Range API. It only covers events the viewer can see an exact venue for, and is capped at 20 events per request.
+- Leave-by is shown in the navigation preview only. Predicted traffic is TomTom's estimate for the hour, not a promise; a 10-minute buffer is added.
+- Parking shows nearby car parks, not availability or prices.
+- Online events get no map or travel features. A countdown and a viewer-timezone start time for online events were discussed but not built.

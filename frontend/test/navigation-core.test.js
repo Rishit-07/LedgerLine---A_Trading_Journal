@@ -105,3 +105,13 @@ test('the map eases the short way round', () => {
   assert.ok(easeBearing(350, 10, 1) > 350 && easeBearing(350, 10, 1) <= 370.001);
   assert.equal(Math.round(easeBearing(0, 90, 0.5)), 45);
 });
+
+import { leaveText } from '../src/features/events/navigation-core.js';
+test('leave-by wording: a time when there is room, "now" when there is not', () => {
+  const now = Date.parse('2026-12-20T10:00:00Z');
+  const ahead = leaveText({ by: '2026-12-20T12:00:00Z', arriveBy: '2026-12-20T13:00:00Z', seconds: 1800, basis: 'predicted' }, now);
+  assert.match(ahead.headline, /^Leave by /); assert.match(ahead.detail, /predicted traffic/);
+  const tight = leaveText({ by: '2026-12-20T10:00:00Z', arriveBy: '2026-12-20T10:20:00Z', seconds: 1800, basis: 'now' }, now);
+  assert.equal(tight.headline, 'Leave now'); assert.equal(tight.late, true); assert.match(tight.detail, /a little after/);
+  assert.equal(leaveText(null), null);
+});

@@ -822,16 +822,26 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
   }
 
   /** The exact venue pin, only for someone who may already see it (team, confirmed guest, or an opted-in public venue). */
-  async function routeTarget(uid, slug) {
+  async function routePlan(uid, slug) {
     const e = await load(slug);
     const role = await roleOf(e.id, uid), reg = await regOf(e.id, uid);
     if (!await canSee(e, uid, role, reg)) throw fail(404, 'This event was not found.');
     const pin = shapeEvent(e, { role, status: reg?.status }).venuePin;
     if (!pin) throw fail(404, 'This event has no exact venue to route to.');
-    return pin;
+    return { pin, startsAt: e.starts_at };
+  }
+  const routeTarget = async (uid, slug) => (await routePlan(uid, slug)).pin;
+  /** Venues the person may route to, for a batch of events. Anything they cannot see is silently left out. */
+  async function routeTargets(uid, slugs) {
+    const out = [];
+    for (const slug of [...new Set(Array.isArray(slugs) ? slugs : [])].slice(0, 20)) {
+      if (typeof slug !== 'string') continue;
+      try { out.push({ slug, pin: await routeTarget(uid, slug) }); } catch { /* not visible, online, or no exact venue */ }
+    }
+    return out;
   }
 
-  return { effects, routeTarget, report, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, routeTarget, routePlan, routeTargets, report, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

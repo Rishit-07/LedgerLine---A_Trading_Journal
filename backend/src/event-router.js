@@ -8,7 +8,7 @@ import { venueCoordinates } from './events-core.js';
 const failure = (status, message) => Object.assign(new Error(message), { status });
 export const ROUTE_MODES = Object.freeze({ drive: 'drive', motorcycle: 'motorcycle', walk: 'walk' });
 export const MAX_ROUTE_KM = 250;
-const MAX_POINTS = 4000, MAX_STEPS = 120;
+const MAX_POINTS = 4000, MAX_STEPS = 120, MAX_TIMES = 20;
 
 export function distanceKm(a, b) {
   const rad = (d) => d * Math.PI / 180, dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
@@ -142,10 +142,31 @@ export function shapeIncidents(data, path) {
   return out.sort((a, b) => a.i - b.i).slice(0, MAX_INCIDENTS).map(({ i, ...rest }) => rest);
 }
 
+export function shapeParking(data) {
+  const out = [];
+  for (const r of Array.isArray(data?.results) ? data.results : []) {
+    const pin = venueCoordinates({ lat: r?.position?.lat, lon: r?.position?.lon });
+    const name = text(r?.poi?.name, 60);
+    if (!pin || !name) continue;
+    out.push({ name, at: [pin.lat, pin.lon], meters: Math.max(0, Math.round(num(r.dist) ?? 0)), address: text(r?.address?.freeformAddress, 100) });
+  }
+  return out.sort((a, b) => a.meters - b.meters).slice(0, 8);
+}
+
+export function shapeTimes(data, slugs) {
+  const out = [];
+  for (const cell of Array.isArray(data?.data) ? data.data : []) {
+    const slug = slugs[cell?.destinationIndex], sum = cell?.routeSummary, seconds = num(sum?.travelTimeInSeconds), meters = num(sum?.lengthInMeters);
+    if (!slug || cell?.detailedError || seconds == null || meters == null) continue;
+    out.push({ slug, seconds: Math.round(seconds), meters: Math.round(meters), delaySeconds: Math.max(0, Math.round(num(sum.trafficDelayInSeconds) ?? 0)) });
+  }
+  return out;
+}
+
 export function eventRouter({ env = process.env, fetcher = globalThis.fetch } = {}) {
   const key = env.EVENT_GEOAPIFY_KEY?.trim(), tomtom = env.EVENT_TOMTOM_KEY?.trim();
   const enabled = Boolean(key || tomtom), live = Boolean(tomtom);
-  async function route({ from, to, mode = 'drive' }) {
+  async function baseRoute({ from, to, mode = 'drive' }) {
     if (!enabled) throw failure(503, 'In-app directions are not available. Open them in Google Maps instead.');
     const start = venueCoordinates(from);
     if (!start) throw failure(400, 'We need your location to plan a route.');
@@ -199,5 +220,63 @@ export function eventRouter({ env = process.env, fetcher = globalThis.fetch } = 
     for (const x of all) x.incidents = raw ? shapeIncidents(raw, x.path) : [];
     return { mode, ...shaped, live: mode !== 'walk', estimate: mode === 'walk' ? 'Walking times are estimates.' : 'Includes current traffic at the time you asked.' };
   }
-  return { enabled, live, route };
+  const LEAVE_BUFFER_S = 600, MAX_AHEAD_MS = 14 * 864e5;
+
+  /** The plain route, plus when to leave to arrive before an event starts. */
+  async function route({ from, to, mode = 'drive', arriveBy = null, now = new Date() }) {
+    const out = await baseRoute({ from, to, mode });
+    const at = arriveBy ? new Date(arriveBy) : null;
+    if (!at || !Number.isFinite(at.getTime()) || at <= now || at - now > MAX_AHEAD_MS) return out;
+    let seconds = out.seconds, basis = live && mode !== 'walk' ? 'now' : 'typical';
+    // With a live-traffic provider, ask what the same trip looks like at the hour you would actually leave.
+    if (live && mode !== 'walk' && at - now > 20 * 60_000) {
+      try {
+        await claimProviderRequest('TOMTOM');
+        const start = venueCoordinates(from), end = venueCoordinates(to);
+        const departAt = new Date(Math.max(now.getTime() + 60_000, at.getTime() - (out.seconds + LEAVE_BUFFER_S) * 1000)).toISOString().replace(/\.\d+Z$/, 'Z');
+        const params = new URLSearchParams({ key: tomtom, travelMode: { drive: 'car', motorcycle: 'motorcycle' }[mode] ?? 'car', departAt, routeType: 'fastest' });
+        const r = await fetcher(`https://api.tomtom.com/routing/1/calculateRoute/${start.lat},${start.lon}:${end.lat},${end.lon}/json?${params}`, { signal: AbortSignal.timeout(5000), redirect: 'error', headers: { Accept: 'application/json' } });
+        const t = r.ok ? num((await r.json())?.routes?.[0]?.summary?.travelTimeInSeconds) : null;
+        if (t != null && t > 0) { seconds = Math.round(t); basis = 'predicted'; }
+      } catch { /* keep the estimate we already have */ }
+    }
+    return { ...out, leave: { by: new Date(at.getTime() - (seconds + LEAVE_BUFFER_S) * 1000).toISOString(), arriveBy: at.toISOString(), seconds, bufferSeconds: LEAVE_BUFFER_S, basis } };
+  }
+
+  /** Parking close to the venue. TomTom only; it says where parking is, not whether there is space. */
+  async function parking(to) {
+    if (!live) throw failure(503, 'Parking search is not available.');
+    const end = venueCoordinates(to);
+    if (!end) throw failure(404, 'This event has no exact venue.');
+    try { await claimProviderRequest('TOMTOM'); } catch (error) { throw failure(error.status, 'Parking search is temporarily limited.'); }
+    let data;
+    try {
+      const params = new URLSearchParams({ key: tomtom, lat: String(end.lat), lon: String(end.lon), radius: '700', limit: '12', language: 'en-GB' });
+      const r = await fetcher(`https://api.tomtom.com/search/2/categorySearch/parking.json?${params}`, { signal: AbortSignal.timeout(5000), redirect: 'error', headers: { Accept: 'application/json' } });
+      if (!r.ok) throw Error();
+      data = await r.json();
+    } catch { throw failure(503, 'Couldn’t look up parking right now.'); }
+    return { places: shapeParking(data) };
+  }
+
+  /** Travel time from one starting point to many venues. Only seconds and metres come back, never coordinates. */
+  async function times({ from, targets, mode = 'drive' }) {
+    if (!live) throw failure(503, 'Travel times are not available.');
+    const start = venueCoordinates(from);
+    if (!start) throw failure(400, 'We need your location to work out travel times.');
+    const near = (Array.isArray(targets) ? targets : []).filter((t) => { const p = venueCoordinates(t?.pin); return p && distanceKm(start, p) <= 200; }).slice(0, MAX_TIMES);
+    if (!near.length) return { times: [] };
+    try { await claimProviderRequest('TOMTOM'); } catch (error) { throw failure(error.status, 'Travel times are temporarily limited.'); }
+    let data;
+    try {
+      const r = await fetcher(`https://api.tomtom.com/routing/matrix/2?${new URLSearchParams({ key: tomtom })}`, { method: 'POST', signal: AbortSignal.timeout(8000), redirect: 'error', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ origins: [{ point: { latitude: start.lat, longitude: start.lon } }], destinations: near.map((t) => { const p = venueCoordinates(t.pin); return { point: { latitude: p.lat, longitude: p.lon } }; }),
+          options: { departAt: 'now', traffic: 'live', routeType: 'fastest', travelMode: mode === 'walk' ? 'pedestrian' : 'car' } }) });
+      if (!r.ok) throw Error();
+      data = await r.json();
+    } catch { throw failure(503, 'Couldn’t work out travel times right now.'); }
+    return { mode, times: shapeTimes(data, near.map((t) => t.slug)) };
+  }
+
+  return { enabled, live, route, parking, times };
 }

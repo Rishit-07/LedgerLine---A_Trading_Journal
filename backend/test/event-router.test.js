@@ -115,3 +115,40 @@ test('jam stretches keep their shape so they can be drawn on the route', () => {
   const out = shapeIncidents({ incidents: [{ geometry: { type: 'LineString', coordinates: [[77.60, 12.9701], [77.61, 12.9701]] }, properties: { iconCategory: 6, magnitudeOfDelay: 3, events: [{ description: 'Stationary traffic' }] } }] }, path);
   assert.equal(out[0].kind, 'jam'); assert.equal(out[0].shape.length, 2);
 });
+
+import { shapeParking, shapeTimes } from '../src/event-router.js';
+const clock = new Date('2026-12-20T10:00:00Z');
+
+test('with a start time it says when to leave, from the predicted trip time plus a buffer', async () => {
+  const urls = [];
+  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'k' }, fetcher: async (u) => { urls.push(u); return u.includes('departAt') ? { ok: true, json: async () => ({ routes: [{ summary: { travelTimeInSeconds: 1200 } }] }) } : { ok: true, json: async () => tomtom }; } });
+  const out = await router.route({ from, to, mode: 'drive', arriveBy: '2026-12-20T18:00:00Z', now: clock });
+  assert.equal(out.leave.basis, 'predicted'); assert.equal(out.leave.seconds, 1200);
+  assert.equal(out.leave.by, '2026-12-20T17:30:00.000Z'); // 18:00 minus 20 min trip minus 10 min buffer
+  assert.ok(urls.some((u) => /departAt=2026-12-20T17%3A/.test(u)));
+});
+
+test('no leave time for an event that already started or is more than two weeks away, and none for walking predictions', async () => {
+  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'k' }, fetcher: async () => ({ ok: true, json: async () => tomtom }) });
+  assert.equal((await router.route({ from, to, mode: 'drive', arriveBy: '2026-12-19T10:00:00Z', now: clock })).leave, undefined);
+  assert.equal((await router.route({ from, to, mode: 'drive', arriveBy: '2027-02-01T10:00:00Z', now: clock })).leave, undefined);
+  const walk = await router.route({ from, to, mode: 'walk', arriveBy: '2026-12-20T18:00:00Z', now: clock });
+  assert.equal(walk.leave.basis, 'typical');
+});
+
+test('parking comes back nearest first with only safe fields', async () => {
+  const out = shapeParking({ results: [{ poi: { name: 'Far Lot' }, position: { lat: 12.98, lon: 77.64 }, dist: 400 }, { poi: { name: 'Near Garage' }, position: { lat: 12.9785, lon: 77.6405 }, dist: 80, address: { freeformAddress: 'MG Road' } }, { poi: { name: '' }, position: { lat: 1, lon: 1 } }, { poi: { name: 'Nowhere' }, position: {} }] });
+  assert.deepEqual(out.map((x) => x.name), ['Near Garage', 'Far Lot']);
+  const router = eventRouter({ env: { EVENT_GEOAPIFY_KEY: 'g' }, fetcher: async () => { throw Error('no'); } });
+  return assert.rejects(router.parking(to), /not available/);
+});
+
+test('travel times map back to the right events and drop failed cells', async () => {
+  const out = shapeTimes({ data: [{ originIndex: 0, destinationIndex: 0, routeSummary: { lengthInMeters: 9000, travelTimeInSeconds: 1080, trafficDelayInSeconds: 120 } }, { originIndex: 0, destinationIndex: 1, detailedError: { code: 'OUT_OF_REGION' } }] }, ['a', 'b']);
+  assert.deepEqual(out, [{ slug: 'a', seconds: 1080, meters: 9000, delaySeconds: 120 }]);
+  let body;
+  const router = eventRouter({ env: { EVENT_TOMTOM_KEY: 'secret-k' }, fetcher: async (u, o) => { body = JSON.parse(o.body); return { ok: true, json: async () => ({ data: [{ originIndex: 0, destinationIndex: 0, routeSummary: { lengthInMeters: 5, travelTimeInSeconds: 60 } }] }) }; } });
+  const res = await router.times({ from, targets: [{ slug: 'a', pin: to }, { slug: 'far', pin: { lat: 28.6, lon: 77.2 } }], mode: 'drive' });
+  assert.equal(body.destinations.length, 1); assert.equal(body.options.traffic, 'live'); assert.deepEqual(res.times.map((x) => x.slug), ['a']);
+  assert.ok(!JSON.stringify(res).includes('secret-k'));
+});

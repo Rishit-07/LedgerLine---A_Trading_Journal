@@ -19,7 +19,7 @@ export function buildMiniMap(onOpen) {
   const button = h('button', { type: 'button', class: 'ev-minimap n-out', 'aria-label': 'Open the map', onclick: onOpen }, svg, label, note);
   return {
     el: button,
-    update(points, eventCount) {
+    update(points, eventCount, onlineCount = 0) {
       dots.replaceChildren();
       const spots = project(points, W, H, 36);
       points.forEach((p, i) => {
@@ -27,7 +27,7 @@ export function buildMiniMap(onOpen) {
         if (p.kind === 'area') dots.append(el('circle', { cx: x, cy: y, r: 24, class: 'ev-mini-halo' }));
         dots.append(el('circle', { cx: x, cy: y, r: 7, class: 'ev-mini-dot' }));
       });
-      note.textContent = eventCount ? `${eventCount} ${eventCount === 1 ? 'event' : 'events'} on the map` : 'No events with a location';
+      note.textContent = (eventCount ? `${eventCount} ${eventCount === 1 ? 'event' : 'events'} on the map` : 'No events with a location') + (onlineCount ? ` · ${onlineCount} online` : '');
       button.hidden = false;
     },
   };

@@ -8,6 +8,9 @@ import { discoverVoice } from './discover-voice.js';
 import { mapPoints, mapCards, chipRanges } from './discover-map-points.js';
 import { buildMiniMap } from './discover-minimap.js';
 import { buildGlance } from './discover-glance.js';
+import { travelSlugs, withinMinutes } from './discover-travel.js';
+import { toPoint } from './navigation-core.js';
+import { travelLabel } from './discover-travel.js';
 
 const pageSize = 12;
 
@@ -15,7 +18,8 @@ export function buildDiscover(root, { data, request, signal }) {
   const events = data.events ?? [];
   const covers = createCoverLoader(request, signal);
   const isNarrow = window.matchMedia('(max-width: 899px)');
-  let view = 'timeline', page = 0, selectedCity = null, cities = new Map(), globe, mapCtl = null, mapLoading = false, routing = false, currentCards = [];
+  let view = 'timeline', page = 0, selectedCity = null, cities = new Map(), globe, mapCtl = null, mapLoading = false, routing = false, currentCards = [], travel = new Map(), maxMinutes = 0, liveTraffic = false, travelBusy = false;
+  const configP = request('/api/events?config=1', 'GET').catch(() => ({}));
   const list = h('div', { class: 'ev-days' });
   const count = h('p', { class: 'ev-note', 'aria-live': 'polite', 'aria-atomic': 'true' });
   const prev = iconButton('back', 'Previous events', () => { page--; paint(true); });
@@ -67,9 +71,9 @@ export function buildDiscover(root, { data, request, signal }) {
     mapLoading = true;
     mapRoot.replaceChildren(h('p', { class: 'ev-note ev-mapv-loading', role: 'status', text: 'Loading the map…' }));
     try {
-      routing = await request('/api/events?config=1', 'GET').then((c) => Boolean(c?.routing), () => false);
+      routing = Boolean((await configP)?.routing);
       const { mountDiscoverMap } = await import('./discover-map-view.js');
-      const ctl = await mountDiscoverMap(mapRoot, { request, routing, signal, coverLoader: covers });
+      const ctl = await mountDiscoverMap(mapRoot, { request, routing, signal, coverLoader: covers, travelOf: (slug) => travel.get(slug) });
       if (!ctl) return;
       mapCtl = ctl; ctl.setCards(currentCards);
     } catch {
@@ -191,11 +195,11 @@ export function buildDiscover(root, { data, request, signal }) {
   [format, city, from, through, week, going, following, savedOnly].forEach(el => el.addEventListener('change', update));
   function paint(resetScroll) {
     const options = { query: query.value, format: format.value, location: city.value, week: week.checked, going: going.checked, following: following.checked, saved: savedOnly.checked, from: from.value, through: through.value };
-    const shown = discoverResults(events, options);
+    const shown = withinMinutes(discoverResults(events, options), travel, maxMinutes);
     cities = groupDiscoverPins(shown);
     const points = mapPoints(shown);
     currentCards = mapCards(points);
-    mini.update(points, currentCards.length);
+    mini.update(points, currentCards.length, shown.filter((e) => e.format === 'online').length);
     mapCtl?.setCards(currentCards);
     syncChips();
     glance.update(discoverResults(events, { ...options, from: '', through: '', week: false }), discoverResults(events, { ...options, location: '' }), { day: from.value && from.value === through.value ? from.value : '', cityKeyOn: city.value });
@@ -203,7 +207,7 @@ export function buildDiscover(root, { data, request, signal }) {
     const maxPage = Math.max(0, Math.ceil(shown.length / pageSize) - 1);
     page = Math.max(0, Math.min(page, maxPage));
     const first = page * pageSize, last = Math.min(first + pageSize, shown.length);
-    const active = [options.format, options.location, options.week, options.going, options.following, options.saved, options.from || options.through].filter(Boolean).length;
+    const active = [options.format, options.location, options.week, options.going, options.following, options.saved, options.from || options.through, maxMinutes].filter(Boolean).length;
     resetAll.hidden = !active && !query.value.trim();
     filterTrigger.setAttribute('aria-label', active ? `Filter events (${active} active)` : 'Filter events');
     filterLabel.hidden = !active; filterLabel.textContent = active;
@@ -216,7 +220,9 @@ export function buildDiscover(root, { data, request, signal }) {
         filtered ? 'Try another search or filter.' : 'Be the first to host one.',
         filtered ? null : aLink('/events/new', 'Create event', 'btn btn-primary')));
     }
+    travelNote.textContent = maxMinutes ? `Showing events with an exact venue within ${maxMinutes === 60 ? '1 hour' : maxMinutes + ' minutes'} by car. Online and city-only events are hidden by this filter.` : '';
     if (shown.length) paintDays(list, shown.slice(first, last));
+    decorateTravel();
     const n = cities.size;
     const mine = [...cities.values()].filter(c => c.mine).length;
     foot.replaceChildren(h('span', { text: n ? `${n} ${n === 1 ? 'city pin' : 'city pins'} · tap a pin to see its timeline` : 'No cities match. Switch to Timeline to see online events.' }),
@@ -256,12 +262,46 @@ export function buildDiscover(root, { data, request, signal }) {
   const chipDefs = [['today', 'clock', 'Today'], ['weekend', 'cal', 'This weekend'], ['week', 'timeline', 'Next 7 days'], ['online', 'video', 'Online']];
   const chipButtons = chipDefs.map(([key, ic, label]) => h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': 'false', 'data-no-icon': '', onclick: () => toggleChip(key) }, icon(ic, 16), label));
   const resetAll = h('button', { type: 'button', class: 'ev-chip ev-chip-reset', hidden: true, 'data-no-icon': '', onclick: () => {
-    query.value = ''; format.value = city.value = from.value = through.value = ''; week.checked = going.checked = following.checked = savedOnly.checked = false; update();
+    maxMinutes = 0; query.value = ''; format.value = city.value = from.value = through.value = ''; week.checked = going.checked = following.checked = savedOnly.checked = false; update();
   } }, icon('x', 16), 'Clear all');
-  const chips = h('div', { class: 'ev-chips', role: 'group', 'aria-label': 'Quick filters' }, ...chipButtons, resetAll);
+  /* Travel times: asked for only when tapped, so nobody gets a location prompt just for opening the page. */
+  const travelNote = h('p', { class: 'ev-note ev-travel-note', role: 'status' });
+  const travelBtn = h('button', { type: 'button', class: 'ev-chip', hidden: true, 'aria-pressed': 'false', 'data-no-icon': '', onclick: toggleTravel }, icon('car', 16), 'Travel times');
+  const within = [30, 60].map((m) => h('button', { type: 'button', class: 'ev-chip', hidden: true, 'aria-pressed': 'false', 'data-no-icon': '', onclick: () => { maxMinutes = maxMinutes === m ? 0 : m; page = 0; paint(true); } }, icon('clock', 16), m === 60 ? 'Within 1 h' : `Within ${m} min`));
+  configP.then((c) => { liveTraffic = Boolean(c?.liveTraffic); travelBtn.hidden = !liveTraffic; });
+  function syncTravel() {
+    travelBtn.setAttribute('aria-pressed', String(travel.size > 0)); travelBtn.disabled = travelBusy;
+    within.forEach((b, i) => { b.hidden = !travel.size; b.setAttribute('aria-pressed', String(maxMinutes === [30, 60][i])); });
+  }
+  function decorateTravel() {
+    list.querySelectorAll('a.ev-row').forEach((a) => {
+      a.querySelector('.ev-travel')?.remove();
+      const t = travel.get(decodeURIComponent(a.getAttribute('href').slice(3)));
+      if (t) a.querySelector('.ev-row-copy')?.append(h('small', { class: 'ev-travel' }, icon('car', 13), travelLabel(t)));
+    });
+    syncTravel();
+  }
+  async function toggleTravel() {
+    if (travel.size) { travel = new Map(); maxMinutes = 0; paint(false); return; }
+    travelBusy = true; syncTravel(); travelNote.textContent = 'Finding your location…';
+    try {
+      const pos = await new Promise((resolve, reject) => navigator.geolocation
+        ? navigator.geolocation.getCurrentPosition((p) => resolve([p.coords.latitude, p.coords.longitude]), reject, { timeout: 10_000, maximumAge: 120_000 }) : reject(new Error('no location')));
+      const slugs = travelSlugs(events);
+      if (!slugs.length) { travelNote.textContent = 'No upcoming in-person events with an exact venue to time.'; return; }
+      travelNote.textContent = 'Working out travel times…';
+      const out = await request('/api/events', 'POST', { action: 'times', from: toPoint(pos), slugs, mode: 'drive' });
+      travel = new Map((out?.times ?? []).map((t) => [t.slug, t]));
+      travelNote.textContent = travel.size ? 'Times are by car with traffic right now. Tap Within to filter.' : 'None of these venues are close enough to time (200 km limit).';
+      paint(false);
+    } catch (error) {
+      travelNote.textContent = error?.code === 1 ? 'Location is blocked for this site. Allow it in the address bar to see travel times.' : error?.message && !/no location/.test(error.message) ? error.message : 'We couldn’t get your location, so travel times are off.';
+    } finally { travelBusy = false; syncTravel(); }
+  }
+  const chips = h('div', { class: 'ev-chips', role: 'group', 'aria-label': 'Quick filters' }, ...chipButtons, travelBtn, ...within, resetAll);
   const syncChips = () => chipDefs.forEach(([key], i) => chipButtons[i].setAttribute('aria-pressed', String(isOn(key))));
   const controls = h('div', { class: 'ev-discover-controls' },
-    h('div', { class: 'ev-discover-tools' }, form, h('div', { class: 'ev-actions ev-discover-utility' }, filters, topButton)), chips, status, toggle);
+    h('div', { class: 'ev-discover-tools' }, form, h('div', { class: 'ev-actions ev-discover-utility' }, filters, topButton)), chips, travelNote, status, toggle);
   root.classList.add('ev-discover-page');
   root.replaceChildren(h('div', { class: 'ev-discover-header' }, top, controls), results);
   results.addEventListener('scroll', refreshTopButton, { passive: true });

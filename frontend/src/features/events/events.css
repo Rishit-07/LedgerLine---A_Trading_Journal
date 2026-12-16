@@ -801,3 +801,13 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-nav-compass svg { transition: transform .7s linear; }
 .ev-nav-attr { position: absolute; z-index: 960; inset-inline-end: 0; inset-block-end: 0; padding: 2px 6px; font-size: 11px; color: var(--sub); background: color-mix(in srgb, var(--raised-bg) 86%, transparent); text-decoration: none; }
 .ev-nav-attr:hover { color: var(--acc); }
+
+/* Travel times on Discover. */
+.ev-travel { display: inline-flex; align-items: center; gap: 5px; color: var(--acc); font: 500 12px var(--font-sans); }
+.ev-travel-note { margin: 0; min-height: 0; }
+.ev-travel-note:empty { display: none; }
+
+/* Parking and leave-by. */
+.ev-park { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: #2b6cde; color: #fff; border: 2px solid #fff; font: 700 14px var(--font-sans); box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.ev-park-b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: #2b6cde; color: #fff; font-size: 12px; }
+.ev-nav-leave { color: var(--acc); font-weight: 600; }
