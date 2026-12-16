@@ -294,7 +294,8 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
         });
     stopTicket = () => { close(); pass.dispose(); };
     const leave = h('button', { type: 'button', class: 'btn btn-secondary', 'data-after': '', onclick: () => { if (confirm('Cancel your registration? Your ticket stops working.')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); }); } }, icon('x', 16), 'Cancel registration');
-    box.append(data.viewer.status === 'checked_in' ? null : leave, fail);
+    if (data.viewer.status !== 'checked_in') box.append(leave);
+    box.append(fail);
   }
 
   render();

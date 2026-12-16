@@ -8,7 +8,7 @@ const ev = { cohost_can_invite: false, cohost_can_cancel: false, staff_see_list:
 
 test('role matrix: every cell, with the host switches off', () => {
   const expect = {
-    seeNames: [1, 1, 1], seeAnswers: [1, 1, 0], seeFullList: [1, 1, 0], decide: [1, 1, 0], scan: [1, 1, 1], edit: [1, 1, 0],
+    seeNames: [1, 1, 1], seeAnswers: [1, 1, 0], seeFullList: [1, 1, 0], decide: [1, 1, 0], removeGuest: [1, 0, 0], scan: [1, 1, 1], edit: [1, 1, 0],
     message: [1, 1, 0], invite: [1, 0, 0], changeRoles: [1, 0, 0], setPermissions: [1, 0, 0], cancel: [1, 0, 0], delete: [1, 0, 0],
   };
   assert.deepEqual(Object.keys(expect).sort(), Object.keys(MATRIX).sort());

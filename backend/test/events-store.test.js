@@ -195,6 +195,32 @@ test('tickets are single use under a race, work by code, and die on cancel', opt
   await rejects(as((s) => s.scan(g, slug, { token: t.token })), 404); // a guest cannot scan
 });
 
+test('only the original host can remove the checked-in guest; their seat and ticket are revoked', opts, async () => {
+  const host = await user(), co = await user(), staff = await user(), guest = await user(), waiting = await user();
+  const { slug } = await as((s) => s.create(host, base({ capacity: 1 })));
+  await as((s) => s.setRole(host, slug, { email: co + '@x', role: 'co_host' }));
+  await as((s) => s.setRole(host, slug, { email: staff + '@x', role: 'checkin' }));
+  await as((s) => s.register(guest, slug, {}));
+  await as((s) => s.register(waiting, slug, {}));
+  const view = await as((s) => s.view(guest, slug));
+  await as((s) => s.checkin(staff, slug, view.viewer.registrationId));
+  const checked = await as((s) => s.view(guest, slug));
+  const { registrationId: id, checkedInAt: at } = checked.viewer;
+  await rejects(as((s) => s.removeGuest(co, slug, id, at)), 403);
+  await rejects(as((s) => s.removeGuest(staff, slug, id, at)), 403);
+  await rejects(as((s) => s.removeGuest(guest, slug, id, at)), 404);
+  await rejects(as((s) => s.removeGuest(host, slug, id, 'stale')), 409);
+  assert.equal((await as((s) => s.removeGuest(host, slug, id, at))).status, 'cancelled');
+  const { rows:[history] } = await pool.query('SELECT status, decided_by, checked_in_at FROM event_registrations WHERE id=$1', [id]);
+  assert.equal(history.status, 'cancelled');
+  assert.equal(history.decided_by, host);
+  assert.equal(history.checked_in_at.toISOString(), at);
+  assert.equal((await as((s) => s.manage(host, slug))).counts.checkedIn, 0);
+  assert.equal((await as((s) => s.view(waiting, slug))).viewer.status, 'offered');
+  assert.equal((await as((s) => s.scan(staff, slug, { token: checked.ticket.token }))).result, 'not_on_list');
+  await rejects(as((s) => s.removeGuest(host, slug, id, at)), 409);
+});
+
 test('role matrix over the API: what each role may do and read', opts, async () => {
   const host = await user(), co = await user(), staff = await user(), guest = await user(), nobody = await user();
   const { slug } = await as((s) => s.create(host, base({ title: 'Matrix event', requireApproval: true, form: [{ type: 'short', label: 'Phone', required: false }] })));

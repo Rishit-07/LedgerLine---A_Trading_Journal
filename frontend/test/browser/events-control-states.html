@@ -17,13 +17,18 @@ const request=async (_,method,body)=>{
 buildEventPage(document.querySelector('#event'),{data,request,reload:async()=>data,config:{}});
 const managed={
   event:{...data.event,format:'in_person'}, role:'host',
-  permissions:{decide:true,scan:true,edit:true,message:true,setPermissions:true},
+  permissions:{decide:true,removeGuest:true,scan:true,edit:true,message:true,setPermissions:true},
   counts:{going:1,checkedIn:1,pending:1,waitlist:0}, fullList:true, guestTotal:2, guestPage:1, guestPageSize:25,
-  guests:[{id:'pending',name:'Sample attendee',status:'pending'}],
+  guests:[{id:'pending',name:'Sample attendee',status:'pending'},{id:'checked',name:'Checked-in attendee',status:'checked_in',canRemove:true,checkedInAt:'2026-12-16T10:00:00.000Z'}],
   form:[{type:'short',label:'Question'}], team:[{role:'host',userId:'host',name:'Test Host'},{role:'co_host',userId:'coworker',name:'Co Host'}], messages:[{id:'sample',sender:'Event host',audience:'pending',recipients:5,at:new Date().toISOString(),body:'Doors open soon.'}],
 };
 const manageRequest=async (_,method,body)=>{
   if(method==='POST'&&body.action==='switches') window.lastSwitchRequest=body;
+  if(method==='POST'&&body.action==='removeGuest'){
+    window.lastRemoval=body;
+    managed.counts.going=0;managed.counts.checkedIn=0;managed.guestTotal=1;
+    managed.guests=managed.guests.filter(guest=>guest.id!==body.registrationId);
+  }
   if(method==='POST'&&body.action==='decide'){
     managed.counts.pending=0;
     managed.guests[0].status='going';

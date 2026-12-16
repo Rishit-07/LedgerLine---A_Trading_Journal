@@ -9,6 +9,7 @@ export const MATRIX = {
   seeNames:        { host: true, co_host: true, checkin: true },
   seeAnswers:      { host: true, co_host: true, checkin: false },
   seeFullList:     { host: true, co_host: true, checkin: 'staff_see_list' },
+  removeGuest:     { host: true, co_host: false, checkin: false },
   decide:          { host: true, co_host: true, checkin: false },
   scan:            { host: true, co_host: true, checkin: true },
   edit:            { host: true, co_host: true, checkin: false },

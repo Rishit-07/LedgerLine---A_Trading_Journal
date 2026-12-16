@@ -77,6 +77,17 @@ try {
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('#event-manage-guests .ev-tab-badge')?.textContent === '2');
     assert.doesNotMatch(await guestBadge.getAttribute('class'), /needs-review/);
+    const removeGuest = page.getByRole('button', { name: 'Remove checked-in guest: Checked-in attendee', exact: true });
+    page.once('dialog', dialog => dialog.dismiss());
+    await removeGuest.click();
+    assert.equal(await page.evaluate(() => window.lastRemoval), undefined);
+    page.once('dialog', dialog => dialog.accept());
+    await removeGuest.click();
+    await removeGuest.waitFor({ state:'detached' });
+    const removal = await page.evaluate(() => window.lastRemoval);
+    assert.equal(removal.confirm, true);
+    assert.equal(removal.checkedInAt, '2026-12-16T10:00:00.000Z');
+    await page.getByRole('tab', { name: 'Check-in', exact:true }).locator('.ev-tab-badge').waitFor({ state:'hidden' });
     await page.goto(origin + '/test/browser/events-control-states.html?broken-photo');
     await permissions.click();
     await ownAvatar.locator('[data-avatar-text]').waitFor();

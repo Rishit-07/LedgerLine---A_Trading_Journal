@@ -1,0 +1,32 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<main class="ev"></main>
+<script type="module">
+import '/src/styles/tokens.css';
+import '/src/features/events/events.css';
+import { buildEventPage } from '/src/features/events/event-page.js';
+const mode = new URLSearchParams(location.search).get('mode');
+const checkedInAt = new Date(Number(sessionStorage.checkInTime ||= Date.now())).toISOString();
+let scanned = mode !== 'live';
+const viewer = {
+  status: scanned ? 'checked_in' : 'going',
+  registrationId: 'demo-registration',
+  checkedInAt: mode === 'historical' ? new Date(Date.now()-3_600_000).toISOString() : scanned ? checkedInAt : null,
+};
+const data = {
+  event: { slug:'demo', title:'Market close', status:'live', format:'in_person', cover:'rose', startsAt:new Date(Date.now()-120000).toISOString(), endsAt:new Date(Date.now()+180000).toISOString() },
+  viewer, hosts:[], form:[], counts:{ going:1 },
+  ticket:{ code:'LL-DEMO', url:location.origin+'/e/demo/t/'+'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(2), used:scanned },
+};
+window.markScanned = () => { scanned = true; };
+window.motionStarted = 0;
+const animate = Element.prototype.animate;
+Element.prototype.animate = function(...args) {
+  if (this.classList.contains('ev-flip-paper')) window.motionStarted++;
+  return animate.apply(this, args);
+};
+const request = async (path) => new URL(path, location.origin).searchParams.has('myTicketStatus')
+  ? { eventStatus:'live', status:scanned ? 'checked_in' : 'going', registrationId:viewer.registrationId, checkedInAt }
+  : null;
+buildEventPage(document.querySelector('main'), { data, request, reload:async()=>data, config:{} });
+</script>

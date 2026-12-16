@@ -12,7 +12,7 @@ const STATUS = { going: ['Going', 'go'], checked_in: ['Checked in', 'go'], pendi
 // The same table the server enforces, shown so a co-host or staff member can see what they may do.
 const MATRIX = [
   ['See guest names', 'Yes', 'Yes', 'Yes'], ['Read registration answers', 'Yes', 'Yes', 'No'], ['See the full guest list', 'Yes', 'Yes', 'Switch'],
-  ['Approve or decline', 'Yes', 'Yes', 'No'], ['Check guests in', 'Yes', 'Yes', 'Yes'], ['Edit event and form', 'Yes', 'Yes', 'No'],
+  ['Approve or decline', 'Yes', 'Yes', 'No'], ['Check guests in', 'Yes', 'Yes', 'Yes'], ['Remove checked-in guests', 'Yes', 'No', 'No'], ['Edit event and form', 'Yes', 'Yes', 'No'],
   ['Message guests', 'Yes', 'Yes', 'No'], ['Invite team', 'Yes', 'Switch', 'No'], ['Change roles and switches', 'Yes', 'No', 'No'], ['Cancel the event', 'Yes', 'Switch', 'No'], ['Permanently delete the event', 'Yes', 'No', 'No'],
 ];
 
@@ -317,6 +317,17 @@ export function buildManage(root, { data, request, reload, signal, uid, viewer }
     if (g.status === 'pending' && p.decide) { act('Approve', 'check', () => call({ action: 'decide', registrationId: g.id, requestAt: g.at, approve: true }), 'btn btn-primary'); act('Decline', 'x', () => call({ action: 'decide', registrationId: g.id, requestAt: g.at, approve: false })); }
     if (g.status === 'going' && p.scan) act('Check in', 'scan', () => call({ action: 'checkin', registrationId: g.id }));
     if (g.status === 'checked_in' && p.scan) act('Undo', 'back', () => call({ action: 'checkin', registrationId: g.id, undo: true }));
+    if (g.canRemove === true && g.status === 'checked_in' && g.checkedInAt && p.removeGuest) {
+      const remove = iconButton('trash', 'Remove checked-in guest: ' + g.name, () => {
+        if (!confirm(`Remove ${g.name} from this event? Their ticket will stop working and their seat may go to someone on the waitlist.`)) return;
+        void guard(remove, async () => {
+          await call({ action: 'removeGuest', registrationId: g.id, checkedInAt: g.checkedInAt, confirm: true });
+          say('Guest removed.'); dirtyGuests = true;
+          await Promise.all([refresh({ render: false }), refreshGuests()]);
+        });
+      });
+      btns.append(remove);
+    }
     const answers = (g.answers ?? []).filter((a) => a.value !== '');
     return h('div', { class: 'ev-guest' }, h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(g.name) }), h('span', {}, h('b', { text: g.name }), ' ', h('span', { class: 'ev-tag ' + tone, text: label })), btns,
       answers.length ? h('dl', {}, ...answers.flatMap((a) => [h('dt', { text: a.label }), h('dd', { text: typeof a.value === 'boolean' ? (a.value ? 'Yes' : 'No') : String(a.value) })])) : null);

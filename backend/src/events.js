@@ -484,7 +484,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     else if (e.waitlist) status = 'waitlisted';
     else throw fail(409, 'This event is full.');
     const row = reg
-      ? await one(`UPDATE event_registrations SET status=$2, answers=$3::jsonb, offer_expires_at=NULL, decided_by=NULL, created_at=now(), updated_at=now() WHERE id=$1 RETURNING *`, [reg.id, status, JSON.stringify(checked.answers)])
+      ? await one(`UPDATE event_registrations SET status=$2, answers=$3::jsonb, offer_expires_at=NULL, decided_by=NULL, checked_in_at=NULL, created_at=now(), updated_at=now() WHERE id=$1 RETURNING *`, [reg.id, status, JSON.stringify(checked.answers)])
       : await one(`INSERT INTO event_registrations (event_id, user_id, status, answers) VALUES ($1,$2,$3,$4::jsonb) RETURNING *`, [e.id, uid, status, JSON.stringify(checked.answers)]);
     if (status === 'going') { await ticketFor(row, e); ping(uid, 'event_updates', 'You are going', `${e.title}, ${when(e)}.`, e); mailGuest(uid, 'confirmed', e); later(async (d) => d.calendar?.sync?.(uid, e, row)); }
     if (status === 'pending') { ping(uid, 'event_updates', 'Request sent', `${e.title}: the host will reply soon.`, e); mailGuest(uid, 'requested', e);
@@ -513,6 +513,25 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     await q(`UPDATE event_registrations SET status='cancelled', offer_expires_at=NULL, updated_at=now() WHERE id=$1`, [reg.id]);
     await q('DELETE FROM event_tickets WHERE registration_id=$1', [reg.id]); // a cancelled ticket stops working at the door
     if (reg.google_event_id) later(async (d) => d.calendar?.remove?.(uid, reg.google_event_id));
+    await promote(e);
+    return { status: 'cancelled' };
+  }
+
+  async function removeGuest(actor, slug, registrationId, checkedInAt) {
+    const { e } = await need(slug, actor, 'removeGuest', { lock: true });
+    if (e.host_user_id !== actor) throw fail(403, 'Only the host can remove a checked-in guest.');
+    if (e.status !== 'live' || new Date(e.ends_at) <= now()) throw fail(409, 'This event is no longer active.');
+    if (typeof registrationId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(registrationId)) throw fail(404, 'Guest not found.');
+    const reg = await one('SELECT * FROM event_registrations WHERE id=$1 AND event_id=$2 FOR UPDATE', [registrationId, e.id]);
+    if (!reg) throw fail(404, 'Guest not found.');
+    if (reg.user_id === actor || await roleOf(e.id, reg.user_id)) throw fail(409, 'Only guests outside the event team can be removed here.');
+    if (reg.status !== 'checked_in' || !checkedInAt || checkedInAt !== iso(reg.checked_in_at)) throw fail(409, 'This check-in changed. Refresh the guest list before removing the guest.');
+    // Keep the registration and its check-in time for the existing attendance history.
+    await q(`UPDATE event_registrations SET status='cancelled', decided_by=$2, offer_expires_at=NULL,
+      google_event_id=NULL, updated_at=now() WHERE id=$1`, [reg.id, actor]);
+    await q('DELETE FROM event_tickets WHERE registration_id=$1', [reg.id]);
+    if (reg.google_event_id) later(async (d) => d.calendar?.remove?.(reg.user_id, reg.google_event_id));
+    ping(reg.user_id, 'event_updates', 'Registration removed', `${e.title}: the host removed your registration. Your ticket is no longer valid.`, e);
     await promote(e);
     return { status: 'cancelled' };
   }
@@ -593,6 +612,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const { e, role } = await need(slug, uid, 'seeNames');
     const full = can(role, 'seeFullList', e);
     const answers = can(role, 'seeAnswers', e);
+    const removing = can(role, 'removeGuest', e) && e.host_user_id === uid && e.status === 'live' && new Date(e.ends_at) > now();
     const search = cleanLine(query, 40).toLowerCase();
     const requestedPage = Math.max(1, Math.min(10000, Number.parseInt(page, 10) || 1));
     const pageSize = full ? 25 : 8;
@@ -609,8 +629,11 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       guestPage = full ? Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize))) : 1;
       const rows = await q(`SELECT r.id, r.status, r.created_at, r.checked_in_at,
           coalesce(nullif(p.display_name,''),'A Ledgerline member') AS name ${answers ? ', r.answers' : ''}
+          ${removing ? `, (r.status='checked_in' AND NOT EXISTS (
+            SELECT 1 FROM event_roles team WHERE team.event_id=r.event_id AND team.user_id=r.user_id
+          )) AS can_remove` : ''}
         ${from} ORDER BY r.created_at, r.id LIMIT $4 OFFSET $5`, [...args, pageSize, (guestPage - 1) * pageSize]);
-      guests = rows.map((r) => ({ id: r.id, name: r.name, status: r.status, at: iso(r.created_at), checkedInAt: iso(r.checked_in_at), ...(answers ? { answers: r.answers } : {}) }));
+      guests = rows.map((r) => ({ id: r.id, name: r.name, status: r.status, at: iso(r.created_at), checkedInAt: iso(r.checked_in_at), ...(r.can_remove === true ? { canRemove: true } : {}), ...(answers ? { answers: r.answers } : {}) }));
     }
     const guestList = { guests, fullList: full, guestPage, guestPageSize: pageSize, ...(full ? { guestTotal: total } : {}) };
     if (guestsOnly) return guestList;
@@ -618,7 +641,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const team = await q('SELECT user_id, role FROM event_roles WHERE event_id=$1 ORDER BY role=\'host\' DESC, created_at', [e.id]);
     const tn = await names(team.map((t) => t.user_id));
     const out = { event: shapeEvent(e, { role }), role, counts: c, ...guestList,
-      permissions: Object.fromEntries(Object.keys({ seeAnswers: 1, seeFullList: 1, decide: 1, scan: 1, edit: 1, message: 1, invite: 1, changeRoles: 1, setPermissions: 1, cancel: 1, delete: 1 }).map((a) => [a, can(role, a, e)])) };
+      permissions: Object.fromEntries(Object.keys({ seeAnswers: 1, seeFullList: 1, removeGuest: 1, decide: 1, scan: 1, edit: 1, message: 1, invite: 1, changeRoles: 1, setPermissions: 1, cancel: 1, delete: 1 }).map((a) => [a, can(role, a, e)])) };
     out.googleMeet = await googleMeetInfo(e, uid, role);
     if (can(role, 'edit', e)) {
       out.form = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
@@ -873,7 +896,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return out;
   }
 
-  return { effects, routeTarget, routePlan, routeTargets, report, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
+  return { effects, routeTarget, routePlan, routeTargets, report, setMeetingLink, prepareGoogleMeet, finishGoogleMeet, syncMine, discover, coverImage, ownedClubs, mine, view, myTicketStatus, register, confirmOffer, cancelMine, removeGuest, decide, scan, checkin, manage, exportGuests, setRole, removeRole, setSwitches, saveForm, message, setSaved, setFollow, feedback, postRecap, clubEvents, create, update, cancelEvent, deleteEvent, ics, load, roleOf, promote, names, ticketFor };
 }
 
 /** Reminders a day and an hour before. Each person gets each one once because notify() de-duplicates on the key. */

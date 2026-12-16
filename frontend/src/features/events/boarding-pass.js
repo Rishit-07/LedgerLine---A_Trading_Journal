@@ -10,6 +10,20 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 
 export const pulseTicketRip = (device, storage) => playHaptic('tear', { device, storage });
 
+const recentWindow = 5 * 60_000;
+const checkInHistoryKey = 'ledgerline:ticket-confirmations';
+function claimCheckIn(viewer, at, now = Date.now()) {
+  const stamp = Date.parse(at);
+  if (!viewer.registrationId || !Number.isFinite(stamp) || stamp > now + 30_000 || now - stamp > recentWindow) return false;
+  try {
+    const history = JSON.parse(localStorage.getItem(checkInHistoryKey) || '[]');
+    const entries = Array.isArray(history) ? history.filter(row => Array.isArray(row) && row[1] >= now - recentWindow).slice(-19) : [];
+    if (entries.some(([id, time]) => id === viewer.registrationId && time === stamp)) return false;
+    localStorage.setItem(checkInHistoryKey, JSON.stringify([...entries, [viewer.registrationId, stamp]]));
+    return true;
+  } catch { return false; } // Without storage, only an observed live transition animates.
+}
+
 async function drawQr(text) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d', { willReadFrequently: true });
@@ -78,7 +92,7 @@ async function shareEvent(event) {
 }
 
 export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepted, loadCover }) {
-  let accepted = false, disposed = false;
+  let accepted = false, disposed = false, initialFrame;
   const animations = [];
   const badge = h('span', { class: 'ev-pass-badge' }, 'Confirmed');
   const toolbar = h('div', { class: 'ev-pass-toolbar' }, h('h2', { text: 'My ticket' }), badge,
@@ -89,8 +103,9 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
   const ticketTitle = h('strong', { class: 'ev-flip-title', text: event.title });
   const fact = (label, value) => h('div', {}, h('dt', { text: label }), h('dd', { text: value }));
   const perforation = h('span', { class: 'ev-pass-rip', 'aria-hidden': 'true' });
+  const shortCode = h('span', { text: ticket.code });
   const stub = h('div', { class: 'ev-flip-stub' }, perforation,
-    h('span', { text: 'General admission' }), h('span', { text: ticket.code }));
+    h('span', { text: 'General admission' }), shortCode);
   const front = h('div', { class: 'ev-flip-face ev-flip-front' }, art,
     h('div', { class: 'ev-flip-detail' }, h('span', { class: 'ev-flip-kicker', text: 'Your event pass' }),
       ticketTitle,
@@ -140,7 +155,7 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
   const el = h('section', { class: 'ev-pass', 'aria-label': 'Boarding pass' }, toolbar, frame, status, next);
   frame.style.setProperty('--ev-flip-tint', (COVERS[event.cover] ?? COVERS.minimal)[1]);
   art.addEventListener('load', (e) => { if (e.target instanceof HTMLImageElement) tintFromCover(frame, e.target); }, true);
-  if (loadCover) queueMicrotask(() => { if (!disposed && !accepted) loadCover(art); });
+  if (loadCover) queueMicrotask(() => { if (!disposed) loadCover(art); });
   reveal(false);
   slide.addEventListener('pointerdown', (e) => {
     if (revealed || e.button !== 0 || !e.isPrimary) return;
@@ -168,6 +183,9 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
   function finish(at, animate = false) {
     if (disposed) return;
     stub.remove();
+    front.style.removeProperty('--ev-rip-stub');
+    paper.classList.remove('is-checking-in');
+    for (const a of animations.splice(0)) a.cancel();
     paper.classList.add('is-accepted');
     const mark = icon('check', 20);
     const msg = at && Number.isFinite(Date.parse(at)) ? 'Checked in at ' + timeOf(at) : 'Your ticket has been used.';
@@ -189,6 +207,9 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
   async function accept(at, animate = true) {
     if (disposed || accepted) return;
     accepted = true;
+    front.style.setProperty('--ev-rip-stub', stub.offsetHeight + 'px');
+    paper.classList.add('is-checking-in');
+    shortCode.textContent = 'Used';
     reveal(false);
     actions.remove(); back.remove(); canvas = null;
     badge.replaceChildren(icon('check', 14), 'Checked in');
@@ -203,7 +224,7 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
     stub.inert = true;
 
     try {
-      await motion(paper, [{ transform: 'none' }, { transform: 'translateY(-13px)' }], { duration: 330, fill: 'forwards' });
+      await motion(paper, [{ transform: 'none' }, { transform: 'translateY(-19px)' }], { duration: 330, fill: 'forwards' });
       if (disposed) return;
       if (!document.hidden && !reducedMotion() && el.isConnected) {
         pulseTicketRip();
@@ -217,21 +238,33 @@ export function buildBoardingPass({ event, ticket, viewer, onContinue, onAccepte
       await Promise.all([
         motion(stub, [
           { transform: 'rotate(2.5deg)', opacity: 1 },
-          { transform: 'translate(12px, 28px) rotate(6deg)', opacity: .85, offset: .42 },
+          { transform: 'translate(12px, 28px) rotate(6deg)', opacity: 1, offset: .42 },
           { transform: 'translate(36px, 135px) rotate(16deg)', opacity: 0 },
         ], { duration: 440, easing: 'cubic-bezier(.45,0,.82,.4)', fill: 'forwards' }),
-        motion(paper, [{ transform: 'translateY(-13px)' }, { transform: 'none' }], { duration: 440, fill: 'forwards' }),
+        motion(paper, [{ transform: 'translateY(-19px)' }, { transform: 'none' }], { duration: 440, fill: 'forwards' }),
       ]);
       finish(at, !document.hidden && !reducedMotion());
     } catch { finish(at); }
   }
 
-  if (viewer.status === 'checked_in' || ticket.used) void accept(viewer.checkedInAt, false);
+  if (viewer.status === 'checked_in' || ticket.used) {
+    const replay = viewer.status === 'checked_in' && event.status === 'live'
+      && event.format === 'in_person' && Date.now() <= Date.parse(event.endsAt) + 2 * 3600_000
+      && claimCheckIn(viewer, viewer.checkedInAt);
+    // Retire access to the scanner immediately; only the already-used paper animates.
+    actions.remove(); back.remove(); shortCode.textContent = 'Used';
+    if (replay && !reducedMotion() && !document.hidden) {
+      badge.replaceChildren(icon('check', 14), 'Checked in');
+      badge.classList.add('is-checked');
+      initialFrame = requestAnimationFrame(() => void accept(viewer.checkedInAt));
+    } else void accept(viewer.checkedInAt, false);
+  }
   else void drawQr(ticket.url).then((image) => {
     if (disposed || accepted) return;
     canvas = image; qr.append(image); download.disabled = false;
   }).catch(() => { if (!disposed && !accepted) qr.textContent = 'Use the ticket code below.'; });
-  return { el, accept, dispose() { disposed = true; for (const a of animations) a.cancel(); } };
+  return { el, accept(at) { claimCheckIn(viewer, at); return accept(at); },
+    dispose() { disposed = true; if (initialFrame !== undefined) cancelAnimationFrame(initialFrame); for (const a of animations) a.cancel(); } };
 }
 
 // Poll only the visible pass, not the whole event or its guests. A newly confirmed
