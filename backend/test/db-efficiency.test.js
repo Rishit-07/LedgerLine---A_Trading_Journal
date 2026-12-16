@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import pg from 'pg';
 import { createChat } from '../src/chat.js';
+import { applyChatEventSchema } from './helpers/chat-event-schema.js';
 import { toolUsage, usedSql, monthStart, threeDayStart, featureWindowStart } from '../src/usage-limits.js';
 
 const wasm = process.env.PERFORMANCE_TEST_PGLITE;
@@ -48,6 +49,7 @@ test('unread badge is a single count query and invite checking/inserts stay cons
     INSERT INTO streak_friends VALUES ('alice','bob','active'),('carol','alice','active');
   `);
   for (const file of ['027_support_tickets','058_chat','067_chat_message_replies','091_chat_moderation','092_personal_chat_clear']) await db.exec(await migration(file));
+  await applyChatEventSchema(db.query.bind(db));
   const calls = [];
   const query = async (sql, params) => { calls.push(sql); return db.query(sql, params); };
   const notices = [];
@@ -99,6 +101,22 @@ test('unread badge is a single count query and invite checking/inserts stay cons
   assert.equal((await db.query('SELECT 1 FROM chat_conversations WHERE id=$1',[unlinked])).rows.length,1);
   assert.equal((await get('')).result.unread,2);
   assert.equal((await db.query('SELECT 1 FROM chat_conversations WHERE id=$1',[unlinked])).rows.length,0);
+
+  // An RSVP, not ordinary friendship, connects a guest to this host.
+  const { rows: [event] } = await db.query(`INSERT INTO events(slug,host_user_id,title,format,starts_at,ends_at,tz)
+    VALUES ('event-contact','frank','Office hours','online',now(),now()+interval '1 hour','UTC') RETURNING id`);
+  const start = () => post('start_event_host', { slug:'event-contact' });
+  assert.equal((await start()).status,403);
+  await db.query("INSERT INTO event_registrations(event_id,user_id,status) VALUES($1,'alice','pending')",[event.id]);
+  assert.equal((await post('start',{uid:'frank'})).status,403);
+  const hostChat = await start();
+  assert.equal(hostChat.status,201);
+  assert.deepEqual(await start(),{status:200,result:hostChat.result});
+  await db.query("UPDATE chat_members SET status='active' WHERE conversation_id=$1 AND user_id='frank'",[hostChat.result.id]);
+  assert.equal((await post('send',{id:hostChat.result.id,body:'Question about the event'})).status,201);
+  await db.query("UPDATE event_registrations SET status='declined' WHERE event_id=$1 AND user_id='alice'",[event.id]);
+  assert.equal((await start()).status,403);
+  assert.equal((await post('send',{id:hostChat.result.id,body:'Another question'})).status,403);
 });
 
 test('billing preserves the quota counts and adds usable indexes on previously unindexed date ranges', { skip }, async t => {

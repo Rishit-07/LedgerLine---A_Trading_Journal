@@ -5,6 +5,7 @@ import {Readable} from 'node:stream';
 import test from 'node:test';
 import pg from 'pg';
 import {createChat} from '../src/chat.js';
+import { applyChatEventSchema } from './helpers/chat-event-schema.js';
 
 test('emoji reactions replace, aggregate, remove, and respect chat visibility', {
   skip: !process.env.CHAT_REACTIONS_TEST_URL && process.env.RUN_LOCAL_ENCRYPTION_DB_TEST!=='1',
@@ -28,6 +29,7 @@ test('emoji reactions replace, aggregate, remove, and respect chat visibility', 
       CREATE TABLE space_members(space_id bigint,user_id text);
       CREATE TABLE spaces(id bigint,owner_id text);
       CREATE TABLE space_memberships(space_id bigint,student_id text,status text);`);
+    await applyChatEventSchema(db.query.bind(db));
     const pool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
     const {handler}=createChat(pool,{authenticate:async req=>({uid:req.uid})});
     const room=randomUUID(),other=randomUUID(),pending=randomUUID();

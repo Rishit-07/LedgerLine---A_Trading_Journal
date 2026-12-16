@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {Readable} from 'node:stream';
 import pg from 'pg';
 import {createChat} from '../src/chat.js';
+import { applyChatEventSchema } from './helpers/chat-event-schema.js';
 
 test('send and preview only use accepted chats and still-visible messages', {
   skip:!process.env.CHAT_LINKS_TEST_URL&&process.env.RUN_LOCAL_ENCRYPTION_DB_TEST!=='1',
@@ -28,6 +29,7 @@ test('send and preview only use accepted chats and still-visible messages', {
     for(const file of ['058_chat','067_chat_message_replies','091_chat_moderation','092_personal_chat_clear','098_chat_message_reactions']){
       await db.query(await readFile(new URL('../../database/migrations/'+file+'.sql',import.meta.url),'utf8'));
     }
+    await applyChatEventSchema(db.query.bind(db));
     const pool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
     const loaded=[],previewResult={data:'dGVzdC1pbWFnZQ=='};
     const {handler}=createChat(pool,{authenticate:async req=>({uid:req.uid}),linkPreview:async(href,uid)=>{
