@@ -1,6 +1,6 @@
 /* Messages: one-to-one chats and small groups between people who are already connected.
    Rules (also written on the page):
-   - You can only start a chat with someone you are connected to (People) or who shares a club, space or mentor space with you.
+   - You can only start a chat with someone you are connected to (People) or who shares a club, space or mentor space with you, or an event host from an eligible RSVP.
    - A new chat is a request: the other person accepts or declines. Until then the sender can send three text messages.
    - Block and Report are always available. Reports preserve the selected message or a short conversation excerpt for admin review.
    - Messages keep to process, not profit: no money amounts; links only after acceptance. Files and voice notes are stored in the database,
@@ -13,6 +13,7 @@ import { sendChatExport } from './chat-export.js';
 import { prepareScreenedChatImage } from './image-moderation.js';
 import {getChatLinkPreview} from './chat-link-preview.js';
 import {chatLinks} from '../../src/config/chat-links.mjs';
+import { contactHostForEvent, eventHostConnection } from './event-contact.js';
 
 export const MAX_BODY = 2000, MAX_FILE = 3 * 1024 * 1024, MAX_VOICE = 1.5 * 1024 * 1024, MAX_VOICE_SECONDS = 120;
 export const MAX_GROUP = 20, FILE_DAYS = 30, STORAGE_CAP = 30 * 1024 * 1024, REQUEST_TEXT_LIMIT = 3;
@@ -59,6 +60,8 @@ const CONNECTED = (a, b) => `(
   OR EXISTS (SELECT 1 FROM space_memberships m JOIN spaces s ON s.id=m.space_id WHERE m.status='active' AND ((s.owner_id=${a} AND m.student_id=${b}) OR (s.owner_id=${b} AND m.student_id=${a})))
 )`;
 
+const DIRECT_CONNECTED = (a, b) => `(${CONNECTED(a, b)} OR ${eventHostConnection(a, b)})`;
+
 export function createChat(pool, { authenticate, auth, notify = async () => null, now = () => Date.now(), linkPreview = getChatLinkPreview }) {
   const previewLog = new Map();
   let previewsInFlight=0;
@@ -95,6 +98,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
   }
 
   const connected = async (db, a, b) => (await db.query(`SELECT ${CONNECTED('$1', '$2')} AS ok`, [a, b])).rows[0].ok;
+  const directConnected = async (db, a, b) => (await db.query(`SELECT ${DIRECT_CONNECTED('$1', '$2')} AS ok`, [a, b])).rows[0].ok;
   const blockedBetween = async (db, a, b) => (await db.query('SELECT 1 FROM chat_blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1)', [a, b])).rowCount > 0;
   const nameOf = (alias) => `coalesce(nullif(${alias}.display_name,''),'A Ledgerline member')`;
 
@@ -109,7 +113,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
   // that would be removed by the inbox cleanup must not add to the badge meanwhile.
   const unlinkedDirect = (chat, viewer) => `${chat}.kind='direct' AND EXISTS (
     SELECT 1 FROM chat_members b WHERE b.conversation_id=${chat}.id AND b.user_id<>${viewer}
-      AND NOT ${CONNECTED(viewer, 'b.user_id')})`;
+      AND NOT ${DIRECT_CONNECTED(viewer, 'b.user_id')})`;
   async function unread(uid) {
     const { rows: [total] } = await pool.query(`
       SELECT count(*)::int AS n
@@ -176,7 +180,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     if (room.kind === 'direct') {
       const {rows:[other]} = await db.query(`SELECT m.user_id,${nameOf('p')} AS name FROM chat_members m
         LEFT JOIN user_profile p ON p.user_id=m.user_id WHERE m.conversation_id=$1 AND m.user_id<>$2`, [id,uid]);
-      if (!other || await blockedBetween(db,uid,other.user_id) || !await connected(db,uid,other.user_id)) fail(404,'Chat not found.');
+      if (!other || await blockedBetween(db,uid,other.user_id) || !await directConnected(db,uid,other.user_id)) fail(404,'Chat not found.');
       room.title=other.name;
     }
     return room;
@@ -290,7 +294,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     if (me.status === 'active' && messages.length) await pool.query('UPDATE chat_members SET last_read_id=GREATEST(last_read_id,$3) WHERE conversation_id=$1 AND user_id=$2', [id, uid, messages[messages.length - 1].id]);
     const other = me.kind === 'direct' ? members.find((m) => m.uid !== uid) : null;
     const reactionsEnabled = me.status === 'active' && await canReact() && (me.kind !== 'direct' || (
-      other?.status === 'active' && !await blockedBetween(pool,uid,other.uid) && await connected(pool,uid,other.uid)
+      other?.status === 'active' && !await blockedBetween(pool,uid,other.uid) && await directConnected(pool,uid,other.uid)
     ));
     const visibleMessages = reactionsEnabled ? await withReactions(pool,id,uid,messages) : messages;
     return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', avatar: me.kind === 'group' ? null : other?.avatar ?? null, members: members.map(({last_read_id: _read, ...m}) => ({ ...m, you: m.uid === uid, active: m.uid === uid ? true : isOnline(m.uid) })), seenThrough: me.status === 'active' && other?.status === 'active' ? other.last_read_id : null, messages: visibleMessages, hasOlder, repliesEnabled, reactionsEnabled, requestLimit: REQUEST_TEXT_LIMIT };
@@ -306,7 +310,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     if (conv.kind === 'direct') {
       if (!others.length) fail(403, 'This chat has ended.');
       if (await blockedBetween(db, uid, others[0].user_id)) fail(403, 'You cannot message this person.');
-      if (!(await connected(db, uid, others[0].user_id))) fail(403, 'You are no longer connected to this person.');
+      if (!(await directConnected(db, uid, others[0].user_id))) fail(403, 'You are no longer connected to this person.');
     }
     if (me.status === 'request') fail(403, 'Accept this request to reply.');
     if (body) {
@@ -357,20 +361,25 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     const uid = claims.uid, action = String(data.action ?? '');
     if (action === 'ping') return send(response, 200, { ok: true });
 
-    if (action === 'start') {
-      const other = clean(data.uid, 128);
+    if (action === 'start' || action === 'start_event_host') {
+      const eventContact = action === 'start_event_host';
+      const other = eventContact ? await contactHostForEvent(pool, uid, data.slug) : clean(data.uid, 128);
+      if (eventContact && !other) fail(403, 'Request to join or RSVP before messaging the host.');
       if (!other || other === uid) fail(400, 'Choose who to message.');
-      if (!(await connected(pool, uid, other))) fail(403, 'You can message people you are connected to or share a club or space with.');
+      if (!eventContact && !(await connected(pool, uid, other))) fail(403, 'You can message people you are connected to or share a club or space with.');
       if (await blockedBetween(pool, uid, other)) fail(403, 'You cannot message this person.');
       const key = [uid, other].sort().join(':');
       const found = (await pool.query('SELECT id::text FROM chat_conversations WHERE direct_key=$1', [key])).rows[0];
       if (found) return send(response, 200, { id: found.id });
       if (limited(startLog, uid, 10, 86_400_000)) fail(429, 'You have started a lot of chats today. Try again tomorrow.');
       const id = await transaction(async (db) => {
-        const { rows: [c] } = await db.query(`INSERT INTO chat_conversations(kind,direct_key,created_by) VALUES('direct',$1,$2) RETURNING id::text`, [key, uid]);
+        const { rows: [c] } = await db.query(`INSERT INTO chat_conversations(kind,direct_key,created_by) VALUES('direct',$1,$2)
+          ON CONFLICT (direct_key) DO NOTHING RETURNING id::text`, [key, uid]);
+        if (!c) return (await db.query('SELECT id::text FROM chat_conversations WHERE direct_key=$1', [key])).rows[0]?.id;
         await db.query(`INSERT INTO chat_members(conversation_id,user_id,role,status) VALUES($1,$2,'member','active'),($1,$3,'member','request')`, [c.id, uid, other]);
         return c.id;
       });
+      if (!id) fail(409, 'The conversation changed. Try again.');
       return send(response, 201, { id });
     }
     if (action === 'group_create') {

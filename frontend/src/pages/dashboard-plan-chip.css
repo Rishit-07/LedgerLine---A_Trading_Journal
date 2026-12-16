@@ -1,11 +1,50 @@
-.dash-plan-chip{display:flex;align-items:center;gap:7px 9px;flex-wrap:wrap;width:fit-content;max-width:100%;margin-top:12px;padding:3px 9px 3px 3px;border:1px solid var(--track);border-radius:10px;color:var(--sub);background:var(--inset-bg);font-size:.8rem;line-height:1.25}
-.dash-plan-chip[hidden]{display:none}
-.dash-plan-chip [data-plan-chip-art]{width:26px;height:26px;display:grid;place-items:center;flex:none}
-.dash-plan-chip [data-plan-chip-art] .lb-art{display:block;width:24px;height:24px}
-.dash-plan-chip [data-plan-chip-art] .lb-art *{animation:none!important}
-.dash-plan-chip a{font-weight:720;display:inline-flex;align-items:center;gap:4px;min-height:30px;color:var(--acc);border-radius:3px;text-decoration:none}
-.dash-plan-chip a:hover{text-decoration:underline;text-underline-offset:2px}
-.dash-plan-chip a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.dash-plan-chip a svg{width:13px;height:13px}
-@media(max-width:760px){.dash-plan-chip a{min-height:40px}}
-@media(hover:hover) and (prefers-reduced-motion:no-preference){.dash-plan-chip [data-plan-chip-art]{transition:transform .26s ease}.dash-plan-chip:is(:hover,:focus-within) [data-plan-chip-art]{transform:rotate(-8deg) translateY(-1px)}}
+.dash-plan-chip { position:relative; flex:none; }
+.dash-plan-chip[hidden] { display:none; }
+.dash-plan-chip [data-plan-chip-label], .dash-plan-chip [data-plan-chip-short] {
+  position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+.dash-plan-chip a {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; box-sizing:border-box;
+  min-height:42px; padding:0 10px 0 7px; white-space:nowrap;
+  border:1px solid var(--edge); border-radius:14px; background:var(--raised-bg);
+  color:var(--sub); text-decoration:none; font-size:.8rem; font-weight:750;
+}
+.dash-plan-chip[data-plan=free] a {
+  color:var(--acc); background:color-mix(in srgb,var(--acc) 9%,var(--raised-bg));
+  border-color:color-mix(in srgb,var(--acc) 31%,var(--edge));
+}
+.dash-plan-chip a:hover { text-decoration:underline; text-underline-offset:2px; }
+.dash-plan-chip a:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+.dash-plan-chip [data-plan-chip-art] { width:22px; height:22px; display:grid; place-items:center; flex:none; }
+.dash-plan-chip [data-plan-chip-art] .lb-art { display:block; width:22px; height:22px; }
+.dash-plan-chip [data-plan-chip-art] .lb-art * { animation:none!important; }
+@media (prefers-reduced-motion:no-preference) {
+  .dash-plan-chip.dash-plan-spotlight a { animation:dash-plan-spotlight 1.1s .3s ease-out both; }
+  @keyframes dash-plan-spotlight {
+    0%, 100% { box-shadow:0 0 0 0 transparent; }
+    32% { box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 23%,transparent); }
+    78% { box-shadow:0 0 0 6px transparent; }
+  }
+}
+@media (max-width:760px) {
+  .dash-plan-chip a { min-height:44px; min-width:44px; }
+}
+@media (max-width:420px) {
+  .dash-plan-chip a { padding:0 7px; }
+  .dash-plan-chip [data-plan-chip-art] { display:none; }
+  .dash-plan-chip [data-plan-chip-action] {
+    position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  .dash-plan-chip [data-plan-chip-short] { position:static; inline-size:auto; block-size:auto; overflow:visible; clip-path:none; }
+  .dashboard-page .dash-toolbar:has(.dash-plan-chip:not([hidden])),
+  .dashboard-page .dash-toolbar:has(.dash-plan-chip:not([hidden])) > .dash-actions { gap:4px; }
+}
+@media (max-width:350px) {
+  .dash-toolbar:has(.dash-plan-chip:not([hidden])) .notif-bell { width:44px; }
+  .n-root .dash-toolbar:has(.dash-plan-chip:not([hidden])) a[data-workspace-streak] { padding-inline:6px; }
+}
+/* A long streak plus its invitation count can use a second row on very
+   narrow screens. Keep all three status shortcuts together in that row. */
+@media (max-width:350px) {
+  .dashboard-page .dash-toolbar:has(.dash-plan-chip:not([hidden])) { flex-wrap:wrap; }
+}

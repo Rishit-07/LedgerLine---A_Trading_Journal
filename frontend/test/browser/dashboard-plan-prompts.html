@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard plan prompts fixture</title>
-<main data-dashboard><div data-dashboard-tour></div><div id="overview"><button data-log-trade>Log trade</button></div><h1>Dashboard</h1><div data-dash-plan-chip class="dash-plan-chip" hidden><span data-plan-chip-art></span><span data-plan-chip-label></span><a href="/subscriptions"><span></span></a></div><button id="open">Edit trade</button><dialog id="other"><button id="close">Close</button></dialog></main>
+<main data-dashboard><div data-dashboard-tour></div><div id="overview"><button data-log-trade>Log trade</button></div><h1>Dashboard</h1><button id="open">Edit trade</button><dialog id="other"><button id="close">Close</button></dialog></main>
 <script type="module">
  import '../../src/styles/tokens.css';
  import '../../src/styles/controls.css';
@@ -8,7 +8,7 @@
  import {bindDashboardTour} from '../../src/pages/dashboard-tour.js';
  import {nudgeTwoStep} from '../../src/two-step-nudge.js';
  import {rememberNewAccount} from '../../src/two-step-welcome-state.js';
- import { bindDashboardPlanChip } from '../../src/pages/dashboard-plan-chip.js';
+ import { bindDashboardPlanChip, dashboardPlanChip } from '../../src/pages/dashboard-plan-chip.js';
  import { bindDashboardPlanPrompt } from '../../src/features/billing/plan-prompt-dashboard.js';
  import { recordPlanPromptActivity } from '../../src/features/billing/plan-prompt-activity.js';
  import { publishPlanSnapshot } from '../../src/features/billing/plan-snapshot.js';
@@ -31,6 +31,7 @@
  if(q.has('new'))rememberNewAccount(uid,{newlyCreated:true,admin:false});
  if(q.has('tour'))bindDashboardTour(page,request);
  nudgeTwoStep(page,{...opts,request});
+ page.insertAdjacentHTML('afterbegin',dashboardPlanChip);
  bindDashboardPlanChip(page,opts);
  bindDashboardPlanPrompt(page,opts);
  window.upgrade=()=>publishPlanSnapshot(uid,'mentor',new Date(Date.now()+36*86400000).toISOString());

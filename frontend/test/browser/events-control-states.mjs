@@ -29,6 +29,7 @@ try {
 
     await page.goto(origin + '/test/browser/events-control-states.html');
     const submit = page.getByRole('button', { name: 'Request to join', exact: true });
+    assert.equal(await submit.locator('.ev-ico[aria-hidden=true] svg').count(), 1);
     const original = await submit.evaluate(el => getComputedStyle(el).backgroundColor);
     await submit.click();
     const withdraw = page.getByRole('button', { name: 'Withdraw request', exact: true });
@@ -38,6 +39,11 @@ try {
     await submit.waitFor();
 
     const guests = page.getByRole('tab', { name: 'Guests', exact: true });
+    assert.equal(await guests.locator('.ev-ico[aria-hidden=true] svg').count(), 1);
+    const messages = page.getByRole('tab', { name: 'Messages' });
+    await messages.click();
+    await page.getByText(/Sent by Event host · 5 guests awaiting approval/).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Send message' }).locator('.ev-ico[aria-hidden=true] svg').count(), 1);
     const guestBadge = guests.locator('.ev-tab-badge');
     assert.equal(await guestBadge.textContent(), '1');
     assert.match(await guestBadge.getAttribute('class'), /needs-review/);

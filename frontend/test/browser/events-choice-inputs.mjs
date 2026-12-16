@@ -14,6 +14,15 @@ try {
       await page.goto(url+(create?'?mode=create':''));
       await page.locator('body[data-ready=true]').waitFor();
       if (!create) await page.getByRole('tab',{name:'Form',exact:true}).click();
+      else for (const name of ['Approve each guest','Waitlist when full','Show who is going']) {
+        const checkbox=page.getByRole('checkbox',{name,exact:true});
+        const row=page.locator('label.ev-switch').filter({has:checkbox});
+        const box=await checkbox.boundingBox(), copy=await row.locator('.ev-switch-copy').boundingBox();
+        assert.ok(copy.x>box.x+box.width && Math.abs(copy.y+copy.height/2-box.y-box.height/2)<2,name);
+        const checked=await checkbox.isChecked();
+        await row.getByText(name,{exact:true}).click();
+        assert.equal(await checkbox.isChecked(),!checked);
+      }
       const options=page.getByRole('group',{name:'Options',exact:true});
       const add=options.getByRole('button',{name:'Add option',exact:true});
       const submit=page.getByRole('button',{name:create?'Save changes':'Save form',exact:true});

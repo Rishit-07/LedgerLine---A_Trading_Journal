@@ -5,10 +5,13 @@ import { can, cleanFormFields, cleanLine, cleanText, hashToken, icsFor, isToken,
 import { submitEventReport } from './event-moderation.js';
 import { cityByKey } from './event-cities.js';
 import { allowedText } from './notifications.js';
+import { canContactHost } from './event-contact.js';
 import { hostCalendarEventId, meetDetails as meetDetailsOf, sameMeetDetails } from './event-meet.js';
 
 const fail = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 const OFFER_HOURS = 12;
+const REAPPLY_MS = 24 * 60 * 60 * 1000;
+const declinedRetryAt = (reg) => reg?.status === 'declined' ? new Date(+new Date(reg.updated_at) + REAPPLY_MS) : null;
 const COVERS = ['minimal', 'rose', 'lagoon', 'ember', 'fern', 'orchid'];
 const VISIBILITY = ['public', 'club', 'unlisted'];
 const AUDIENCES = { going: ['going', 'checked_in'], waitlist: ['waitlisted', 'offered'], pending: ['pending'] };
@@ -140,18 +143,24 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const rows = await q(`SELECT e.*, r.status AS my_status, ro.role AS my_role,
         (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count
       FROM events e LEFT JOIN event_registrations r ON r.event_id=e.id AND r.user_id=$1 LEFT JOIN event_roles ro ON ro.event_id=e.id AND ro.user_id=$1
-      WHERE (ro.user_id IS NOT NULL OR (r.user_id IS NOT NULL AND r.status NOT IN ('cancelled','declined')))
+      WHERE (ro.user_id IS NOT NULL OR (r.user_id IS NOT NULL AND r.status <> 'cancelled'))
       ORDER BY e.starts_at DESC, e.id LIMIT 200`, [uid]);
     const hosts = await names(rows.map((r) => r.host_user_id));
     const mineIds = new Set(rows.map((r) => r.id));
-    const saved = (await safely(async () => q(`SELECT e.*, (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count
-      FROM event_saves s JOIN events e ON e.id=s.event_id WHERE s.user_id=$1 AND e.status='live' AND e.ends_at > now()
-        AND (e.visibility<>'club' OR EXISTS (SELECT 1 FROM club_members cm WHERE cm.club_id=e.host_club_id AND cm.user_id=$1))
-      ORDER BY e.starts_at, e.id LIMIT 100`, [uid]))) ?? [];
+    const saved = (await safely(async () => q(`SELECT e.*, r.status AS my_status, ro.role AS my_role,
+        (SELECT count(*)::int FROM event_registrations g WHERE g.event_id=e.id AND g.status IN ('going','checked_in')) AS going_count
+      FROM event_saves s JOIN events e ON e.id=s.event_id
+      LEFT JOIN event_registrations r ON r.event_id=e.id AND r.user_id=$1
+      LEFT JOIN event_roles ro ON ro.event_id=e.id AND ro.user_id=$1
+      WHERE s.user_id=$1 AND (e.visibility<>'club' OR r.user_id IS NOT NULL OR ro.user_id IS NOT NULL
+        OR EXISTS (SELECT 1 FROM club_members cm WHERE cm.club_id=e.host_club_id AND cm.user_id=$1))
+      ORDER BY (e.ends_at <= now() OR e.status='cancelled'),
+        CASE WHEN e.ends_at > now() AND e.status='live' THEN e.starts_at END ASC,
+        CASE WHEN e.ends_at <= now() OR e.status='cancelled' THEN e.starts_at END DESC, e.id LIMIT 100`, [uid]))) ?? [];
     const savedHosts = await names(saved.map((r) => r.host_user_id));
     const stats = await hostStats(uid);
-    return { hostStats: stats, saved: saved.map((e) => ({ ...shapeEvent(e, {}), going: e.going_count, host: savedHosts.get(e.host_user_id), saved: true, alsoMine: mineIds.has(e.id) })), events: rows.map((e) => {
-      const past = new Date(e.ends_at) < now();
+    return { hostStats: stats, saved: saved.map((e) => ({ ...shapeEvent(e, {}), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past: new Date(e.ends_at) <= now(), going: e.going_count, host: savedHosts.get(e.host_user_id), saved: true, alsoMine: mineIds.has(e.id) })), events: rows.map((e) => {
+      const past = new Date(e.ends_at) <= now();
       return { ...shapeEvent(e, { role: e.my_role, status: e.my_status }), going: e.going_count, host: hosts.get(e.host_user_id), myStatus: e.my_status ?? null, myRole: e.my_role ?? null, past,
         canOpenCheckIn: !past && e.status === 'live' && e.format === 'in_person' && can(e.my_role, 'scan', e) };
     }) };
@@ -405,7 +414,8 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const fields = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
     const c = await counts(e.id);
     const out = { event: shapeEvent(e, { role, status: reg?.status }), counts: { going: c.going, waitlist: c.waitlist }, form: fields,
-      viewer: { role, status: reg?.status ?? null, offerExpiresAt: iso(reg?.offer_expires_at), registrationId: reg?.id ?? null, checkedInAt: iso(reg?.checked_in_at) } };
+      viewer: { role, status: reg?.status ?? null, offerExpiresAt: iso(reg?.offer_expires_at), registrationId: reg?.id ?? null, checkedInAt: iso(reg?.checked_in_at), reapplyAt: iso(declinedRetryAt(reg)) } };
+    out.canContactHost = e.host_user_id !== uid && canContactHost(reg?.status);
     out.googleMeet = await googleMeetInfo(e, uid, role);
     { const fl = await flags(uid, [e]); out.saved = fl.saved.has(e.id); out.follow = { host: e.host_user_id === uid ? null : fl.hosts.has(e.host_user_id), club: e.host_club_id ? fl.clubs.has(String(e.host_club_id)) : null }; }
     if (reg?.status === 'waitlisted') out.viewer.position = (await one(`SELECT count(*)::int AS n FROM event_registrations WHERE event_id=$1 AND status='waitlisted' AND created_at <= (SELECT created_at FROM event_registrations WHERE id=$2)`, [e.id, reg.id])).n;
@@ -452,16 +462,19 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     let reg = await regOf(e.id, uid);
     if (!await canSee(e, uid, role, reg)) throw fail(404, 'This event was not found.');
     if (e.status !== 'live') throw fail(409, 'This event was cancelled.');
-    if (new Date(e.ends_at) < now()) throw fail(409, 'This event has ended.');
+    if (new Date(e.ends_at) <= now()) throw fail(409, 'This event has ended.');
     if (reg && ['going', 'checked_in', 'pending', 'waitlisted', 'offered'].includes(reg.status)) return { status: reg.status, already: true };
-    if (reg?.status === 'declined') throw fail(409, 'The host declined this request.');
+    const retryAt = declinedRetryAt(reg);
+    if (retryAt && retryAt > now()) {
+      throw fail(429, 'You can request to join again 24 hours after the host declined your request.', { retryAt: retryAt.toISOString() });
+    }
     const fields = await q('SELECT id, type, label, options, required FROM event_form_fields WHERE event_id=$1 ORDER BY position', [e.id]);
     const checked = validateAnswers(fields, given);
     if (!checked.ok) throw fail(422, 'Check the highlighted answers.', { problems: checked.problems });
     await promote(e);
     const full = e.capacity != null && await taken(e.id) >= e.capacity;
     let status;
-    if (e.require_approval) status = 'pending';
+    if (e.require_approval || retryAt) status = 'pending';
     else if (!full) status = 'going';
     else if (e.waitlist) status = 'waitlisted';
     else throw fail(409, 'This event is full.');
@@ -470,7 +483,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
       : await one(`INSERT INTO event_registrations (event_id, user_id, status, answers) VALUES ($1,$2,$3,$4::jsonb) RETURNING *`, [e.id, uid, status, JSON.stringify(checked.answers)]);
     if (status === 'going') { await ticketFor(row, e); ping(uid, 'event_updates', 'You are going', `${e.title}, ${when(e)}.`, e); mailGuest(uid, 'confirmed', e); later(async (d) => d.calendar?.sync?.(uid, e, row)); }
     if (status === 'pending') { ping(uid, 'event_updates', 'Request sent', `${e.title}: the host will reply soon.`, e); mailGuest(uid, 'requested', e);
-      for (const t of await q(`SELECT user_id FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host')`, [e.id])) ping(t.user_id, 'event_hosting', 'New request to join', e.title, e, 'req:' + row.id + ':' + t.user_id); }
+      for (const t of await q(`SELECT user_id FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host')`, [e.id])) ping(t.user_id, 'event_hosting', 'New request to join', e.title, e, 'req:' + row.id + ':' + iso(row.created_at)); }
     if (status === 'waitlisted') ping(uid, 'event_updates', 'You are on the waitlist', `${e.title}: we will tell you when a place opens.`, e);
     return { status };
   }
@@ -507,9 +520,10 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     return { event: e, registration: reg };
   }
 
-  async function decide(actor, slug, registrationId, approve) {
+  async function decide(actor, slug, registrationId, approve, requestAt = null) {
     const { e } = await need(slug, actor, 'decide', { lock: true });
     const reg = await one('SELECT * FROM event_registrations WHERE id=$1 AND event_id=$2 FOR UPDATE', [registrationId, e.id]);
+    if (reg && requestAt != null && requestAt !== iso(reg.created_at)) throw fail(409, 'This guest sent a newer request. Refresh the guest list.');
     if (reg?.decided_by && approve && ['going', 'checked_in', 'waitlisted', 'offered'].includes(reg.status)) {
       return { status: reg.status === 'checked_in' ? 'going' : reg.status, already: true };
     }
@@ -818,7 +832,7 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     const { e } = await need(slug, uid, 'seeAnswers');
     const rows = await q(`SELECT r.status, r.created_at, r.answers, coalesce(nullif(p.display_name,''),'A Ledgerline member') AS name
       FROM event_registrations r LEFT JOIN user_profile p ON p.user_id=r.user_id
-      WHERE r.event_id=$1 AND r.status <> 'cancelled' ORDER BY r.created_at, r.id LIMIT 5000`, [e.id]);
+      WHERE r.event_id=$1 AND r.status NOT IN ('cancelled','declined') ORDER BY r.created_at, r.id LIMIT 5000`, [e.id]);
     const labels = [...new Set(rows.flatMap((r) => (r.answers ?? []).map((a) => a.label)))];
     const cell = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replaceAll('"', '""') + '"'; };
     const lines = [['Name', 'Status', 'Registered', ...labels], ...rows.map((r) => [r.name, r.status, iso(r.created_at), ...labels.map((l) => { const a = (r.answers ?? []).find((x) => x.label === l); return a?.value === true ? 'Yes' : a?.value === false ? 'No' : a?.value ?? ''; })])];

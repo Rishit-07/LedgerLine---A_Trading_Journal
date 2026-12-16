@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard plan badge fixture</title><main></main>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/controls.css';
+import '../../src/pages/dashboard.css';
+import '../../src/pages/nav.css';
+import '../../src/features/notifications/notifications.css';
+import dashboardMarkup from '../../src/pages/dashboard.html?raw';
+import { bindAccountMenu } from '../../src/pages/account-menu.js';
+import { installBell } from '../../src/features/notifications/bell.js';
+import { streakChip, paintStreakChip, paintStreakPending } from '../../src/pages/streak-chip.js';
+import { dashboardPlanChip, bindDashboardPlanChip } from '../../src/pages/dashboard-plan-chip.js';
+import { publishPlanSnapshot } from '../../src/features/billing/plan-snapshot.js';
+const fixture=document.querySelector('main');
+fixture.innerHTML=dashboardMarkup;
+const page=fixture.firstElementChild;
+const uid='fixture';
+bindAccountMenu(page,{name:'Sample User',plan:'free'});
+page.querySelector('.dash-toolbar .dash-actions').insertAdjacentHTML('afterbegin',streakChip+dashboardPlanChip);
+paintStreakChip(page,300);
+paintStreakPending(page,99);
+bindDashboardPlanChip(page,{uid,plan:'free'});
+installBell();
+window.updatePlan=(plan)=>publishPlanSnapshot(uid,plan,null);
+</script></html>

@@ -6,6 +6,7 @@ import { aLink, eventIconLink, whereLine } from './parts.js';
 import { reportEventButton } from './report-event.js';
 import { shareEventButton } from './share-event.js';
 import { venueMap, venueMapUrls } from './venue.js';
+import { eventUpdates } from './event-updates.js';
 import { createCoverLoader } from './cover-image.js';
 import { loadEventGoogle, eventGoogleCode } from './event-google-client.js';
 import { buildMeetingPanel } from './meeting-panel.js';
@@ -50,14 +51,15 @@ export function formFields(fields) {
 export function buildEventPage(root, { data, request, reload, config, signal }) {
   const slug = data.event.slug;
   const covers = createCoverLoader(request, signal);
-  let stopTicket = () => {}, meetingPanel;
+  let stopTicket = () => {}, meetingPanel, reapplyTimer;
+  signal?.addEventListener('abort', () => clearTimeout(reapplyTimer), { once: true });
   const paint = (d) => { if (!signal?.aborted && root.isConnected) { data = d; render(); } };
   const refresh = async () => paint(await reload());
 
   function render() {
-    stopTicket(); meetingPanel?.dispose();
+    stopTicket(); meetingPanel?.dispose(); clearTimeout(reapplyTimer);
     const { event: e, viewer, form, counts } = data;
-    const ended = new Date(e.endsAt) < new Date();
+    const ended = Date.parse(e.endsAt) <= Date.now();
     const when = fullWhen(e);
     const team = Boolean(viewer.role);
     const going = ['going', 'checked_in'].includes(viewer.status);
@@ -101,9 +103,9 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const edit = data.permissions?.edit ? eventIconLink(`/events/new?edit=${slug}`, 'sliders', 'Edit event') : null;
     const copy = data.permissions?.edit ? eventIconLink(`/events/new?copy=${slug}`, 'copy', 'Duplicate event') : null;
     const bar = h('div', { class: 'ev-detail-toolbar' }, eventIconLink('/events', 'back', 'All events'),
-      h('div', { class: 'ev-actions' }, edit, copy, !ended && e.status === 'live' ? saveButton(data, request, slug) : null, shareEventButton(e), reportEventButton(slug, request, signal)));
+      h('div', { class: 'ev-actions' }, edit, copy, (data.saved || (!ended && e.status === 'live')) ? saveButton(data, request, slug, { removeOnly: ended || e.status !== 'live' }) : null, shareEventButton(e), reportEventButton(slug, request, signal)));
     const ready = going && e.status === 'live' && !ended ? getReady(e) : null;
-    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, recapBlock(data), detailsBlock(data), feedbackBlock(data, request, slug, refresh), about, guests);
+    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, eventUpdates({ slug, viewer, canContactHost: data.canContactHost, request, signal }), recapBlock(data), detailsBlock(data), feedbackBlock(data, request, slug, refresh), about, guests);
     root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });
@@ -122,26 +124,38 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     if (e.status === 'cancelled') return box.append(h('h2', { text: 'Cancelled' }), h('p', { class: 'ev-note', text: 'The host cancelled this event.' }));
     if (going && e.format === 'online') return onlineSide(box, e, fail, act);
     if (going && data.ticket) return ticketSide(box, e, fail, act);
-    if (team) return box.append(h('h2', { text: 'You run this event' }), h('p', { class: 'ev-note', text: 'Guests, check-in and messages are in Manage.' }), aLink(`/e/${slug}/manage`, 'Open Manage', 'btn btn-primary'));
+    if (team) return box.append(h('h2', { text: 'You run this event' }), h('p', { class: 'ev-note', text: 'Guests, check-in and messages are in Manage.' }), aLink(`/e/${slug}/manage`, 'Open Manage', 'btn btn-primary', 'sliders'));
     if (ended) return box.append(h('h2', { text: 'This event has ended' }));
     if (viewer.status === 'pending') {
-      const b = h('button', { type: 'button', class: 'btn btn-danger', onclick: () => act(b, { action: 'cancel' }, () => { say('Request withdrawn.'); return refresh(); }) }, 'Withdraw request');
+      const b = h('button', { type: 'button', class: 'btn btn-danger', onclick: () => act(b, { action: 'cancel' }, () => { say('Request withdrawn.'); return refresh(); }) }, icon('back', 16), 'Withdraw request');
       return box.append(h('h2', { text: 'Request sent' }), h('p', { class: 'ev-note', text: 'The host will look at it. We tell you as soon as they decide.' }), b, fail);
     }
     if (viewer.status === 'waitlisted') {
-      const b = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => act(b, { action: 'cancel' }, () => { say('You left the waitlist.'); return refresh(); }) }, 'Leave waitlist');
+      const b = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => act(b, { action: 'cancel' }, () => { say('You left the waitlist.'); return refresh(); }) }, icon('back', 16), 'Leave waitlist');
       return box.append(h('h2', { text: 'You are on the waitlist' }), h('p', { class: 'ev-note', text: (viewer.position ? `You are number ${viewer.position} in line. ` : '') + 'If a place opens you get 12 hours to confirm it.' }), b, fail);
     }
     if (viewer.status === 'offered') {
-      const yes = h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { const err = await act(yes, { action: 'confirmOffer' }, async () => { if (!signal?.aborted) { playHaptic('eventAccepted'); void playUiSound('success'); } await refresh(); }); if (err?.status === 409) refresh().catch(() => {}); } }, 'Confirm my place');
-      const no = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => act(no, { action: 'cancel' }, () => { say('Place released.'); return refresh(); }) }, 'No thanks');
+      const yes = h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { const err = await act(yes, { action: 'confirmOffer' }, async () => { if (!signal?.aborted) { playHaptic('eventAccepted'); void playUiSound('success'); } await refresh(); }); if (err?.status === 409) refresh().catch(() => {}); } }, icon('check', 16), 'Confirm my place');
+      const no = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => act(no, { action: 'cancel' }, () => { say('Place released.'); return refresh(); }) }, icon('x', 16), 'No thanks');
       return box.append(h('h2', { text: 'A place opened for you' }), h('p', { class: 'ev-note', text: `Confirm by ${until(viewer.offerExpiresAt)} or it goes to the next person.` }), h('div', { class: 'ev-actions' }, yes, no), fail);
     }
-    // Not registered. The form comes first, the venue after.
+    const reapplying = viewer.status === 'declined';
+    const retryAt = Date.parse(viewer.reapplyAt);
+    if (reapplying && retryAt > Date.now()) {
+      const canReapply = retryAt < Date.parse(e.endsAt);
+      const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(retryAt);
+      const note = canReapply ? `You can reapply on ${date} (your local time).` : 'This event ends before you can reapply.';
+      const refreshAt = Math.min(retryAt, Date.parse(e.endsAt));
+      reapplyTimer = setTimeout(() => {
+        if (!signal?.aborted && root.isConnected) { box.replaceChildren(); paintSide(box, { e, viewer, form, ended: Date.parse(e.endsAt) <= Date.now(), going, team }); }
+      }, Math.max(0, refreshAt - Date.now()) + 50);
+      return box.append(h('h2', { text: 'Request declined' }), h('p', { class: 'ev-note', text: note }));
+    }
+    const approval = e.requireApproval || reapplying;
     const full = e.full;
-    const label = e.requireApproval ? 'Request to join' : full ? (e.waitlist ? 'Join waitlist' : 'Event is full') : 'Register';
+    const label = reapplying ? 'Request again' : approval ? 'Request to join' : full ? (e.waitlist ? 'Join waitlist' : 'Event is full') : 'Register';
     const ff = formFields(form);
-    const submit = h('button', { type: 'submit', class: 'btn btn-primary', disabled: full && !e.waitlist && !e.requireApproval }, label);
+    const submit = h('button', { type: 'submit', class: 'btn btn-primary', disabled: full && !e.waitlist && !approval }, icon(approval ? 'mail' : full ? 'clock' : 'check', 16), label);
     const f = h('form', { class: 'ev-form', novalidate: true, onsubmit: async (ev) => {
       ev.preventDefault(); ff.problems({});
       const err = await act(submit, { action: 'register', answers: ff.answers() }, async (r) => {
@@ -153,8 +167,8 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       });
       if (err?.problems) ff.problems(err.problems);
     } }, ff.el, submit, fail);
-    box.append(h('h2', { text: e.requireApproval ? 'Ask to join' : 'Register' }),
-      h('p', { class: 'ev-note', text: (e.capacity ? `${data.counts.going} of ${e.capacity} places taken. ` : `${data.counts.going} going. `) + (e.requireApproval ? 'The host approves each request.' : full && e.waitlist ? 'It is full. You can join the waitlist.' : '') }), f);
+    box.append(h('h2', { text: reapplying ? 'Request declined' : approval ? 'Ask to join' : 'Register' }),
+      h('p', { class: 'ev-note', text: (e.capacity ? `${data.counts.going} of ${e.capacity} places taken. ` : `${data.counts.going} going. `) + (approval ? 'The host reviews each request.' : full && e.waitlist ? 'It is full. You can join the waitlist.' : '') }), f);
   }
 
   function getReady(e) {
@@ -222,7 +236,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
   function onlineSide(box, e, fail, act) {
     const leave = h('button', { type: 'button', class: 'ev-text-action', onclick: () => {
       if (confirm('Cancel your registration?')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); });
-    } }, 'Cancel registration');
+    } }, icon('x', 16), 'Cancel registration');
     const join = e.meetingUrl ? h('a', { class: 'btn btn-primary', href: e.meetingUrl, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('video', 18), 'Join meeting') : null;
     box.append(h('h2', { text: 'You’re in' }),
       !join ? h('p', { class: 'ev-note', text: 'The host hasn’t added the meeting link yet. It will appear here when ready.' }) : null,
@@ -247,7 +261,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
           onChanged: () => refresh(),
         });
     stopTicket = () => { close(); pass.dispose(); };
-    const leave = h('button', { type: 'button', class: 'btn btn-secondary', 'data-after': '', onclick: () => { if (confirm('Cancel your registration? Your ticket stops working.')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); }); } }, 'Cancel registration');
+    const leave = h('button', { type: 'button', class: 'btn btn-secondary', 'data-after': '', onclick: () => { if (confirm('Cancel your registration? Your ticket stops working.')) act(leave, { action: 'cancel' }, () => { say('Registration cancelled.'); return refresh(); }); } }, icon('x', 16), 'Cancel registration');
     box.append(data.viewer.status === 'checked_in' ? null : leave, fail);
   }
 

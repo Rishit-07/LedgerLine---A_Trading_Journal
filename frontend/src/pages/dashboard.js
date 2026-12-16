@@ -16,7 +16,7 @@ import { bindDashboardPlan } from './dashboard-plan.js';
 import { refreshDashboardMt5Shortcut } from './dashboard-mt5-shortcut.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
 import {bindDashboardPlanPrompt} from '../features/billing/plan-prompt-dashboard.js';
-import {bindDashboardPlanChip} from './dashboard-plan-chip.js';
+import {bindDashboardPlanChip,dashboardPlanChip} from './dashboard-plan-chip.js';
 import { bindWorkspaceAccount, bindSocialPin, bindWorkspaceMenu, bindWorkspaceSearch } from './workspace-shell.js';
 import pageMarkup from './dashboard.html?raw';
 import { mountPage } from './shared.js';
@@ -242,7 +242,7 @@ export function renderDashboard(landing, { initial, load, name, email, uid, plan
     page.querySelector('[data-calendar-dialog]')?.close();
   }));
   bindWorkspaceAccount(page, { name:initial.displayName || name, email, plan, photoUrl, signOut, status, signal });
-  page.querySelector('.dash-toolbar .dash-actions').insertAdjacentHTML('afterbegin',streakChip);
+  page.querySelector('.dash-toolbar .dash-actions').insertAdjacentHTML('afterbegin',streakChip + dashboardPlanChip);
   paintStreakChip(page,initial.streak);
   const badge = page.querySelector('[data-open-streak]');
   const showBadge = request ? bindBadgeUnlock(page, request) : () => {};

@@ -1,6 +1,9 @@
 import { getPlanSnapshot,PLAN_SNAPSHOT } from '../features/billing/plan-snapshot.js';
 import './dashboard-plan-chip.css';
 
+export const dashboardPlanChip = '<div data-dash-plan-chip class="dash-plan-chip" hidden><a href="/subscriptions" aria-describedby="dashboard-plan-status"><span data-plan-chip-art aria-hidden="true"></span><span data-plan-chip-action></span><b data-plan-chip-short aria-hidden="true"></b></a><span id="dashboard-plan-status" data-plan-chip-label></span></div>';
+
+let spotlightShown = false;
 const day=86_400_000;
 const date=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'});
 export function dashboardPlanChipState({plan,activeUntil},now=Date.now()) {
@@ -25,7 +28,15 @@ export function bindDashboardPlanChip(page,{uid,plan,activeUntil,signal}) {
   if(!state)return;
   label.textContent=state.label;
   link.href=state.href;
-  link.querySelector('span').textContent=state.action;
+  const action=link.querySelector('[data-plan-chip-action]');
+  action.textContent=state.action;
+  link.querySelector('[data-plan-chip-short]').textContent=state.plan==='mentor'?'Mentor':'Pro';
+  link.title=state.action;
+  if(state.plan==='free'&&!spotlightShown){
+   spotlightShown=true;
+   chip.classList.add('dash-plan-spotlight');
+  }
+  if(state.plan!=='free')chip.classList.remove('dash-plan-spotlight');
   if(prior===state.plan)return;
   const current=++serial;
   const animateChange=Boolean(prior);

@@ -1,13 +1,13 @@
 /* Small controls on the event page: save, follow, and post-event feedback. */
-import { h, say, iconButton } from './ui.js';
+import { h, say, icon, iconButton } from './ui.js';
 import { aLink } from './parts.js';
 
 /** Bookmark toggle. The server keeps the truth; the button only reflects it. */
-export function saveButton(data, request, slug) {
+export function saveButton(data, request, slug, { removeOnly = false } = {}) {
   let saved = data.saved === true;
   const b = iconButton('bookmark', '', async () => {
     b.disabled = true;
-    try { const r = await request('/api/events', 'POST', { action: 'save', slug, on: !saved }); saved = r.saved; paint(); say(saved ? 'Saved to My events.' : 'Removed from saved.'); }
+    try { const r = await request('/api/events', 'POST', { action: 'save', slug, on: !saved }); saved = r.saved; paint(); say(saved ? 'Saved to My Events → Saved.' : 'Removed from saved.'); if (!saved && removeOnly) b.remove(); }
     catch (e) { say(e.message); } finally { b.disabled = false; }
   });
   function paint() {
@@ -31,7 +31,7 @@ export function followRow(data, request, slug, signal) {
       try { const r = await request('/api/events', 'POST', { action: 'follow', slug, target, on: !on }); if (signal?.aborted) return; on = r.following; paint(); say(on ? `Following this ${word}.` : `Unfollowed this ${word}.`); }
       catch (e) { say(e.message); } finally { b.disabled = false; }
     } });
-    const paint = () => { b.textContent = on ? `Following ${word}` : `Follow ${word}`; b.setAttribute('aria-pressed', String(on)); };
+    const paint = () => { b.replaceChildren(icon(on ? 'check' : 'plus', 14), on ? `Following ${word}` : `Follow ${word}`); b.setAttribute('aria-pressed', String(on)); };
     paint(); row.append(b);
   }
   return row;
@@ -52,7 +52,7 @@ export function feedbackBlock(data, request, slug, refresh) {
     send.disabled = true; error.hidden = true;
     try { await request('/api/events', 'POST', { action: 'feedback', slug, rating, comment: comment.value }); say('Thanks. The host sees your rating without your name.'); await refresh?.(); }
     catch (e) { error.textContent = e.message; error.hidden = false; send.disabled = false; }
-  } }, data.feedback.mine ? 'Update feedback' : 'Send feedback');
+  } }, icon('mail', 16), data.feedback.mine ? 'Update feedback' : 'Send feedback');
   return h('section', { class: 'ev-detail-block ev-feedback' }, h('h2', { text: 'How was it?' }),
     h('p', { class: 'ev-note', text: 'The host sees ratings and comments without names.' }), group, comment, h('div', { class: 'ev-actions' }, send), error);
 }

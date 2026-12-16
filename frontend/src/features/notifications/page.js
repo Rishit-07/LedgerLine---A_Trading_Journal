@@ -7,6 +7,7 @@ import { toast } from './toast.js';
 import { buildSettings } from './settings.js';
 import { buildNewsletter } from '../newsletter/tab.js';
 import { dotState, swapPanels, enterRows, pressFeel, removeRow, ringBell, slideInRow } from './motion.js';
+import { emphasizeSource } from './notification-copy.js';
 import './notifications.css';
 
 const path = '/api/notifications';
@@ -172,8 +173,14 @@ export const notificationsPage = {
       const open = html('button', 'notif-open'); open.type = 'button';
       const srState = html('span', 'notif-sr', '');
       const text = html('span', 'notif-text');
-      text.append(html('strong', '', item.title));
-      if (item.body) text.append(' ', html('span', 'notif-snip', item.body));
+      const headline = html('span', 'notif-headline');
+      const name = item.source_name;
+      const namedTitle = emphasizeSource(headline, item.title, name);
+      const snippet = item.body ? html('span', 'notif-snip') : null;
+      const namedBody = snippet ? emphasizeSource(snippet, item.body, name) : false;
+      text.append(headline);
+      if (name && !namedTitle && !namedBody) text.append(html('strong', 'notif-context notif-source-name', name));
+      if (snippet) text.append(snippet);
       open.append(srState, text, html('time', 'notif-when', ago(item.created_at)));
       const meta = html('div', 'notif-meta');
       const read = html('button', 'notif-link'); read.type = 'button';

@@ -132,14 +132,14 @@ export function buildDiscover(root, { data, request, signal }) {
   const filters = h('details', { class: 'ev-filter-popover' }, filterTrigger, h('div', { class: 'ev-filter-panel ev-surface' },
     h('div', { class: 'ev-filter-heading' }, h('strong', { text: 'Filters' }), h('button', { type: 'button', class: 'ev-text-action', onclick: () => {
       format.value = city.value = from.value = through.value = ''; week.checked = going.checked = following.checked = savedOnly.checked = false; update();
-    } }, 'Reset')),
+    } }, icon('back', 16), 'Reset')),
     filterField('Event type', format), filterField('Location', city),
     h('fieldset', { class: 'ev-date-filters' }, h('legend', {}, icon('cal', 16), ' Dates'),
       filterField('From', from), filterField('Through', through),
       h('small', { id: 'ev-date-hint', class: 'ev-note', text: 'Pick From only for one day. Add Through for a range. Dates use your time zone.' })),
     h('label', { class: 'ev-check' }, week, 'Next 7 days'), h('label', { class: 'ev-check' }, going, 'My events'),
     h('label', { class: 'ev-check' }, following, 'From people I follow'), h('label', { class: 'ev-check' }, savedOnly, 'Saved'),
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: () => closeFilters(true) }, 'Done')));
+    h('button', { type: 'button', class: 'btn btn-primary', onclick: () => closeFilters(true) }, icon('check', 16), 'Done')));
   function fitFilters() {
     if (!filters.open) return;
     const anchor = filterTrigger.getBoundingClientRect();
@@ -218,7 +218,7 @@ export function buildDiscover(root, { data, request, signal }) {
       const filtered = active || query.value.trim();
       list.append(empty(filtered ? 'No matching events' : 'No events here yet',
         filtered ? 'Try another search or filter.' : 'Be the first to host one.',
-        filtered ? null : aLink('/events/new', 'Create event', 'btn btn-primary')));
+        filtered ? null : aLink('/events/new', 'Create event', 'btn btn-primary', 'plus')));
     }
     travelNote.textContent = maxMinutes ? `Showing events with an exact venue within ${maxMinutes === 60 ? '1 hour' : maxMinutes + ' minutes'} by car. Online and city-only events are hidden by this filter.` : '';
     if (shown.length) paintDays(list, shown.slice(first, last));
@@ -233,7 +233,7 @@ export function buildDiscover(root, { data, request, signal }) {
   }
 
   const top = h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: 'Discover events' }), h('p', { text: 'Find trader meetups, club sessions and online events.' })),
-    h('div', { class: 'ev-actions' }, eventIconLink('/events/mine', 'cal', 'My events'), aLink('/events/new', 'Create event', 'btn btn-primary')));
+    h('div', { class: 'ev-actions' }, eventIconLink('/events/mine', 'cal', 'My events'), aLink('/events/new', 'Create event', 'btn btn-primary', 'plus')));
   const topButton = iconButton('up', 'Back to top', () => {
     results.scrollTo({ top: 0, behavior: 'instant' });
     topHeading.focus({ preventScroll: true });

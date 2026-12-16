@@ -27,7 +27,9 @@ export async function loadCreate(request) {
   return { config, clubs: owned.clubs, edit, copy, current };
 }
 
-const toggle = (name, label, sub, on) => h('label', { class: 'ev-switch' }, h('span', {}, label, sub ? h('small', { text: sub }) : null), h('input', { type: 'checkbox', name, checked: on, style: 'width:22px;height:22px' }));
+const toggle = (name, label, sub, on) => h('label', { class: 'ev-switch' },
+  h('input', { type: 'checkbox', name, checked: on, 'aria-labelledby': 'ev-opt-name-' + name, 'aria-describedby': sub ? 'ev-opt-help-' + name : null }),
+  h('span', { class: 'ev-switch-copy' }, h('span', { id: 'ev-opt-name-' + name, text: label }), sub ? h('small', { id: 'ev-opt-help-' + name, text: sub }) : null));
 
 export function buildCreate(root, { data, request, signal }) {
   const cur = data.current?.event;

@@ -1,4 +1,4 @@
-import { h, iconButton, say } from './ui.js';
+import { h, icon, iconButton, say } from './ui.js';
 import { eventReportCategories } from './report-labels.js';
 import './report-event.css';
 
@@ -10,8 +10,8 @@ export function reportEventButton(slug, request, signal) {
       ...eventReportCategories.map(([value, label]) => h('option', { value, text: label })));
     const reason = h('textarea', { id: 'ev-report-reason', name: 'reason', maxlength: '500', rows: '3' });
     const note = h('p', { role: 'status', class: 'ev-error' });
-    const cancel = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => dialog.close() }, 'Cancel');
-    const submit = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Send report');
+    const cancel = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => dialog.close() }, icon('x', 16), 'Cancel');
+    const submit = h('button', { type: 'submit', class: 'btn btn-primary' }, icon('flag', 16), 'Send report');
     const form = h('form', { class: 'ev-form' },
       h('div', { class: 'ev-f' }, h('label', { for: select.id, text: 'Reason' }), select),
       h('div', { class: 'ev-f' }, h('label', { for: reason.id, text: 'Details' }), reason),

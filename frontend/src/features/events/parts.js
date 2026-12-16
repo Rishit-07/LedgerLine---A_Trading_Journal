@@ -12,6 +12,8 @@ export function myTag(e) {
 }
 /** "Live now" or "Starts in 2 h", only when it is true at the moment the list is drawn. */
 export function stateTag(e) {
+  if (e.status === 'cancelled') return h('span', { class: 'ev-tag stop', text: 'Cancelled' });
+  if (e.past === true) return h('span', { class: 'ev-tag', text: 'Ended' });
   const s = timeState(e);
   return s ? h('span', { class: 'ev-tag ev-' + s.kind, text: s.text }) : null;
 }
@@ -38,7 +40,7 @@ export function skeleton(n = 4) { return h('div', { 'aria-hidden': 'true' }, ...
 export const empty = (title, text, action) => h('div', { class: 'ev-empty' }, h('strong', { text: title }), h('span', { text }), action);
 
 export const go = (path) => location.assign(path);
-export const aLink = (href, text, cls = 'btn btn-secondary') => h('a', { class: cls, href, text });
+export const aLink = (href, text, cls = 'btn btn-secondary', name) => h('a', { class: cls, href, 'data-no-icon': name ? '' : null }, name ? icon(name, 16) : null, text);
 
 // Secondary navigation stays compact while keeping its full accessible name.
 export const eventIconLink = (href, name, label, attrs = {}) => h('a', {

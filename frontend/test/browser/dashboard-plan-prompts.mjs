@@ -11,9 +11,9 @@ try{
  await page.goto(url+'id=first&activity=import');await page.waitForSelector('body[data-ready]');
  await pause(2500);
  assert.equal(await page.$('.plan-prompt'),null);
- assert.match(await page.$eval('[data-dash-plan-chip]',el=>el.innerText),/Explore Pro/);
+ assert.match(await page.$eval('[data-dash-plan-chip]',el=>el.querySelector('[data-plan-chip-action]').textContent),/Explore Pro/);
  await page.evaluate(()=>window.upgrade());
- assert.match(await page.$eval('[data-dash-plan-chip]',el=>el.innerText),/Mentor active.*Manage plan/s);
+ assert.match(await page.$eval('[data-dash-plan-chip]',el=>el.querySelector('[data-plan-chip-label]').textContent),/Mentor active/);
  await page.goto(url+'id=outside&returned&outside&activity=coach');await page.waitForSelector('body[data-ready]');
  await pause(2500);assert.equal(await page.$('.plan-prompt'),null);
  await page.goto(url+'id=import&returned&activity=import&blocked');await page.waitForSelector('body[data-ready]');

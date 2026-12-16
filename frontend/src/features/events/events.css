@@ -266,8 +266,11 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
   box-shadow: var(--surface-inset), 0 0 0 5px color-mix(in srgb, var(--down) 30%, transparent);
 }
 .ev-editor .ev-field-error { font-weight: 600; }
-.ev-editor .ev-switch { display: grid; grid-template-columns: minmax(0, 1fr) 22px; }
-.ev-editor .ev-switch[hidden] { display: none; }
+html body .ev-editor label.ev-switch { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; justify-content: start; gap: 12px; cursor: pointer; }
+.ev-editor .ev-switch > input[type="checkbox"] { inline-size: 22px; block-size: 22px; margin: 0; }
+.ev-editor .ev-switch-copy { min-width: 0; }
+.ev-editor .ev-switch-copy small { font-weight: 400; }
+html body .ev-editor label.ev-switch[hidden] { display: none; }
 .ev-venue { display: grid; gap: 6px; min-width: 0; }
 .ev-address { margin: 0; color: var(--sub); overflow-wrap: anywhere; }
 .ev-venue-actions { flex: 0 0 auto; }
@@ -301,6 +304,7 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-picker-actions { justify-content: flex-end; }
 .ev-picker-address:empty, .ev-venue-picker [role="status"]:empty { display: none; }
 .ev-picker-address { overflow-wrap: anywhere; }
+.ev-text-action:has(> .ev-ico), .ev-tabs button:has(> .ev-ico), .ev-chip:has(> .ev-ico) { display: inline-flex; align-items: center; gap: 6px; }
 .ev-text-action { min-height: 44px; border: 0; background: transparent; text-align: start; color: var(--mut); padding: 0; cursor: pointer; }
 .ev :is(.ev-text-action,.ev-picker-result,.ev-picker-coords summary):focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
 .ev-picker-external { justify-self: start; display: inline-flex; align-items: center; min-height: 36px; color: var(--acc); }
@@ -822,3 +826,19 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-park { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: #2b6cde; color: #fff; border: 2px solid #fff; font: 700 14px var(--font-sans); box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
 .ev-park-b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: #2b6cde; color: #fff; font-size: 12px; }
 .ev-nav-leave { color: var(--acc); font-weight: 600; }
+
+/* Event-specific inbox: open on demand so event pages don't make an extra read. */
+.ev-updates { border: 1px solid var(--edge); border-radius: 14px; background: var(--raised-bg); }
+.ev-updates > summary { padding: 12px 14px; min-height: 44px; box-sizing: border-box; cursor: pointer; color: var(--ink); font-weight: 700; }
+.ev-updates > summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: inherit; }
+.ev-updates-content { padding: 0 14px 12px; }
+.ev-updates-content > [role=status]:empty, .ev-updates-contact > [role=status]:empty { display: none; }
+.ev-updates-list { margin: 0 0 10px; padding: 0; list-style: none; }
+.ev-updates-list > li { border-top: 1px solid var(--edge); padding: 12px 0; overflow-wrap: anywhere; }
+.ev-updates-list strong { color: var(--ink); }
+.ev-updates-list time { display: block; color: var(--mut); margin-top: 4px; font-size: .8rem; }
+.ev-updates-copy { color: var(--sub); margin: 3px 0 0; white-space: pre-wrap; }
+.ev-updates-actions, .ev-updates-contact { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+.ev-updates-contact, .ev-event-updates > .ev-note { margin-top: 10px; }
+.ev-updates-contact > [role=status] { flex-basis: 100%; }
+.ev-updates-help { color: var(--acc); text-underline-offset: 2px; }

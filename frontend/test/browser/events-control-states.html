@@ -18,7 +18,7 @@ const managed={
   permissions:{decide:true,scan:true,edit:true,message:true},
   counts:{going:1,checkedIn:1,pending:1,waitlist:0}, fullList:true, guestTotal:2, guestPage:1, guestPageSize:25,
   guests:[{id:'pending',name:'Sample attendee',status:'pending'}],
-  form:[{type:'short',label:'Question'}], team:[{role:'host'},{role:'co_host'}], messages:[{id:'sample'}],
+  form:[{type:'short',label:'Question'}], team:[{role:'host'},{role:'co_host'}], messages:[{id:'sample',sender:'Event host',audience:'pending',recipients:5,at:new Date().toISOString(),body:'Doors open soon.'}],
 };
 const manageRequest=async (_,method,body)=>{
   if(method==='POST'&&body.action==='decide'){

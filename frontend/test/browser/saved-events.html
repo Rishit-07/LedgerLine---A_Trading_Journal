@@ -1,0 +1,30 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<main class="workspace-content ev"><div id="fixture"></div></main>
+<script type="module">
+import '/src/styles/tokens.css';
+import '/src/styles/controls.css';
+import '/src/features/events/events.css';
+import {buildMine} from '/src/features/events/mine.js';
+import {buildEventPage} from '/src/features/events/event-page.js';
+const root = document.querySelector('#fixture');
+const mode = new URLSearchParams(location.search).get('mode') ?? 'mine';
+const time = (hours) => new Date(Date.now() + 3600000 * hours).toISOString();
+const future = {slug:'saved-future',title:'Journal workshop',status:'live',format:'online',startsAt:time(48),endsAt:time(49),saved:true,myStatus:'declined'};
+const past = {...future,slug:'saved-past',title:'Last month’s meetup',startsAt:time(-72),endsAt:time(-71),past:true,myStatus:null};
+let status = 'declined';
+const signal = new AbortController().signal;
+window.calls = [];
+const request = async (path, method, body) => {
+  window.calls.push({path,method,body});
+  if (body?.action === 'register') { status = 'pending'; return {status}; }
+  if (body?.action === 'save') return {saved:body.on};
+  return {items:[]};
+};
+if (mode === 'mine' || mode === 'empty') {
+  buildMine(root,{request,signal,data:{events:[],saved:mode==='mine'?[past,future]:[]}});
+} else {
+  const makeData = () => ({event:mode==='past'?past:future,hosts:[{name:'Host'}],form:[],counts:{going:0},saved:true,
+    viewer:{status,reapplyAt:time(mode==='ready'?-1:24)}});
+  buildEventPage(root,{request,signal,data:makeData(),reload:async()=>makeData(),config:{}});
+}
+</script>

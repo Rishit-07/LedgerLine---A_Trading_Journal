@@ -1,0 +1,45 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<main class="workspace-content ev"><div id="fixture"></div></main>
+<script type="module">
+import '/src/styles/tokens.css';
+import '/src/styles/controls.css';
+import '/src/features/events/events.css';
+import {buildEventPage} from '/src/features/events/event-page.js';
+import {notificationsPage} from '/src/features/notifications/page.js';
+
+const root = document.querySelector('#fixture');
+const params = new URLSearchParams(location.search);
+const now = new Date().toISOString();
+const item = (id, fields) => ({id, created_at:now, read_at:null, target_url:'/e/demo', category:2, ...fields});
+const event = item('1', {title:'Request sent', body:'Demo (live): the host will reply soon.', source_name:'Demo (live)'});
+const eventMessage = item('2', {title:'New message from the event team', body:'Doors open soon.', source_name:'Demo (live)'});
+const club = item('3', {title:'Friday in <Club>', body:'A member replied.', source_name:'<Club>', target_url:'/clubs/aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'});
+const actors = {
+  good:{name:'Photo Loaded',avatar:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII='},
+  broken:{name:'No Photo',avatar:'AAAA'},
+};
+const items = [event,eventMessage,club,item('4',{title:'Photo loaded', actor_id:'good'}),item('5',{title:'Photo unavailable', actor_id:'broken'})];
+const state = { items, actors, next:null, unread:5 };
+window.calls = [];
+const signal = new AbortController().signal;
+const request = async (path, method, body) => {
+  window.calls.push({path,method,body});
+  if (path==='/api/chat') return {id:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'};
+  const {searchParams} = new URL(path,location.href);
+  if (searchParams.has('event')) {
+    return searchParams.has('before') ? {items:[event],next:null} : {items:[eventMessage],next:'2'};
+  }
+  return state;
+};
+if (params.has('inbox')) {
+  root.innerHTML = notificationsPage.content;
+  notificationsPage.bind(root,{request,data:state,signal});
+} else {
+  const data = {
+    event:{slug:'demo',title:'Demo (live)',status:'live',format:'online',requireApproval:true,startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString()},
+    hosts:[{name:'Event host',role:'host'}], form:[], counts:{going:0}, viewer:{status:params.has('visitor') ? null : 'pending'},
+    canContactHost:!params.has('visitor'),
+  };
+  buildEventPage(root,{request,data,signal,reload:async()=>data,config:{}});
+}
+</script>

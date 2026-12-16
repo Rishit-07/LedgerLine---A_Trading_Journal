@@ -57,10 +57,33 @@ export async function notify(pool, userId, kind, { title, body = '', target = '/
     const actorData = row.actor_id ? { actor: (await actorsOf(pool, [row.actor_id]).catch(() => ({})))[row.actor_id] ?? null } : {};
     // This hint is for a live, newly issued voucher, never the inbox history or a reminder.
     const hint = kind === 'rewards' && rewardUnlocked ? { rewardUnlocked } : {};
-    bus.emit(userId, { ...row, ...actorData, ...hint });
+    const [item] = await addSourceNames(pool, userId, [row]).catch(() => [row]);
+    bus.emit(userId, { ...item, ...actorData, ...hint });
   }
   await deliver(pool, userId, row, plan, createdAt).catch(() => {});
   return row;
+}
+
+// Only describe sources that the authenticated recipient can still see.
+export const EVENT_NOTICE_KINDS = ['event_updates','event_reminders','event_messages','event_hosting'];
+const SOURCE_SQL = `SELECT n.id::text,
+  CASE WHEN e.id IS NOT NULL THEN e.title ELSE c.name END AS source_name
+  FROM notifications n
+  LEFT JOIN events e ON n.kind=ANY($3::text[]) AND n.target_url='/e/' || e.slug
+    AND (e.visibility<>'club'
+      OR EXISTS (SELECT 1 FROM event_roles r WHERE r.event_id=e.id AND r.user_id=$1)
+      OR EXISTS (SELECT 1 FROM event_registrations r WHERE r.event_id=e.id AND r.user_id=$1)
+      OR EXISTS (SELECT 1 FROM club_members m WHERE m.club_id=e.host_club_id AND m.user_id=$1))
+  LEFT JOIN clubs c ON c.id=substring(n.target_url FROM '^/clubs/([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})(?:[/?#]|$)')::uuid
+    AND (c.visibility='public' OR c.owner_id=$1 OR EXISTS (SELECT 1 FROM club_members m WHERE m.club_id=c.id AND m.user_id=$1))
+  WHERE n.user_id=$1 AND n.id=ANY($2::bigint[])`;
+async function addSourceNames(pool, uid, items) {
+  const ids = items.filter(item => EVENT_NOTICE_KINDS.includes(item.kind)
+    || /^\/clubs\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:[/?#]|$)/i.test(item.target_url)).map(item => item.id);
+  if (!ids.length) return items;
+  const { rows } = await pool.query(SOURCE_SQL, [uid, ids, EVENT_NOTICE_KINDS]);
+  const names = new Map(rows.filter(row => row.source_name).map(row => [row.id, row.source_name]));
+  return items.map(item => names.has(item.id) ? { ...item, source_name: names.get(item.id) } : item);
 }
 
 const visible = `n.in_app_visible AND n.created_at > now() - interval '${KEEP_DAYS} days' AND (
@@ -73,17 +96,26 @@ export function createNotificationApi(pool, authenticate) {
   const list = async (request, response, claims) => {
     const url = new URL(request.url, 'http://localhost');
     const filter = url.searchParams.get('filter') ?? 'all';
+    const event = url.searchParams.get('event');
+    if (event !== null && !/^[a-z0-9-]{1,160}$/.test(event)) return send(response, 400, { error: 'Invalid event.' });
     const before = /^\d{1,15}$/.test(url.searchParams.get('before') ?? '') ? url.searchParams.get('before') : null;
     const category = /^[0-4]$/.test(filter) ? Number(filter) : null;
     const { rows } = await pool.query(
       `SELECT n.id::text,n.kind,n.category,n.title,n.body,n.target_url,n.created_at,n.read_at,n.actor_id
        FROM notifications n WHERE n.user_id=$1 AND ${visible}
        AND ($3::bigint IS NULL OR n.id < $3) AND ($4::smallint IS NULL OR n.category=$4) AND ($5::boolean IS NOT TRUE OR n.read_at IS NULL)
+       AND ($6::text IS NULL OR (n.target_url=$6 AND n.kind=ANY($7::text[])))
        ORDER BY n.id DESC LIMIT ${PAGE + 1}`,
-      [claims.uid, lockedKinds(), before, category, filter === 'unread']);
+      [claims.uid, lockedKinds(), before, category, filter === 'unread', event === null ? null : '/e/' + event, EVENT_NOTICE_KINDS]);
     const more = rows.length > PAGE;
     const items = rows.slice(0, PAGE);
-    send(response, 200, { items, actors: await actorsOf(pool, items.map((i) => i.actor_id)), next: more ? items[items.length - 1].id : null, unread: await unreadCount(claims.uid) });
+    const next = more ? items.at(-1).id : null;
+    // Event details only need the recipient's updates, not global badges or actor photos.
+    if (event !== null) return send(response, 200, { items, next });
+    const [namedItems, actors, unread] = await Promise.all([
+      addSourceNames(pool, claims.uid, items).catch(() => items), actorsOf(pool, items.map((i) => i.actor_id)), unreadCount(claims.uid),
+    ]);
+    send(response, 200, { items: namedItems, actors, next, unread });
   };
 
   const main = async (request, response) => {

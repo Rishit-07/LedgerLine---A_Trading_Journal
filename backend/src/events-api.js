@@ -108,7 +108,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
           case 'register': throttle('register', uid); out = await store.register(uid, slug, body.answers); break;
           case 'confirmOffer': out = await store.confirmOffer(uid, slug); break;
           case 'cancel': out = await store.cancelMine(uid, slug); break;
-          case 'decide': out = await store.decide(uid, slug, body.registrationId, body.approve === true); break;
+          case 'decide': out = await store.decide(uid, slug, body.registrationId, body.approve === true, body.requestAt); break;
           case 'scan': throttle('scan', uid); out = await store.scan(uid, slug, { token: body.token, code: body.code }); break;
           case 'checkin': throttle('scan', uid); out = await store.checkin(uid, slug, body.registrationId, body.undo === true); break;
           case 'form': out = await store.saveForm(uid, slug, body.fields); break;
@@ -187,7 +187,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
       for (const effect of store.effects) effect({ notify: deps.notify, mailEvent: deps.mailEvent, calendar: deps.calendar }).catch(() => {});
     } catch (error) {
       if (db) await db.query('ROLLBACK').catch(() => {});
-      send(response, error.status ?? 503, { error: error.status ? error.message : 'Events are unavailable right now.', problems: error.problems, ...(error.reconnectGoogle ? { reconnectGoogle: true } : {}) });
+      send(response, error.status ?? 503, { error: error.status ? error.message : 'Events are unavailable right now.', problems: error.problems, ...(error.retryAt ? { retryAt: error.retryAt } : {}), ...(error.reconnectGoogle ? { reconnectGoogle: true } : {}) });
     } finally { db?.release(); }
   };
 }

@@ -70,7 +70,7 @@ test('registration form: required answers enforced, old answers keep their quest
   assert.equal(m.guests[0].answers[0].label, 'Why come?');
 });
 
-test('approval flow: request, venue hidden, approve gives a ticket, decline stays declined', opts, async () => {
+test('approval flow: request, venue hidden, approve gives a ticket, and declined requests cool down', opts, async () => {
   const host = await user(), a = await user(), b = await user(), stranger = await user();
   const { slug } = await as((s) => s.create(host, base({ requireApproval: true })));
   assert.equal((await as((s) => s.register(a, slug, {}))).status, 'pending');
@@ -82,7 +82,21 @@ test('approval flow: request, venue hidden, approve gives a ticket, decline stay
   await as((s) => s.decide(host, slug, pending[1].id, false));
   const got = await as((s) => s.view(a, slug));
   assert.equal(got.viewer.status, 'going'); assert.ok(got.ticket.token.length === 22); assert.equal(got.event.venue, 'The Collective, Hill Road');
-  await rejects(as((s) => s.register(b, slug, {})), 409); // declined stays declined
+  assert.equal((await as((s) => s.view(b, slug))).viewer.status, 'declined');
+  const { viewer: { reapplyAt } } = await as((s) => s.view(b, slug));
+  await assert.rejects(as((s) => s.register(b, slug, {})), (e) => e.status === 429 && e.retryAt === reapplyAt);
+  await as((s) => s.setSaved(b, slug, true));
+  const saved = (await as((s) => s.mine(b))).saved.find((e) => e.slug === slug);
+  assert.equal(saved.myStatus, 'declined');
+  assert.equal(saved.venue, undefined);
+  await pool.query("UPDATE event_registrations SET updated_at=now()-interval '24 hours 1 second' WHERE id=$1", [pending[1].id]);
+  const attempts = await Promise.all([as((s) => s.register(b, slug, {})), as((s) => s.register(b, slug, {}))]);
+  assert.ok(attempts.every((a) => a.status === 'pending'));
+  assert.equal(attempts.filter((a) => a.already).length, 1);
+  await rejects(as((s) => s.decide(host, slug, pending[1].id, false, pending[1].at)), 409);
+  await pool.query("UPDATE events SET starts_at=now()-interval '2 hours', ends_at=now()-interval '1 hour' WHERE slug=$1", [slug]);
+  assert.equal((await as((s) => s.mine(b))).saved.find((e) => e.slug === slug).past, true);
+  await rejects(as((s) => s.register(b, slug, {})), 409);
   await rejects(as((s) => s.decide(host, slug, pending[0].id, false)), 409); // already answered
 });
 

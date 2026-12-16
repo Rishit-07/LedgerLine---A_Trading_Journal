@@ -121,9 +121,12 @@
 .notif-open { display: block; width: 100%; padding: 2px 0; border: 0; background: none; text-align: left; font: inherit; color: var(--sub); cursor: pointer; border-radius: 10px; }
 .notif-open:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
 .notif-open:disabled { opacity: .6; cursor: progress; }
-.notif-text { display: block; font-size: 14px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
-.notif-text strong { color: var(--acc); font-weight: 800; }
-.notif-row:not(.is-unread) .notif-text strong { color: color-mix(in srgb, var(--acc) 70%, var(--sub)); }
+.notif-text { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.notif-headline { color: var(--ink); font-size: 15px; font-weight: 750; line-height: 1.35; }
+.notif-row.is-unread .notif-headline { color: var(--acc); }
+.notif-snip { color: var(--sub); font-size: 14px; font-weight: 500; line-height: 1.5; white-space: pre-wrap; }
+.notif-source-name { font-weight: 800; }
+.notif-context { color: var(--ink); font-size: 13px; line-height: 1.35; }
 .notif-when { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--mut); }
 .notif-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; }
 .notif-link { min-height: 32px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--mut); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
@@ -144,5 +147,5 @@
 }
 
 .notif-avatar.has-photo { overflow: hidden; background: none; }
-.notif-photo { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; overflow: hidden; font-weight: 800; font-size: 15px; color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--bg)); }
-.notif-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.notif-photo { position: relative; width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; overflow: hidden; font-weight: 800; font-size: 15px; color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--bg)); }
+.notif-photo img { position: absolute; inset: 0; background: var(--bg); width: 100%; height: 100%; object-fit: cover; display: block; }

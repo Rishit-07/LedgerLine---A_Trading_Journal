@@ -33,7 +33,7 @@ export function buildManage(root, { data, request, reload, signal }) {
 
   function deleteConfirmation(trigger) {
     const error = h('p', { class: 'ev-error', role: 'alert', hidden: true });
-    const back = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => dialog.close() }, 'Keep event');
+    const back = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => dialog.close() }, icon('back', 16), 'Keep event');
     const remove = h('button', { type: 'button', class: 'btn btn-danger', onclick: async () => {
       back.disabled = remove.disabled = true;
       remove.textContent = 'Deleting…';
@@ -50,7 +50,7 @@ export function buildManage(root, { data, request, reload, signal }) {
         remove.textContent = 'Delete permanently';
         remove.focus();
       }
-    } }, 'Delete permanently');
+    } }, icon('trash', 16), 'Delete permanently');
     const dialog = h('dialog', { class: 'n-out dash-dialog ev ev-delete-dialog', 'aria-labelledby': 'event-delete-title', 'aria-describedby': 'event-delete-description' },
       h('h2', { id: 'event-delete-title', text: 'Delete this event?' }),
       h('p', { id: 'event-delete-description', text: `“${data.event.title}” will be permanently removed from LedgerLine for everyone. Guest registrations and tickets will be deleted, and shared links will stop working. This can’t be undone.` }),
@@ -80,8 +80,8 @@ export function buildManage(root, { data, request, reload, signal }) {
       if (!calm() && days.length) gsap.from(bars.children, { scaleY: 0, duration: 0.7, ease: 'power3.out', stagger: 0.04 });
       return h('div', { class: 'ev-form' }, h('div', { class: 'ev-stats' }, stat('Going', c.going), stat('Checked in', c.checkedIn), stat('Waiting for approval', c.pending), stat('On waitlist', c.waitlist)), meeting?.el,
         days.length ? h('div', { class: 'n-out ev-card' }, h('h2', { text: 'New registrations, last 10 days' }), bars) : h('p', { class: 'ev-note', text: 'No registrations yet.' }),
-        h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'View event page'), p.edit ? aLink('/events/new?edit=' + slug, 'Edit event') : null, p.edit ? aLink('/events/new?copy=' + slug, 'Duplicate') : null,
-          p.cancel && data.event.status === 'live' ? (() => { const b = h('button', { type: 'button', class: 'btn btn-danger', onclick: () => { if (confirm('Cancel this event? Everyone registered is told.')) guard(b, async () => { await call({ action: 'cancelEvent' }); say('Event cancelled.'); await refresh(); }); } }, 'Cancel event'); return b; })() : null));
+        h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'View event page', undefined, 'forward'), p.edit ? aLink('/events/new?edit=' + slug, 'Edit event', undefined, 'sliders') : null, p.edit ? aLink('/events/new?copy=' + slug, 'Duplicate', undefined, 'copy') : null,
+          p.cancel && data.event.status === 'live' ? (() => { const b = h('button', { type: 'button', class: 'btn btn-danger', onclick: () => { if (confirm('Cancel this event? Everyone registered is told.')) guard(b, async () => { await call({ action: 'cancelEvent' }); say('Event cancelled.'); await refresh(); }); } }, icon('x', 16), 'Cancel event'); return b; })() : null));
     },
     insights() {
       const i = data.insights, pct = (v) => (v == null ? 'n/a' : Math.round(v * 100) + '%');
@@ -211,7 +211,7 @@ export function buildManage(root, { data, request, reload, signal }) {
           syncTabBadges();
           feedback.textContent = 'Form saved. Existing answers are unchanged.';
         } catch (e) { problem.textContent = e.message; problem.hidden = false; }
-      }) }, 'Save form');
+      }) }, icon('check', 16), 'Save form');
       return h('div', { class: 'ev-form' }, h('p', { class: 'ev-note', text: 'Changes apply to people who register from now on.' }), wrap, problem, feedback, h('div', { class: 'ev-actions' }, add, save));
     },
     permissions() {
@@ -241,7 +241,7 @@ export function buildManage(root, { data, request, reload, signal }) {
       const roleSel = h('select', { 'aria-label': 'Role' }, h('option', { value: 'checkin', text: 'Check-in staff' }), h('option', { value: 'co_host', text: 'Co-host' }));
       const add = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(add, async () => { if (!email.value.trim()) { email.focus(); throw new Error('Enter the email of a LedgerLine member.'); }
         if (!email.reportValidity()) return;
-        await call({ action: 'setRole', email: email.value.trim(), role: roleSel.value }); say('Added to the team.'); await refresh(); }) }, 'Add to team');
+        await call({ action: 'setRole', email: email.value.trim(), role: roleSel.value }); say('Added to the team.'); await refresh(); }) }, icon('plus', 16), 'Add to team');
       const table = h('table', { class: 'ev-matrix' }, h('thead', {}, h('tr', {}, ...['What they can do', 'Host', 'Co-host', 'Check-in'].map((t) => h('th', { scope: 'col', text: t })))), h('tbody', {}, ...MATRIX.map((r) => h('tr', {}, h('th', { scope: 'row', style: 'font-weight:500', text: r[0] }), ...r.slice(1).map((v) => h('td', { text: v }))))));
       return h('div', { class: 'ev-form' }, h('h2', { text: 'Team', style: 'font-size:18px;margin:0' }), team,
         p.invite ? h('div', { class: 'ev-two', style: 'align-items:end' }, h('label', { class: 'ev-f' }, h('span', { text: 'Add by email' }), h('span', { class: 'n-in' }, email)), h('label', { class: 'ev-f' }, h('span', { text: 'Role' }), h('span', { class: 'n-in' }, roleSel))) : null, p.invite ? add : h('p', { class: 'ev-note', text: 'The host has not enabled co-host invitations.' }),
@@ -275,7 +275,7 @@ export function buildManage(root, { data, request, reload, signal }) {
       const history = h('div', { class: 'ev-message-history' });
       function paintHistory() {
         history.replaceChildren(h('h2', { text: 'Message history' }), ...(data.messages?.length ? data.messages.map((m) => h('article', { class: 'n-out ev-card' },
-          h('p', { class: 'ev-note', text: `${m.sender} · ${labels[m.audience] ?? m.audience} · ${m.recipients} selected · ${new Date(m.at).toLocaleString()}` }),
+          h('p', { class: 'ev-note', text: `Sent by ${m.sender} · ${m.recipients} ${m.recipients === 1 ? 'guest' : 'guests'} ${({ going: 'in Going', waitlist: 'on the waitlist', pending: 'awaiting approval' })[m.audience] ?? 'in the selected group'} · ${new Date(m.at).toLocaleString()}` }),
           h('p', { class: 'ev-message-body', text: m.body }))) : [h('p', { class: 'ev-note', text: 'No messages yet.' })]));
       }
       const send = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => guard(send, async () => {
@@ -299,10 +299,10 @@ export function buildManage(root, { data, request, reload, signal }) {
   function guestRow(g, refreshGuests) {
     const [label, tone] = STATUS[g.status] ?? [g.status, ''];
     const btns = h('div', { class: 'ev-gbtns' });
-    const act = (text, fn, cls = 'btn btn-secondary') => { const b = h('button', { type: 'button', class: cls, onclick: () => guard(b, async () => { await fn(); dirtyGuests = true; await Promise.all([refresh({ render: false }), refreshGuests()]); }) }, text); btns.append(b); };
-    if (g.status === 'pending' && p.decide) { act('Approve', () => call({ action: 'decide', registrationId: g.id, approve: true }), 'btn btn-primary'); act('Decline', () => call({ action: 'decide', registrationId: g.id, approve: false })); }
-    if (g.status === 'going' && p.scan) act('Check in', () => call({ action: 'checkin', registrationId: g.id }));
-    if (g.status === 'checked_in' && p.scan) act('Undo', () => call({ action: 'checkin', registrationId: g.id, undo: true }));
+    const act = (text, symbol, fn, cls = 'btn btn-secondary') => { const b = h('button', { type: 'button', class: cls, onclick: () => guard(b, async () => { await fn(); dirtyGuests = true; await Promise.all([refresh({ render: false }), refreshGuests()]); }) }, icon(symbol, 16), text); btns.append(b); };
+    if (g.status === 'pending' && p.decide) { act('Approve', 'check', () => call({ action: 'decide', registrationId: g.id, requestAt: g.at, approve: true }), 'btn btn-primary'); act('Decline', 'x', () => call({ action: 'decide', registrationId: g.id, requestAt: g.at, approve: false })); }
+    if (g.status === 'going' && p.scan) act('Check in', 'scan', () => call({ action: 'checkin', registrationId: g.id }));
+    if (g.status === 'checked_in' && p.scan) act('Undo', 'back', () => call({ action: 'checkin', registrationId: g.id, undo: true }));
     const answers = (g.answers ?? []).filter((a) => a.value !== '');
     return h('div', { class: 'ev-guest' }, h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(g.name) }), h('span', {}, h('b', { text: g.name }), ' ', h('span', { class: 'ev-tag ' + tone, text: label })), btns,
       answers.length ? h('dl', {}, ...answers.flatMap((a) => [h('dt', { text: a.label }), h('dd', { text: typeof a.value === 'boolean' ? (a.value ? 'Yes' : 'No') : String(a.value) })])) : null);
@@ -359,10 +359,11 @@ export function buildManage(root, { data, request, reload, signal }) {
       else tab.removeAttribute('aria-describedby');
     }
   }
+  const tabIcons = { overview: 'list', guests: 'users', checkin: 'scan', form: 'list', insights: 'timeline', permissions: 'lock', messages: 'mail', recap: 'check' };
   for (const [key, label] of tabs) {
     const id = 'event-manage-' + key;
     bar.append(h('button', { type: 'button', id, role: 'tab', 'aria-controls': panel.id, 'data-key': key, onclick: () => key !== current && show(key) },
-      label, h('span', { class: 'ev-tab-badge', 'aria-hidden': 'true', hidden: true }),
+      icon(tabIcons[key], 16), label, h('span', { class: 'ev-tab-badge', 'aria-hidden': 'true', hidden: true }),
       h('span', { id: id + '-badge-description', 'data-badge-description': '', hidden: true })));
   }
   syncTabBadges();
@@ -373,7 +374,7 @@ export function buildManage(root, { data, request, reload, signal }) {
   });
 
   const e = data.event, when = fullWhen(e);
-  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('p', { class: 'ev-mono', text: `${when.date} · ${when.time}` }), h('h1', { text: e.title }), h('p', { text: { host: 'You are the host.', co_host: 'You are a co-host.', checkin: 'You are on the check-in team.' }[role] })), h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'Event page'),
+  root.replaceChildren(h('div', { class: 'ev-top' }, h('div', {}, h('p', { class: 'ev-mono', text: `${when.date} · ${when.time}` }), h('h1', { text: e.title }), h('p', { text: { host: 'You are the host.', co_host: 'You are a co-host.', checkin: 'You are on the check-in team.' }[role] })), h('div', { class: 'ev-actions' }, aLink('/e/' + slug, 'Event page', undefined, 'forward'),
     p.delete ? iconButton('trash', 'Delete event', (ev) => deleteConfirmation(ev.currentTarget), { class: 'btn btn-secondary ev-ib ev-delete-trigger', 'data-no-icon': '' }) : null)), bar, panel);
   show(current, false);
   revealList(root, ':scope > *', { y: 14 });

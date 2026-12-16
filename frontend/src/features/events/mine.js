@@ -9,7 +9,7 @@ export function buildMine(root, { data, request, signal }) {
   const covers = createCoverLoader(request, signal);
   const all = data.events ?? [];
   const saved = data.saved ?? [];
-  let tab = 'upcoming', role = 'all', q = '';
+  let tab = new URLSearchParams(location.search).get('tab') === 'saved' ? 'saved' : 'upcoming', role = 'all', q = '';
   const list = h('div');
   const tabs = h('div', { class: 'ev-tabs', role: 'tablist', 'aria-label': 'My events' });
   const pill = h('span', { class: 'ev-pill', 'aria-hidden': 'true' });
@@ -17,13 +17,24 @@ export function buildMine(root, { data, request, signal }) {
   const search = h('input', { type: 'search', placeholder: 'Search my events', 'aria-label': 'Search my events', maxlength: 60 });
   const chips = h('div', { class: 'ev-chips', role: 'group', 'aria-label': 'Filter by role' });
 
+  const matches = (e) => !q || e.title.toLowerCase().includes(q);
+  const matchesRole = (e) => role === 'all' || (role === 'hosting' ? Boolean(e.myRole) : !e.myRole && e.myStatus !== 'declined');
+  const savedIsClosed = (e) => e.past || e.status === 'cancelled';
   function fill() {
-    const rows = role === 'saved' ? saved.filter((e) => !q || e.title.toLowerCase().includes(q)) : all.filter((e) => (tab === 'past' ? e.past : !e.past)
-      && (role === 'all' || (role === 'hosting' ? Boolean(e.myRole) : !e.myRole))
-      && (!q || e.title.toLowerCase().includes(q)));
-    if (role === 'saved') rows.sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)); else rows.sort((a, b) => (tab === 'past' ? new Date(b.startsAt) - new Date(a.startsAt) : new Date(a.startsAt) - new Date(b.startsAt)));
+    chips.hidden = tab === 'saved';
+    viewSwitch.hidden = tab === 'saved';
+    const rows = tab === 'saved' ? saved.filter(matches) : all.filter((e) => (tab === 'past' ? e.past : !e.past) && matchesRole(e) && matches(e));
+    if (tab === 'saved') rows.sort((a, b) => Number(savedIsClosed(a)) - Number(savedIsClosed(b)) ||
+      (savedIsClosed(a) ? Date.parse(b.startsAt) - Date.parse(a.startsAt) : Date.parse(a.startsAt) - Date.parse(b.startsAt)));
+    else rows.sort((a, b) => (tab === 'past' ? Date.parse(b.startsAt) - Date.parse(a.startsAt) : Date.parse(a.startsAt) - Date.parse(b.startsAt)));
     list.replaceChildren();
-    if (!rows.length) { list.append(q ? empty('No match', 'Try another word.') : tab === 'past' && role !== 'saved' ? empty('No past events', 'Events you attended or ran show up here.') : empty('Nothing coming up', 'Find something to go to, or host your own.', h('div', { class: 'ev-actions' }, aLink('/events', 'Browse events', 'btn btn-primary'), aLink('/events/new', 'Create event')))); return; }
+    if (!rows.length) {
+      list.append(q ? empty('No match', 'Try another word.')
+        : tab === 'saved' ? empty('No saved events yet', 'Tap the bookmark icon on any event to find it here.', aLink('/events', 'Browse events', 'btn btn-primary', 'compass'))
+          : tab === 'past' ? empty('No past events', 'Events you attended or ran show up here.')
+            : empty('Nothing coming up', 'Find something to go to, or host your own.', h('div', { class: 'ev-actions' }, aLink('/events', 'Browse events', 'btn btn-primary', 'compass'), aLink('/events/new', 'Create event', undefined, 'plus'))));
+      return;
+    }
     let day = '', group;
     for (const e of rows) {
       const k = dayKey(e.startsAt);
@@ -38,7 +49,7 @@ export function buildMine(root, { data, request, signal }) {
   let mode = 'list', cursor = (() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() }; })(), picked = null;
   const firstDay = (() => { try { return new Intl.Locale(navigator.language).weekInfo?.firstDay ?? 1; } catch { return 1; } })();
   const calendar = h('div', { class: 'ev-cal', hidden: true });
-  const filtered = () => role === 'saved' ? saved.filter((e) => !q || e.title.toLowerCase().includes(q)) : all.filter((e) => (role === 'all' || (role === 'hosting' ? Boolean(e.myRole) : !e.myRole)) && (!q || e.title.toLowerCase().includes(q)));
+  const filtered = () => all.filter((e) => matchesRole(e) && matches(e));
   function paintCalendar(animate) {
     const byDay = new Map();
     for (const e of filtered()) { const k = dayKey(e.startsAt); (byDay.get(k) ?? byDay.set(k, []).get(k)).push(e); }
@@ -62,9 +73,10 @@ export function buildMine(root, { data, request, signal }) {
     calendar.replaceChildren(h('div', { class: 'ev-cal-head' }, iconButton('back', 'Previous month', go(-1)), h('h2', { text: title, 'aria-live': 'polite' }), iconButton('forward', 'Next month', go(1))), h('div', { class: 'ev-cal-body' }, grid, side));
     if (animate) revealList(calendar, '.ev-cal-day', { y: 6, stagger: 0.008 });
   }
+  const calendarButton = h('button', { type: 'button', 'aria-pressed': 'false', 'data-mode': 'calendar', onclick: () => setMode('calendar') }, icon('cal', 15), 'Calendar');
   const viewSwitch = h('div', { class: 'ev-discover-view', role: 'group', 'aria-label': 'Layout' },
     h('button', { type: 'button', 'aria-pressed': 'true', 'data-mode': 'list', onclick: () => setMode('list') }, icon('timeline', 15), 'List'),
-    h('button', { type: 'button', 'aria-pressed': 'false', 'data-mode': 'calendar', onclick: () => setMode('calendar') }, icon('cal', 15), 'Calendar'));
+    calendarButton);
   function setMode(next) {
     if (mode === next) return;
     mode = next;
@@ -73,18 +85,18 @@ export function buildMine(root, { data, request, signal }) {
     if (mode === 'calendar') paintCalendar(true);
   }
   const refresh = () => (mode === 'calendar' ? paintCalendar(false) : fill());
-  for (const [key, label] of [['upcoming', 'Upcoming'], ['past', 'Past']]) {
-    tabs.append(h('button', { type: 'button', role: 'tab', 'data-key': key, 'aria-selected': String(key === tab), onclick: (ev) => { if (tab === key) return; tab = key; for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.key === key)); slidePill(pill, ev.currentTarget); swap(list, fill); } }, label));
+  for (const [key, label] of [['upcoming', 'Upcoming'], ['past', 'Past'], ['saved', 'Saved']]) {
+    tabs.append(h('button', { type: 'button', role: 'tab', 'data-key': key, 'aria-selected': String(key === tab), onclick: (ev) => { if (tab === key) return; tab = key; for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.key === key)); slidePill(pill, ev.currentTarget); swap(list, fill); } }, icon(({ upcoming: 'cal', past: 'clock', saved: 'bookmark' })[key], 15), label));
   }
-  for (const [key, label] of [['all', 'All'], ['hosting', 'Hosting'], ['guest', 'Going'], ...(saved.length ? [['saved', 'Saved']] : [])]) {
-    chips.append(h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': String(key === role), 'data-key': key, onclick: () => { role = key; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.key === key)); mode === 'calendar' ? paintCalendar(false) : swap(list, fill); } }, label));
+  for (const [key, label] of [['all', 'All'], ['hosting', 'Hosting'], ['guest', 'Going']]) {
+    chips.append(h('button', { type: 'button', class: 'ev-chip', 'aria-pressed': String(key === role), 'data-key': key, onclick: () => { role = key; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.key === key)); mode === 'calendar' ? paintCalendar(false) : swap(list, fill); } }, icon(({ all: 'list', hosting: 'users', guest: 'check' })[key], 15), label));
   }
   search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); refresh(); });
   const hs = data.hostStats;
   const stat = (n, label) => h('div', { class: 'ev-kpi' }, h('strong', { text: String(n) }), h('span', { text: label }));
   const hostStrip = hs ? h('div', { class: 'ev-kpis ev-host-strip', 'aria-label': 'Your hosting so far' }, stat(hs.events, 'Events hosted'), stat(hs.guests, 'Guests going'),
     stat(hs.showRate == null ? 'n/a' : Math.round(hs.showRate * 100) + '%', 'Showed up'), stat(hs.returning, 'Came to more than one')) : null;
-  root.replaceChildren(h('div', { class: 'ev-top ev-mine-top' }, h('div', {}, h('h1', { text: 'My events' }), h('p', { text: 'Tickets for events you are going to, and the ones you run.' })), h('div', { class: 'ev-actions' }, aLink('/events', 'Discover'), aLink('/events/new', 'Create event', 'btn btn-primary'))),
+  root.replaceChildren(h('div', { class: 'ev-top ev-mine-top' }, h('div', {}, h('h1', { text: 'My events' }), h('p', { text: 'Find your tickets, hosted events, and bookmarks.' })), h('div', { class: 'ev-actions' }, aLink('/events', 'Discover', undefined, 'compass'), aLink('/events/new', 'Create event', 'btn btn-primary', 'plus'))),
     hostStrip,
     h('div', { class: 'ev-mine-bar' }, h('div', { class: 'ev-mine-switcher' }, tabs), viewSwitch), h('div', { class: 'ev-two' }, h('label', { class: 'ev-f' }, h('span', { text: 'Search' }), h('span', { class: 'n-in' }, search)), chips), list, calendar);
   fill();
