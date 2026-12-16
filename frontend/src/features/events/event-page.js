@@ -82,8 +82,21 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
         ? h('li', {}, h('span', { class: 'ev-meta-tile' }, icon('video')), h('div', {}, h('strong', { text: 'Online' }), onlineDetail))
         : h('li', {}, h('span', { class: 'ev-meta-tile' }, icon('pin')), h('div', {}, h('strong', { text: whereLine(e) }), venueMap(e) ?? (e.locked ? h('span', { class: 'ev-lock' }, icon('lock', 16), 'The exact venue is shared once you are going.') : h('span', { class: 'ev-sub', text: 'No venue address added.' })))));
     const hostNames = data.hosts.map((x) => x.name);
+    const primaryHost = data.hosts.find((person) => person.role === 'host');
+    const avatar = h('span', { class: 'ev-av ev-host-avatar', 'aria-hidden': 'true' });
+    const fallback = h('span', { text: initials(primaryHost?.name ?? hostNames[0]) });
+    avatar.append(fallback);
+    // Profile uploads are resized to JPEG (at most 24 KB of bytes).
+    const photo = typeof primaryHost?.avatar === 'string' ? primaryHost.avatar.replace(/\s/g, '') : '';
+    if (photo && photo.length <= 32768 && /^[A-Za-z0-9+/]+={0,2}$/.test(photo)) {
+      const img = h('img', { alt: '', width: 32, height: 32, decoding: 'async', hidden: true });
+      img.addEventListener('load', () => { fallback.hidden = true; img.hidden = false; }, { once: true });
+      img.addEventListener('error', () => { img.remove(); fallback.hidden = false; }, { once: true });
+      avatar.append(img);
+      img.src = 'data:image/jpeg;base64,' + photo;
+    }
     const host = h('p', { class: 'ev-hostline' },
-      h('span', { class: 'ev-av', 'aria-hidden': 'true', text: initials(hostNames[0]) }),
+      avatar,
       h('span', {}, 'Hosted by ', h('strong', { text: hostNames.join(', ') || 'a LedgerLine member' })),
       followRow(data, request, slug, signal));
     const guests = data.guests?.length
@@ -102,10 +115,14 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       h('span', { class: 'ev-cover-mark' }, icon(online ? 'video' : 'cal', 48)));
     const edit = data.permissions?.edit ? eventIconLink(`/events/new?edit=${slug}`, 'sliders', 'Edit event') : null;
     const copy = data.permissions?.edit ? eventIconLink(`/events/new?copy=${slug}`, 'copy', 'Duplicate event') : null;
+    const updates = eventUpdates({ slug, viewer, canContactHost: data.canContactHost, request, signal });
+    const bookmark = (data.saved || (!ended && e.status === 'live'))
+      ? saveButton(data, request, slug, { removeOnly: ended || e.status !== 'live' }) : null;
     const bar = h('div', { class: 'ev-detail-toolbar' }, eventIconLink('/events', 'back', 'All events'),
-      h('div', { class: 'ev-actions' }, edit, copy, (data.saved || (!ended && e.status === 'live')) ? saveButton(data, request, slug, { removeOnly: ended || e.status !== 'live' }) : null, shareEventButton(e), reportEventButton(slug, request, signal)));
+      h('div', { class: 'ev-actions' }, edit, copy, h('div', { class: 'ev-actions ev-guest-actions' }, bookmark, ...updates),
+        shareEventButton(e), reportEventButton(slug, request, signal)));
     const ready = going && e.status === 'live' && !ended ? getReady(e) : null;
-    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, eventUpdates({ slug, viewer, canContactHost: data.canContactHost, request, signal }), recapBlock(data), detailsBlock(data), feedbackBlock(data, request, slug, refresh), about, guests);
+    const main = h('div', { class: 'ev-detail-flow' }, intro, meetingPanel?.el, side, ready, recapBlock(data), detailsBlock(data), feedbackBlock(data, request, slug, refresh), about, guests);
     root.replaceChildren(h('div', { class: 'ev-detail' }, bar, h('div', { class: 'ev-detail-layout' }, cover, main)));
     covers(cover, e, 'full');
     paintSide(side.firstChild, { e, viewer, form, ended, going, team });

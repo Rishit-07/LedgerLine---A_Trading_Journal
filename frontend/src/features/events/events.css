@@ -313,7 +313,9 @@ html body .ev-editor label.ev-switch[hidden] { display: none; }
 .ev-surface { background: var(--raised-bg); border: 1px solid var(--edge); border-radius: var(--radius-raised); }
 .ev-detail, .ev-editor-layout, .ev-editor-top { width: min(100%, 1010px); margin-inline: auto; }
 .ev-detail { display: grid; gap: clamp(16px, 3vw, 32px); }
-.ev-detail-toolbar { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.ev-detail-toolbar > .ev-actions { justify-content: flex-end; }
+.ev-guest-actions { flex-wrap: nowrap; }
+.ev-detail-toolbar { position: relative; z-index: 2; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .ev-detail-layout, .ev-editor-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr); gap: clamp(24px, 4vw, 52px); }
 .ev-detail-layout > *, .ev-editor-layout > * { min-width: 0; }
 .ev-cover.ev-cover-square { width: min(100%, 380px); aspect-ratio: 1; min-height: 0; margin-inline: auto; padding: 20px; display: grid; place-items: center; isolation: isolate; box-shadow: var(--showcase-shadow); }
@@ -327,6 +329,8 @@ html body .ev-editor label.ev-switch[hidden] { display: none; }
 .ev-detail-intro > h1 { margin: 0; font-size: clamp(30px, 5vw, 54px); font-weight: 735; letter-spacing: -.037em; line-height: 1.06; overflow-wrap: anywhere; scroll-margin-top: 16px; }
 .ev-hostline { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--sub); }
 .ev-hostline .ev-av { flex: none; }
+.ev-host-avatar { overflow: hidden; }
+.ev-host-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .ev-detail-intro .ev-meta { gap: 14px; }
 .ev-detail-intro .ev-meta li { grid-template-columns: 44px minmax(0, 1fr); align-items: start; }
 .ev-detail-intro .ev-meta li > div { align-self: center; }
@@ -433,6 +437,8 @@ html body .ev-editor label.ev-switch[hidden] { display: none; }
 .ev-discover-controls { display: grid; gap: var(--space-2); padding-block-end: var(--space-3); border-block-end: 1px solid var(--edge); }
 .ev-discover-tools { display: grid; grid-template-columns: minmax(0, 560px) auto; justify-content: start; gap: var(--space-2); align-items: center; }
 .ev-discover-tools .ev-ib { min-height: 46px; }
+.ev a.ev-discover-saved { text-decoration: none; }
+.ev .ev-discover-map-saved { display: none; }
 @media (max-width: 899px) {
   .ev-discover-tools { grid-template-columns: minmax(0, 1fr) auto; }
 }
@@ -713,9 +719,10 @@ html body .ev-editor label.ev-switch[hidden] { display: none; }
 }
 
 /* Save, follow, feedback */
-.ev-follow { display: inline-flex; gap: 12px; margin-inline-start: 12px; }
-.ev-follow-btn { min-height: 32px; color: var(--acc); font-weight: 600; font-size: 13.5px; }
-.ev-follow-btn[aria-pressed="true"] { color: var(--mut); }
+.ev-follow { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.ev .ev-follow-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 10px; color: var(--acc); font-weight: 600; font-size: 13px; }
+.ev .ev-follow-btn[aria-pressed="true"] { color: var(--ink); }
+@media (pointer: coarse) { .ev .ev-follow-btn { min-height: 44px; } }
 .ev-hostline { flex-wrap: wrap; }
 .ev .ev-ib[aria-pressed="true"] { color: var(--acc); background: var(--inset-bg); }
 .ev-feedback { display: grid; gap: var(--space-3); }
@@ -736,6 +743,7 @@ html body .ev-editor label.ev-switch[hidden] { display: none; }
 /* On a phone the map gets the whole results area, so the cards sit on screen with it. */
 @media (max-width: 899px) {
   .ev-discover-page.ev-map-mode .ev-top { display: none; }
+  .ev.ev-map-mode .ev-discover-map-saved, .ev .ev-map-mode .ev-discover-map-saved { display: inline-flex; }
   .ev-discover-results:has(.ev-discover-layout[data-view="map"]) { overflow: hidden; padding-block-end: var(--dash-bottom, 24px); }
   .ev-discover-layout[data-view="map"] { height: 100%; grid-template-rows: minmax(0, 1fr); }
   .ev-discover-layout[data-view="map"] .ev-discover-map { height: 100%; min-height: 0; }
@@ -828,17 +836,19 @@ html body .ev-editor label.ev-switch[hidden] { display: none; }
 .ev-nav-leave { color: var(--acc); font-weight: 600; }
 
 /* Event-specific inbox: open on demand so event pages don't make an extra read. */
-.ev-updates { border: 1px solid var(--edge); border-radius: 14px; background: var(--raised-bg); }
-.ev-updates > summary { padding: 12px 14px; min-height: 44px; box-sizing: border-box; cursor: pointer; color: var(--ink); font-weight: 700; }
-.ev-updates > summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: inherit; }
-.ev-updates-content { padding: 0 14px 12px; }
-.ev-updates-content > [role=status]:empty, .ev-updates-contact > [role=status]:empty { display: none; }
+.ev-updates { position: absolute; z-index: 2; inset-inline-end: 0; inset-block-start: calc(100% + 8px);
+  width: min(100%, 340px); max-height: min(60vh, 420px); overflow: auto; box-sizing: border-box;
+  padding: 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--raised-bg);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .18); text-align: start; }
+.ev-updates h2 { margin: 0 0 12px; font-size: 1rem; }
+.ev-updates-content > [role=status]:empty { display: none; }
+.ev .ev-ib[aria-expanded="true"] { color: var(--acc); background: var(--inset-bg); }
 .ev-updates-list { margin: 0 0 10px; padding: 0; list-style: none; }
 .ev-updates-list > li { border-top: 1px solid var(--edge); padding: 12px 0; overflow-wrap: anywhere; }
 .ev-updates-list strong { color: var(--ink); }
 .ev-updates-list time { display: block; color: var(--mut); margin-top: 4px; font-size: .8rem; }
 .ev-updates-copy { color: var(--sub); margin: 3px 0 0; white-space: pre-wrap; }
-.ev-updates-actions, .ev-updates-contact { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
-.ev-updates-contact, .ev-event-updates > .ev-note { margin-top: 10px; }
-.ev-updates-contact > [role=status] { flex-basis: 100%; }
-.ev-updates-help { color: var(--acc); text-underline-offset: 2px; }
+.ev-updates-actions, .ev-updates-footer { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; }
+.ev-updates-footer { border-top: 1px solid var(--edge); margin-top: 12px; padding-top: 10px; }
+.ev-updates-footer .ev-note { margin: 0; }
+.ev a.ev-updates-help { text-decoration: none; }

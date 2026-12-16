@@ -11,15 +11,21 @@ try {
     await page.goto(host+'/test/browser/events-discover-layout.html');
     await page.locator('body[data-ready=true]').waitFor();
     const results = page.getByRole('region', {name:'Event results'});
+    const timeline = page.locator('#ev-timeline');
     const search = page.getByRole('searchbox', {name:'Search events'});
     const heading = page.getByRole('heading', {name:'Discover events'});
     const world = page.getByRole('region', {name:'Globe view'});
+    const saved = page.getByRole('link', {name:'Saved',exact:true});
+    assert.equal(await saved.getAttribute('href'),'/events/mine?tab=saved');
+    assert.equal(await saved.isVisible(),true);
     const first = page.getByRole('link', {name:/Trade meetup 0/});
     assert.equal(await first.getAttribute('href'), '/e/sample-event-0');
-    assert.equal(await world.isVisible(), !narrow);
+    const map = page.getByRole('region', {name:'Map view'});
+    assert.equal(await map.isVisible(), !narrow);
+    assert.equal(await world.isVisible(), false);
     if (!narrow) {
-      const [worldBox, timelineBox] = await Promise.all([world.boundingBox(), first.boundingBox()]);
-      assert.ok(worldBox.x > timelineBox.x + timelineBox.width);
+      const [mapBox, timelineBox] = await Promise.all([map.boundingBox(), first.boundingBox()]);
+      assert.ok(mapBox.x > timelineBox.x + timelineBox.width);
       assert.ok((await search.boundingBox()).width < (await results.boundingBox()).width / 2);
     }
 
@@ -45,26 +51,34 @@ try {
     assert.equal(await heading.evaluate(el => document.activeElement === el), true);
 
     await search.fill('Trade meetup 13');
-    assert.equal(await results.getByRole('link').count(), 1);
-    assert.equal(await results.getByRole('link').first().getAttribute('href'), '/e/sample-event-13');
+    assert.equal(await timeline.getByRole('link').count(), 1);
+    assert.equal(await timeline.getByRole('link').first().getAttribute('href'), '/e/sample-event-13');
     await search.fill('');
     await page.getByLabel('Filter events', {exact:true}).click();
     await page.getByLabel('Event type', {exact:true}).selectOption('online');
     await page.getByRole('button',{name:'Done', exact:true}).click({timeout:4000});
-    assert.equal(await results.getByRole('link').count(), 1);
-    assert.equal(await results.getByRole('link').first().getAttribute('href'), '/e/sample-event-14');
+    assert.equal(await timeline.getByRole('link').count(), 1);
+    assert.equal(await timeline.getByRole('link').first().getAttribute('href'), '/e/sample-event-14');
 
-    if (narrow) await page.getByRole('button',{name:'Globe',exact:true}).click();
-    assert.equal(await world.isVisible(), true);
     await page.getByLabel('Filter events (1 active)').click();
     await page.getByRole('button',{name:'Reset', exact:true}).click();
     await page.getByRole('button',{name:'Done', exact:true}).click({timeout:4000});
-    await page.getByRole('button', {name:/events in Bengaluru/}).click();
-    const cityHeading = page.getByRole('heading', {name:'Events in Bengaluru, IN'});
-    assert.equal(await cityHeading.isVisible(), true);
-    assert.equal(await cityHeading.evaluate(el => el === document.activeElement), true);
-    assert.ok((await cityHeading.boundingBox()).y >= (await results.boundingBox()).y);
-    assert.equal((await search.boundingBox()).y, before.y);
+    if (narrow) {
+      await page.getByRole('button',{name:'Globe',exact:true}).click();
+      assert.equal(await world.isVisible(), true);
+      await page.getByRole('button', {name:/events in Bengaluru/}).click();
+      const cityHeading = page.getByRole('heading', {name:'Events in Bengaluru, IN'});
+      assert.equal(await cityHeading.isVisible(), true);
+      assert.equal(await cityHeading.evaluate(el => el === document.activeElement), true);
+      assert.ok((await cityHeading.boundingBox()).y >= (await results.boundingBox()).y);
+      assert.equal((await search.boundingBox()).y, before.y);
+      await page.getByRole('button',{name:'Map',exact:true}).click();
+    }
+    const shortcut = narrow ? page.getByRole('link',{name:'Saved events',exact:true}) : saved;
+    assert.equal(await shortcut.getAttribute('href'), '/events/mine?tab=saved');
+    await page.route('**/events/mine?tab=saved', route => route.fulfill({contentType:'text/html',body:'Saved events'}));
+    await shortcut.click();
+    await page.waitForURL('**/events/mine?tab=saved');
     assert.deepEqual(errors, []);
     await page.close();
   }

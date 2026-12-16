@@ -28,6 +28,8 @@ test.after(async () => { if (!pool) return; if (made.length) await pool.query('D
 
 test('create, privacy of venue and meeting link, discover rules', opts, async () => {
   const host = await user(), guest = await user(), club = randomUUID();
+  const avatar = Buffer.from([1, 2, 3, 4]);
+  await pool.query('INSERT INTO user_profile(user_id, display_name, profile_picture) VALUES ($1,$2,$3)', [host, 'Event host', avatar]);
   const pub = await as((s) => s.create(host, base({ title: 'Public one' })));
   const unl = await as((s) => s.create(host, base({ title: 'Unlisted one', visibility: 'unlisted' })));
   await rejects(as((s) => s.create(host, base({ visibility: 'club' }))), 400); // club only needs a club host
@@ -37,6 +39,8 @@ test('create, privacy of venue and meeting link, discover rules', opts, async ()
   assert.ok(list.events.some((e) => e.slug === pub.slug)); assert.ok(!list.events.some((e) => e.slug === unl.slug));
   assert.ok(list.events.every((e) => e.venue === undefined && e.locked === true || e.myRole));
   const seen = await as((s) => s.view(guest, pub.slug));
+  assert.equal(seen.follow.host, false);
+  assert.deepEqual(seen.hosts, [{ name: 'Event host', role: 'host', avatar: avatar.toString('base64') }]);
   assert.equal(seen.event.venue, undefined); assert.equal(seen.event.locked, true); assert.equal(seen.guests, undefined); // showGuests is off
   assert.equal((await as((s) => s.view(guest, unl.slug))).event.title, 'Unlisted one'); // by link it opens
   await as((s) => s.register(guest, pub.slug, {}));

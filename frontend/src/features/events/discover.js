@@ -232,8 +232,9 @@ export function buildDiscover(root, { data, request, signal }) {
     renderCity();
   }
 
+  const savedUrl = '/events/mine?tab=saved';
   const top = h('div', { class: 'ev-top' }, h('div', {}, h('h1', { text: 'Discover events' }), h('p', { text: 'Find trader meetups, club sessions and online events.' })),
-    h('div', { class: 'ev-actions' }, eventIconLink('/events/mine', 'cal', 'My events'), aLink('/events/new', 'Create event', 'btn btn-primary', 'plus')));
+    h('div', { class: 'ev-actions' }, eventIconLink('/events/mine', 'cal', 'My events'), aLink(savedUrl, 'Saved', 'btn btn-secondary ev-discover-saved', 'bookmark'), aLink('/events/new', 'Create event', 'btn btn-primary', 'plus')));
   const topButton = iconButton('up', 'Back to top', () => {
     results.scrollTo({ top: 0, behavior: 'instant' });
     topHeading.focus({ preventScroll: true });
@@ -301,7 +302,7 @@ export function buildDiscover(root, { data, request, signal }) {
   const chips = h('div', { class: 'ev-chips', role: 'group', 'aria-label': 'Quick filters' }, ...chipButtons, travelBtn, ...within, resetAll);
   const syncChips = () => chipDefs.forEach(([key], i) => chipButtons[i].setAttribute('aria-pressed', String(isOn(key))));
   const controls = h('div', { class: 'ev-discover-controls' },
-    h('div', { class: 'ev-discover-tools' }, form, h('div', { class: 'ev-actions ev-discover-utility' }, filters, topButton)), chips, travelNote, status, toggle);
+    h('div', { class: 'ev-discover-tools' }, form, h('div', { class: 'ev-actions ev-discover-utility' }, filters, eventIconLink(savedUrl, 'bookmark', 'Saved events', { class: 'btn btn-secondary ev-ib ev-discover-map-saved' }), topButton)), chips, travelNote, status, toggle);
   root.classList.add('ev-discover-page');
   root.replaceChildren(h('div', { class: 'ev-discover-header' }, top, controls), results);
   results.addEventListener('scroll', refreshTopButton, { passive: true });

@@ -1,11 +1,14 @@
-import { h, icon } from './ui.js';
+import { h, iconButton, say } from './ui.js';
+import { aLink } from './parts.js';
 
 export function eventUpdates({ slug, viewer, canContactHost, request, signal, navigate = (url) => location.assign(url) }) {
   const heading = h('h2', { id: 'event-updates-heading', text: 'Event updates' });
-  const panel = h('details', { class: 'ev-updates' },
-    h('summary', {}, 'Notifications for this event'),
-    h('div', { class: 'ev-updates-content' }));
-  const content = panel.lastChild;
+  const panel = h('section', { id: 'event-updates-panel', class: 'ev-updates', 'aria-labelledby': heading.id, hidden: true }, heading);
+  const content = h('div', { class: 'ev-updates-content' });
+  panel.append(content);
+  const bell = iconButton('bell', 'Event notifications', () => setOpen(panel.hidden), {
+    'aria-expanded': 'false', 'aria-controls': panel.id, 'data-no-icon': '',
+  });
   const status = h('p', { class: 'ev-note', role: 'status' });
   const list = h('ul', { class: 'ev-updates-list', hidden: true });
   const more = h('button', { class: 'btn btn-secondary', type: 'button', hidden: true }, 'Load earlier updates');
@@ -44,28 +47,47 @@ export function eventUpdates({ slug, viewer, canContactHost, request, signal, na
     }
   }
 
-  panel.addEventListener('toggle', () => { if (panel.open && !loaded && panel.isConnected) void read(false); });
+  function outside(event) {
+    if (!bell.contains(event.target) && !panel.contains(event.target)) setOpen(false);
+  }
+  function escape(event) {
+    if (event.key !== 'Escape' || panel.hidden) return;
+    event.preventDefault();
+    setOpen(false);
+    bell.focus();
+  }
+  function setOpen(open) {
+    panel.hidden = !open;
+    bell.setAttribute('aria-expanded', String(open));
+    if (open) {
+      document.addEventListener('pointerdown', outside, { signal });
+      document.addEventListener('keydown', escape, { signal });
+      if (!loaded) void read(false);
+    } else {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    }
+  }
   more.addEventListener('click', () => { if (cursor) void read(true); });
   refresh.addEventListener('click', () => void read(false));
 
-  const contactStatus = h('span', { class: 'ev-note', role: 'status' });
-  const contact = h('button', { class: 'btn btn-secondary', type: 'button' }, icon('mail', 16), 'Message host');
-  contact.addEventListener('click', async () => {
+  const contact = canContactHost ? iconButton('message', 'Message host', async () => {
     contact.disabled = true;
-    contactStatus.textContent = '';
+    setOpen(false);
     try {
       const { id } = await request('/api/chat', 'POST', { action: 'start_event_host', slug });
       if (signal?.aborted || !contact.isConnected) return;
       if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new Error();
       navigate('/messages?' + new URLSearchParams({ chat: id }));
     } catch (error) {
-      if (!signal?.aborted) contactStatus.textContent = error?.status === 403 || error?.status === 429
-        ? error.message : 'Couldn’t open Messages. Try again or contact LedgerLine support.';
+      if (!signal?.aborted) say(error?.status === 403 || error?.status === 429
+        ? error.message : 'Couldn’t open Messages. Try again or use Get support in Event notifications.');
     } finally { contact.disabled = false; }
-  });
-  const help = h('a', { class: 'ev-updates-help', href: '/support#contact' }, 'LedgerLine support');
-  const hostHelp = canContactHost
-    ? h('div', { class: 'ev-updates-contact' }, contact, help, contactStatus)
-    : h('p', { class: 'ev-note' }, viewer.role === 'host' ? 'Need help with this event? ' : 'Message the host after you RSVP or request a spot. For app or safety issues, contact ', help, '.');
-  return h('section', { class: 'ev-detail-block ev-event-updates', 'aria-labelledby': heading.id }, heading, panel, hostHelp);
+  }, { 'data-no-icon': '' }) : null;
+
+  const help = aLink('/support#contact', 'Get support', 'btn btn-secondary ev-updates-help', 'help');
+  const helpCopy = viewer.role || canContactHost ? 'Need help with LedgerLine?'
+    : 'RSVP or request a spot to message the host.';
+  panel.append(h('footer', { class: 'ev-updates-footer' }, h('p', { class: 'ev-note', text: helpCopy }), help));
+  return [bell, ...(contact ? [contact] : []), panel];
 }

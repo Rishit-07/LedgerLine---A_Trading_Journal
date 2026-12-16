@@ -427,10 +427,15 @@ export function eventsStore(q, { identify = async () => ({}), lookupUid = async 
     }
     if (reg?.status === 'checked_in' && new Date(e.ends_at) <= now()) out.feedback = { mine: await safely(async () => await one('SELECT rating, comment FROM event_feedback WHERE event_id=$1 AND user_id=$2', [e.id, uid])) ?? null };
     out.event.full = e.capacity != null && await taken(e.id) >= e.capacity;
-    const teamRows = await q(`SELECT user_id, role FROM event_roles WHERE event_id=$1 AND role IN ('host','co_host') ORDER BY role='host' DESC, created_at`, [e.id]);
+    // Event visibility is already checked. Only the primary host's small profile photo
+    // belongs in this header; no guest/co-host photos or profile identifiers are sent.
+    const hosts = await q(`SELECT r.role, coalesce(nullif(p.display_name,''),'A Ledgerline member') AS name,
+          CASE WHEN r.role='host' AND r.user_id=$2 THEN encode(p.profile_picture,'base64') END AS avatar
+        FROM event_roles r LEFT JOIN user_profile p ON p.user_id=r.user_id
+        WHERE r.event_id=$1 AND r.role IN ('host','co_host')
+        ORDER BY r.role='host' DESC, r.created_at`, [e.id, e.host_user_id]);
     const club = e.host_club_id ? await one('SELECT id::text AS id, name FROM clubs WHERE id=$1', [e.host_club_id]) : null;
-    const nm = await names(teamRows.map((t) => t.user_id));
-    out.hosts = teamRows.map((t) => ({ name: nm.get(t.user_id), role: t.role }));
+    out.hosts = hosts.map(({ name, role, avatar }) => ({ name, role, ...(avatar ? { avatar } : {}) }));
     out.club = club;
     if (reg && SEATED.includes(reg.status) && reg.status !== 'offered') {
       if (e.status === 'live' && new Date(e.ends_at) >= now()) {

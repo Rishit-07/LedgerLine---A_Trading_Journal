@@ -24,6 +24,7 @@ window.calls = [];
 const signal = new AbortController().signal;
 const request = async (path, method, body) => {
   window.calls.push({path,method,body});
+  if (body?.action==='follow') return {following:body.on};
   if (path==='/api/chat') return {id:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'};
   const {searchParams} = new URL(path,location.href);
   if (searchParams.has('event')) {
@@ -35,9 +36,10 @@ if (params.has('inbox')) {
   root.innerHTML = notificationsPage.content;
   notificationsPage.bind(root,{request,data:state,signal});
 } else {
+  const hostPhoto = document.createElement('canvas').toDataURL('image/jpeg').split(',')[1];
   const data = {
     event:{slug:'demo',title:'Demo (live)',status:'live',format:'online',requireApproval:true,startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString()},
-    hosts:[{name:'Event host',role:'host'}], form:[], counts:{going:0}, viewer:{status:params.has('visitor') ? null : 'pending'},
+    hosts:[{name:'Event host',role:'host',avatar:params.has('visitor') ? 'AAAA' : hostPhoto}], follow:{host:false}, form:[], counts:{going:0}, viewer:{status:params.has('visitor') ? null : 'pending'},
     canContactHost:!params.has('visitor'),
   };
   buildEventPage(root,{request,data,signal,reload:async()=>data,config:{}});

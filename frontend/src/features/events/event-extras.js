@@ -18,7 +18,7 @@ export function saveButton(data, request, slug, { removeOnly = false } = {}) {
   return b;
 }
 
-/** "Follow host" and "Follow club" as quiet text buttons beside the host line. Hidden for your own events. */
+/** "Follow host" and "Follow club" as compact buttons beside the host line. Hidden for your own events. */
 export function followRow(data, request, slug, signal) {
   const f = data.follow ?? {};
   const targets = [['host', 'host', f.host], ['club', 'club', f.club]].filter(([, , state]) => typeof state === 'boolean');
@@ -26,12 +26,12 @@ export function followRow(data, request, slug, signal) {
   const row = h('span', { class: 'ev-follow' });
   for (const [target, word, initial] of targets) {
     let on = initial;
-    const b = h('button', { type: 'button', class: 'ev-text-action ev-follow-btn', onclick: async () => {
+    const b = h('button', { type: 'button', class: 'btn btn-secondary ev-follow-btn', 'data-no-icon': '', onclick: async () => {
       b.disabled = true;
       try { const r = await request('/api/events', 'POST', { action: 'follow', slug, target, on: !on }); if (signal?.aborted) return; on = r.following; paint(); say(on ? `Following this ${word}.` : `Unfollowed this ${word}.`); }
       catch (e) { say(e.message); } finally { b.disabled = false; }
     } });
-    const paint = () => { b.replaceChildren(icon(on ? 'check' : 'plus', 14), on ? `Following ${word}` : `Follow ${word}`); b.setAttribute('aria-pressed', String(on)); };
+    const paint = () => { b.replaceChildren(icon(on ? 'check' : target === 'host' ? 'user-plus' : 'users', 15), on ? `Following ${word}` : `Follow ${word}`); b.setAttribute('aria-pressed', String(on)); b.title = on ? `Unfollow ${word}` : `Find this ${word}’s events in Discover → From people I follow`; };
     paint(); row.append(b);
   }
   return row;
