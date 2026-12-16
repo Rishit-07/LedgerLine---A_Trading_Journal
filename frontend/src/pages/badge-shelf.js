@@ -20,13 +20,13 @@ const status = item => {
 };
 
 export function medal(item) {
-  const shell=node('div','','bd-m'+(item.earnedAt?'':' bd-lock'));
+  const shell=node('span','','bd-m'+(item.earnedAt?'':' bd-lock'));
   shell.setAttribute('aria-hidden','true');
   const palette = item.key==='process-cup'||item.key==='cup-gold' ? ['#f7c04a','#c27f10','#d99a1c'] : colors[item.category];
   shell.style.setProperty('--badge-gradient','linear-gradient(150deg,'+palette[0]+','+palette[1]+')');
   shell.style.setProperty('--badge-color',palette[2]);
   shell.style.setProperty('--badge-progress',portion(item));
-  shell.innerHTML='<svg class="bd-ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="55"/><circle cx="60" cy="60" r="55" pathLength="1"/></svg><div class="bd-hw"><div class="bd-hex"><svg viewBox="0 0 24 24"><path/></svg></div></div>';
+  shell.innerHTML='<svg class="bd-ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="55"/><circle cx="60" cy="60" r="55" pathLength="1"/></svg><span class="bd-hw"><span class="bd-hex"><svg viewBox="0 0 24 24"><path/></svg></span></span>';
   shell.querySelector('path').setAttribute('d',item.iconPath);
   return shell;
 }
@@ -124,7 +124,16 @@ export async function paintBadges(page,request) {
   const closest=shelf.querySelector('[data-badge-closest]');
   closest.replaceChildren();
   filters.replaceChildren(selection,disclosure.details);
-  for(const item of next.slice(0,4))closest.append(button(item.name+' · '+status(item),()=>open(item)));
+  for(const item of next.slice(0,4)){
+    const row=button('',()=>open(item));
+    row.classList.add('badge-closest-row');
+    row.setAttribute('aria-haspopup','dialog');
+    row.setAttribute('data-no-icon','');
+    const copy=node('span','','badge-closest-copy');
+    copy.append(node('strong',item.name),node('small',status(item)));
+    row.append(medal(item),copy);
+    closest.append(row);
+  }
   if(!next.length)closest.append(node('p','No tracked badges left on your shelf.'));
   render('All');
   shelf.hidden=false;
