@@ -145,8 +145,8 @@ test('composer only exposes Send for trimmed drafts and never hides a live recor
     '[data-chat-control=attach]':{}, '[data-chat-control=camera]':{}, '[data-chat-control=mic]':{},
   };
   const [text,send,attach,camera,mic]=Object.values(controls);
-  let pending=false;
-  const form={dataset:{chatId:'demo'},querySelector:s=>controls[s],hasAttribute:()=>pending};
+  let pending=false,exhausted=false;
+  const form={dataset:{chatId:'demo'},querySelector:s=>controls[s],hasAttribute:name=>name==='data-media-pending'?pending:name==='data-request-exhausted'&&exhausted};
   const reveals=[];
   const context=createContext({recording:null,sends:new Set(),revealComposerGlyph:control=>reveals.push(control)});
   const sync=chat.slice(chat.indexOf('  function syncComposer('),chat.indexOf('  function composer('));
@@ -177,6 +177,10 @@ test('composer only exposes Send for trimmed drafts and never hides a live recor
   pending=true;
   assertControls('', ['attach','camera','mic','send'], ['attach','camera','mic','send']);
   assertControls('Text is permitted', ['attach','send'], ['attach']);
+  exhausted=true;
+  assertControls('Draft retained', ['attach','send'], ['attach','send']);
+  assert.equal(text.readOnly,true);
+  exhausted=false;
   delete controls['[data-chat-control=mic]'];
   assert.doesNotThrow(()=>context.syncComposer(form));
 });

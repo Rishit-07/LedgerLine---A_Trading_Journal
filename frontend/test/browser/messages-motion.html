@@ -11,6 +11,7 @@ const thread={id:'fixture',title:'Demo conversation',status:'active',kind:'direc
 if(new URLSearchParams(location.search).has('pending')){
  thread.members[1].status='request';
  thread.requestLimit=3;
+ thread.requestRemaining=Number(sessionStorage.sentRequestRemaining??3);
 }
 root.innerHTML=messagesPage.content;
 window.recordedMotion=[];
@@ -21,13 +22,26 @@ Element.prototype.animate=function(frames,options){
   return animate.call(this,frames,options);
 };
 messagesPage.bind(root,{data:{chats:[thread]},signal:new AbortController().signal,request:async(path,method,body)=>{
- if(path.includes('?id='))return thread;
+ if(path.includes('?id=')){
+  if(window.holdRefresh)await new Promise(resolve=>window.releaseRefresh=resolve);
+  return structuredClone(thread);
+ }
  if(body?.action==='send'){
   await new Promise(resolve=>window.releaseMessage=resolve);
-  thread.messages.push({id:'1',sender:'You',sender_id:'me',kind:'text',body:body.body,created_at:now});
-  return {id:'1'};
+  const id=String(thread.messages.length+1);
+  thread.messages.push({id,sender:'You',sender_id:'me',kind:'text',body:body.body,created_at:now});
+  if(Number.isInteger(thread.requestRemaining)){
+   thread.requestRemaining--;
+   sessionStorage.sentRequestRemaining=String(thread.requestRemaining);
+  }
+  return {id,requestRemaining:thread.requestRemaining};
  }
  return {chats:[thread]};
 }});
+window.simulateRecipientAccepting=()=>{
+ thread.members[1].status='active';
+ thread.requestRemaining=null;
+};
+window.setRemainingOnServer=count=>{ thread.requestRemaining=count; };
 window.fixtureReady=true;
 </script>

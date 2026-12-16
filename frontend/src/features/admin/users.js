@@ -164,6 +164,18 @@ export const usersPage = {
       focusHeading(root);
     }
 
-    list(!state.q && !state.plan).catch(fail);
+    root.append(status);
+    const query = new URLSearchParams(location.search);
+    const target = query.get('uid');
+    if (target) {
+      const report = query.get('report');
+      const source = query.get('reportSource');
+      open(target).then(() => {
+        if (!report && source !== 'events') return;
+        const back = node('a', 'Back to report queue', 'btn btn-secondary');
+        back.href = source === 'events' ? '/admin/events' : '/admin/chat?report=' + encodeURIComponent(report);
+        root.prepend(back);
+      }).catch(fail);
+    } else list(!state.q && !state.plan).catch(fail);
   },
 };

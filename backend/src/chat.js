@@ -6,6 +6,7 @@
    - Messages keep to process, not profit: no money amounts; links only after acceptance. Files and voice notes are stored in the database,
      are small, and are deleted after 30 days. A chat disappears when the connection behind it ends.
    Updates arrive by the page asking again every few seconds. Messages are not end-to-end encrypted. */
+import { moderateReportedAccount, reportAccessAction } from './report-account-moderation.js';
 import { readJson, send } from './http.js';
 import { reviewer } from './mentor-verification.js';
 import { sniff } from './support-tickets.js';
@@ -287,6 +288,14 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     return { messages: rows.slice(0, 60).reverse(), hasOlder: rows.length > 60 };
   }
 
+  async function requestTextRemaining(db, id, uid) {
+    // Match the send guard: deleted messages still occupy a slot, and personal
+    // hiding/clearing never removes them from the conversation's send quota.
+    const { rows: [spent] } = await db.query(
+      `SELECT count(*)::int AS n FROM chat_messages WHERE conversation_id=$1 AND sender_id=$2 AND kind='text'`, [id, uid]);
+    return Math.max(0, REQUEST_TEXT_LIMIT - spent.n);
+  }
+
   async function thread(uid, id, after) {
     const me = await membership(pool, id, uid), repliesEnabled = me.status === 'active' && await canReply();
     const { messages, hasOlder } = me.kind === 'group' && me.status !== 'active' ? { messages:[],hasOlder:false } : await messagePage(id, { after: after ?? '0' }, repliesEnabled, uid);
@@ -297,7 +306,8 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       other?.status === 'active' && !await blockedBetween(pool,uid,other.uid) && await directConnected(pool,uid,other.uid)
     ));
     const visibleMessages = reactionsEnabled ? await withReactions(pool,id,uid,messages) : messages;
-    return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', avatar: me.kind === 'group' ? null : other?.avatar ?? null, members: members.map(({last_read_id: _read, ...m}) => ({ ...m, you: m.uid === uid, active: m.uid === uid ? true : isOnline(m.uid) })), seenThrough: me.status === 'active' && other?.status === 'active' ? other.last_read_id : null, messages: visibleMessages, hasOlder, repliesEnabled, reactionsEnabled, requestLimit: REQUEST_TEXT_LIMIT };
+    const requestRemaining = me.status === 'active' && other?.status === 'request' ? await requestTextRemaining(pool, id, uid) : null;
+    return { id, kind: me.kind, status: me.status, role: me.role, title: me.kind === 'group' ? me.title : other?.name ?? 'Chat', avatar: me.kind === 'group' ? null : other?.avatar ?? null, members: members.map(({last_read_id: _read, ...m}) => ({ ...m, you: m.uid === uid, active: m.uid === uid ? true : isOnline(m.uid) })), seenThrough: me.status === 'active' && other?.status === 'active' ? other.last_read_id : null, messages: visibleMessages, hasOlder, repliesEnabled, reactionsEnabled, requestLimit: REQUEST_TEXT_LIMIT, requestRemaining };
   }
 
   async function post(db, uid, id, { kind, body, file, replyTo }) {
@@ -317,10 +327,12 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       const problem=rejectText(body,{allowLinks:conv.kind==='group'||others[0]?.status==='active'});
       if(problem)fail(400,problem);
     }
+    let requestRemaining = null;
     if (conv.kind === 'direct' && others[0]?.status === 'request') {
       if (kind !== 'text') fail(403, 'Files and voice messages can be sent once they accept.');
-      const { rows: [n] } = await db.query(`SELECT count(*)::int AS n FROM chat_messages WHERE conversation_id=$1 AND sender_id=$2 AND kind='text'`, [id, uid]);
-      if (n.n >= REQUEST_TEXT_LIMIT) fail(403, 'Wait for them to accept before sending more.');
+      requestRemaining = await requestTextRemaining(db, id, uid);
+      if (!requestRemaining) fail(403, 'Wait for them to accept before sending more.');
+      requestRemaining--;
     }
     if (limited(sendLog, uid, 30, 60_000)) fail(429, 'You are sending messages very quickly. Wait a moment.');
     if (replyTo) {
@@ -333,7 +345,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
     if (file) await db.query('INSERT INTO chat_files(message_id,name,mime,size,seconds,data) VALUES($1,$2,$3,$4,$5,$6)', [msg.id, file.name, file.mime, file.bytes.length, file.seconds ?? null, file.bytes]);
     await db.query('UPDATE chat_conversations SET last_message_at=now() WHERE id=$1', [id]);
     await db.query('UPDATE chat_members SET last_read_id=$3 WHERE conversation_id=$1 AND user_id=$2', [id, uid, msg.id]);
-    return { id: msg.id, recipients: others.filter((o) => !o.muted).map((o) => o.user_id) };
+    return { id: msg.id, requestRemaining, recipients: others.filter((o) => !o.muted).map((o) => o.user_id) };
   }
 
   const tell = async (recipients, id, from) => {
@@ -469,7 +481,7 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       }
       const out = await transaction((db) => post(db, uid, id, { kind, body, file, replyTo }));
       void tell(out.recipients, id, uid).catch(() => {});
-      return send(response, 201, { id: out.id });
+      return send(response, 201, { id: out.id, requestRemaining: out.requestRemaining });
     }
     if (action === 'accept') {
       await transaction(async (db) => {
@@ -678,10 +690,13 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       }
       const { data, error } = await readJson(request, 12_000);
       const action = data?.action;
-      if (error || !NUM.test(String(data?.id ?? '')) || !['dismiss','resolve','remove','block','contact'].includes(action)) fail(400,'Choose a valid moderation action.');
+      if (error || !NUM.test(String(data?.id ?? '')) || (!['dismiss','resolve','remove','block','contact','reopen'].includes(action) && !reportAccessAction(action))) fail(400,'Choose a valid moderation action.');
       const result = await transaction(async (db) => {
         const { rows: [r] } = await db.query('SELECT * FROM chat_reports WHERE id=$1 FOR UPDATE', [data.id]);
         if (!r) fail(404,'Report not found.');
+        if (reportAccessAction(action)) return moderateReportedAccount(async (sql, args) => (await db.query(sql,args)).rows, {
+          source:'chat', id:r.id, uid:r.reported_id, actor:claims.uid, action, days:data.days, reason:data.reason
+        });
         if (action === 'contact') {
           const role = data.recipient;
           const recipient = role === 'reporter' ? r.reporter_id : role === 'reported' ? r.reported_id : null;
@@ -698,6 +713,17 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
             VALUES($1,'account',4,'LedgerLine Support sent you a message','Open My tickets to read and reply.',$2)`, [recipient,'/tickets?ticket='+ticket.id]);
           await audit(db,claims.uid,'report_contacted',r.id,{ recipient: role, ticket: ticket.id });
           return { ticket: ticket.id };
+        }
+        if (action === 'reopen') {
+          if (r.status === 'open') fail(409, 'This report is already open.');
+          try {
+            await db.query("UPDATE chat_reports SET status='open',handled_at=NULL WHERE id=$1", [r.id]);
+          } catch (error) {
+            if (error.code === '23505') fail(409, 'Another open report already covers this chat or message.');
+            throw error;
+          }
+          await audit(db, claims.uid, 'report_reopened', r.id, { previousStatus: r.status });
+          return { status: 'open' };
         }
         if (r.status !== 'open') fail(409,'This report is already closed.');
         if (action === 'remove') {

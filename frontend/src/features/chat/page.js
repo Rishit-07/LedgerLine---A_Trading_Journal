@@ -42,6 +42,7 @@ const ICONS={
  mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
  stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
  send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+ trash:'<path d="M3 6h18M8 6V3h8v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',
  flag:'<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
  block:'<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
  leave:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
@@ -80,7 +81,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   let chats=data.chats,current=null,threadSig='',polling=null,recording=null,filter='all',query='',infoOpen=false;
   const pendingReactions=new Set();
   const linkPreviews=new Map();
-  let reactionPicker=null;
+  let reactionPicker=null, messageActions=null;
   const drafts=new Map(), replies=new Map(), sends=new Set(), exports=new Set();
   let composerGlow, activePlayback, pageEnded=false;
   const players=new Map();
@@ -143,11 +144,28 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    row.querySelector('.ch-react-trigger')?.setAttribute('aria-expanded','false');
    if(restore)row.querySelector('.ch-react-trigger')?.focus({preventScroll:true});
   }
+  function closeMessageActions(restore=false){
+   if(!messageActions)return;
+   const row=main.querySelector('[data-message-id="'+CSS.escape(messageActions.id)+'"]');
+   messageActions=null;
+   const trigger=row?.querySelector('.ch-message-more');
+   trigger?.setAttribute('aria-expanded','false');
+   row?.querySelector('.ch-message-actions')?.setAttribute('hidden','');
+   if(restore)trigger?.focus({preventScroll:true});
+  }
   main.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&messageActions&&!infoOpen){event.preventDefault();event.stopPropagation();closeMessageActions(true);return;}
    if(event.key==='Escape'&&reactionPicker&&!infoOpen){event.preventDefault();event.stopPropagation();closeReactionPicker(true);}
   });
+  // Dismiss after click, not pointerdown: closing this in-flow panel can move
+  // another row's trigger before a click or touch activation reaches it.
+  document.addEventListener('click',event=>{
+   if(!messageActions)return;
+   const opened=event.target.closest?.('[data-message-id]');
+   if(opened?.dataset.messageId!==messageActions.id||!event.target.closest?.('.ch-message-actions,.ch-message-more'))closeMessageActions();
+  },{signal});
   document.addEventListener('pointerdown',event=>{
-   if(!reactionPicker)return;
+   if(!reactionPicker||event.target.closest?.('.ch-message-more'))return;
    const row=event.target.closest?.('[data-message-id]');
    if(row?.dataset.messageId!==reactionPicker||!event.target.closest('.ch-reaction-picker,.ch-react-trigger'))
     closeReactionPicker(false);
@@ -183,7 +201,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    }
    const trigger=iconBtn('smile','','React to message',()=>{
     if(reactionPicker===m.id)return closeReactionPicker(true);
-    closeReactionPicker();
+    closeReactionPicker();closeMessageActions();
     reactionPicker=m.id;picker.hidden=false;
     trigger.setAttribute('aria-expanded','true');
     (picker.querySelector('[aria-pressed=true]')??picker.firstElementChild)?.focus({preventScroll:true});
@@ -363,7 +381,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
   /* ---------- thread ---------- */
   function backToInbox(){
    if(recording)return say('Stop the voice recording before leaving this chat.',true);
-   readSeq++;clearInterval(polling);reactionPicker=null;attachmentFeedback=null;linkPreviews.clear();current=null;display=null;historyView=null;searchOpen=false;showDetails(false,{focus:false});
+   readSeq++;clearInterval(polling);reactionPicker=null;messageActions=null;attachmentFeedback=null;linkPreviews.clear();current=null;display=null;historyView=null;searchOpen=false;showDetails(false,{focus:false});
    shell.classList.remove('ch-reading');history.replaceState(null,'','/messages');paintList();
    clearVoiceView();main.replaceChildren(node('p','Select a conversation or start a new one.','ch-empty'));
    side.querySelector('.ch-search')?.focus();void refreshList();
@@ -372,7 +390,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    if(recording&&current!==id)return say('Stop the voice recording before switching chats.',true);
    const changed=current!==id;
    if(changed){
-    showDetails(false,{focus:false});reactionPicker=null;attachmentFeedback=null;linkPreviews.clear();display=null;historyView=null;searchOpen=false;
+    showDetails(false,{focus:false});reactionPicker=null;messageActions=null;attachmentFeedback=null;linkPreviews.clear();display=null;historyView=null;searchOpen=false;
     clearVoiceView();
     const loading=node('p','Loading conversation…','skel-sr-only');
     loading.setAttribute('role','status');
@@ -561,7 +579,7 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     const error=node('div','','ch-empty ch-error');error.append(node('p',e.message),retry,back);main.replaceChildren(error);return;
    }
    if(current!==chatId||op!==readSeq||!page.isConnected||pageEnded||(!force&&(historyView||searchOpen||sends.has(chatId))))return;
-   const sig=JSON.stringify([t.status,t.title,t.members.map(m=>[m.uid,m.status,m.active]),t.repliesEnabled,t.reactionsEnabled,t.seenThrough,t.messages.map(m=>[m.id,m.deleted,m.file_ready,m.reply?.deleted,m.reactions,canDelete(m)])]);
+   const sig=JSON.stringify([t.status,t.title,t.members.map(m=>[m.uid,m.status,m.active]),t.repliesEnabled,t.reactionsEnabled,t.requestRemaining,t.seenThrough,t.messages.map(m=>[m.id,m.deleted,m.file_ready,m.reply?.deleted,m.reactions,canDelete(m)])]);
    if(!force&&sig===threadSig)return;
    if(t.status!=='active'){historyView=null;searchOpen=false;}
    threadSig=sig;display=t;renderThread(t);
@@ -612,16 +630,18 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const active=document.activeElement;
    const focusWasInDetails=infoPane.contains(active);
    const detailControl=focusWasInDetails?active.dataset.chatControl:null;
-   const focusWasOnTrigger=main.contains(active)&&active.dataset.chatControl==='dots';
+   const focusWasOnTrigger=main.contains(active)&&active.closest('.ch-head')&&active.dataset.chatControl==='dots';
    const selection=active?.classList?.contains('ch-input')?[active.selectionStart,active.selectionEnd]:null;
    const oldScroll=main.querySelector('.ch-log')?.scrollTop??0;
    const reactionFocus=active?.dataset?.reactionFocus;
+   const actionFocus=active?.dataset?.messageAction;
    const focusMessage=active?.closest?.('[data-message-id]')?.dataset.messageId;
    const draft=drafts.get(t.id)??'';
    const other=t.kind==='direct'?t.members.find(m=>!m.you):null;
    const hide=personalHide.get(t.id);
    const rawView=historyView??t;
    const currentView={...rawView,messages:withoutPersonalMessage(rawView.messages,hide?.message)};
+   if(messageActions&&(messageActions.chat!==t.id||!currentView.messages.some(m=>m.id===messageActions.id&&!m.deleted)))messageActions=null;
    if(!t.reactionsEnabled||!currentView.messages.some(m=>m.id===reactionPicker&&!m.deleted))reactionPicker=null;
    const heldComposer=recording&&current===t.id&&t.status==='active'&&other?.status!=='request'
     ? main.querySelector('.ch-compose') : null;
@@ -722,39 +742,63 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     }
     if(!m.deleted){
      const foot=node('div','','ch-foot');
+     const choices=node('div','','ch-message-actions');
+     choices.id='ch-message-actions-'+m.id;
+     choices.hidden=messageActions?.id!==m.id;
+     choices.setAttribute('role','group');
+     choices.setAttribute('aria-label','Message actions');
+     const action=(key,symbol,label,title,callback)=>{
+      const option=iconBtn(symbol,label,title,event=>{
+       closeMessageActions(true);callback(event);
+      },'ch-msg-action ch-message-option');
+      option.dataset.messageAction=key;
+      choices.append(option);
+      return option;
+     };
+     const moreActions=iconBtn('dots','','Actions for '+(mineMsg?'your message':'message from '+m.sender),event=>{
+      if(messageActions?.id===m.id){closeMessageActions(true);return;}
+      closeMessageActions();closeReactionPicker();
+      messageActions={chat:t.id,id:m.id};choices.hidden=false;
+      moreActions.setAttribute('aria-expanded','true');
+      if(event.detail===0)choices.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+     },'ch-msg-action ch-message-more');
+     moreActions.dataset.messageAction='trigger';
+     moreActions.setAttribute('aria-expanded',String(!choices.hidden));
+     moreActions.setAttribute('aria-controls',choices.id);
+
      const picker=t.reactionsEnabled?reactionControls(t,m,foot,card):null;
      if(t.status==='active'&&t.repliesEnabled&&!recording){
       const startReply=()=>{
        if(recording||pageEnded||current!==t.id||!card.isConnected)return;
-       replies.set(t.id,m);renderThread(t);main.querySelector('.ch-input')?.focus({preventScroll:true});
+       closeMessageActions();replies.set(t.id,m);renderThread(t);main.querySelector('.ch-input')?.focus({preventScroll:true});
       };
-      foot.append(iconBtn('reply','Reply','Reply to '+(mineMsg?'your message':m.sender),startReply,'ch-msg-action'));
+      action('reply','reply','Reply','Reply to '+(mineMsg?'your message':m.sender),startReply);
       card.classList.add('ch-swipe-reply');
       const hint=node('span','','ch-swipe-reply-hint');hint.setAttribute('aria-hidden','true');hint.append(svg('reply'));card.append(hint);
       bindSwipeReply(card,startReply);
      }
      if(mineMsg&&canDelete(m)){
-      const undo=iconBtn('','Unsend','Unsend for everyone',()=>{
+      const undo=action('unsend','back','Unsend','Unsend for everyone',()=>{
        if(!canDelete(m)){expireUnsend();return say('The 15-minute unsend window has ended.',true);}
        if(!confirm('Unsend this message for everyone? This can’t be undone.'))return;
        void act('delete_message',{message:m.id},'Message unsent for everyone.').then(ok=>{
         if(ok&&historyView&&current===t.id)void jumpToHistoryRefresh(t.id,m.id);
        });
-      },'ch-msg-action');
-      undo.dataset.unsendUntil=String(Date.parse(m.created_at)+15*60_000);foot.append(undo);
+      });
+      undo.dataset.unsendUntil=String(Date.parse(m.created_at)+15*60_000);
      }
-     const hideButton=iconBtn('','Delete for me','',event=>{
+     const hideButton=action('hide','trash','Delete for me','',event=>{
       if(current!==t.id||pageEnded)return;
       if(recording)return say('Stop the voice recording first.',true);
       if(personalHide.hide(t.id,m.id)){
        if(event.detail===0)main.querySelector('.ch-hide-undo button')?.focus({preventScroll:true});
       }
-     },'ch-msg-action');
+     });
      hideButton.disabled=Boolean(hide);
-     foot.append(hideButton);
-     if(!mineMsg)foot.append(iconBtn('','Report','Report this message',()=>openReport({id:t.id},m.id),'ch-msg-action'));
+     if(!mineMsg)action('report','flag','Report','Report this message',()=>openReport({id:t.id},m.id));
+     foot.append(moreActions);
      if(m.id===seenId)foot.append(node('small','Seen','ch-time'));
-     card.append(foot);
+     card.append(foot,choices);
      if(picker)card.append(picker);
     }
     bubble.append(card);log.append(bubble);
@@ -773,6 +817,10 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    if(t.status==='active')main.append(heldComposer??composer(t,draft,other));
    log.scrollTop=!historyView&&stick?log.scrollHeight:oldScroll;
    if(selection){const input=main.querySelector('.ch-input');input?.focus({preventScroll:true});input?.setSelectionRange(...selection);}
+   else if(actionFocus&&focusMessage){
+    const row=main.querySelector('[data-message-id="'+CSS.escape(focusMessage)+'"]');
+    (row?.querySelector('[data-message-action="'+CSS.escape(actionFocus)+'"]:not([hidden] *)')??row?.querySelector('.ch-message-more'))?.focus({preventScroll:true});
+   }
    else if(reactionFocus&&focusMessage){
     const row=main.querySelector('[data-message-id="'+CSS.escape(focusMessage)+'"]');
     (row?.querySelector('[data-reaction-focus="'+CSS.escape(reactionFocus)+'"]:not([hidden] *)')??row?.querySelector('.ch-react-trigger'))?.focus({preventScroll:true});
@@ -869,6 +917,18 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    const form=main.querySelector('.ch-compose');
    if(form) syncComposer(form);
   }
+  function updateRequestAllowance(form, value){
+   const hint=form.querySelector('.ch-request-note');
+   if(!hint)return;
+   const known=Number.isSafeInteger(value)&&value>=0;
+   form.toggleAttribute('data-request-exhausted',known&&value===0);
+   const detail=!known?'Until they accept, only a limited number of text messages can be sent.'
+     :value===0?'No text messages left. Wait for them to accept before sending more.'
+     :value===1?'1 text message left before they accept.'
+     :value+' text messages left before they accept.';
+   const message=detail+' Photos, files, links and voice notes unlock when they accept.';
+   if(hint.textContent!==message)hint.textContent=message;
+  }
   function syncComposer(form){
    const text=form.querySelector('.ch-input');
    const attach=form.querySelector('[data-chat-control=attach]');
@@ -887,9 +947,12 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     if(visible&&wasHidden)revealComposerGlyph(button);
    }
    show(camera,!hasText&&!capture);
-   text.readOnly=busy;
+   const exhausted=form.hasAttribute('data-request-exhausted');
+   text.readOnly=busy||exhausted;
+   if(exhausted)text.placeholder='Waiting for acceptance…';
+   else if(text.placeholder==='Waiting for acceptance…')text.placeholder='Type your message…';
    show(send,(hasText||form.hasAttribute('data-media-pending'))&&!capture);
-   send.disabled=busy||!hasText||send.hidden;
+   send.disabled=busy||exhausted||!hasText||send.hidden;
    if(mic){
     show(mic,!hasText||Boolean(capture));
     mic.disabled=capture?!capture.ready:mediaDisabled;
@@ -928,12 +991,12 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    if(attachmentFeedback?.chatId===t.id)paintAttachment(form,attachmentFeedback.state);
    const row=node('div','','ch-compose-row');row.append(text,tools,file,photo);form.append(stamp.root);
    if(pendingDirect){
-    const limit=Number.isInteger(t.requestLimit)&&t.requestLimit>0?t.requestLimit:null;
-    const detail=limit?'You can send up to '+limit+' text messages now.':'You can send a text message now.';
-    const hint=node('p',detail+' Photos, files, links and voice notes unlock when they accept.','ch-request-note');
+    const hint=node('p','','ch-request-note');
     hint.id='chat-request-next-step';
+    hint.setAttribute('role','status');
     text.setAttribute('aria-describedby',hint.id);
     form.append(hint);
+    updateRequestAllowance(form,t.requestRemaining);
    }
    form.append(meter,row,glow.element);
    syncComposer(form);
@@ -957,10 +1020,22 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
    };
    form.addEventListener('submit',async e=>{
     e.preventDefault();const body=text.value.trim();
-    if(!body||sends.has(t.id)||recording||current!==t.id||pageEnded)return;
+    if(!body||form.hasAttribute('data-request-exhausted')||sends.has(t.id)||recording||current!==t.id||pageEnded)return;
     sends.add(t.id);syncComposer(form);
-    try{const result=await request('/api/chat','POST',{action:'send',id:t.id,body,...(reply?{replyTo:reply.id}:{})});await sent(reply,result?.id);}
-    catch(err){if(current===t.id)fail(err);}
+    try{
+     const result=await request('/api/chat','POST',{action:'send',id:t.id,body,...(reply?{replyTo:reply.id}:{})});
+     if(pendingDirect&&current===t.id&&Number.isSafeInteger(result?.requestRemaining)&&result.requestRemaining>=0){
+      if(display?.id===t.id)display.requestRemaining=result.requestRemaining;
+      updateRequestAllowance(form,result.requestRemaining);
+      syncComposer(form);
+     }
+     await sent(reply,result?.id);
+    }catch(err){
+     if(current===t.id){
+      fail(err);
+      if(pendingDirect&&err.status===403)void paintThread(true);
+     }
+    }
     finally{sends.delete(t.id);refreshComposer(t.id);}
    });
    async function sendAttachment(input,photoOnly){

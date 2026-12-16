@@ -1,4 +1,5 @@
 import { node, button } from '../../pages/workspace-ui.js';
+import { reportAccessControls } from './report-access.js';
 import { chips, pill, when } from './ui.js';
 import { eventReportCategories } from '../events/report-labels.js';
 import './events.css';
@@ -12,6 +13,10 @@ const actionText = {
   restore: 'Restored the event to discovery.',
   dismiss: 'Report dismissed.',
   resolve: 'Report marked resolved.',
+  reopen: 'Report reopened for review.',
+  account_suspend: 'Host access suspended.',
+  account_ban: 'Host access banned.',
+  account_revoke: 'Report restriction lifted.',
 };
 
 export const eventAdminPage = {
@@ -49,9 +54,15 @@ export const eventAdminPage = {
         if (report.status === 'open') {
           decide('Dismiss report', 'dismiss');
           decide('Mark resolved', 'resolve');
+        } else decide('Reopen report', 'reopen');
+        if (report.hostId) {
+          const account = node('a', 'Review host account access', 'btn btn-secondary');
+          account.href = '/admin/users?' + new URLSearchParams({ uid: report.hostId, reportSource: 'events' });
+          actions.append(account);
         }
         if (report.eventExists) decide(report.excludedFromDiscovery ? 'Restore to discovery' : 'Remove from discovery', report.excludedFromDiscovery ? 'restore' : 'exclude');
         card.append(title, meta, ...(report.reason ? [node('p', report.reason, 'ad-event-report-reason')] : []), actions);
+        if (report.hostId) card.append(reportAccessControls((body, ask) => change(report, body.action, body, ask)));
         list.append(card);
       }
       const pagination = node('div', '', 'ad-bar');
@@ -81,13 +92,14 @@ export const eventAdminPage = {
         status.textContent = error.message || 'Reports could not load. Try again.';
       } finally { lock(false); focus(key); }
     }
-    async function change(report, action) {
+    async function change(report, action, body = {}, ask) {
       if (busy) return;
+      if (ask && !confirm(ask)) return;
       if (action === 'exclude' && !confirm('Remove this event from discovery? People with a direct link or ticket can still access it.')) return;
       lock(true); status.textContent = 'Saving decision…';
       let saved = false;
       try {
-        await request(endpoint, 'POST', { id: report.id, action }); saved = true;
+        await request(endpoint, 'POST', { id: report.id, ...body, action }); saved = true;
         data = await get(filter, null); paint();
         status.textContent = actionText[action];
       } catch (error) {

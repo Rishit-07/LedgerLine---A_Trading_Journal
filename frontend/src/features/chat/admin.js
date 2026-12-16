@@ -1,4 +1,5 @@
 import {node,button} from '../../pages/workspace-ui.js';
+import {reportAccessControls} from '../admin/report-access.js';
 import {queueGrid} from '../admin/queue.js';
 import {chips, rememberListFocus, restoreListFocus} from '../admin/ui.js';
 
@@ -49,10 +50,13 @@ export const chatAdminPage={
      const row=node('div','','btn-row');
      row.append(button('Dismiss report',()=>act({action:'dismiss'})),
       button('Resolve without removal',()=>act({action:'resolve'})));
-     if(r.can_remove)row.append(button('Remove message for everyone',()=>act({action:'remove'},'Remove this message for everyone and close the report?')));
+     if(r.can_remove)row.append(button('Permanently remove message',()=>act({action:'remove'},'Permanently remove this message and its attachments? Reopening the report cannot restore them.')));
      if(r.reported_id)row.append(button('Block DMs for reporter and close',()=>act({action:'block'},'Prevent these two accounts from DMing each other and close the report?')));
      card.append(row);
     }
+    else card.append(button('Reopen report',()=>act({action:'reopen'},'Reopen this report for review? This does not restore removed messages or change account access.')));
+    if(r.reported_id)card.append(reportAccessControls(act));
+    if(r.reported_id)card.append(link('Review account access: ban, suspend, disable or restore','/admin/users?uid='+encodeURIComponent(r.reported_id)+'&report='+encodeURIComponent(r.id)));
     const contacts=node('div','','btn-row');
     for(const [role,label] of [['reporter','reporter'],['reported','reported user']]){
      if(role==='reported'&&!r.reported_id)continue;

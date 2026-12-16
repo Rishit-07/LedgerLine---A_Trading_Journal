@@ -36,20 +36,32 @@ try{
   const attach=page.getByRole('button',{name:'Files can be sent once they accept'});
   const hint=page.locator('#chat-request-next-step');
   await hint.waitFor();
-  assert.match(await hint.textContent(),/up to 3 text messages now.*unlock when they accept/);
+  assert.match(await hint.textContent(),/3 text messages left.*unlock when they accept/);
   assert.equal(await input.getAttribute('aria-describedby'),'chat-request-next-step');
   assert.equal(await input.isEditable(),true);
-  assert.equal(await send.isVisible(),true);
-  assert.equal(await send.isEnabled(),false);
   assert.equal(await attach.isEnabled(),false);
-  await input.fill('Hi! Is parking available at the venue?');
-  assert.equal(await send.isEnabled(),true);
-  await send.click();
-  await page.waitForFunction(()=>typeof window.releaseMessage==='function');
-  await page.evaluate(()=>window.releaseMessage());
-  await page.getByText('Hi! Is parking available at the venue?',{exact:true}).waitFor();
+  for(const [index,next] of [[1,'2 text messages left'],[2,'1 text message left'],[3,'No text messages left']]){
+   const body='Test message '+index;
+   await page.evaluate(()=>{window.releaseMessage=null;window.releaseRefresh=null;window.holdRefresh=true;});
+   await input.fill(body);
+   await send.click();
+   await page.waitForFunction(()=>typeof window.releaseMessage==='function');
+   await page.evaluate(()=>window.releaseMessage());
+   // Read the committed count even while the latest-thread refresh is still pending.
+   await hint.filter({hasText:next}).waitFor();
+   await page.waitForFunction(()=>typeof window.releaseRefresh==='function');
+   await page.evaluate(()=>{window.holdRefresh=false;window.releaseRefresh();});
+   await page.getByText(body,{exact:true}).waitFor();
+  }
+  assert.equal(await input.isEditable(),false);
   assert.equal(await attach.isEnabled(),false);
+  await page.goto(origin+'/test/browser/messages-motion.html?chat=fixture&pending');
+  await hint.filter({hasText:'No text messages left'}).waitFor();
+  assert.equal(await input.isEditable(),false);
+  await page.evaluate(()=>window.simulateRecipientAccepting());
+  await hint.waitFor({state:'detached'});
+  assert.equal(await input.isEditable(),true);
   await page.close();
-  console.log(width,'pending text and consent passed');
+  console.log(width,'pending allowance, reload, and recipient acceptance passed');
  }
 }finally{await browser.close()}

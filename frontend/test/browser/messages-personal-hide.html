@@ -12,18 +12,23 @@ const threads=Object.fromEntries(['first','second'].map((id,index)=>[id,{
  members:[{uid:'me',you:true,status:'active'},{uid:'other',name:'Demo',status:'active'}],
  messages:[{id:String(index+1),sender:'Demo',sender_id:'other',kind:'text',body:'Sample '+(index+1),created_at:now}]
 }]));
+if(new URLSearchParams(location.search).has('actions')){
+ threads.first.messages.push({id:'3',sender:'Me',sender_id:'me',kind:'text',body:'My sample',created_at:now});
+}
 root.innerHTML=messagesPage.content;
 window.hideCalls=[];
+window.reportCalls=[];
 window.windowRequested=[];
 const nativeSetTimeout=window.setTimeout;
 window.setTimeout=function(handler,delay,...args){
  if(delay===8000){window.windowRequested.push(delay);return nativeSetTimeout(handler,1100,...args);}
  return nativeSetTimeout(handler,delay,...args);
 };
-window.confirm=()=>{throw Error('Personal hide does not use a confirmation dialog.');};
+if(!new URLSearchParams(location.search).has('actions'))window.confirm=()=>{throw Error('Personal hide does not use a confirmation dialog.');};
 messagesPage.bind(root,{data:{chats:Object.values(threads)},signal:new AbortController().signal,request:async(path,method,body)=>{
  const id=new URL(path,location.origin).searchParams.get('id');
  if(id)return structuredClone(threads[id]);
+ if(body?.action==='report'){window.reportCalls.push(body);return {ok:true};}
  if(body?.action==='hide_message'){
   window.hideCalls.push(body);
   if(window.failHide)throw Error('Network error');
