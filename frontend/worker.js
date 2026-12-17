@@ -1,5 +1,6 @@
 // Cloudflare Worker entrypoint: forwards /api/* to the Render backend (API_ORIGIN)
 // and serves static assets for all other routes via env.ASSETS.
+import { shareCard, shared, shareImage } from './src/share-metadata.js';
 import { roomPath, communityRedirect } from './src/features/community/routes.js';
 import { eventPageKey } from './src/features/events/routes.js';
 import { subscriptionRedirect } from './src/features/billing/route.js';
@@ -47,38 +48,51 @@ export default {
     const legacy = path === '/replay' || path === '/ai-reports' ||
       Boolean(subscriptionRedirect(path, url.search)) || Boolean(communityRedirect(new URL(path + url.search, url)));
     const eventPage = eventPageKey(path);
-    if (!legacy && !roomPath(path) && !eventPage && !/^\/(?:p|newsletter)\/.+/.test(path)) return env.ASSETS.fetch(request);
+    const challenge = path === '/clubs' && url.searchParams.get('view') === 'challenges';
+    if (!challenge && !legacy && !roomPath(path) && !eventPage && !/^\/(?:p|newsletter)\/.+/.test(path)) return env.ASSETS.fetch(request);
     const shell = await env.ASSETS.fetch(new Request(new URL('/link-shell', url), { method: request.method }));
     const headers = new Headers(shell.headers);
     headers.set('X-Robots-Tag', 'noindex');
     // Never reuse a generic shell ETag for separately rewritten previews.
     headers.delete('ETag');
     const page = new Response(shell.body, { status: shell.status, headers });
-    // A pasted event link shows the event's title and date. Only the public page path; tickets and Manage never get here.
-    if (request.method === 'GET' && eventPage === 'events/view' && env.API_ORIGIN && env.PROXY_KEY && page.ok &&
-      (page.headers.get('content-type') ?? '').includes('text/html')) {
+    if (request.method !== 'GET' || !page.ok ||
+      !(page.headers.get('content-type') ?? '').includes('text/html') || typeof HTMLRewriter === 'undefined') return page;
+
+    const card = shareCard(path, url.searchParams) ?? shared;
+    let { title, description } = card;
+    // Keep the existing public-only lookup. Do not fetch account, ticket, or
+    // invite data. The venue in this response is city/country or Online only.
+    if (eventPage === 'events/view' && env.API_ORIGIN && env.PROXY_KEY) {
+      page.headers.set('Cache-Control', 'no-store');
       try {
-        const lookup = new Request(new URL('/api/event-card?slug=' + path.slice(3), env.API_ORIGIN));
+        const lookupUrl = new URL('/api/event-card', env.API_ORIGIN);
+        lookupUrl.searchParams.set('slug', path.slice(3));
+        const lookup = new Request(lookupUrl);
         lookup.headers.set('x-ledgerline-proxy-key', env.PROXY_KEY);
-        const res = await fetch(lookup, { signal: AbortSignal.timeout(1200) });
-        if (!res.ok) return page;
-        const card = await res.json();
-        const when = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: card.tz || 'UTC' }).format(new Date(card.startsAt));
-        const text = (value) => String(value ?? '').slice(0, 200);
-        const title = text(card.title) + ' · Ledgerline';
-        const description = text(`${when} · ${card.place}`);
-        const set = (value) => ({ element(el) { el.setAttribute('content', value); } });
-        page.headers.delete('Content-Length');
-        return new HTMLRewriter()
-          .on('title', { element(el) { el.setInnerContent(title); } })
-          .on('meta[property="og:title"]', set(title))
-          .on('meta[property="og:description"]', set(description))
-          .on('meta[name="description"]', set(description))
-          .on('meta[name="twitter:title"]', set(title))
-          .on('meta[name="twitter:description"]', set(description))
-          .transform(page);
-      } catch { return page; }
+        const res = await fetch(lookup, { signal: AbortSignal.timeout(1200), redirect: 'manual' });
+        if (res.ok) {
+          const event = await res.json();
+          const when = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: event.tz || 'UTC' }).format(new Date(event.startsAt));
+          if (typeof event.title === 'string' && event.title.trim()) {
+            title = event.title.slice(0, 160) + ' | Ledgerline';
+            description = [when, event.place].filter(Boolean).join(' · ').slice(0, 200);
+          }
+        }
+      } catch { /* crawler still gets the branded fallback if the API is unavailable */ }
     }
-    return page;
+    const set = value => ({ element(el) { el.setAttribute('content', value); } });
+    page.headers.delete('Content-Length');
+    const image = new URL(shareImage(card), url.origin).href;
+    const preview = new HTMLRewriter()
+      .on('title', { element(el) { el.setInnerContent(title); } });
+    for (const [attr, name, value] of [
+      ['property', 'og:title', title], ['name', 'twitter:title', title],
+      ['property', 'og:description', description], ['name', 'description', description],
+      ['name', 'twitter:description', description], ['property', 'og:image', image],
+      ['name', 'twitter:image', image], ['property', 'og:image:alt', card.title],
+      ['name', 'twitter:image:alt', card.title],
+    ]) preview.on('meta[' + attr + '="' + name + '"]', set(value));
+    return preview.transform(page);
   },
 };
