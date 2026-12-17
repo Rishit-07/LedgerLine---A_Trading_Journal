@@ -17,14 +17,13 @@ const fixture={
  sebi_registered:false,education_only_ack:true,photo:Buffer.from('photo'),live_photo:'saved',
 };
 
-function route(status,attempts=0,retry_at=null){
+function route(status,attempts=0,retry_at=null,docs=[{kind:"id"},{kind:"certificate"}]){
  const row={...fixture,status}, calls=[];
  const pool={async query(sql,args=[]){
   calls.push([sql,args]);
   if(sql.includes('WITH boundary')){assert.match(sql,/interval '72 hours'/);return {rows:[{attempts,retry_at}]};}
   if(sql.startsWith('SELECT * FROM mentor_verifications'))return {rows:[row]};
-  if(sql.startsWith('SELECT live_photo IS NOT NULL'))return {rows:[{ok:true}]};
-  if(sql.startsWith('SELECT 1 FROM mentor_documents'))return {rowCount:1,rows:[{}]};
+  if(sql.startsWith('SELECT DISTINCT kind FROM mentor_documents'))return {rows:docs};
   if(sql.startsWith('SELECT id,kind,label'))return {rows:[]};
   return {rows:[]};
  },async connect(){return {...this,release(){}};}};
@@ -63,6 +62,13 @@ test('first denial allows reapplication, needs-info does not spend that retry, s
  const retry=route('rejected',1);
  assert.equal((await retry.send(owner,changes)).code,200);
  assert.equal(entries(retry,'submit').length,1);
+ const question=route('pending',1);
+ assert.equal((await question.send(reviewer,{action:'needs_info',id:fixture.id,reason:'Include a sample.'},true)).code,200);
+ assert.equal(entries(question,'decision_ready').length,1);
+ assert.equal(entries(question,'retry_cooldown').length,0);
+ const missing=route('pending',1,null,[{kind:'other'},{kind:'certificate'}]);
+ assert.equal((await missing.send(reviewer,{action:'approved',id:fixture.id,reason:''},true)).code,409);
+ assert.equal(entries(missing,'decision_ready').length,0);
  const more=route('needs_info',2);
  assert.equal((await more.send(owner,changes)).code,200);
  assert.equal(entries(more,'resubmit').length,1);
@@ -93,4 +99,21 @@ test('active cooldown survives withdrawing a rejected application and the status
  for(const action of [changes,{action:'save',step:0},{action:'live_photo'}])
   assert.equal((await fresh.send(owner,action)).code,429);
  assert.equal(entries(fresh,'submit').length,0);
+});
+
+test('the owner cannot submit without each required saved item; duplicates and extra documents do not replace them',async()=>{
+ const missingProfile=route('draft');missingProfile.row.photo=null;
+ assert.match((await missingProfile.send(owner,changes)).body.error,/profile photo/i);
+ const missingSelfie=route('draft');missingSelfie.row.live_photo=null;
+ assert.match((await missingSelfie.send(owner,changes)).body.error,/live verification photo/i);
+ for(const [docs,match] of [
+  [[{kind:'other'},{kind:'certificate'},{kind:'certificate'}],/photo ID/i],
+  [[{kind:'id'},{kind:'id'},{kind:'other'}],/proof of teaching/i],
+ ]){
+  const app=route('draft',0,null,docs);
+  const res=await app.send(owner,{...changes,documents:[{kind:'id'},{kind:'certificate'}]});
+  assert.equal(res.code,400);
+  assert.match(res.body.error,match);
+  assert.equal(entries(app,'submit').length,0);
+ }
 });

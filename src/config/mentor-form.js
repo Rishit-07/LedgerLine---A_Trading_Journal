@@ -35,3 +35,13 @@ export function sectionError(data,step){
  if(step===4&&!promises.every(s=>data.promises?.includes(s)))return 'Accept all four promises to submit.';
  return '';
 }
+
+// Keep the browser checklist and the server's stored-evidence check in sync.
+export function mentorEvidenceProblem({photo,live_photo,documents=[]}){
+ if(!photo)return 'Take or upload a profile photo.';
+ if(!live_photo)return 'Take the live verification photo with your camera.';
+ const kinds=new Set(documents.map(document=>document.kind));
+ if(!kinds.has('id'))return 'Upload a photo ID.';
+ if(!kinds.has('certificate'))return 'Upload proof of teaching, such as a certificate or course record.';
+ return '';
+}

@@ -1,7 +1,7 @@
 // Shared by the dashboard's cheap existence check and the locked claim. Only a
 // new decision by a reviewer queues a notice; old approvals are never replayed.
 export const mentorDecisionQueued = alias => `
- ${alias}.status IN ('approved','rejected')
+ ${alias}.status IN ('approved','rejected','needs_info')
  AND (SELECT e.action FROM mentor_review_events e
       WHERE e.verification_id=${alias}.id AND e.action IN ('decision_ready','decision_seen')
       ORDER BY e.id DESC LIMIT 1)='decision_ready'
@@ -11,7 +11,7 @@ export async function claimMentorDecision(db, uid) {
  // Lock, then read the marker in a separate statement so a second tab waiting
  // on this transaction observes its committed decision_seen marker.
  const {rows:[row]}=await db.query(
-  "SELECT id,status,reviewer_note FROM mentor_verifications WHERE user_id=$1 AND status IN ('approved','rejected') FOR UPDATE",
+  "SELECT id,status,reviewer_note FROM mentor_verifications WHERE user_id=$1 AND status IN ('approved','rejected','needs_info') FOR UPDATE",
   [uid],
  );
  if(!row)return null;

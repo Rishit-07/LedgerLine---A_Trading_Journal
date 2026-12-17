@@ -1,5 +1,5 @@
 import {mentorCameraMessage} from './camera-message.js';
-import {fields,steps,mentorFieldApplies,sectionError,termsVersion} from '../../../../src/config/mentor-form.js';
+import {fields,steps,mentorEvidenceProblem,mentorFieldApplies,sectionError,termsVersion} from '../../../../src/config/mentor-form.js';
 import {node,button} from '../../pages/workspace-ui.js';
 import {mentorDecisionCard} from './mentor-decision-card.js';
 import {nudgeMentorDecision} from './mentor-decision-nudge.js';
@@ -18,7 +18,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
  if(retryFromNotice){
   url.searchParams.delete('retry');
   history.replaceState(history.state,'',url);
-  if(data.status==='rejected'&&!(Date.parse(data.retry_at)>Date.now())){editing=true;step=0;}
+  if(['rejected','needs_info'].includes(data.status)&&!(Date.parse(data.retry_at)>Date.now())){editing=true;step=0;}
  }
  const retry=()=>{editing=true;step=0;draw(1);};
  function stop(){epoch++;stream?.getTracks().forEach(t=>t.stop());stream=null;}
@@ -51,7 +51,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
   const showStatus=!editing&&(cooling||['pending','needs_info','rejected','approved','revoked'].includes(data.status));
   root.classList.toggle('mentor-status-card',showStatus);
   root.classList.toggle('mentor-status-pending',showStatus&&data.status==='pending');
-  const decisionStatus=showStatus&&['approved','rejected'].includes(data.status);
+  const decisionStatus=showStatus&&['approved','rejected','needs_info'].includes(data.status);
   root.classList.toggle('mentor-decision-inline',decisionStatus);
   if(decisionStatus)root.append(mentorDecisionCard(data,{onRetry:retry}));
   else if(showStatus){
@@ -61,11 +61,11 @@ export const application={title:'Verify you teach',description:'Apply for human 
      tick.innerHTML='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
      root.append(tick);
    }
-   const heading=node('h2',({pending:'Submitted for review',needs_info:'More information requested',revoked:'Verification revoked'})[data.status]??'Verification cooldown');
+   const heading=node('h2',({pending:'Submitted for review',revoked:'Verification revoked'})[data.status]??'Verification cooldown');
    root.append(heading);
    if(direction){heading.tabIndex=-1;heading.focus({preventScroll:true});}
    if(data.status==='pending')root.append(node('p','We received your application. You don’t need to submit it again. We’ll email you when the reviewer makes a decision.'));
-   else if(data.reviewer_note && ['needs_info','revoked'].includes(data.status)){
+   else if(data.reviewer_note && data.status==='revoked'){
     const note=node('div','','mentor-review-note');
     note.append(node('h3','Reviewer’s note'),node('p',data.reviewer_note));
     root.append(note);
@@ -76,8 +76,8 @@ export const application={title:'Verify you teach',description:'Apply for human 
     date.dateTime=retryDate.toISOString();notice.append(date,'.');root.append(notice);
    }
    const actions=node('div','','mentor-outcome-actions');
-   if(!cooling&&['needs_info','revoked'].includes(data.status)){
-    const update=button(data.status==='needs_info'?'Update application':'Reapply with changes',retry);
+   if(!cooling&&data.status==='revoked'){
+    const update=button('Reapply with changes',retry);
     update.className='btn btn-primary';actions.append(update);
    }
    actions.append(link('Back to Mentorship','/mentorship'));
@@ -271,7 +271,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
     actions.append(openCam,shoot,cancel);
     const tipsTitle=node('p');tipsTitle.append(node('strong','For a clear photo'));
     const guidance=node('div','','mentor-photo-guidance');guidance.append(tipsTitle,tips);
-    box.append(node('h3','Live verification photo'),node('p','Take this with your camera. A LedgerLine reviewer compares it with your documents. This is not a face scan, and you can’t upload a gallery photo here.'),guidance,preview,live,shown,actions);
+    box.append(node('h3','Live verification photo (required)'),node('p','Take this with your camera. A LedgerLine reviewer compares it with your documents. This is not a face scan, and you can’t upload a gallery photo here.'),guidance,preview,live,shown,actions);
     paintLive();
     if(data.live_photo&&!savedLivePhoto){
      void request(path+'?preview=live-photo','GET').then(result=>{
@@ -285,14 +285,14 @@ export const application={title:'Verify you teach',description:'Apply for human 
      });
     }
     const list=node('div','','mentor-documents'),kind=node('select','','n-in'),label=node('input','','n-in'),pick=node('input');
-    for(const [v,l] of [['certificate','Certificate'],['id','ID document'],['other','Other document']])kind.append(new Option(l,v));
+    for(const [v,l] of [['id','Photo ID (required)'],['certificate','Teaching proof (required)'],['other','Additional document (optional)']])kind.append(new Option(l,v));
     label.maxLength=80;label.placeholder='Short label, for example “Course certificate”';label.setAttribute('aria-label','Document label');
     const documentAccept='image/jpeg,image/png,image/webp',documentMax=8*1024*1024;
     const docStamp=createUploadStamp({compact:true}),docRules=describeUploadRules(documentAccept,documentMax);
     pick.type='file';pick.accept=documentAccept;pick.setAttribute('aria-label','Document image');
     pick.dataset.fileStampManaged='';pick.dataset.uploadMaxBytes=String(documentMax);
     pick.addEventListener('file-picker-rejected',({detail})=>docStamp.show({phase:'rejected',file:detail.file,detail:detail.reason,rules:docRules}));
-    const paintDocs=()=>{list.replaceChildren();for(const d of data.documents??[]){const row=node('p',({certificate:'Certificate',id:'ID document',other:'Other document'})[d.kind]+(d.label?' · '+d.label:'')+' ');row.append(button('Remove',async()=>{try{const r=await request(path,'POST',{action:'remove_document',id:d.id});data.documents=r.documents;paintDocs();}catch(e){status.textContent=e.message;}}));list.append(row);}pick.disabled=(data.documents??[]).length>=3;};
+    const paintDocs=()=>{list.replaceChildren();for(const d of data.documents??[]){const row=node('p',({certificate:'Teaching proof',id:'Photo ID',other:'Additional document'})[d.kind]+(d.label?' · '+d.label:'')+' ');row.append(button('Remove',async()=>{try{const r=await request(path,'POST',{action:'remove_document',id:d.id});data.documents=r.documents;paintDocs();}catch(e){status.textContent=e.message;}}));list.append(row);}pick.disabled=(data.documents??[]).length>=3;};
     pick.onchange=async()=>{const file=pick.files[0];if(!file)return;
      const problem=uploadFileProblem(file,{accept:documentAccept,maxBytes:documentMax,allowEmpty:true});
      if(problem){docStamp.show({phase:'rejected',file,detail:problem,rules:docRules});pick.value='';return;}
@@ -310,7 +310,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
      }catch(e){docStamp.show({phase:sending?'failed':'rejected',file,title:sending?'Upload not confirmed':'Unreadable image',detail:sending?e.message||'The upload couldn’t be confirmed. Check the document list before retrying.':'This image could not be read. Choose another file.',rules:docRules});}
      finally{URL.revokeObjectURL(url);pick.value='';pick.disabled=(data.documents??[]).length>=3;}};
     const docs=node('div','','mentor-photo-section');
-    docs.append(node('h3','Documents'),node('p','Add 1 to 3 images of documents that show you teach or who you are, such as a course certificate or an ID. Only Ledgerline reviewers can see them; they are never shown to students. Hide anything you do not want us to see.'),list,field2('Type',kind),field2('Label (optional)',label),field2('Image',pick),docStamp.root);
+    docs.append(node('h3','Required documents'),node('p','Upload one photo ID and one proof of teaching, such as a certificate or a course record. A third document is optional. Only LedgerLine reviewers can see these documents. Cover unrelated details while keeping your name and photo or teaching evidence visible.'),list,field2('Type',kind),field2('Label (optional)',label),field2('Image',pick),docStamp.root);
     paintDocs();
     form.append(box,docs);
    }
@@ -318,7 +318,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
    const actions=node('div','','form-actions mentor-step-actions');form.append(status,actions);
    if(step)actions.append(button('Back',()=>{if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}Object.assign(data,Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()])));step--;draw(-1);}));
    const next=node('button',step===4?'Submit for review':'Save and continue','btn btn-primary');actions.append(next);
-   form.onsubmit=async e=>{e.preventDefault();if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}const values=Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()]));if(step===3){if(values.sebi_registered)values.education_only_ack=false;else values.sebi_reg_number=values.sebi_verify_url='';}const problem=sectionError(values,step)||(!step&&!photo?'Take or upload a profile photo.':'')||(step===2&&!data.live_photo?'Take the live verification photo with your camera.':'')||(step===2&&!(data.documents??[]).length?'Upload at least one document, such as a certificate or an ID.':'');if(problem){status.textContent=problem;return;}const last=step===4;next.disabled=true;for(const control of actions.children)control.disabled=true;
+   form.onsubmit=async e=>{e.preventDefault();if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}const values=Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()]));if(step===3){if(values.sebi_registered)values.education_only_ack=false;else values.sebi_reg_number=values.sebi_verify_url='';}const problem=sectionError(values,step)||(!step&&!photo?'Take or upload a profile photo.':'')||((step===2||step===4)?mentorEvidenceProblem({...data,photo}):'');if(problem){status.textContent=problem;return;}const last=step===4;next.disabled=true;for(const control of actions.children)control.disabled=true;
     try{await request(path,'POST',{action:last?'submit':'save',step,values,...(!step?{photo:photo??null}:{})});Object.assign(data,values);if(last){data.status='pending';data.reviewer_note='';data.retry_at=null;editing=false;}else step++;draw(1);}
     catch(e){status.textContent=e.message;for(const control of actions.children)control.disabled=false;}
    };
@@ -328,6 +328,6 @@ export const application={title:'Verify you teach',description:'Apply for human 
   if(!status.isConnected)root.append(status);
  }
  draw();
- if(!editing&&['approved','rejected'].includes(data.status))nudgeMentorDecision(page,{request,signal,onRetry:retry});
+ if(!editing&&['approved','rejected','needs_info'].includes(data.status))nudgeMentorDecision(page,{request,signal,onRetry:retry});
 }};
 
