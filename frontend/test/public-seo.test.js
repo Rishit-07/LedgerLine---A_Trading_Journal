@@ -43,3 +43,23 @@ test('private and shared shells never inherit home metadata', () => {
     assert.equal(page.includes('property="og:title"'), linkPreview);
   }
 });
+
+test('shareable fixed routes have a title, description and a public PNG before scripts run', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { shareCard, shareImage } = await import('../src/share-metadata.js');
+  for (const path of ['/events', '/streak/share', '/streak/invite', '/clubs', '/spaces', '/mentor/join']) {
+    const card = shareCard(path);
+    const page = staticSeo(shell, site, path, { title: card.title, linkPreview: true, shareCard: card });
+    assert.ok(page.includes('property="og:title" content="' + card.title + '"'));
+    assert.ok(page.includes('property="og:description" content="' + card.description + '"'));
+    assert.ok(page.includes('property="og:image" content="' + site + shareImage(card) + '"'));
+    assert.doesNotMatch(page, /rel="canonical"|property="og:url"/);
+    const png = await readFile(new URL('../public' + shareImage(card), import.meta.url));
+    assert.equal(png.toString('ascii', 1, 4), 'PNG');
+    assert.equal(png.readUInt32BE(16), 1200);
+    assert.equal(png.readUInt32BE(20), 630);
+  }
+  for (const path of ['/events/mine','/events/new','/e/a-public-event/manage','/e/a-public-event/t/ABCDEF','/admin','/messages','/tickets']) {
+    assert.equal(shareCard(path), null, path);
+  }
+});

@@ -4,6 +4,7 @@
    Set CSP_MODE=enforce when building to turn it on. On other hosts, copy these headers into the host's settings. */
 import { createHash } from 'node:crypto';
 import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { shareCard } from '../src/share-metadata.js';
 import { publicSeo } from '../src/public-seo.js';
 import { publicSitemap, siteOrigin, staticSeo } from './seo-shell.mjs';
 
@@ -93,7 +94,8 @@ if (site) {
   console.log('Wrote sitemap and static metadata for', site);
 } else await writePage('/', shell);
 await Promise.all(Object.entries(nonIndexable).map(([path, title]) =>
-  writePage(path, staticSeo(shell, site, path, { title: title + ' | Ledgerline', linkPreview: Boolean(site) && path === '/streak/share' })),
+  writePage(path, staticSeo(shell, site, path, { title: shareCard(path)?.title ?? title + ' | Ledgerline',
+    linkPreview: Boolean(shareCard(path)), shareCard: shareCard(path) })),
 ));
 await writePage('/link-shell', staticSeo(shell, site, null, { title: 'Shared link | Ledgerline', linkPreview: Boolean(site) }));
 console.log(`Wrote SEO shells and dist/_headers (${header}).`);
