@@ -7,10 +7,6 @@ import {checkSharedImage} from './image-moderation.js';
 import {prepareScreenshot,imageRequestLimit} from './trade-screenshots.js';
 import {encryptField,decryptField} from './field-crypto.js';
 import {claimMentorDecision} from './mentor-decisions.js';
-import {
- mentorVerifierConfig,mentorVerifierAuthorized,readMentorAutoApproval,writeMentorAutoApproval,
- newMentorAutoSubmission,mentorVerifierLink,mentorAttestation,qualifiesForMentorAutoApproval,
-} from './mentor-auto-approval.js';
 
 const keys=fields.flat().map(([name])=>name);
 const editable=['draft','needs_info','rejected','revoked'];
@@ -59,14 +55,13 @@ async function markRetryBoundary(db,row,action){
 
 function view(row){
  if(!row)return {status:'draft',step:0};
- const {accepted_ip_hash,reviewer_id,user_id,photo,live_photo,auto_submission,auto_generation,...safe}=row;
+ const {accepted_ip_hash,reviewer_id,user_id,photo,live_photo,...safe}=row;
  return {...safe,photo:photo?.toString('base64')??null,live_photo:Boolean(live_photo)};
 }
 export function mentorVerification(pool,authenticate,auth,admin=false){
  return async(req,res)=>{
   const user=await authenticate(req,res);if(!user)return;
   let db;
-  const verifier=mentorVerifierConfig();
   try{
    if(admin&&!await reviewer(user,auth))return send(res,403,{error:'Reviewer access required.'});
    const url=new URL(req.url,'http://localhost');
@@ -82,17 +77,14 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
      const phone = r?.phone || user.phone_number || (await pool.query('SELECT contact_phone FROM user_profile WHERE user_id=$1',[user.uid])).rows[0]?.contact_phone;
      const documents=r?(await pool.query('SELECT id,kind,label FROM mentor_documents WHERE verification_id=$1 ORDER BY created_at',[r.id])).rows:[];
      const policy=await retryPolicy(pool,user.uid);
-     const setting=verifier&&r?.status==='pending'&&r.auto_submission?await readMentorAutoApproval(pool):null;
-     return send(res,200,{...view(r),documents,retry_at:policy.retry_at,phone:phone || null,email:user.email,
-      auto_verification_url:mentorVerifierLink(verifier,setting,r)});
+     return send(res,200,{...view(r),documents,retry_at:policy.retry_at,phone:phone || null,email:user.email});
     }
     const id=url.searchParams.get('id');
     if(!id){
      const wanted=url.searchParams.get('status');const only=STATUSES.includes(wanted)?wanted:null;
      const items=(await pool.query("SELECT id,display_name,full_name,email,status,submitted_at,next_review_at,(live_photo IS NOT NULL) AS has_live_photo,(SELECT count(*)::int FROM mentor_documents d WHERE d.verification_id=mentor_verifications.id) AS documents FROM mentor_verifications WHERE status=ANY($1) ORDER BY (status='pending') DESC,next_review_at NULLS LAST,submitted_at LIMIT 200",[only?[only]:STATUSES])).rows;
      const counts=Object.fromEntries((await pool.query("SELECT status,count(*)::int n FROM mentor_verifications WHERE status=ANY($1) GROUP BY status",[STATUSES])).rows.map(c=>[c.status,c.n]));
-     const setting=await readMentorAutoApproval(pool);
-     return send(res,200,{items,counts,autoApproval:{enabled:setting.enabled,connected:Boolean(verifier)}});
+     return send(res,200,{items,counts});
     }
     const {rows:[r]}=await pool.query('SELECT * FROM mentor_verifications WHERE id::text=$1',[id]);if(!r)reject('Application unavailable.',404);
     const events=(await pool.query("SELECT action,reason,created_at FROM mentor_review_events WHERE verification_id=$1 AND action NOT IN ('decision_ready','decision_seen') ORDER BY id DESC",[id])).rows;
@@ -112,12 +104,7 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
     await db.query('COMMIT');
     return send(res,200,{decision:decision?{status:decision.status,reviewer_note:decision.status==='approved'?null:decision.reviewer_note,retry_at:retryAt}:null});
    }
-   if(admin&&data.action==='set_auto_approval'){
-    const autoApproval=await writeMentorAutoApproval(db,user.uid,data.enabled,verifier);
-    await db.query('COMMIT');
-    return send(res,200,{autoApproval});
-   }
-   let r, reviewEvent=data.action, autoUrl=null;
+   let r, reviewEvent=data.action;
    if(admin){
     r=(await db.query('SELECT * FROM mentor_verifications WHERE id::text=$1 FOR UPDATE',[data.id])).rows[0];
     if(!r||!['approved','needs_info','rejected','revoked'].includes(data.action))reject('Invalid decision.');
@@ -132,8 +119,6 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
     await db.query("UPDATE mentor_reports SET status='reviewed' WHERE mentor_id=$1",[r.user_id]);
     await db.query("INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)",[user.uid,'mentor_'+data.action,String(r.id),JSON.stringify({previous_status:r.status,subject:r.user_id})]);
    }else{
-    // Take the settings lock before the application lock, as the callback does.
-    const setting=verifier&&data.action==='submit'?await readMentorAutoApproval(db,'read'):null;
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,19))',[user.uid]);
     await db.query("INSERT INTO mentor_verifications(user_id,status,email) VALUES($1,'draft',$2) ON CONFLICT DO NOTHING",[user.uid,user.email]);
     r=(await db.query('SELECT * FROM mentor_verifications WHERE user_id=$1 FOR UPDATE',[user.uid])).rows[0];
@@ -186,9 +171,7 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
       if(r.status==='needs_info')reviewEvent='resubmit';
       const secret=process.env.MENTOR_IP_HASH_KEY;if(!secret)reject('Verification submission is temporarily unavailable.',503);
       const hash=createHmac('sha256',secret).update(clientAddress(req,process.env.TRUST_PROXY==='true',process.env)).digest('hex');
-      const attempt=newMentorAutoSubmission(verifier,setting);
-      await db.query("UPDATE mentor_verifications SET status='pending',submitted_at=now(),terms_version=$2,conduct_version=$2,accepted_at=now(),accepted_ip_hash=$3,email=$4,reviewer_note=NULL,auto_submission=$5,auto_generation=$6 WHERE user_id=$1",[user.uid,termsVersion,hash,user.email,attempt?.auto_submission??null,attempt?.auto_generation??null]);
-      autoUrl=mentorVerifierLink(verifier,setting,{status:'pending',...attempt});
+      await db.query("UPDATE mentor_verifications SET status='pending',submitted_at=now(),terms_version=$2,conduct_version=$2,accepted_at=now(),accepted_ip_hash=$3,email=$4,reviewer_note=NULL WHERE user_id=$1",[user.uid,termsVersion,hash,user.email]);
      }else await db.query('UPDATE mentor_verifications SET step=$2 WHERE user_id=$1',[user.uid,Math.min(4,data.step+1)]);
     }
    }
@@ -201,51 +184,7 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
     const say={approved:['Your mentor verification was approved','You can now activate your mentor plan and create your space.'],rejected:['Your mentor verification was not approved','Open your application to read the reason and see when you can reapply.'],needs_info:['Your mentor application needs more information','Open your application to see what the reviewer asked for.'],revoked:['Your mentor verification was withdrawn','A reviewer withdrew your verified status. Open your application for the note.']}[data.action];
     if(say)await notify(pool,r.user_id,'account',{title:say[0],body:say[1],target:'/mentor-verification',dedupe:'mentor:'+r.id+':'+data.action+':'+Date.now()}).catch(()=>{});
    }
-   send(res,200,{saved:true,...(autoUrl?{auto_verification_url:autoUrl}:{})});
+   send(res,200,{saved:true});
   }catch(e){if(db)await db.query('ROLLBACK').catch(()=>{});send(res,e.status??503,{error:e.status?e.message:'Mentor verification is unavailable.'});}finally{db?.release();}
- };
-}
-
-export function mentorVerifierCallback(pool,{config=mentorVerifierConfig}={}){
- return async(req,res)=>{
-  const verifier=config();
-  if(!mentorVerifierAuthorized(req.headers,verifier)){
-   req.resume();
-   return send(res,401,{error:'Not authorized.'});
-  }
-  const {data,error}=await readJson(req,2048);
-  const result=mentorAttestation(data);
-  if(!result||error)return send(res,error??400,{error:'Invalid verification result.'});
-  let db, approved;
-  try{
-   db=await pool.connect();await db.query('BEGIN');
-   const setting=await readMentorAutoApproval(db,'read');
-   if(setting.enabled){
-    const {rows:[r]}=await db.query(`SELECT id,user_id,email,status,sebi_registered,photo,live_photo,auto_submission,auto_generation FROM mentor_verifications v WHERE auto_submission=$1 AND NOT EXISTS (
-      SELECT 1 FROM ledgerline_accounts a WHERE a.firebase_uid=v.user_id AND
-       (a.moderation_kind IN ('ban','block') OR (a.moderation_kind='suspend' AND a.moderation_until>now()))
-     ) FOR UPDATE`,[result.submission]);
-    if(qualifiesForMentorAutoApproval(r,setting,result)){
-     await checkEvidence(db,r,409);
-     await db.query("UPDATE mentor_verifications SET status='approved',reviewer_id=NULL,reviewed_at=now(),reviewer_note=NULL,next_review_at=now()+interval '12 months',auto_submission=NULL,auto_generation=NULL WHERE id=$1",[r.id]);
-     await markRetryBoundary(db,r,'retry_reset');
-     await markRetryBoundary(db,r,'decision_ready');
-     await db.query("INSERT INTO mentor_review_events(verification_id,actor_id,action) VALUES($1,'system:mentor-verifier','auto_approved')",[r.id]);
-     await db.query("INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES('system:mentor-verifier','mentor_auto_approved',$1,$2)",[r.id,JSON.stringify({subject:r.user_id,submission:result.submission})]);
-     if(r.email)await db.query("INSERT INTO mentor_mail(recipient,status) VALUES($1,'approved')",[r.email]);
-     approved=r;
-    }
-   }
-   await db.query('COMMIT');
-  }catch(e){
-   if(db)await db.query('ROLLBACK').catch(()=>{});
-   if(e.status!==409)return send(res,503,{error:'Verification is temporarily unavailable.'});
-  }finally{db?.release();}
-  if(approved)await notify(pool,approved.user_id,'account',{
-   title:'Your mentor verification was approved',body:'You can now activate your mentor plan and create your space.',
-   target:'/mentor-verification',dedupe:'mentor:auto:'+result.submission,
-  }).catch(()=>{});
-  // No decision is revealed to the provider, and failed checks never reject an applicant.
-  return send(res,200,{received:true});
  };
 }

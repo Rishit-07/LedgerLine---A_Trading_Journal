@@ -24,44 +24,6 @@ export const mentorsPage = {
     lightbox.setAttribute('aria-label', 'Application upload'); const closeBtn = button('Close', () => lightbox.close()); lightbox.append(big, closeBtn); page.append(lightbox);
     const zoom = (src) => { big.src = src; lightbox.showModal(); };
 
-    let settingBusy = false;
-    function autoApprovalControl() {
-      const { enabled = false, connected = false } = data.autoApproval ?? {};
-      const panel = node('section', '', 'ad-panel');
-      panel.append(node('h3', 'Automatic Mentor approval'));
-      const help = node('p', !connected
-        ? 'No verification provider is connected. Applications go to manual review.'
-        : 'Only new applications with confirmed identity and teaching credentials qualify. Anything unclear stays in this queue.');
-      help.id = 'mentor-auto-approval-help';
-      const controls = node('div', '', 'btn-row');
-      const toggle = button('Automatic approval', async () => {
-        if (settingBusy) return;
-        if (!enabled && !confirm('Turn on automatic approval for new applications that pass every required check?')) return;
-        settingBusy = toggle.disabled = true;
-        try {
-          const result = await request(path, 'POST', { action: 'set_auto_approval', enabled: !enabled });
-          data.autoApproval = result.autoApproval;
-          if (panel.isConnected) {
-            const next = autoApprovalControl();
-            panel.replaceWith(next);
-            next.querySelector('button').focus();
-          }
-          msg.textContent = 'Automatic approval ' + (result.autoApproval.enabled ? 'turned on.' : 'turned off.');
-        } catch (e) { fail(e); }
-        finally { settingBusy = false; toggle.disabled = !connected && !enabled; }
-      });
-      toggle.id = 'mentor-auto-approval-toggle';
-      toggle.className = 'btn btn-secondary';
-      toggle.setAttribute('role','switch');
-      toggle.setAttribute('aria-checked',String(enabled));
-      toggle.setAttribute('aria-describedby',help.id);
-      toggle.dataset.buttonIcon = 'sliders';
-      toggle.disabled = !connected && !enabled;
-      controls.append(toggle, pill(enabled ? 'On' : 'Off', enabled ? 'approved' : 'pending'));
-      panel.append(help, controls);
-      return panel;
-    }
-
     let generation = 0;
     async function queue() {
       const run = ++generation;
@@ -77,7 +39,7 @@ export const mentorsPage = {
         `${r.has_live_photo ? 'Live photo' : 'No live photo'} · ${r.documents} document${r.documents === 1 ? '' : 's'}`,
         r.next_review_at && Date.parse(r.next_review_at) <= Date.now() ? pill('Review due', 'bad') : '—',
       ]);
-      root.replaceChildren(autoApprovalControl(), bar, rows.length ? table(['Applicant', 'Status', 'Submitted', 'Proof', 'Renewal'], rows) : node('p', 'No applications here.', 'ws-empty'), msg);
+      root.replaceChildren(bar, rows.length ? table(['Applicant', 'Status', 'Submitted', 'Proof', 'Renewal'], rows) : node('p', 'No applications here.', 'ws-empty'), msg);
       msg.textContent = `${rows.length} applications shown.`;
       restoreListFocus(root, activeKey);
     }
