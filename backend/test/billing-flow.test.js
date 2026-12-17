@@ -281,3 +281,45 @@ test('reviewed payments and complimentary grants are claimed once by the recipie
     }
   }
 });
+
+test('admin Mentor grants activate immediately and stack on the latest paid or gifted time', { skip: !url }, async () => {
+  const pool = new pg.Pool({ connectionString: url, options: '-c timezone=UTC' });
+  const uid = 'grant-stack-' + randomUUID();
+  const now = new Date('2026-12-17T00:00:00Z');
+  const proEnd = new Date('2027-01-10T00:00:00Z');
+  const admin = { uid:'test-reviewer', admin:true, mfa:true, email_verified:true, email:reviewerEmail };
+  const api = createAdminUsersApi(pool, { authenticate:async () => admin, auth:{}, now:() => now }).handler;
+  const act = async (action, extra = {}) => {
+    const result = await call(api, 'POST', '/api/admin-users', { action, uid, reason:'Test complimentary access', ...extra });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+  };
+  try {
+    await pool.query('INSERT INTO ledgerline_accounts(firebase_uid) VALUES($1)', [uid]);
+    await pool.query("INSERT INTO report_subscriptions(user_id,plan,valid_until) VALUES($1,'pro',$2)", [uid,proEnd]);
+    assert.equal((await activePlan(pool,uid,now)).plan, 'pro');
+    await act('grant', { plan:'mentor', days:15 });
+    let plan = await activePlan(pool,uid,now);
+    assert.equal(plan.plan,'mentor');
+    assert.deepEqual(plan.expiresAt,new Date('2027-01-25T00:00:00Z'));
+    assert.deepEqual(plan.validUntil,proEnd);
+    await act('grant', { plan:'mentor', days:5 });
+    plan = await activePlan(pool,uid,now);
+    assert.deepEqual(plan.expiresAt,new Date('2027-01-30T00:00:00Z'));
+    const celebration = await pool.query('SELECT kind, active_until, checkout_id FROM plan_celebrations WHERE user_id=$1 ORDER BY id DESC LIMIT 1',[uid]);
+    assert.deepEqual(celebration.rows,[{kind:'grant',active_until:plan.expiresAt,checkout_id:null}]);
+    assert.equal((await pool.query('SELECT 1 FROM report_checkouts WHERE user_id=$1',[uid])).rowCount,0);
+    const audit = await pool.query("SELECT detail FROM admin_audit_log WHERE target=$1 AND action='user_grant' ORDER BY id DESC LIMIT 1",[uid]);
+    assert.equal(audit.rows[0].detail.activeUntil,plan.expiresAt.toISOString());
+    await act('end_mentor');
+    plan = await activePlan(pool,uid,now);
+    assert.equal(plan.plan,'pro');
+    assert.deepEqual(plan.expiresAt,proEnd);
+    await act('end_pro');
+    await act('grant', { plan:'mentor', days:5 });
+    assert.deepEqual((await activePlan(pool,uid,now)).expiresAt,new Date('2026-12-22T00:00:00Z'));
+  } finally {
+    await pool.query('DELETE FROM mentor_entitlements WHERE user_id=$1',[uid]);
+    await pool.query('DELETE FROM ledgerline_accounts WHERE firebase_uid=$1',[uid]);
+    await pool.end();
+  }
+});

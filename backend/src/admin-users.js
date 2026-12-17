@@ -155,6 +155,10 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
+      // Serialize plan changes with paid checkout settlement and reward claims.
+      if (['grant', 'end_plan', 'end_pro', 'end_mentor'].includes(action)) {
+        await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,21))', [uid]);
+      }
       if (!(await db.query('SELECT 1 FROM ledgerline_accounts WHERE firebase_uid = $1 FOR UPDATE', [uid])).rowCount) { await db.query('ROLLBACK'); return send(response, 404, { error: 'No account with that id.' }); }
       if (isModeration) {
         const prior=await moderationAccount(db,uid);
@@ -172,11 +176,18 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
              ON CONFLICT (user_id) DO UPDATE SET valid_until = greatest(report_subscriptions.valid_until, $2::timestamptz) + $3 * interval '1 day'
              RETURNING valid_until AS active_until`, [uid, now(), days])
           : await db.query(
-            `INSERT INTO mentor_entitlements(user_id, active, expires_at) VALUES($1, true, $2::timestamptz + $3 * interval '1 day')
+            // Activate now, but stack the gift on the latest existing end date. Keep the
+            // original Pro record intact so ending a gift cannot take away prepaid Pro.
+            `INSERT INTO mentor_entitlements(user_id, active, expires_at)
+             SELECT $1, true, greatest($2::timestamptz,
+               (SELECT valid_until FROM report_subscriptions WHERE user_id=$1),
+               (SELECT expires_at FROM mentor_entitlements WHERE user_id=$1 AND active))
+               + $3 * interval '1 day'
              ON CONFLICT (user_id) DO UPDATE SET active = true,
-               expires_at = CASE WHEN mentor_entitlements.active AND mentor_entitlements.expires_at > $2 THEN mentor_entitlements.expires_at ELSE $2::timestamptz END + $3 * interval '1 day'
+               expires_at = CASE WHEN mentor_entitlements.active AND mentor_entitlements.expires_at IS NULL
+                 THEN NULL ELSE excluded.expires_at END
              RETURNING expires_at AS active_until`, [uid, now(), days]);
-        await queuePlanCelebration(db, { userId: uid, plan, kind: 'grant', activeUntil: active_until });
+        if (active_until) await queuePlanCelebration(db, { userId: uid, plan, kind: 'grant', activeUntil: active_until });
         await db.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_grant', uid, JSON.stringify({ plan, days, reason, activeUntil: active_until })]);
       } else if (action === 'grant_voucher') {
         await db.query(`INSERT INTO reward_vouchers(user_id, badge_key, issued_at, expires_at) VALUES($1, $2, $3, $3::timestamptz + $4 * interval '1 day')`,
