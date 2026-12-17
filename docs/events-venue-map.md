@@ -41,3 +41,7 @@ With `EVENT_TOMTOM_KEY`, the server also asks TomTom's Incident Details API for 
 
 ### 2D and 3D view
 While following a route, a **3D** button leans the map back (50 degrees, with perspective) and **2D** flattens it again. 3D turns heading-up on, and switching heading-up off returns to 2D. The tiles are flat pictures, so this is a tilted view, not raised buildings (that needs vector tiles and a different map library). The map is drawn about twice as large while tilted so the far edge stays covered, which costs more tile loading and is heavier on weak phones. Markers are stretched back upright. Dragging is off in this mode.
+
+### Event page: countdown and leave-by
+- Every live event shows "Starts in 3 h 10 min" or "Live now" under the date, in the viewer's own timezone, refreshed every 30 seconds. It disappears when the event is over. Online events already showed the start time in the viewer's timezone and the Join button for confirmed guests.
+- "Get ready" has a **Leave by** row for in-person events with a venue the viewer may see, when routing is configured and the event has not started. Tapping **When to leave** asks for the location once and calls the same `route` action as Directions. The answer is a sentence: when to leave, the drive time and any traffic. Beyond 14 days, or without a live provider, the server gives only the drive time. Nothing is stored.

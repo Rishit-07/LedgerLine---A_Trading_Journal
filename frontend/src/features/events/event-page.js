@@ -10,6 +10,8 @@ import { eventUpdates } from './event-updates.js';
 import { createCoverLoader } from './cover-image.js';
 import { loadEventGoogle, eventGoogleCode } from './event-google-client.js';
 import { buildMeetingPanel } from './meeting-panel.js';
+import { countdownText } from './event-countdown.js';
+import { leaveRow } from './event-leave.js';
 import { arrive, revealList, burst } from './motion.js';
 import { saveButton, followRow, feedbackBlock, detailsBlock, recapBlock, seriesLine } from './event-extras.js';
 
@@ -52,13 +54,13 @@ export function formFields(fields) {
 export function buildEventPage(root, { data, request, reload, config, signal }) {
   const slug = data.event.slug;
   const covers = createCoverLoader(request, signal);
-  let stopTicket = () => {}, meetingPanel, reapplyTimer;
-  signal?.addEventListener('abort', () => clearTimeout(reapplyTimer), { once: true });
+  let stopTicket = () => {}, meetingPanel, reapplyTimer, countTimer;
+  signal?.addEventListener('abort', () => { clearTimeout(reapplyTimer); clearInterval(countTimer); }, { once: true });
   const paint = (d) => { if (!signal?.aborted && root.isConnected) { data = d; render(); } };
   const refresh = async () => paint(await reload());
 
   function render() {
-    stopTicket(); meetingPanel?.dispose(); clearTimeout(reapplyTimer);
+    stopTicket(); meetingPanel?.dispose(); clearTimeout(reapplyTimer); clearInterval(countTimer);
     const { event: e, viewer, form, counts } = data;
     const ended = Date.parse(e.endsAt) <= Date.now();
     const when = fullWhen(e);
@@ -77,8 +79,11 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const dateTile = h('span', { class: 'ev-date-tile', 'aria-hidden': 'true' },
       h('small', { text: new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(start) }),
       h('b', { text: String(start.getDate()) }));
+    const countdown = h('span', { class: 'ev-sub ev-countdown', 'data-countdown': '' });
+    const tickCount = () => { countdown.textContent = e.status === 'live' ? countdownText(e.startsAt, e.endsAt) : ''; countdown.hidden = !countdown.textContent; };
+    tickCount(); countTimer = setInterval(tickCount, 30_000);
     const meta = h('ul', { class: 'ev-meta' },
-      h('li', {}, dateTile, h('div', {}, h('strong', { text: when.date }), h('span', { class: 'ev-sub', text: `${when.time} · your time (${tzName()})` }))),
+      h('li', {}, dateTile, h('div', {}, h('strong', { text: when.date }), h('span', { class: 'ev-sub', text: `${when.time} · your time (${tzName()})` }), countdown)),
       online
         ? h('li', {}, h('span', { class: 'ev-meta-tile' }, icon('video')), h('div', {}, h('strong', { text: 'Online' }), onlineDetail))
         : h('li', {}, h('span', { class: 'ev-meta-tile' }, icon('pin')), h('div', {}, h('strong', { text: whereLine(e) }), venueMap(e) ?? (e.locked ? h('span', { class: 'ev-lock' }, icon('lock', 16), 'The exact venue is shared once you are going.') : h('span', { class: 'ev-sub', text: 'No venue address added.' })))));
@@ -264,6 +269,7 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
       h('h2', { id: 'event-get-ready', text: 'Get ready' }),
       h('ul', { class: 'ev-ready-list' },
         travel,
+        venue && config?.routing && Date.parse(e.startsAt) > Date.now() ? leaveRow({ event: e, request, signal }) : null,
         controls('Calendar', 'Download a calendar file' + (calendar.length > 1 ? ' or save straight to Google Calendar.' : '. Open it in Apple Calendar, Outlook or another calendar app.'), ...calendar),
         controls('Invite a friend', 'Share the event page, not your ticket or private details.', shareEventButton(e))),
       feedback);

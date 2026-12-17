@@ -115,3 +115,22 @@ test('leave-by wording: a time when there is room, "now" when there is not', () 
   assert.equal(tight.headline, 'Leave now'); assert.equal(tight.late, true); assert.match(tight.detail, /a little after/);
   assert.equal(leaveText(null), null);
 });
+
+import { countdownText } from '../src/features/events/event-countdown.js';
+import { leaveSummary } from '../src/features/events/event-leave.js';
+test('countdown words the time left and goes quiet once an event is over', () => {
+  const now = Date.parse('2026-12-20T10:00:00Z'), at = (m) => new Date(now + m * 60000).toISOString();
+  assert.equal(countdownText(at(25), at(85), now), 'Starts in 25 min');
+  assert.equal(countdownText(at(190), at(250), now), 'Starts in 3 h 10 min');
+  assert.equal(countdownText(at(60 * 24 + 180), at(60 * 26), now), 'Starts in 1 day 3 h');
+  assert.equal(countdownText(at(60 * 24 * 5), at(60 * 24 * 5 + 60), now), 'Starts in 5 days');
+  assert.equal(countdownText(at(-10), at(50), now), 'Live now');
+  assert.equal(countdownText(at(-90), at(-30), now), '');
+});
+test('leave summary says when to leave, or only the drive time when there is no start time to plan for', () => {
+  const now = Date.parse('2026-12-20T10:00:00Z');
+  const out = { seconds: 1500, delaySeconds: 300, leave: { by: new Date(now + 3600e3).toISOString(), arriveBy: new Date(now + 5400e3).toISOString(), seconds: 1500, basis: 'predicted' } };
+  assert.match(leaveSummary(out, now), /^Leave by .*25 min by car, 5 min of it traffic\./);
+  assert.equal(leaveSummary({ seconds: 600, delaySeconds: 0 }, now), '10 min by car.');
+  assert.equal(leaveSummary(null, now), '');
+});
