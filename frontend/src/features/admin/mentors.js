@@ -4,6 +4,11 @@ import { fields, validLink } from '../../../../src/config/mentor-form.js';
 import { when, day, pill, table, cellWith, chips, rememberListFocus, restoreListFocus, focusHeading } from './ui.js';
 
 const path = '/api/mentor-review';
+function mentorReasonField(input) {
+ const label=node('label','Message to applicant (required when declining or asking for more information)');
+ label.htmlFor=input.id;
+ const field=node('div');field.append(label,input);return field;
+}
 const FILTERS = [['pending', 'Pending'], ['needs_info', 'More info asked'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['revoked', 'Revoked']];
 const kindLabel = { certificate: 'Certificate', id: 'ID document', other: 'Other document' };
 
@@ -82,12 +87,12 @@ export const mentorsPage = {
       for (const ev of events) history.append(node('p', `${when(ev.created_at)} · ${ev.action} ${ev.reason ?? ''}`));
       for (const t of reports) history.append(node('p', 'Student report · ' + t.reason));
 
-      const reason = node('textarea', '', 'n-in'); reason.maxLength = 600; reason.placeholder = 'Reason or follow-up question (the applicant sees this)'; reason.setAttribute('aria-label', 'Reason');
+      const reason = node('textarea', '', 'n-in'); reason.maxLength = 600; reason.placeholder = 'Reason or follow-up question (the applicant sees this)'; reason.id = 'mentor-review-reason';
       const actions = node('div', '', 'btn-row');
       const choices = r.status === 'approved' ? [['approved', 'Renew verification'], ['revoked', 'Revoke badge']] : r.status === 'pending' ? [['approved', 'Approve'], ['needs_info', 'Ask for more information'], ['rejected', 'Reject']] : [];
       for (const [action, label] of choices) {
         const b = button(label, async () => {
-          if (action !== 'approved' && !reason.value.trim()) { msg.textContent = 'Enter your reason or question.'; return; }
+          if (action !== 'approved' && !reason.value.trim()) { msg.textContent = 'Enter the reason you want the applicant to see.'; reason.focus(); return; }
           if (!confirm(label + ' for this applicant?')) return;
           try { await request(path, 'POST', { id, action, reason: reason.value }); await queue(); msg.textContent = 'Decision saved.'; } catch (e) { fail(e); }
         });
@@ -95,7 +100,7 @@ export const mentorsPage = {
         else if (action === 'approved') b.className = 'btn btn-primary';
         actions.append(b);
       }
-      const decide = node('div', '', 'ad-panel'); decide.append(node('h3', 'Decision'), choices.length ? reason : node('p', 'This application is ' + r.status.replace('_', ' ') + '. No decision is open.'), actions);
+      const decide = node('div', '', 'ad-panel'); decide.append(node('h3', 'Decision'), choices.length ? mentorReasonField(reason) : node('p', 'This application is ' + r.status.replace('_', ' ') + '. No decision is open.'), actions);
 
       const grid = node('div', '', 'ad-grid'); grid.append(details, history, decide);
       root.replaceChildren(button('Back to queue', () => queue().then(() => document.getElementById('mentor-application-' + id)?.focus()).catch(fail)), node('h2', r.display_name || 'Mentor application'), node('p', `${r.full_name ?? ''} · ${r.email ?? ''}`),

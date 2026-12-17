@@ -25,6 +25,27 @@ export const eligibleReviewer = u => reviewerIdentity(u) && u.mfa === true;
 // Never grant new Firebase custom claims as a side effect of opening an admin page.
 export const reviewer = eligibleReviewer;
 const reject=(msg,status=400)=>{throw Object.assign(new Error(msg),{status});};
+const maxAttempts=2;
+// Keep retry state in the existing review ledger, so deleting a draft cannot reset it.
+async function retryPolicy(db,uid){
+ const {rows:[policy]}=await db.query(`
+  WITH boundary AS (
+   SELECT id,action,created_at FROM mentor_review_events
+   WHERE actor_id=$1 AND action IN ('retry_cooldown','retry_reset')
+   ORDER BY id DESC LIMIT 1
+  )
+  SELECT (SELECT count(*)::int FROM mentor_review_events
+          WHERE actor_id=$1 AND action='submit' AND id>COALESCE((SELECT id FROM boundary),0)) AS attempts,
+         (SELECT created_at+interval '72 hours' FROM boundary
+          WHERE action='retry_cooldown' AND created_at+interval '72 hours'>now()) AS retry_at
+ `,[uid]);
+ return policy;
+}
+async function markRetryBoundary(db,row,action){
+ await db.query('INSERT INTO mentor_review_events(verification_id,actor_id,action) VALUES($1,$2,$3)',
+  [row.id,row.user_id,action]);
+}
+
 function view(row){
  if(!row)return {status:'draft',step:0};
  const {accepted_ip_hash,reviewer_id,user_id,photo,live_photo,...safe}=row;
@@ -48,7 +69,8 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
      const {rows:[r]}=await pool.query('SELECT * FROM mentor_verifications WHERE user_id=$1',[user.uid]);
      const phone = r?.phone || user.phone_number || (await pool.query('SELECT contact_phone FROM user_profile WHERE user_id=$1',[user.uid])).rows[0]?.contact_phone;
      const documents=r?(await pool.query('SELECT id,kind,label FROM mentor_documents WHERE verification_id=$1 ORDER BY created_at',[r.id])).rows:[];
-     return send(res,200,{...view(r),documents,phone:phone || null,email:user.email});
+     const policy=await retryPolicy(pool,user.uid);
+     return send(res,200,{...view(r),documents,retry_at:policy.retry_at,phone:phone || null,email:user.email});
     }
     const id=url.searchParams.get('id');
     if(!id){
@@ -69,20 +91,27 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
    }
    const {data,error}=await readJson(req,admin?4096:imageRequestLimit+24000);if(error||!data)reject('Invalid form.',error??400);
    db=await pool.connect();await db.query('BEGIN');
-   let r;
+   let r, reviewEvent=data.action;
    if(admin){
     r=(await db.query('SELECT * FROM mentor_verifications WHERE id::text=$1 FOR UPDATE',[data.id])).rows[0];
     if(!r||!['approved','needs_info','rejected','revoked'].includes(data.action))reject('Invalid decision.');
     if(!(r.status==='pending'&&data.action!=='revoked'||r.status==='approved'&&['revoked','approved'].includes(data.action)))reject('Review status has changed.',409);
     if(typeof data.reason!=='string'||data.reason.length>600||(!data.reason.trim()&&data.action!=='approved'))reject('Enter the reason or question.');
-    await db.query("UPDATE mentor_verifications SET status=$2,reviewer_id=$3,reviewed_at=now(),reviewer_note=$4,next_review_at=CASE WHEN $2='approved' THEN now()+interval '12 months' END WHERE id=$1",[r.id,data.action,user.uid,data.reason]);
+    await db.query("UPDATE mentor_verifications SET status=$2,reviewer_id=$3,reviewed_at=now(),reviewer_note=$4,next_review_at=CASE WHEN $2='approved' THEN now()+interval '12 months' END WHERE id=$1",[r.id,data.action,user.uid,data.reason.trim()]);
+    if(data.action==='approved' && r.status==='pending')await markRetryBoundary(db,r,'retry_reset');
+    if(data.action==='rejected' && (await retryPolicy(db,r.user_id)).attempts>=maxAttempts)
+     await markRetryBoundary(db,r,'retry_cooldown');
     await db.query("UPDATE mentor_reports SET status='reviewed' WHERE mentor_id=$1",[r.user_id]);
     await db.query("INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)",[user.uid,'mentor_'+data.action,String(r.id),JSON.stringify({previous_status:r.status,subject:r.user_id})]);
    }else{
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,19))',[user.uid]);
     await db.query("INSERT INTO mentor_verifications(user_id,status,email) VALUES($1,'draft',$2) ON CONFLICT DO NOTHING",[user.uid,user.email]);
     r=(await db.query('SELECT * FROM mentor_verifications WHERE user_id=$1 FOR UPDATE',[user.uid])).rows[0];
-    if(['live_photo','add_document','remove_document'].includes(data.action)){
+    const policy=await retryPolicy(db,user.uid);
+    const evidenceChange=['live_photo','add_document','remove_document'].includes(data.action);
+    if(policy.retry_at && (evidenceChange || ['save','submit'].includes(data.action)))
+     reject('The verification cooldown is still active. Reopen your application to see when you can apply again.',429);
+    if(evidenceChange){
      if(!editable.includes(r.status))reject('This application is already under review or approved.',409);
      if(data.action==='live_photo'){
       let image;try{image=await prepareScreenshot(data.photo);}catch{reject('Take the photo again.');}
@@ -99,6 +128,9 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
      await db.query('COMMIT');return send(res,200,{saved:true,documents});
     }
     if(data.action==='withdraw'){
+     if(r.status==='pending')reject('Wait for the reviewer’s decision before withdrawing this application.',409);
+     if(!policy.retry_at && policy.attempts>=maxAttempts && r.status==='needs_info')
+      await markRetryBoundary(db,r,'retry_cooldown');
      await db.query('DELETE FROM mentor_mail WHERE recipient=$1',[user.email]);
      await db.query('DELETE FROM mentor_reports WHERE mentor_id=$1',[user.uid]);
      await db.query('UPDATE mentor_review_events SET reason=NULL WHERE verification_id=$1',[r.id]);
@@ -121,8 +153,7 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
       const live=(await db.query('SELECT live_photo IS NOT NULL AS ok FROM mentor_verifications WHERE user_id=$1',[user.uid])).rows[0];
       if(!live.ok)reject('Take the live verification photo with your camera.');
       if(!(await db.query('SELECT 1 FROM mentor_documents WHERE verification_id=$1 LIMIT 1',[r.id])).rowCount)reject('Upload at least one document, such as a certificate or an ID.');
-      const count=await db.query("SELECT count(*)::int n FROM mentor_review_events WHERE actor_id=$1 AND action='submit' AND created_at>now()-interval '30 days'",[user.uid]);
-      if(count.rows[0].n>=3)reject('You can submit up to three applications per 30 days.',429);
+      if(r.status==='needs_info')reviewEvent='resubmit';
       const secret=process.env.MENTOR_IP_HASH_KEY;if(!secret)reject('Verification submission is temporarily unavailable.',503);
       const hash=createHmac('sha256',secret).update(clientAddress(req,process.env.TRUST_PROXY==='true',process.env)).digest('hex');
       await db.query("UPDATE mentor_verifications SET status='pending',submitted_at=now(),terms_version=$2,conduct_version=$2,accepted_at=now(),accepted_ip_hash=$3,email=$4,reviewer_note=NULL WHERE user_id=$1",[user.uid,termsVersion,hash,user.email]);
@@ -130,12 +161,12 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
     }
    }
    if(data.action!=='save'){
-    await db.query('INSERT INTO mentor_review_events(verification_id,actor_id,action,reason) VALUES($1,$2,$3,$4)',[r.id,user.uid,data.action,admin?data.reason:null]);
+    await db.query('INSERT INTO mentor_review_events(verification_id,actor_id,action,reason) VALUES($1,$2,$3,$4)',[r.id,user.uid,reviewEvent,admin?data.reason:null]);
     if(r.email)await db.query('INSERT INTO mentor_mail(recipient,status) VALUES($1,$2)',[r.email,data.action]);
    }
    await db.query('COMMIT');
    if(admin&&r?.user_id){
-    const say={approved:['Your mentor verification was approved','You can now activate your mentor plan and create your space.'],rejected:['Your mentor verification was not approved','Open your application to read the reviewer note. You can reapply after 14 days.'],needs_info:['Your mentor application needs more information','Open your application to see what the reviewer asked for.'],revoked:['Your mentor verification was withdrawn','A reviewer withdrew your verified status. Open your application for the note.']}[data.action];
+    const say={approved:['Your mentor verification was approved','You can now activate your mentor plan and create your space.'],rejected:['Your mentor verification was not approved','Open your application to read the reason and see when you can reapply.'],needs_info:['Your mentor application needs more information','Open your application to see what the reviewer asked for.'],revoked:['Your mentor verification was withdrawn','A reviewer withdrew your verified status. Open your application for the note.']}[data.action];
     if(say)await notify(pool,r.user_id,'account',{title:say[0],body:say[1],target:'/mentor-verification',dedupe:'mentor:'+r.id+':'+data.action+':'+Date.now()}).catch(()=>{});
    }
    send(res,200,{saved:true});

@@ -31,6 +31,22 @@ try{
       assert.equal(await page.evaluate(()=>window.claims),1);
       assert.equal(await page.$('dialog[open]'),null);
     }
+    // Same-session self-grant: the console's initial claim returned empty,
+    // then the grant succeeded while the recipient remained signed in.
+    await page.goto(host+'/test/browser/plan-celebration.html?kind=grant&delayed');
+    await page.waitForFunction(()=>sessionStorage.getItem('ledgerline:plan-celebration-checked:fixture:grant:delayed')==='1');
+    assert.equal(await page.$('dialog[open]'),null);
+    await page.evaluate(()=>{void window.play(true);});
+    await page.waitForSelector('dialog.plan-ready[open] .pr-actions:not([inert])');
+    assert.match(await page.$eval('dialog.plan-ready h2',n=>n.textContent),/Mentor/);
+    assert.equal(await page.$('dialog.ll-paid-scene'),null);
+    await page.click('dialog.plan-ready .pr-actions button');
+    await page.waitForSelector('dialog.rc-dialog[open]');
+    assert.match(await page.$eval('.rc-sheet',n=>n.textContent),/Just kidding\. Mentor is yours, on us\..*\$0\.00.*Not a payment receipt/);
+    await page.click('.rc-actions button:last-child');
+    await page.waitForSelector('dialog[open]',{hidden:true});
+    await page.evaluate(()=>window.play());
+    assert.equal(await page.evaluate(()=>window.claims),2);
     await page.close();
   }
   console.log('Paid sequence, Pro/Mentor presentation, no-charge copy and repeat prevention passed.');

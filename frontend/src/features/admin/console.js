@@ -153,17 +153,23 @@ export async function renderAdminConsole(path, landing) {
     status.after(retry);
     return;
   }
+  const playPlanCelebration = (refresh = false) => {
+    void import('../notifications/unlock.js').then(({playPendingPlanCelebration}) =>
+      playPendingPlanCelebration({user,request,refresh})).catch(()=>{});
+  };
   try {
     paintAdminShortcut(page, user.uid, path);
     await screen.bind(page, {
       data, request, save: (details) => request(endpoint, 'POST', details),
-      reload: () => request(endpoint, 'GET'), uid: user.uid,
+      reload: () => request(endpoint, 'GET'), uid: user.uid, onOwnPlanGrant: () => playPlanCelebration(true),
       identity: { name: user.displayName, email: user.email, photoUrl: user.photoURL },
       saveDisplayName: async (name) => (await import('firebase/auth')).updateProfile(user, { displayName: name }),
       readTwoStepStatus: async () => (await import('../../mfa.js')).twoStepStatus(),
       enableTwoStep: async () => (await import('../../mfa.js')).enrolTotp(),
     });
     bindWorkspaceGuide(page,path,tourRequestFor(user,request));
+    // This console is a distinct entry point; do not reuse a stale workspace check.
+    playPlanCelebration(true);
   } catch (error) {
     status.textContent = error.message || 'Something went wrong.';
   }

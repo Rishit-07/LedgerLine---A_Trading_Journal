@@ -56,3 +56,17 @@
   .mentor-live-photo .mentor-photo-actions { width:100%; }
   .mentor-photo-actions .btn { flex:1 1 auto; }
 }
+
+.mentor-status-pending { text-align:center; }
+.mentor-status-pending > p { max-width:56ch; margin-inline:auto; }
+.mentor-status-pending .mentor-outcome-actions { justify-content:center; margin-bottom:0; }
+.mentor-review-tick {
+ display:inline-grid; place-items:center; width:56px; height:56px;
+ border-radius:50%; color:var(--up); background:color-mix(in srgb,var(--up) 15%,var(--bg));
+ margin-block-end:8px;
+}
+.mentor-review-note { border:1px solid var(--track); border-radius:14px; padding:14px 16px; margin-block:16px; }
+.mentor-review-note h3 { font-size:1em; margin:0 0 5px; }
+.mentor-review-note p { margin:0; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+.mentor-review-cooldown time { color:var(--ink); font-weight:700; }
+.mentor-status-card > p[role=status]:empty { display:none; }
