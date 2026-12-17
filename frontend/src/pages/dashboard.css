@@ -345,3 +345,21 @@
   .dash-search-dialog .dash-search-links { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
   .dash-search-dialog .dash-search-links a { min-height: 44px; padding-block: 8px; }
 }
+
+/* The details are opt-in; the dashboard layout does not depend on the rows. */
+.dash-pnl-trigger { min-block-size: 44px; align-self: start; }
+.dash-pnl-trigger[hidden] { display: none; }
+.dash-pnl-dialog .dash-dialog-header button { min-inline-size: 44px; min-block-size: 44px; }
+.dash-pnl-dialog section { margin-block: 1.25rem; }
+.dash-pnl-dialog :is(h3, p) { margin-block: .4rem; overflow-wrap: anywhere; }
+.dash-pnl-dialog .dash-pnl-range { font-size: .875rem; color: var(--sub); }
+.dash-pnl-dialog .dash-pnl-trades { padding: 0; list-style: none; }
+.dash-pnl-trades li {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px .75rem;
+  padding-block: .625rem; border-block-end: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  overflow-wrap: anywhere;
+}
+.dash-pnl-trades .dash-pnl-amount { text-align: end; font-variant-numeric: tabular-nums; }
+.dash-pnl-trades small { grid-column: 1 / -1; color: var(--sub); }
+.dash-pnl-dialog [data-pnl-more] { min-block-size: 44px; }
+.dash-pnl-dialog [data-pnl-more][hidden] { display: none; }
