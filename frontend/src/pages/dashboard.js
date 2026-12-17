@@ -9,6 +9,7 @@ import { badgeMarkup, bindBadgeUnlock, notifyStreak } from './streak-view.js';
 import { streakInviteCode } from '../streak-invite.js';
 import { bindTradingCalendar } from './trading-calendar.js';
 import { bindDashboardTour } from './dashboard-tour.js';
+import { nudgeMentorDecision } from '../features/spaces/mentor-decision-nudge.js';
 import { bindDashboardTicker } from './dashboard-ticker.js';
 import { bindDashboardPullSync } from './dashboard-pull-sync.js';
 import { paintDashboardHeadline } from './dashboard-report-net.js';
@@ -284,7 +285,8 @@ export function renderDashboard(landing, { initial, load, name, email, uid, plan
 
   bindWorkspaceSearch(page, signal);
   bindDashboardPlanChip(page,{uid,plan,activeUntil:planActiveUntil,signal});
-  nudgeTwoStep(page,{uid,request,signal});
+  nudgeTwoStep(page,{uid,request,signal,pending:initial.twoStepWelcomePending});
+  if(initial.mentorDecision)nudgeMentorDecision(page,{request,signal});
   bindDashboardPlanPrompt(page,{uid,plan,activeUntil:planActiveUntil,signal});
   return page;
 }

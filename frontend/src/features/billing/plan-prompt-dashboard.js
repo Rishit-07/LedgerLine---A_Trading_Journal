@@ -19,7 +19,7 @@ export function bindDashboardPlanPrompt(page,{uid,plan,activeUntil,signal}){
   enteredBefore=initial.entered===true;
   if(!write({...initial,entered:true}))return;
   let timer,attempts=0;
-  const canShow=()=>page.isConnected && !signal?.aborted && !document.hidden && !page.hasAttribute('data-two-step-welcome-pending') && !document.querySelector('dialog[open],.ll-pg,.dashboard-tour,[data-claiming-dashboard-tour],.ck.is-open,[data-trade-import-overlay]') &&
+  const canShow=()=>page.isConnected && !signal?.aborted && !document.hidden && !page.hasAttribute('data-two-step-welcome-pending') && !page.hasAttribute('data-mentor-decision-pending') && !document.querySelector('dialog[open],.ll-pg,.dashboard-tour,[data-claiming-dashboard-tour],.ck.is-open,[data-trade-import-overlay]') &&
     !document.documentElement.hasAttribute('data-page-loading') && !document.activeElement?.matches('input,select,textarea,[contenteditable="true"]');
 
   function eligibility(){

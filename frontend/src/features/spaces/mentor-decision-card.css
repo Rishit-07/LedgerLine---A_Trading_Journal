@@ -1,0 +1,11 @@
+.mentor-decision-paper .plan-prompt-hero { align-items:center; }
+.mentor-decision-paper .plan-prompt-details { margin-top:14px; }
+.mentor-decision-note p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.mentor-decision-next time { color:var(--print-accent); font-weight:700; }
+.mentor-decision-actions :is(.btn,.btn:hover) { text-decoration:none; }
+.mentor-application.mentor-decision-inline { background:none; box-shadow:none; padding:0; }
+.mentor-decision-inline .mentor-decision-paper { width:min(100%,32rem); margin:0 auto 16px; }
+.mentor-decision-inline .mentor-decision-paper .plan-prompt-actions { margin-bottom:0; }
+.mentor-decision-inline .mentor-decision-paper .plan-prompt-actions .btn-ghost { color:var(--print-accent); }
+@media(max-width:340px) { .mentor-decision-paper .plan-prompt-mast { flex-wrap:wrap; gap:6px; } }
+.mentor-decision-paper h2 { font:400 clamp(34px,7vw,43px)/.98 'Instrument Serif',Georgia,serif; letter-spacing:-.01em; margin:6px 0 0; }

@@ -1,11 +1,11 @@
-import {claimTwoStepWelcome,hasTwoStepWelcome} from './two-step-welcome-state.js';
+import {sawLegacyTwoStepWelcome} from './two-step-welcome-state.js';
 
 export const TWO_STEP_WELCOME_SETTLED = 'ledgerline:two-step-welcome-settled';
 
-export function nudgeTwoStep(page, {uid, request, signal}) {
-  if (!request || !hasTwoStepWelcome(uid) || signal?.aborted) return;
+export function nudgeTwoStep(page, {uid, request, signal, pending}) {
+  if (!request || pending !== true || sawLegacyTwoStepWelcome(uid) || signal?.aborted) return;
   page.dataset.twoStepWelcomePending = '';
-  let checked = false, status, busy = false, finished = false;
+  let openCard, claimed = false, showing = false, busy = false, finished = false;
   const selector = 'dialog[open],.ll-pg,.dashboard-tour,[data-claiming-dashboard-tour],.ck.is-open,[data-trade-import-overlay]';
   const canShow = () => page.isConnected && !signal?.aborted && location.pathname === '/dashboard' &&
     !document.hidden && !document.documentElement.hasAttribute('data-page-loading') && !document.querySelector(selector) &&
@@ -23,29 +23,19 @@ export function nudgeTwoStep(page, {uid, request, signal}) {
     if (!signal?.aborted) document.dispatchEvent(new Event(TWO_STEP_WELCOME_SETTLED));
   };
   async function attempt() {
-    if (finished || busy || !canShow()) return;
-    if (!hasTwoStepWelcome(uid)) { finish(); return; }
+    if (finished || busy || showing || !canShow()) return;
     busy = true;
     try {
-      if (!checked) {
-        status = await request('/api/mfa/status', 'GET');
-        checked = true;
+      openCard ??= (await import('./two-step-welcome-card.js')).openTwoStepWelcome;
+      if (finished || !canShow()) return;
+      if (!claimed) {
+        const result = await request('/api/two-step-welcome', 'POST', {});
+        if (result?.show !== true) { finish(); return; }
+        claimed = true;
       }
       if (finished || !canShow()) return;
-      if (status?.available !== true || status.enabled !== false) {
-        claimTwoStepWelcome(uid);
-        finish();
-        return;
-      }
-      const {openTwoStepWelcome} = await import('./two-step-welcome-card.js');
-      const show = () => {
-        if (finished || !canShow()) return;
-        if (!claimTwoStepWelcome(uid)) { finish(); return; }
-        if (!openTwoStepWelcome({signal,onClose:finish})) finish();
-      };
-      const lock = 'ledgerline:two-step-welcome:' + uid;
-      if (navigator.locks?.request) await navigator.locks.request(lock, show);
-      else show();
+      showing = true;
+      if (!openCard({signal,onClose:finish})) finish();
     } catch { finish(); }
     finally { busy = false; }
   }

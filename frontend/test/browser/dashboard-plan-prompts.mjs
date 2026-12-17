@@ -47,7 +47,7 @@ try{
  await page.evaluate(()=>window.abort());await page.waitForSelector('.plan-prompt',{hidden:true});
  await page.goto(url+'id=paid&plan=mentor');await page.waitForSelector('body[data-ready]');
  await pause(2500);assert.equal(await page.$('.plan-prompt'),null);
- await page.goto(url+'id=welcome&new&tour&activity=import');await page.waitForSelector('body[data-ready]');
+ await page.goto(url+'id=welcome&new&tour&activity=import&no-storage');await page.waitForSelector('body[data-ready]');
  await pause(300);
  assert.equal(await page.$('dialog[open]'),null);
  assert.equal(await page.evaluate(()=>window.statusCalls),0);
@@ -61,9 +61,10 @@ try{
  assert.equal(await page.$('dialog.plan-prompt:not(.two-step-welcome)[open]'),null);
  await page.keyboard.press('Escape');await page.waitForSelector('.two-step-welcome',{hidden:true});
  assert.equal(await page.$('[data-two-step-welcome-pending]'),null);
- await page.goto(url+'id=welcome&new');await page.waitForSelector('body[data-ready]');
+ await page.goto(url+'id=welcome&new&already-claimed');await page.waitForSelector('body[data-ready]');
+ await page.waitForFunction(()=>window.statusCalls===1);
+ await page.waitForSelector('[data-two-step-welcome-pending]',{hidden:true});
  assert.equal(await page.$('dialog[open]'),null);
- assert.equal(await page.evaluate(()=>window.statusCalls),0);
  await page.goto(url+'id=existing&returned');await page.waitForSelector('body[data-ready]');
  assert.equal(await page.$('.two-step-welcome'),null);
  assert.equal(await page.evaluate(()=>window.statusCalls),0);

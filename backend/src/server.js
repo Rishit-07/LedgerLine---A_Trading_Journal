@@ -28,6 +28,7 @@ import { createDashboardHandler, createTradeHandler } from './dashboard.js';
 import { createBrokerCsvHandler } from './broker-csv.js';
 import { createLayoutApi } from './dashboard-layout.js';
 import { createClockApi } from './clock-prefs.js';
+import { createTwoStepWelcomeHandler } from './two-step-welcome.js';
 import { createDashboardTourHandler } from './dashboard-tour.js';
 import { createWorkspaceTourHandler } from './workspace-tour.js';
 import { createPlanHandler } from './plan.js';
@@ -342,6 +343,7 @@ const routes = new Map([
       target: '/dashboard', dedupe: 'loss-warning:' + day,
     }),
   }) }],
+  ['/api/two-step-welcome', { methods: ['POST'], handler: createTwoStepWelcomeHandler(pool, authenticateRequest) }],
   ['/api/dashboard-tour', { methods: ['POST'], handler: createDashboardTourHandler(pool, authenticateRequest) }],
   ['/api/workspace-tour', { methods: ['POST'], handler: createWorkspaceTourHandler(pool, authenticateRequest, eligibleReviewer) }],
   ['/api/clock', { methods: ['GET', 'PUT'], handler: createClockApi(pool, authenticateRequest) }],
