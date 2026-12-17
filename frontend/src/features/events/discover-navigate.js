@@ -6,6 +6,7 @@ import { venueMapUrls } from './venue.js';
 import { formatDistance, formatDuration } from './discover-map-points.js';
 import { pathLengths, progress, stepPositions, turnIcon, duePrompts, acceptFix, recentSpeed, liveSeconds, spokenDistance, incidentPositions, dueIncidents, toPoint, routeBearing, easeBearing, leaveText } from './navigation-core.js';
 
+const TILT_DEG = 50;
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const MODES = [['drive', 'car', 'Drive'], ['motorcycle', 'motorcycle', 'Motorcycle'], ['walk', 'walk', 'Walk']];
 const clock = (ms) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
@@ -40,7 +41,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   const prevFocus = document.activeElement;
   let state = 'locating', route = null, cum = null, stepAt = null, from = null, mode = 'drive';
   let following = true, watch = null, wake = null, closed = false, offCount = 0, lastStep = -1, busy = false, flight = Promise.resolve();
-  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null, incAt = [], options = [], incEls = [], parks = [], parkOn = false, parkBusy = false, pinned = -1, headingUp = false, rot = 0, bearing = 0;
+  let layer = null, you = null, map, said = new Set(), muted = false, fixes = [], speed = null, weak = false, lastReroute = 0, reroutes = 0, lastG = null, refresh = null, incAt = [], options = [], incEls = [], parks = [], parkOn = false, parkBusy = false, pinned = -1, headingUp = false, tilt = 0, rot = 0, bearing = 0;
   try { muted = localStorage.getItem('ll-nav-muted') === '1'; } catch { /* storage can be unavailable */ }
   /* Spoken prompts use the device's own voice, so there is nothing to download and nothing leaves the phone. */
   const canSpeak = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -70,8 +71,9 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
   paintVoice();
   const closeBtn = iconButton('x', 'Close directions', () => close(), { 'data-no-icon': '', class: 'btn btn-secondary ev-ib ev-nav-close' });
   const compassBtn = h('button', { type: 'button', class: 'btn btn-secondary ev-ib ev-nav-compass', 'data-no-icon': '', hidden: true, onclick: () => setHeadingUp(!headingUp) }, icon('compass', 20));
+  const tiltBtn = h('button', { type: 'button', class: 'btn btn-secondary ev-ib ev-nav-tilt', 'data-no-icon': '', hidden: true, onclick: () => setTilt(tilt ? 0 : TILT_DEG) }, h('span', { text: '3D' }));
   const root = h('div', { class: 'ev-nav', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Directions to ' + event.title },
-    stage, h('div', { class: 'ev-nav-vignette', 'aria-hidden': 'true' }), attr, top, bottom, recenter, compassBtn, voiceBtn, closeBtn, live);
+    stage, h('div', { class: 'ev-nav-horizon', 'aria-hidden': 'true' }), h('div', { class: 'ev-nav-vignette', 'aria-hidden': 'true' }), attr, top, bottom, recenter, compassBtn, tiltBtn, voiceBtn, closeBtn, live);
 
   const urls = venueMapUrls(event);
   const gmaps = () => urls ? h('a', { class: 'btn btn-secondary', href: urls.directions, target: '_blank', rel: 'noopener noreferrer', 'data-no-icon': '' }, icon('link', 16), 'Open in Google Maps') : null;
@@ -79,11 +81,12 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
 
   /* Rotation. The map is drawn as a square big enough to cover the screen at any angle, then turned; the point under you sits in the lower third. */
   function sizeStage() {
-    const w = root.clientWidth || innerWidth, hh = root.clientHeight || innerHeight, big = Math.ceil(Math.hypot(w, hh));
+    const w = root.clientWidth || innerWidth, hh = root.clientHeight || innerHeight, big = Math.ceil(Math.hypot(w, hh) * (tilt ? 2.1 : 1));
     const [mw, mh, mx, my] = headingUp ? [big, big, (w - big) / 2, (hh - big) / 2] : [w, hh, 0, 0];
     canvas.style.setProperty('--mw', mw + 'px'); canvas.style.setProperty('--mh', mh + 'px');
     canvas.style.setProperty('--mx', mx + 'px'); canvas.style.setProperty('--my', my + 'px');
-    canvas.style.setProperty('--shift', headingUp ? Math.round(Math.min(hh * 0.2, 150)) + 'px' : '0px');
+    canvas.style.setProperty('--shift', headingUp ? Math.round(Math.min(hh * (tilt ? 0.3 : 0.2), tilt ? 240 : 150)) + 'px' : '0px');
+    canvas.style.setProperty('--tilt', tilt + 'deg'); canvas.style.setProperty('--untilt', tilt ? (1 / Math.cos(tilt * Math.PI / 180)).toFixed(3) : '1');
     map?.invalidateSize({ animate: false });
   }
   function setBearing(target) {
@@ -91,7 +94,16 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
     canvas.style.setProperty('--rot', -rot + 'deg'); canvas.style.setProperty('--unrot', rot + 'deg');
     compassBtn.firstChild?.style.setProperty('transform', `rotate(${-rot}deg)`);
   }
+  /* 3D leans the flat map back like a road ahead. The tiles are flat pictures, so there are no raised buildings, only the view. */
+  function setTilt(deg) {
+    tilt = deg; root.classList.toggle('tilted', !!deg); if (deg && !headingUp) setHeadingUp(true); else { sizeStage(); if (from) map.panTo(from, { animate: false }); }
+    tiltBtn.firstChild.textContent = deg ? '2D' : '3D';
+    const label = deg ? 'Switch to flat 2D map' : 'Switch to tilted 3D map';
+    tiltBtn.setAttribute('aria-label', label); tiltBtn.title = label; tiltBtn.setAttribute('aria-pressed', String(!!deg));
+    live.textContent = deg ? 'Tilted 3D view.' : 'Flat 2D view.';
+  }
   function setHeadingUp(on) {
+    if (!on && tilt) { tilt = 0; root.classList.remove('tilted'); tiltBtn.firstChild.textContent = '3D'; tiltBtn.setAttribute('aria-pressed', 'false'); }
     headingUp = on; root.classList.toggle('heading-up', on); sizeStage();
     if (on) { map.dragging.disable(); following = true; recenter.hidden = true; if (from) map.panTo(from, { animate: false }); setBearing(bearing); }
     else { map.dragging.enable(); setBearing(0); }
@@ -214,7 +226,7 @@ export function openNavigation({ L, event, request, originEl, signal, onClose })
 
   async function begin() {
     state = 'navigating'; following = true; recenter.hidden = true; fixes = []; speed = null; reroutes = 0; options = [route]; draw();
-    compassBtn.hidden = false; bearing = routeBearing(route.path, cum, 0); rot = bearing; setHeadingUp(true);
+    compassBtn.hidden = false; tiltBtn.hidden = false; bearing = routeBearing(route.path, cum, 0); rot = bearing; setHeadingUp(true);
     try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
     map.flyTo(from, 17, { duration: reduced() ? 0 : 1 });
     document.addEventListener('visibilitychange', onVisible);

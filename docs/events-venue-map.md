@@ -38,3 +38,6 @@ With `EVENT_TOMTOM_KEY`, the server also asks TomTom's Incident Details API for 
 - **Within 30 min / 1 h:** filters the list using those times. Online events and city-only events have no exact point, so they are hidden by this filter, and the page says so.
 - **Online events:** no map, route or travel features apply. The minimap says "N online" beside the pin count.
 - **Privacy:** the policy has a section on location for directions and travel times, and lists TomTom and Geoapify as providers.
+
+### 2D and 3D view
+While following a route, a **3D** button leans the map back (50 degrees, with perspective) and **2D** flattens it again. 3D turns heading-up on, and switching heading-up off returns to 2D. The tiles are flat pictures, so this is a tilted view, not raised buildings (that needs vector tiles and a different map library). The map is drawn about twice as large while tilted so the far edge stays covered, which costs more tile loading and is heavier on weak phones. Markers are stretched back upright. Dragging is off in this mode.

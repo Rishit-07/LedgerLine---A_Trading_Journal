@@ -788,16 +788,16 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-nav { position: fixed; inset: 0; z-index: 3000; background: #060a16; overflow: hidden; overscroll-behavior: contain;
   clip-path: circle(0 at var(--ox, 50%) var(--oy, 50%)); transition: clip-path .62s cubic-bezier(.55, 0, .15, 1); }
 .ev-nav.open { clip-path: circle(150vmax at var(--ox, 50%) var(--oy, 50%)); }
-.ev-nav-stage { position: absolute; inset: 0; overflow: hidden; background: var(--inset-bg); transform: scale(1.25); transition: transform 1.5s cubic-bezier(.2, .7, .2, 1); }
+.ev-nav-stage { position: absolute; inset: 0; overflow: hidden; perspective: 900px; perspective-origin: 50% 40%; background: var(--inset-bg); transform: scale(1.25); transition: transform 1.5s cubic-bezier(.2, .7, .2, 1); }
 .ev-nav.open .ev-nav-stage { transform: none; }
 @media (min-width: 900px) { .ev-nav-stage { transform: none; transition: none; } }
 .ev-nav { font-family: var(--font-sans); color: var(--ink); }
 :root.dark .ev-nav-map, :root.dark .ev-nav-map .leaflet-container { background: #131a26; }
 /* The map is drawn larger than the screen and turned, so the way you are going points up. Leaflet itself does not rotate. */
 .ev-nav-map { position: absolute; left: var(--mx, 0px); top: var(--my, 0px); width: var(--mw, 100%); height: var(--mh, 100%); background: var(--inset-bg);
-  transform: translateY(var(--shift, 0px)) rotate(var(--rot, 0deg)); transition: transform .7s linear; }
+  transform: translateY(var(--shift, 0px)) rotateX(var(--tilt, 0deg)) rotate(var(--rot, 0deg)); transition: transform .7s linear; }
 .ev-nav.heading-up .ev-nav-map { will-change: transform; }
-.ev-nav-map .leaflet-marker-icon > * { transform: rotate(var(--unrot, 0deg)); transition: transform .7s linear; }
+.ev-nav-map .leaflet-marker-icon > * { transform: rotate(var(--unrot, 0deg)) scaleY(var(--untilt, 1)); transition: transform .7s linear; }
 .ev-nav-map .leaflet-tile, .ev-mapv .leaflet-tile { outline: 1px solid transparent; }
 .ev-nav-vignette { position: absolute; inset: 0; z-index: 400; pointer-events: none; opacity: 1; background: radial-gradient(circle at 50% 50%, transparent 8%, rgba(6, 10, 22, .55) 55%, rgba(6, 10, 22, .92) 100%); transition: opacity 1.4s ease; }
 .ev-nav.landed .ev-nav-vignette { opacity: 0; }
@@ -886,3 +886,8 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-updates-footer { border-top: 1px solid var(--edge); margin-top: 12px; padding-top: 10px; }
 .ev-updates-footer .ev-note { margin: 0; }
 .ev a.ev-updates-help { text-decoration: none; }
+
+.ev-nav-tilt { position: absolute; z-index: 950; inset-inline-end: 12px; inset-block-start: calc(180px + env(safe-area-inset-top, 0px)); font-weight: 700; font-size: 14px; }
+.ev-nav-horizon { position: absolute; z-index: 5; inset: 0 0 auto 0; height: 42%; pointer-events: none; opacity: 0; transition: opacity .5s; background: linear-gradient(to bottom, var(--inset-bg) 12%, transparent); }
+.ev-nav.tilted .ev-nav-horizon { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .ev-nav-horizon { transition: none; } }
