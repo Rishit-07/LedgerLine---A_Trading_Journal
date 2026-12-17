@@ -59,6 +59,7 @@ test('first denial allows reapplication, needs-info does not spend that retry, s
  assert.equal((await first.send(reviewer,{action:'rejected',id:fixture.id,reason:'  '},true)).code,400);
  assert.equal((await first.send(reviewer,{action:'rejected',id:fixture.id,reason:'Add a full lesson.'},true)).code,200);
  assert.equal(entries(first,'retry_cooldown').length,0);
+ assert.equal(entries(first,'decision_ready').length,1);
  const retry=route('rejected',1);
  assert.equal((await retry.send(owner,changes)).code,200);
  assert.equal(entries(retry,'submit').length,1);
@@ -75,6 +76,10 @@ test('first denial allows reapplication, needs-info does not spend that retry, s
  const approved=route('pending',2);
  assert.equal((await approved.send(reviewer,{action:'approved',id:fixture.id,reason:''},true)).code,200);
  assert.equal(entries(approved,'retry_reset').length,1);
+ assert.equal(entries(approved,'decision_ready').length,1);
+ const renewal=route('approved');
+ assert.equal((await renewal.send(reviewer,{action:'approved',id:fixture.id,reason:''},true)).code,200);
+ assert.equal(entries(renewal,'decision_ready').length,0);
 });
 
 test('active cooldown survives withdrawing a rejected application and the status response exposes the next date',async()=>{

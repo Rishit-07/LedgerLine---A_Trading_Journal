@@ -7,7 +7,6 @@
  import '@fontsource/instrument-serif/latin-400.css';
  import {bindDashboardTour} from '../../src/pages/dashboard-tour.js';
  import {nudgeTwoStep} from '../../src/two-step-nudge.js';
- import {rememberNewAccount} from '../../src/two-step-welcome-state.js';
  import { bindDashboardPlanChip, dashboardPlanChip } from '../../src/pages/dashboard-plan-chip.js';
  import { bindDashboardPlanPrompt } from '../../src/features/billing/plan-prompt-dashboard.js';
  import { recordPlanPromptActivity } from '../../src/features/billing/plan-prompt-activity.js';
@@ -25,12 +24,12 @@
  window.statusCalls=0;
  const request=(path)=>{
   if(path==='/api/dashboard-tour')return new Promise(resolve=>{window.finishTourClaim=()=>resolve({show:true});});
-  if(path==='/api/mfa/status'){window.statusCalls++;return Promise.resolve({available:true,enabled:q.has('mfa-enabled')});}
+  if(path==='/api/two-step-welcome'){window.statusCalls++;return Promise.resolve({show:!q.has('already-claimed')&&!q.has('mfa-enabled')});}
   throw Error('Unexpected fixture request');
  };
- if(q.has('new'))rememberNewAccount(uid,{newlyCreated:true,admin:false});
+ if(q.has('no-storage'))Object.defineProperty(window,'localStorage',{get(){throw Error('blocked');}});
  if(q.has('tour'))bindDashboardTour(page,request);
- nudgeTwoStep(page,{...opts,request});
+ nudgeTwoStep(page,{...opts,request,pending:q.has('new')});
  page.insertAdjacentHTML('afterbegin',dashboardPlanChip);
  bindDashboardPlanChip(page,opts);
  bindDashboardPlanPrompt(page,opts);

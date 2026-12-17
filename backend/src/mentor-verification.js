@@ -6,6 +6,7 @@ import {notify} from './notifications.js';
 import {checkSharedImage} from './image-moderation.js';
 import {prepareScreenshot,imageRequestLimit} from './trade-screenshots.js';
 import {encryptField,decryptField} from './field-crypto.js';
+import {claimMentorDecision} from './mentor-decisions.js';
 
 const keys=fields.flat().map(([name])=>name);
 const editable=['draft','needs_info','rejected','revoked'];
@@ -80,7 +81,7 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
      return send(res,200,{items,counts});
     }
     const {rows:[r]}=await pool.query('SELECT * FROM mentor_verifications WHERE id::text=$1',[id]);if(!r)reject('Application unavailable.',404);
-    const events=(await pool.query('SELECT action,reason,created_at FROM mentor_review_events WHERE verification_id=$1 ORDER BY id DESC',[id])).rows;
+    const events=(await pool.query("SELECT action,reason,created_at FROM mentor_review_events WHERE verification_id=$1 AND action NOT IN ('decision_ready','decision_seen') ORDER BY id DESC",[id])).rows;
     const reports=(await pool.query("SELECT reason,created_at FROM mentor_reports WHERE mentor_id=$1 AND status='open'",[r.user_id])).rows;
     const record=view(r);
     record.live_photo=r.live_photo?decryptField(r.live_photo):null;
@@ -91,6 +92,12 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
    }
    const {data,error}=await readJson(req,admin?4096:imageRequestLimit+24000);if(error||!data)reject('Invalid form.',error??400);
    db=await pool.connect();await db.query('BEGIN');
+   if(!admin&&data.action==='claim_decision'){
+    const decision=await claimMentorDecision(db,user.uid);
+    const retryAt=decision?.status==='rejected'?(await retryPolicy(db,user.uid)).retry_at:null;
+    await db.query('COMMIT');
+    return send(res,200,{decision:decision?{status:decision.status,reviewer_note:decision.status==='rejected'?decision.reviewer_note:null,retry_at:retryAt}:null});
+   }
    let r, reviewEvent=data.action;
    if(admin){
     r=(await db.query('SELECT * FROM mentor_verifications WHERE id::text=$1 FOR UPDATE',[data.id])).rows[0];
@@ -101,6 +108,7 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
     if(data.action==='approved' && r.status==='pending')await markRetryBoundary(db,r,'retry_reset');
     if(data.action==='rejected' && (await retryPolicy(db,r.user_id)).attempts>=maxAttempts)
      await markRetryBoundary(db,r,'retry_cooldown');
+    if(r.status==='pending' && ['approved','rejected'].includes(data.action))await markRetryBoundary(db,r,'decision_ready');
     await db.query("UPDATE mentor_reports SET status='reviewed' WHERE mentor_id=$1",[r.user_id]);
     await db.query("INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)",[user.uid,'mentor_'+data.action,String(r.id),JSON.stringify({previous_status:r.status,subject:r.user_id})]);
    }else{

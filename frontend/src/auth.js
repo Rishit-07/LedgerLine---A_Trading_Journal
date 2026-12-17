@@ -34,7 +34,6 @@ import { renderEmailVerification } from './pages/email-verification.js';
 import signInMarkup from './pages/sign-in.html?raw';
 import { clearSignup, pendingSignup, rememberSignup, signupAcceptance, signupDisclosure } from './pages/signup-disclosure.js';
 import { showWelcome } from './pages/welcome.js';
-import { rememberNewAccount } from './two-step-welcome-state.js';
 import { roomPath } from './features/community/routes.js';
 import { eventPageKey } from './features/events/routes.js';
 import { adminPages } from './routes.js';
@@ -449,7 +448,7 @@ export async function authenticatedRequest(user, path, method, body) {
 
 function requestAccount(user, onWaking, acceptance = pendingSignup(user.uid)) {
   const load = () => authenticatedRequest(user, '/api/account', 'PUT', acceptance)
-    .then((account) => { rememberNewAccount(user.uid, account); clearSignup(user.uid); return account; });
+    .then((account) => { clearSignup(user.uid); return account; });
   // A sleeping free host needs up to a minute to wake: retry server errors and timeouts a few times.
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   return load().catch(async (first) => {

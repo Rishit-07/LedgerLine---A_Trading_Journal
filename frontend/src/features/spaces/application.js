@@ -1,7 +1,8 @@
 import {mentorCameraMessage} from './camera-message.js';
 import {fields,steps,mentorFieldApplies,sectionError,termsVersion} from '../../../../src/config/mentor-form.js';
 import {node,button} from '../../pages/workspace-ui.js';
-import {confirmationCard} from '../../components/confirmation-motion.js';
+import {mentorDecisionCard} from './mentor-decision-card.js';
+import {nudgeMentorDecision} from './mentor-decision-nudge.js';
 import {setRequired,requireAny} from '../../controls.js';
 import {createFileUpload} from '../../components/file-upload.js';
 import {createUploadStamp,describeUploadRules,uploadFileProblem} from '../../components/upload-stamp.js';
@@ -13,6 +14,13 @@ function field2(text,control){const l=node('label');l.append(node('span',text+' 
 function link(label,href){const a=node('a',label,'btn btn-secondary');a.href=href;return a;}
 export const application={title:'Verify you teach',description:'Apply for human review before unlocking your mentor plan.',endpoint:path,content:'<section class="mentor-application"></section>',bind(page,{data,request,signal}){
  const root=page.querySelector('.mentor-application');let step=data.step??0,stream,photo=data.photo,editing=false,epoch=0,savedLivePhoto=null,savingLivePhoto=false;
+ const url=new URL(location.href), retryFromNotice=url.searchParams.get('retry')==='1';
+ if(retryFromNotice){
+  url.searchParams.delete('retry');
+  history.replaceState(history.state,'',url);
+  if(data.status==='rejected'&&!(Date.parse(data.retry_at)>Date.now())){editing=true;step=0;}
+ }
+ const retry=()=>{editing=true;step=0;draw(1);};
  function stop(){epoch++;stream?.getTracks().forEach(t=>t.stop());stream=null;}
  if(signal?.aborted)return;
  window.addEventListener('pagehide',stop,{once:true,signal});
@@ -43,24 +51,23 @@ export const application={title:'Verify you teach',description:'Apply for human 
   const showStatus=!editing&&(cooling||['pending','needs_info','rejected','approved','revoked'].includes(data.status));
   root.classList.toggle('mentor-status-card',showStatus);
   root.classList.toggle('mentor-status-pending',showStatus&&data.status==='pending');
-  if(showStatus){
-   let heading;
-   if(data.status==='approved')root.append(confirmationCard('mentor','Your application has been approved.'));
-   else {
-    if(data.status==='pending'){
+  const decisionStatus=showStatus&&['approved','rejected'].includes(data.status);
+  root.classList.toggle('mentor-decision-inline',decisionStatus);
+  if(decisionStatus)root.append(mentorDecisionCard(data,{onRetry:retry}));
+  else if(showStatus){
+   if(data.status==='pending'){
      const tick=node('span','','mentor-review-tick');
      tick.setAttribute('aria-hidden','true');
      tick.innerHTML='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
      root.append(tick);
-    }
-    heading=node('h2',({pending:'Submitted for review',needs_info:'More information requested',rejected:'Application declined',revoked:'Verification revoked'})[data.status]??'Verification cooldown');
-    root.append(heading);
-    if(direction){heading.tabIndex=-1;heading.focus({preventScroll:true});}
    }
+   const heading=node('h2',({pending:'Submitted for review',needs_info:'More information requested',revoked:'Verification revoked'})[data.status]??'Verification cooldown');
+   root.append(heading);
+   if(direction){heading.tabIndex=-1;heading.focus({preventScroll:true});}
    if(data.status==='pending')root.append(node('p','We received your application. You don’t need to submit it again. We’ll email you when the reviewer makes a decision.'));
-   else if(data.reviewer_note && ['rejected','needs_info','revoked'].includes(data.status)){
+   else if(data.reviewer_note && ['needs_info','revoked'].includes(data.status)){
     const note=node('div','','mentor-review-note');
-    note.append(node('h3',data.status==='rejected'?'Why it was declined':'Reviewer’s note'),node('p',data.reviewer_note));
+    note.append(node('h3','Reviewer’s note'),node('p',data.reviewer_note));
     root.append(note);
    }
    if(cooling){
@@ -69,17 +76,11 @@ export const application={title:'Verify you teach',description:'Apply for human 
     date.dateTime=retryDate.toISOString();notice.append(date,'.');root.append(notice);
    }
    const actions=node('div','','mentor-outcome-actions');
-   if(data.status==='approved'){
-    const next=link('Continue to Mentorship','/mentorship');next.className='btn btn-primary';
-    root.append(node('p','Continue in Mentorship to check your plan and open your space.'));
-    actions.append(next);
-   }else{
-    if(!cooling&&['rejected','needs_info','revoked'].includes(data.status)){
-     const retry=button(data.status==='needs_info'?'Update application':'Reapply with changes',()=>{editing=true;step=0;draw(1);});
-     retry.className='btn btn-primary';actions.append(retry);
-    }
-    actions.append(link('Back to Mentorship','/mentorship'));
+   if(!cooling&&['needs_info','revoked'].includes(data.status)){
+    const update=button(data.status==='needs_info'?'Update application':'Reapply with changes',retry);
+    update.className='btn btn-primary';actions.append(update);
    }
+   actions.append(link('Back to Mentorship','/mentorship'));
    actions.append(link('Browse Spaces','/spaces'));
    root.append(actions);
   }else{
@@ -327,5 +328,6 @@ export const application={title:'Verify you teach',description:'Apply for human 
   if(!status.isConnected)root.append(status);
  }
  draw();
+ if(!editing&&['approved','rejected'].includes(data.status))nudgeMentorDecision(page,{request,signal,onRetry:retry});
 }};
 

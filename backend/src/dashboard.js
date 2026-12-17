@@ -1,3 +1,5 @@
+import { supportsTwoStepWelcome, twoStepWelcomeEligibleSql } from './two-step-welcome.js';
+import { mentorDecisionQueued } from './mentor-decisions.js';
 import { manualCashValue } from './manual-trade-cash.js';
 import { calendarTradeCash } from '../../src/config/trade-cash.js';
 import { countedTrade } from './trade-count-scope.js';
@@ -140,6 +142,8 @@ export function createDashboardHandler(pool, authenticate, { notifyLossLimit } =
               WHERE i.user_id=$1 AND i.source='report' AND ${countedTrade}
                 AND to_jsonb(p)->'mt_statement_net'->'accountLogins' ? split_part(i.ref,':',2))
             THEN (to_jsonb(p)->'mt_statement_net') END AS "latestStatementNet",
+          ($2::boolean AND EXISTS (SELECT 1 FROM ledgerline_accounts a
+            WHERE a.firebase_uid=p.user_id AND ${twoStepWelcomeEligibleSql})) AS "twoStepWelcomePending",
           p.risk_per_trade_pct::float AS "riskPerTrade",
           coalesce(CASE WHEN plan.locked_at IS NOT NULL THEN (plan.levels->>'maxLoss')::float END,p.daily_loss_limit_r) AS "dailyLossLimit",
           coalesce(CASE WHEN plan.locked_at IS NOT NULL THEN (plan.levels->>'maxTrades')::int END,p.max_trades_per_day) AS "maxTrades", p.broker,
@@ -148,6 +152,7 @@ export function createDashboardHandler(pool, authenticate, { notifyLossLimit } =
           coalesce((SELECT json_agg(json_build_object('id', id::text, 'text', text, 'hard', hard) ORDER BY position)
            FROM rules WHERE user_id = $1 AND active), '[]') AS rules,
           coalesce(s.current,0) AS streak,
+          EXISTS (SELECT 1 FROM mentor_verifications v WHERE v.user_id=p.user_id AND ${mentorDecisionQueued('v')}) AS "mentorDecision",
           (SELECT avg(power(probability / 100.0 - CASE WHEN outcome THEN 1 ELSE 0 END, 2))::float
             FROM forecasts WHERE user_id=$1 AND outcome IS NOT NULL AND resolved_at >=
               (today.day - 41)::timestamp AT TIME ZONE (SELECT timezone FROM user_profile WHERE user_id=$1)) AS "forecastBrier",
@@ -155,7 +160,7 @@ export function createDashboardHandler(pool, authenticate, { notifyLossLimit } =
         FROM user_profile p CROSS JOIN today LEFT JOIN streak_state s ON s.user_id=p.user_id
         LEFT JOIN plans plan ON plan.user_id=p.user_id AND plan.date=today.day
         WHERE p.user_id = $1 AND p.onboarded_at IS NOT NULL
-      `, [claims.uid]);
+      `, [claims.uid, supportsTwoStepWelcome(claims)]);
       if (!data) return send(response, 409, { error: 'Finish onboarding to open Dashboard.' });
       const { trades, forecastBrier, ...profile } = data;
       const summary = metrics({ day: data.day, trades, maxTrades: data.maxTrades, forecastBrier, timezone: data.streakTimezone });
