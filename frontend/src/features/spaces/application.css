@@ -16,13 +16,22 @@
 .mentor-step .mentor-fields [data-kind=check] input { order:-1; }
 .mentor-photo-section { display:grid; gap:12px; border-top:1px solid var(--track); padding-top:16px; }
 .mentor-photo-section .mentor-photo { max-width:100%; }
-.mentor-step .mentor-step-actions { position:static; justify-content:space-between; padding:16px 0 0; border-top:1px solid var(--track); border-radius:0; }
-.mentor-step-actions button:last-child { margin-inline-start:auto; }
+.mentor-step-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin:0; padding:0; border:0; background:transparent; box-shadow:none; }
+.mentor-step-actions > .btn-primary { margin-inline-start:auto; }
+.mentor-application-tools { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; margin:0 0 14px; }
+.mentor-application-tools > .btn { max-width:100%; min-height:40px; white-space:normal; }
+.mentor-withdraw-error { flex-basis:100%; text-align:end; margin:0; color:var(--sub); }
+.mentor-withdraw-error:empty { display:none; }
+@media(max-width:360px) {
+  .mentor-step-actions { align-items:stretch; flex-direction:column; }
+  .mentor-step-actions > .btn { margin-inline:0; }
+}
 .mentor-step p[role=status]:empty { display:none; }
-.mentor-application > .mentor-step + button { margin-top:18px; }
 @media(prefers-reduced-motion:no-preference) {
   .mentor-application .mentor-step { animation:mentor-slide .27s ease-out both; --travel:12px; }
   .mentor-application .mentor-step[data-direction=back] { --travel:-12px; }
+  @media(max-width:600px) { .mentor-application .mentor-step { animation-name:mentor-fade; } }
+  @keyframes mentor-fade { from { opacity:0; } }
   @keyframes mentor-slide { from { opacity:0; transform:translateX(var(--travel)); } }
 }
 @media(max-width:600px) {
