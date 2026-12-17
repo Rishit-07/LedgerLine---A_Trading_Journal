@@ -11,10 +11,12 @@ import './application.css';
 const path='/api/mentor-verification';
 function field2(text,control){const l=node('label');l.append(node('span',text+' '),control);return l;}
 function link(label,href){const a=node('a',label,'btn btn-secondary');a.href=href;return a;}
-export const application={title:'Verify you teach',description:'Apply for human review before unlocking your mentor plan.',endpoint:path,content:'<section class="mentor-application"></section>',bind(page,{data,request}){
- const root=page.querySelector('.mentor-application');let step=data.step??0,stream,photo=data.photo,editing=false,epoch=0;
+export const application={title:'Verify you teach',description:'Apply for human review before unlocking your mentor plan.',endpoint:path,content:'<section class="mentor-application"></section>',bind(page,{data,request,signal}){
+ const root=page.querySelector('.mentor-application');let step=data.step??0,stream,photo=data.photo,editing=false,epoch=0,savedLivePhoto=null,savingLivePhoto=false;
  function stop(){epoch++;stream?.getTracks().forEach(t=>t.stop());stream=null;}
- window.addEventListener('pagehide',stop,{once:true});
+ if(signal?.aborted)return;
+ window.addEventListener('pagehide',stop,{once:true,signal});
+ signal?.addEventListener('abort',stop,{once:true});
  async function startCamera(video, capture, status, required) {
   stop();
   const ticket=epoch;
@@ -174,20 +176,86 @@ export const application={title:'Verify you teach',description:'Apply for human 
    }
    if(step===2){
     // Proof for the human reviewer: a photo taken with the camera right now, and up to 3 document images. Each saves as soon as it is added.
-    const box=node('div','','mentor-photo-section'),shown=node('p');
+    const box=node('div','','mentor-photo-section mentor-live-photo'),shown=node('p','','mentor-photo-status');
+    shown.setAttribute('role','status');
+    const tips=node('ul','','mentor-photo-tips');
+    for(const tip of ['Face a light source. Avoid a bright window behind you.','Hold the camera at eye level and center your whole face.','Take off sunglasses or anything covering your face. Keep still so the photo is sharp.'])tips.append(node('li',tip));
+    const preview=node('img','','mentor-photo');preview.alt='Your saved verification photo';preview.hidden=true;
     const live=node('video','','mentor-photo');live.muted=true;live.playsInline=true;live.hidden=true;
-    const paintLive=()=>{shown.textContent=data.live_photo?'Live photo saved. You can retake it.':'No live photo yet.';};paintLive();
+    live.setAttribute('aria-label','Live camera preview');
+    const actions=node('div','','mentor-photo-actions');
+    let opening=false,previewUnavailable=false,cameraAttempt=0;
+    const showPreview=()=>{
+     if(savedLivePhoto && /^\/9j\/[A-Za-z0-9+/=]+$/.test(savedLivePhoto))preview.src='data:image/jpeg;base64,'+savedLivePhoto;
+     else preview.removeAttribute('src');
+     preview.hidden=!preview.hasAttribute('src')||!live.hidden;
+    };
+    const paintLive=(message='')=>{
+     openCam.textContent=data.live_photo?'Retake photo':'Open camera';
+     openCam.hidden=opening||!live.hidden;
+     openCam.disabled=savingLivePhoto;
+     cancel.hidden=!opening&&live.hidden;
+     showPreview();
+     shown.textContent=message||(data.live_photo
+      ? (previewUnavailable?'Photo saved. The preview couldn’t load. You can still continue or retake it.':'Live photo saved for review.')
+      : 'No live photo yet.');
+    };
+    const closeCamera=()=>{
+     opening=false;cameraAttempt++;stop();live.srcObject=null;live.hidden=shoot.hidden=true;paintLive();
+    };
     const shoot=button('Take live photo',async()=>{
+     if(savingLivePhoto)return;
+     if(!live.videoWidth||!live.videoHeight){shown.textContent='Wait for the camera image.';return;}
+     let captured;
      try{
-      if(!live.videoWidth)throw Error('Wait for the camera image.');
       const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(live.videoWidth,live.videoHeight));
-      canvas.width=Math.round(live.videoWidth*scale);canvas.height=Math.round(live.videoHeight*scale);canvas.getContext('2d').drawImage(live,0,0,canvas.width,canvas.height);
-      await request(path,'POST',{action:'live_photo',photo:canvas.toDataURL('image/jpeg',.84).split(',')[1]});
-      data.live_photo=true;stop();live.hidden=shoot.hidden=true;paintLive();status.textContent='';
-     }catch(e){status.textContent=e.message;}
-    });shoot.hidden=true;
-    const openCam=button('Open camera',()=>startCamera(live,shoot,status,true));
-    box.append(node('h3','Live photo'),node('p','Take this with your camera now. A person at Ledgerline compares it with your documents. It is a human check, not an automatic face scan, and uploads from your gallery are not accepted for this step.'),shown,live,openCam,shoot);
+      canvas.width=Math.max(1,Math.round(live.videoWidth*scale));canvas.height=Math.max(1,Math.round(live.videoHeight*scale));
+      canvas.getContext('2d').drawImage(live,0,0,canvas.width,canvas.height);
+      captured=canvas.toDataURL('image/jpeg',.84).split(',')[1];
+      if(!captured)throw Error();
+     }catch{shown.textContent='Couldn’t capture that photo. Try again.';return;}
+     savingLivePhoto=true;closeCamera();paintLive('Saving your photo…');
+     let message='';
+     try{
+      await request(path,'POST',{action:'live_photo',photo:captured});
+      data.live_photo=true;savedLivePhoto=captured;previewUnavailable=false;
+     }catch{message='Couldn’t confirm the new photo was saved. Retake it to try again.';}
+     finally{
+      savingLivePhoto=false;
+      if(box.isConnected){paintLive(message);openCam.focus({preventScroll:true});}
+     }
+    });shoot.hidden=true;shoot.className='btn btn-primary';
+    const openCam=button('Open camera',async()=>{
+     const attempt=++cameraAttempt;
+     opening=true;paintLive('Opening camera…');
+     await startCamera(live,shoot,shown,true);
+     if(!box.isConnected||attempt!==cameraAttempt||signal?.aborted)return;
+     opening=false;
+     const message=shown.textContent;
+     paintLive(live.hidden?message:'Center your face, then take the photo.');
+     (live.hidden?openCam:shoot).focus({preventScroll:true});
+    });openCam.className='btn mentor-camera-open';
+    const cancel=button('Cancel camera',()=>{closeCamera();openCam.focus({preventScroll:true});});
+    cancel.className='btn btn-secondary';
+    preview.addEventListener('error',()=>{
+     savedLivePhoto=null;previewUnavailable=true;paintLive();
+    });
+    actions.append(openCam,shoot,cancel);
+    const tipsTitle=node('p');tipsTitle.append(node('strong','For a clear photo'));
+    const guidance=node('div','','mentor-photo-guidance');guidance.append(tipsTitle,tips);
+    box.append(node('h3','Live verification photo'),node('p','Take this with your camera. A LedgerLine reviewer compares it with your documents. This is not a face scan, and you can’t upload a gallery photo here.'),guidance,preview,live,shown,actions);
+    paintLive();
+    if(data.live_photo&&!savedLivePhoto){
+     void request(path+'?preview=live-photo','GET').then(result=>{
+      if(!box.isConnected||savedLivePhoto)return;
+      savedLivePhoto=result.photo;previewUnavailable=!savedLivePhoto;
+      if(!opening&&live.hidden&&!savingLivePhoto)paintLive();
+     }).catch(()=>{
+      if(!box.isConnected||savedLivePhoto)return;
+      previewUnavailable=true;
+      if(!opening&&live.hidden&&!savingLivePhoto)paintLive();
+     });
+    }
     const list=node('div','','mentor-documents'),kind=node('select','','n-in'),label=node('input','','n-in'),pick=node('input');
     for(const [v,l] of [['certificate','Certificate'],['id','ID document'],['other','Other document']])kind.append(new Option(l,v));
     label.maxLength=80;label.placeholder='Short label, for example “Course certificate”';label.setAttribute('aria-label','Document label');
@@ -220,9 +288,9 @@ export const application={title:'Verify you teach',description:'Apply for human 
    }
    if(step===4)form.append(link('Terms and conditions','/terms'),node('p','Mentor code · Teach for education only. Do not promise returns, provide trading calls, or sell signals. Version '+termsVersion));
    const actions=node('div','','form-actions mentor-step-actions');form.append(status,actions);
-   if(step)actions.append(button('Back',()=>{Object.assign(data,Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()])));step--;draw(-1);}));
+   if(step)actions.append(button('Back',()=>{if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}Object.assign(data,Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()])));step--;draw(-1);}));
    const next=node('button',step===4?'Submit for review':'Save and continue','btn btn-primary');actions.append(next);
-   form.onsubmit=async e=>{e.preventDefault();const values=Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()]));if(step===3){if(values.sebi_registered)values.education_only_ack=false;else values.sebi_reg_number=values.sebi_verify_url='';}const problem=sectionError(values,step)||(!step&&!photo?'Take or upload a profile photo.':'')||(step===2&&!data.live_photo?'Take the live verification photo with your camera.':'')||(step===2&&!(data.documents??[]).length?'Upload at least one document, such as a certificate or an ID.':'');if(problem){status.textContent=problem;return;}const last=step===4;next.disabled=true;for(const control of actions.children)control.disabled=true;
+   form.onsubmit=async e=>{e.preventDefault();if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}const values=Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()]));if(step===3){if(values.sebi_registered)values.education_only_ack=false;else values.sebi_reg_number=values.sebi_verify_url='';}const problem=sectionError(values,step)||(!step&&!photo?'Take or upload a profile photo.':'')||(step===2&&!data.live_photo?'Take the live verification photo with your camera.':'')||(step===2&&!(data.documents??[]).length?'Upload at least one document, such as a certificate or an ID.':'');if(problem){status.textContent=problem;return;}const last=step===4;next.disabled=true;for(const control of actions.children)control.disabled=true;
     try{await request(path,'POST',{action:last?'submit':'save',step,values,...(!step?{photo:photo??null}:{})});Object.assign(data,values);if(last){data.status='pending';data.reviewer_note='';editing=false;}else step++;draw(1);}
     catch(e){status.textContent=e.message;for(const control of actions.children)control.disabled=false;}
    };
