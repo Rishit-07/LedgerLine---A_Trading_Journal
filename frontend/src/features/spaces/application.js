@@ -15,7 +15,7 @@ const actionIcons={
  'Reapply with changes':'edit','Open camera':'camera','Take photo':'camera','Take live photo':'camera',
  'Cancel camera':'close','Remove photo':'trash','Remove':'trash','Back':'back','Save and continue':'check',
  'Submit for review':'send','Withdraw and delete application':'trash','Back to Mentorship':'back',
- 'Browse Spaces':'compass','Terms and conditions':'file','Verify with our provider':'next',
+ 'Browse Spaces':'compass','Terms and conditions':'file',
 };
 function actionIcon(el,label){el.dataset.buttonIcon=actionIcons[label];return el;}
 function button(label,callback){return actionIcon(workspaceButton(label,callback),label);}
@@ -87,17 +87,6 @@ export const application={title:'Verify you teach',description:'Apply for human 
    if(!cooling&&data.status==='revoked'){
     const update=button('Reapply with changes',retry);
     update.className='btn btn-primary';actions.append(update);
-   }
-   if(data.status==='pending'&&data.auto_verification_url){
-    try{
-     const url=new URL(data.auto_verification_url);
-     if(url.protocol==='https:'){
-      const verify=link('Verify with our provider',url.href);
-      verify.className='btn btn-primary';verify.referrerPolicy='no-referrer';
-      root.append(node('p','You can use our verification provider for a faster decision, or wait for manual review. The provider opens its own page.'));
-      actions.append(verify);
-     }
-    }catch{/* Manual review is still available. */}
    }
    actions.append(link('Back to Mentorship','/mentorship'));
    actions.append(link('Browse Spaces','/spaces'));
@@ -341,7 +330,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
    const next=actionIcon(node('button',nextLabel,'btn btn-primary'),nextLabel);
    next.type='submit';actions.append(next);
    form.onsubmit=async e=>{e.preventDefault();if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}const values=Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()]));if(step===3){if(values.sebi_registered)values.education_only_ack=false;else values.sebi_reg_number=values.sebi_verify_url='';}const problem=sectionError(values,step)||(!step&&!photo?'Take or upload a profile photo.':'')||((step===2||step===4)?mentorEvidenceProblem({...data,photo}):'');if(problem){status.textContent=problem;return;}const last=step===4;next.disabled=true;for(const control of actions.children)control.disabled=true;
-    try{const result=await request(path,'POST',{action:last?'submit':'save',step,values,...(!step?{photo:photo??null}:{})});Object.assign(data,values);if(last){data.status='pending';data.reviewer_note='';data.retry_at=null;data.auto_verification_url=result?.auto_verification_url??null;editing=false;}else step++;draw(1);}
+    try{await request(path,'POST',{action:last?'submit':'save',step,values,...(!step?{photo:photo??null}:{})});Object.assign(data,values);if(last){data.status='pending';data.reviewer_note='';data.retry_at=null;editing=false;}else step++;draw(1);}
     catch(e){status.textContent=e.message;for(const control of actions.children)control.disabled=false;}
    };
    if(direction) {title.focus({preventScroll:true});tracker.scrollIntoView({block:'nearest',behavior:'instant'});}
