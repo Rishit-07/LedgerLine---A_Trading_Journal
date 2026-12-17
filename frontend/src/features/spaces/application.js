@@ -248,7 +248,7 @@ export const application={title:'Verify you teach',description:'Apply for human 
     if(data.live_photo&&!savedLivePhoto){
      void request(path+'?preview=live-photo','GET').then(result=>{
       if(!box.isConnected||savedLivePhoto)return;
-      savedLivePhoto=result.photo;previewUnavailable=!savedLivePhoto;
+      savedLivePhoto=result.live_photo_preview;previewUnavailable=!savedLivePhoto;
       if(!opening&&live.hidden&&!savingLivePhoto)paintLive();
      }).catch(()=>{
       if(!box.isConnected||savedLivePhoto)return;

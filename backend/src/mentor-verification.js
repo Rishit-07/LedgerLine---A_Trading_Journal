@@ -43,7 +43,7 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
       // Identity evidence is fetched only for the signed-in applicant, never in the normal draft payload.
       const {rows:[r]}=await pool.query('SELECT status,live_photo FROM mentor_verifications WHERE user_id=$1',[user.uid]);
       if(!r || !editable.includes(r.status))return send(res,404,{error:'Photo unavailable.'});
-      return send(res,200,{photo:r.live_photo?decryptField(r.live_photo):null});
+      return send(res,200,{live_photo_preview:r.live_photo?decryptField(r.live_photo):null});
      }
      const {rows:[r]}=await pool.query('SELECT * FROM mentor_verifications WHERE user_id=$1',[user.uid]);
      const phone = r?.phone || user.phone_number || (await pool.query('SELECT contact_phone FROM user_profile WHERE user_id=$1',[user.uid])).rows[0]?.contact_phone;

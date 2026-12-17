@@ -33,12 +33,12 @@ test('only the signed-in applicant can read saved draft evidence, without cachin
  const own=await getPreview('owner',rows);
  assert.equal(own.code,200);
  assert.equal(own.headers['Cache-Control'],'no-store');
- assert.deepEqual(own.body,{photo});
+ assert.deepEqual(own.body,{live_photo_preview:photo});
  const other=await getPreview('other',rows,'&id=owner&uid=owner');
  assert.equal(other.code,404);
  assert.deepEqual(other.queried,[['other']]);
  assert.equal((await getPreview('submitted',rows)).code,404);
- assert.deepEqual((await getPreview('empty',rows)).body,{photo:null});
+ assert.deepEqual((await getPreview('empty',rows)).body,{live_photo_preview:null});
  const anonymous=await getPreview(null,rows);
  assert.equal(anonymous.code,401);
  assert.deepEqual(anonymous.queried,[]);
