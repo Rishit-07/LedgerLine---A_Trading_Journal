@@ -1,0 +1,31 @@
+.trade-state {
+  display: grid;
+  gap: var(--space-2, 8px);
+  padding: var(--space-4, 16px);
+  margin-block: var(--space-3, 12px);
+  border: 1px solid color-mix(in srgb, var(--ink) 13%, transparent);
+  border-radius: var(--radius-nested, 12px);
+  background: var(--inset-bg);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.trade-state[hidden] { display: none; }
+.trade-state > strong { font-size: 1.06rem; }
+.trade-state[data-trade-state="error"] { border-inline-start: 3px solid var(--down); }
+.trade-state[data-trade-state="success"] { border-inline-start: 3px solid var(--up); }
+.trade-state[data-trade-state="offline"], .trade-state[data-trade-state="loading"] {
+  border-inline-start: 3px solid var(--acc);
+}
+.trade-state[data-trade-state="loading"]::before {
+  content: "";
+  block-size: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--acc), transparent) 0 / 50% 100% no-repeat;
+  animation: trade-state-loading 1.15s ease-in-out infinite alternate;
+}
+@keyframes trade-state-loading { to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .trade-state[data-trade-state="loading"]::before { animation: none; }
+}
+.trade-history-loaded { display: contents; }
+.trade-history-loaded[hidden], .trade-account-empty[hidden] { display:none; }

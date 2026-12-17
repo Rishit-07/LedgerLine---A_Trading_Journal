@@ -98,6 +98,8 @@
 }
 .skel-table-row:first-child { min-height:32px; }
 .skel-table-row:first-child > .skel-line { height:8px; }
+.skel-history-table .skel-table-row { grid-template-columns:repeat(6,minmax(0,1fr)); min-height:44px; }
+.skel-history-table .skel-pill { width:min(100%,65px); }
 .skel-weekdays, .skel-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
 .skel-weekdays > span { justify-self:center; }
 .skel-weekdays > .skel-circle--button { width:min(32px,100%); }

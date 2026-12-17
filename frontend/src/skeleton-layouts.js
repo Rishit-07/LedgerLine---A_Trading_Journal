@@ -32,6 +32,8 @@ export function createSkeletonMarkup() {
     div('skel-weekdays',...repeat(7,()=>line('short'))),
     div('skel-calendar',...repeat(n,()=>span('skel'))));
   const table = (n=5) => div('skel-table',...repeat(n,()=>div('skel-table-row',line('mid'),line(),line(),line('short'))));
+  const historyTable = () => div('skel-table skel-history-table',...repeat(6,()=>div('skel-table-row',
+    line('mid'),stack(line('mid'),line('short')),line('mid'),line('short'),line('short'),button())));
   const tiles = (n=4) => div('skel-tiles',...repeat(n,()=>stack(block('tile'),line('mid'))));
   const bubble = (i) => div('skel-bubble' + (i%2 ? ' skel-bubble--out' : ''),line('mid'),i%2 ? '' : line('short'));
   const inboxList = () => panel('message-list',title(),search(),tabs(4),entries(5,true));
@@ -62,7 +64,7 @@ export function createSkeletonMarkup() {
       split('wide-left',chart(),panel('history-setups',title(),line('mid'),bars())),
       split('even',panel('history-outcomes',title(),div('skel-donut',circle('ring'),entries(3))),
         panel('history-activity',title(),div('skel-heatmap',...repeat(28,()=>span('skel'))))),
-      panel('history-trades',div('skel-toolbar',title(),tabs(2)),table())),
+      panel('history-trades',div('skel-toolbar',title(),button()),historyTable())),
     calendar: () => div('skel-stack',metrics(4),split('wide-left',stack(calendar(),panel('calendar-events',title(),tabs(2),entries(3))),
       stack(panel('calendar-agenda',title(),entries(4)),panel('calendar-news',title(),tabs(),entries(3))))),
     coach: () => div('skel-split skel-split--wide-right skel-coach',

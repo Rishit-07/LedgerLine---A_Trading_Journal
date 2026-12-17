@@ -97,7 +97,10 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
       pendingActions.forEach((element)=>{element.hidden=true;});
       status.classList.add('ws-load-error');
       const summary = document.createElement('span');
-      summary.textContent=error.message || 'This page could not load. Try again.';
+      const historyOffline=mode==='history' && (error.reason==='offline' || !navigator.onLine);
+      summary.textContent=historyOffline
+        ? 'You’re offline, and no trade history was loaded on this page. Reconnect to view your trades.'
+        : error.message || 'This page could not load. Try again.';
       status.replaceChildren(summary,button('Try again',()=>location.reload()));
     } finally {
       endLoading();
