@@ -1,3 +1,4 @@
+import { bindPointerHold } from './hold-confirm.js';
 import { cashFields, readManualCash } from './manual-trade-cash.js';
 import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { tradeResultLabel } from './workspace-ui.js';
@@ -43,7 +44,6 @@ export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved,
   let rules = [];
   let timezone;
   let requestId;
-  let hold;
 
   function updateChecklist() {
     const checked = checklist.querySelectorAll(':checked').length;
@@ -103,11 +103,12 @@ export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved,
     fields.symbol.focus();
   }
 
-  function endHold() {
-    clearTimeout(hold);
-    hold = undefined;
-    form.classList.remove('ql-holding');
-  }
+  const endHold = bindPointerHold(submit, {
+    duration: holdTime, signal,
+    start: () => form.classList.add('ql-holding'),
+    reset: () => form.classList.remove('ql-holding'),
+    commit: () => form.requestSubmit(submit),
+  });
 
   dialog.addEventListener('close', endHold);
   dialog.addEventListener('cancel', (event) => { if (submit.disabled) event.preventDefault(); });
@@ -129,25 +130,6 @@ export function bindQuickTrade(page, { save, getDashboard, marketNames, onSaved,
     event.preventDefault();
     open();
   }, { signal });
-  signal?.addEventListener('abort', endHold, { once: true });
-
-  submit.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !event.isPrimary || submit.disabled) return;
-    endHold();
-    form.classList.add('ql-holding');
-    hold = setTimeout(() => {
-      endHold();
-      form.requestSubmit(submit);
-    }, holdTime);
-  });
-  for (const event of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) submit.addEventListener(event, endHold);
-  submit.addEventListener('pointermove', ({ clientX, clientY }) => {
-    if (!hold) return;
-    const { left, right, top, bottom } = submit.getBoundingClientRect();
-    if (clientX < left || clientX > right || clientY < top || clientY > bottom) endHold();
-  });
-  // Keyboard and assistive technology can activate the submit button without a pointer hold.
-  submit.addEventListener('click', (event) => { if (event.detail > 0) event.preventDefault(); });
   submit.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();

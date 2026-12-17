@@ -82,6 +82,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   [data-mi-press] { scale: none; }
+  .n-switch, .n-switch .n-knob { transition: none; }
   .mi-count-value { opacity: 1; }
   .mi-count { display: none; }
 }

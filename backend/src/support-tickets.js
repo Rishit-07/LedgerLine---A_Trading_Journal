@@ -1,3 +1,4 @@
+import { validRasterAttachment } from './raster-attachment.js';
 /* Support tickets: the help form creates one, the user follows it under "My tickets",
    and the reviewer/admin account answers and resolves them. The team inbox still gets an email. */
 import { isEmail, readJson, send } from './http.js';
@@ -287,6 +288,8 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
     const name = fileName(data.name);
     const mime = sniff(bytes, name);
     if (!mime) return send(response, 415, { error: 'Attach an image (PNG, JPG, GIF, WebP), a PDF, or a .txt file.' });
+    if (mime.startsWith('image/') && !await validRasterAttachment(bytes, mime))
+      return send(response, 415, { error: 'Choose a valid JPG, PNG, GIF or WebP image within the size limits.' });
     const db = await pool.connect();
     try {
       await db.query('BEGIN');

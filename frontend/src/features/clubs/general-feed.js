@@ -1,4 +1,4 @@
-import { captureMotionLayout } from '../../microinteractions.js';
+import { captureMotionLayout, celebrateReaction } from '../../microinteractions.js';
 import { appendFormattedText, formattedParts, normalizeHashtag } from '../community/formatted-text.js';
 import { memberAvatar, memberName } from './member-identity.js';
 import { node, button, formatDate } from '../../pages/workspace-ui.js';
@@ -231,8 +231,12 @@ export function bindGeneralFeed({host,request,openComposer,onThreadChange,onAvai
     function paint(busy){
       const state=actionState(item,'post',key);
       const [label, aria]=describe(state);
-      btn.replaceChildren(actionIcon(icon),label);
-      btn.setAttribute('aria-pressed',String(Boolean(key==='like'?state.liked:state.saved)));
+      const glyph=actionIcon(icon);
+      const pressed=Boolean(key==='like'?state.liked:state.saved);
+      const wasPressed=btn.getAttribute('aria-pressed');
+      btn.replaceChildren(glyph,label);
+      btn.setAttribute('aria-pressed',String(pressed));
+      if (key==='like' && busy && pressed && wasPressed==='false') celebrateReaction(glyph);
       btn.setAttribute('aria-label',aria);
       // Keep focus on this button while a POST is in flight.
       btn.setAttribute('aria-disabled',String(busy));

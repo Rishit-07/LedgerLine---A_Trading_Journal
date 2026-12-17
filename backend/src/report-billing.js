@@ -94,12 +94,19 @@ export function createBillingApi(pool,{authenticate,env=process.env,fetcher=fetc
   if(!verifyIpn(event,req.headers,env))return send(res,401,{error:'Invalid signature.'});
   const orderId=String(event.order_id??''),paymentId=String(event.payment_id??'');
   if(!cleanId(orderId)||!cleanId(paymentId))return send(res,400,{error:'Missing payment details.'});
-  const key=createHash('sha256').update(raw).digest('hex');
-  if((await pool.query("SELECT 1 FROM webhook_events WHERE provider='nowpayments' AND event_id=$1",[key])).rowCount)return send(res,200,{received:true,duplicate:true});
+  // The verified MAC covers canonical JSON, independent of whitespace and key order.
+  const key=createHash('sha256').update('nowpayments:canonical:').update(req.headers['x-nowpayments-sig'].trim().toLowerCase()).digest('hex');
+  const legacyKey=createHash('sha256').update(raw).digest('hex');
+  const remember=()=>pool.query("INSERT INTO webhook_events(provider,event_id) VALUES('nowpayments',$1) ON CONFLICT DO NOTHING",[key]);
+  const {rows:seen}=await pool.query("SELECT event_id FROM webhook_events WHERE provider='nowpayments' AND event_id IN ($1,$2)",[key,legacyKey]);
+  if(seen.length){
+   if(!seen.some(row=>row.event_id===key))await remember(); // Promote a known legacy duplicate without settling it again.
+   return send(res,200,{received:true,duplicate:true});
+  }
   const {rows:[order]}=await pool.query("SELECT id FROM report_checkouts WHERE id::text=$1 AND method='Crypto'",[orderId]);
   if(!order)return send(res,200,{received:true,ignored:true});   // not one of ours; retrying would never help
   await settle(order.id,'webhook',paymentId);   // throws on failure, so the caller gets a 503 and NOWPayments retries
-  await pool.query("INSERT INTO webhook_events(provider,event_id) VALUES('nowpayments',$1) ON CONFLICT DO NOTHING",[key]);   // only after it was handled
+  await remember();   // only after it was handled
   send(res,200,{received:true});
  }
 

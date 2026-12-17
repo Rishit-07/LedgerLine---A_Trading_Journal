@@ -223,9 +223,14 @@
 .plan-summary-stack .ws-section-head h2 { margin:0; }
 .plan-summary-stack a { text-align:center; }
 .plan-pagination > button { flex:1; }
-.plan-main .is-holding { position:relative; overflow:hidden; }
-.plan-main .is-holding::after { content:''; position:absolute; inset:0; background:#ffffff38; transform-origin:left; animation:plan-hold 1.2s linear both; }
-@keyframes plan-hold { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+.plan-main .plan-hold { position:relative; overflow:hidden; touch-action:manipulation; --hold-fill-time:1.2s; }
+:is(.plan-main .plan-hold,.journal-new .journal-hold)::after {
+  content:''; position:absolute; inset:0; background:#ffffff38; pointer-events:none;
+  transform-origin:left; transform:scaleX(0); transition:transform 180ms ease-out;
+}
+:is(.plan-main .plan-hold,.journal-new .journal-hold).is-holding::after {
+  transform:scaleX(1); transition:transform var(--hold-fill-time) linear;
+}
 .ws-metric-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:20px; }
 .ws-history-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); }
 .ws-metric { align-content:start; min-height:91px; padding:20px 22px; border-radius:24px; }
@@ -390,7 +395,7 @@
 .journal-adjust input { text-align:center; }
 .journal-adjust button { border-radius:11px; }
 .journal-new .journal-hold { position:relative; width:100%; overflow:hidden; touch-action:manipulation; justify-content:center; }
-.journal-new .journal-hold.is-holding::after { content:''; position:absolute; inset:0; background:#ffffff42; transform-origin:left; animation:plan-hold .85s linear both; pointer-events:none; }
+.journal-new .journal-hold { --hold-fill-time:.85s; }
 .journal-hold-help { margin:0; font-size:12px; text-align:center; }
 .journal-hold-chart { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; padding:8px 0; }
 .journal-hold-column { display:grid; grid-template-rows:auto 85px auto; gap:4px; font-size:11px; text-align:center; align-items:end; }
@@ -425,7 +430,8 @@
   .ws-calendar-board .dash-calendar-day,.ws-calendar-board .dash-calendar-week { min-height:50px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .journal-new .journal-hold.is-holding::after { animation:none; }
+  :is(.plan-main .plan-hold,.journal-new .journal-hold)::after,
+  :is(.plan-main .plan-hold,.journal-new .journal-hold).is-holding::after { transition:none; }
 }
 @media print {
   .workspace-page { display:block; }

@@ -1,3 +1,4 @@
+import { bindPointerHold } from './hold-confirm.js';
 import { paginate } from './pagination.js';
 import { select, node, button, message, submit, stat, signedR, closedSummary, formatDate } from './workspace-ui.js';
 
@@ -28,7 +29,7 @@ export const plan={
           <p>Review the plan alongside your rules before you commit.</p>
           <label>State of mind<select name="mood"><option value="">Choose how you feel</option><option>Calm</option><option>Rushed</option><option>Fearful</option><option>Confident</option></select></label></div>
       </fieldset><div class="ws-actions"><button class="btn btn-secondary" value="save">Save draft</button>
-        <button class="btn btn-primary" value="lock" hidden>Hold to commit</button><button class="btn btn-secondary" value="unlock" hidden>Unlock plan</button></div>
+        <button class="btn btn-primary plan-hold" value="lock" hidden>Hold to commit</button><button class="btn btn-secondary" value="unlock" hidden>Unlock plan</button></div>
       </form><p role="status" data-full-plan-status></p></section>
       <section class="n-out ws-card plan-rules-card"><h2>Rules I am holding myself to</h2><p>These rules apply to each trade logged today.</p><div data-full-plan-rules></div></section></div>
     <aside class="ws-stack plan-summary-stack"><section class="n-out ws-card"><div class="ws-section-head"><h2><i class="plan-status-ring" aria-hidden="true"></i>Today’s plan</h2><span class="n-in plan-state" data-plan-state></span></div>
@@ -44,7 +45,7 @@ export const plan={
     const lock=select(page,'[value=lock]');
     const draft=select(page,'[value=save]');
     const unlock=select(page,'[value=unlock]');
-    let step=0,record,hold;
+    let step=0,record;
     form.hidden=true;
     function renderStep(){
       steps.forEach((control,index)=>control.setAttribute('aria-current',index===step?'step':'false'));
@@ -92,14 +93,12 @@ export const plan={
     steps.forEach((button,index)=>button.addEventListener('click',()=>go(index)));
     back.addEventListener('click',()=>go(step-1));next.addEventListener('click',()=>go(step+1));
     form.addEventListener('input',drawSummary);
-    function stopHold(){clearTimeout(hold);lock.classList.remove('is-holding');}
-    lock.addEventListener('pointerdown',(event)=>{
-      if(event.button!==0 || !event.isPrimary || lock.disabled)return;
-      lock.classList.add('is-holding');
-      hold=setTimeout(()=>{stopHold();form.requestSubmit(lock);},1200);
+    bindPointerHold(lock, {
+      duration: 1200, signal,
+      start: () => lock.classList.add('is-holding'),
+      reset: () => lock.classList.remove('is-holding'),
+      commit: () => form.requestSubmit(lock),
     });
-    for(const type of ['pointerup','pointerleave','pointercancel'])lock.addEventListener(type,stopHold);
-    lock.addEventListener('click',(event)=>{if(event.detail>0)event.preventDefault();});
     select(page,'[data-full-plan-rules]').replaceChildren(...data.rules.map((rule)=>{
       const row=node('div','','plan-rule-row');
       const check=node('span','✓');check.setAttribute('aria-hidden','true');

@@ -1,3 +1,4 @@
+import { bindPointerHold } from './hold-confirm.js';
 import {playHaptic} from '../haptics.js';
 import { calendarCash, calendarTradeCash } from './calendar-cash.js';
 import { bindWorkspaceGuide } from './workspace-guide.js';
@@ -513,7 +514,7 @@ function bindJournalLog(page, dashboard, request, onSaved, { uid, signal }) {
   const drafts = journalDraftStore(uid, storage);
   const restored = drafts.read();
   let requestId = restored?.id ?? crypto.randomUUID();
-  let uncertain = Boolean(restored?.uncertain), attachment = Boolean(restored?.attachment), hold;
+  let uncertain = Boolean(restored?.uncertain), attachment = Boolean(restored?.attachment);
   const screenshot = before.querySelector('input');
   const details = form.querySelector('details');
   const uncertainMessage = 'Save not confirmed. Retry without changing the trade, or check Review trades before logging it again.';
@@ -583,19 +584,13 @@ function bindJournalLog(page, dashboard, request, onSaved, { uid, signal }) {
     size();
     rememberDraft();
   });
-  function endHold(){clearTimeout(hold);save.classList.remove('is-holding');}
-  save.addEventListener('pointerdown',(event)=>{
-    if(event.button!==0||!event.isPrimary||save.disabled)return;
-    endHold();
-    save.classList.add('is-holding');
-    playHaptic('hold');
-    hold=setTimeout(()=>{endHold();form.requestSubmit(save);},850);
+  const endHold = bindPointerHold(save, {
+    duration: 850, signal,
+    start: () => { save.classList.add('is-holding'); playHaptic('hold'); },
+    reset: () => save.classList.remove('is-holding'),
+    commit: () => form.requestSubmit(save),
   });
-  for(const type of ['pointerup','pointercancel','pointerleave','blur'])save.addEventListener(type,endHold);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) endHold(); }, { signal });
   form.addEventListener('invalid', event => { if (details.contains(event.target)) details.open = true; }, true);
-  signal?.addEventListener('abort', endHold, { once:true });
-  save.addEventListener('click',(event)=>{if(event.detail>0)event.preventDefault();});
   bindSubmit(form,status,async()=>{
     endHold();
     const values = readJournalFields(form);

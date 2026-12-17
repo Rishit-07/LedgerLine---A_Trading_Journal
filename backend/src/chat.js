@@ -1,3 +1,4 @@
+import { validRasterAttachment } from './raster-attachment.js';
 /* Messages: one-to-one chats and small groups between people who are already connected.
    Rules (also written on the page):
    - You can only start a chat with someone you are connected to (People) or who shares a club, space or mentor space with you, or an event host from an eligible RSVP.
@@ -339,6 +340,11 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
       const { rowCount } = await db.query(`SELECT 1 FROM chat_messages g WHERE id=$1 AND conversation_id=$2 AND deleted_at IS NULL AND kind<>'system' AND ${visibleTo('g','$3')}`, [replyTo, id, uid]);
       if (!rowCount) fail(404, 'The original message is no longer available.');
     }
+    if (file) {
+      await db.query("SELECT pg_advisory_xact_lock(hashtextextended('chat-uploads:' || $1::text,0))", [uid]);
+      const { rows: [used] } = await db.query(`SELECT coalesce(sum(f.size),0)::bigint AS n FROM chat_files f JOIN chat_messages g ON g.id=f.message_id WHERE g.sender_id=$1 AND f.data IS NOT NULL`, [uid]);
+      if (Number(used.n) + file.bytes.length > STORAGE_CAP) fail(413, 'You have used your file space for the last ' + FILE_DAYS + ' days. Files are removed automatically after that.');
+    }
     const { rows: [msg] } = replyTo
       ? await db.query('INSERT INTO chat_messages(conversation_id,sender_id,kind,body,reply_to) VALUES($1,$2,$3,$4,$5) RETURNING id::text', [id, uid, kind, body || null, replyTo])
       : await db.query('INSERT INTO chat_messages(conversation_id,sender_id,kind,body) VALUES($1,$2,$3,$4) RETURNING id::text', [id, uid, kind, body || null]);
@@ -460,12 +466,11 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
           const room=await membership(pool,id,uid);
           if(room.status!=='active')fail(403,'Accept the chat request before sharing an image.');
           if(room.kind==='direct')await activeChatAccess(pool,id,uid);
+          if (!await validRasterAttachment(bytes, mime)) fail(415, 'Choose a valid JPG, PNG, GIF or WebP image within the size limits.');
           const screened=await prepareScreenedChatImage(bytes,uid);
           if(screened){bytes=screened;mime='image/jpeg';name=(name.replace(/\.[^.]+$/,'').slice(0,115)||'photo')+'.jpg';}
         }
         const seconds = kind === 'voice' ? Math.min(MAX_VOICE_SECONDS, Math.max(1, Math.round(Number(data.seconds) || 1))) : null;
-        const { rows: [used] } = await pool.query(`SELECT coalesce(sum(f.size),0)::bigint AS n FROM chat_files f JOIN chat_messages g ON g.id=f.message_id WHERE g.sender_id=$1 AND f.data IS NOT NULL`, [uid]);
-        if (Number(used.n) + bytes.length > STORAGE_CAP) fail(413, 'You have used your file space for the last ' + FILE_DAYS + ' days. Files are removed automatically after that.');
         file = { name, mime, bytes, seconds };
       }
       if (body && rejectText(body,{allowLinks:true})) fail(400, rejectText(body,{allowLinks:true}));
@@ -641,7 +646,16 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
         const file = url.searchParams.get('file');
         if (file !== null) {
           if (!NUM.test(file)) fail(404, 'File not found.');
-          const { rows: [f] } = await pool.query(`SELECT f.name,f.mime,f.data FROM chat_files f JOIN chat_messages g ON g.id=f.message_id JOIN chat_members m ON m.conversation_id=g.conversation_id AND m.user_id=$2 AND m.status='active' WHERE f.id=$1 AND g.deleted_at IS NULL AND ${visibleTo('g','$2')}`, [file, claims.uid]);
+          const { rows: [f] } = await pool.query(`SELECT f.name,f.mime,f.data FROM chat_files f
+            JOIN chat_messages g ON g.id=f.message_id JOIN chat_conversations c ON c.id=g.conversation_id
+            JOIN chat_members m ON m.conversation_id=c.id AND m.user_id=$2 AND m.status='active'
+            WHERE f.id=$1 AND g.deleted_at IS NULL AND ${visibleTo('g','$2')}
+            AND (c.kind='group' OR (c.kind='direct' AND EXISTS (
+              SELECT 1 FROM chat_members peer WHERE peer.conversation_id=c.id AND peer.user_id<>$2
+              AND ${DIRECT_CONNECTED('$2','peer.user_id')}
+              AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=peer.user_id)
+                 OR (b.blocker_id=peer.user_id AND b.blocked_id=$2))
+            )))`, [file, claims.uid]);
           if (!f) fail(404, 'File not found.');
           if (!f.data) fail(410, 'This file was removed after ' + FILE_DAYS + ' days.');
           return send(response, 200, { name: f.name, type: f.mime, data: Buffer.from(f.data).toString('base64') });

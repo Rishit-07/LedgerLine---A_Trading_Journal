@@ -129,6 +129,7 @@ export function initMicrointeractions(root = document.body) {
   const media = matchMedia(preference);
   const desktop = matchMedia('(hover:hover) and (pointer:fine)');
   const tabs = new WeakMap();
+  const activatedSwitches = new WeakMap();
   let pressed, pointerId, latest, hover, hoverFrame = 0, nextPoint;
   const observedGroups = new Set();
   const queuedGroups = new Set();
@@ -153,7 +154,20 @@ export function initMicrointeractions(root = document.body) {
     play(item, 'press', [{scale:from},{scale:'.96'}], 95, settle);
   }
   function remember(item) {
-    if (item) latest = { at: performance.now(), rect: item.getBoundingClientRect() };
+    if (!item) return;
+    latest = { at: performance.now(), rect: item.getBoundingClientRect() };
+    if (item.matches('.n-switch[role="switch"]')) activatedSwitches.set(item, {
+      at: latest.at, checked: item.getAttribute('aria-checked'),
+    });
+  }
+  function switchFeedback(item) {
+    const activation = activatedSwitches.get(item);
+    if (!activation || performance.now() - activation.at > 1800 ||
+        item.getAttribute('aria-checked') === activation.checked) return;
+    activatedSwitches.delete(item);
+    play(item.querySelector('.n-knob'), 'switch', [
+      { scale: '1' }, { scale: '1.2 .84', offset: .42 }, { scale: '1' },
+    ], 240, settle);
   }
   function press(event) {
     if (event.button !== 0 || !event.isPrimary || media.matches) return;
@@ -291,11 +305,12 @@ export function initMicrointeractions(root = document.body) {
       const group = record.target.closest(tablists);
       if (group) track(group);
       if (record.attributeName === 'open' && record.target.open) grow(record.target);
+      if (record.attributeName === 'aria-checked') switchFeedback(record.target);
       for (const item of record.addedNodes) collect(item);
     }
   });
   observer.observe(root, { subtree:true, childList:true, attributes:true,
-    attributeFilter:['aria-selected','aria-pressed','aria-current','open','hidden'] });
+    attributeFilter:['aria-selected','aria-pressed','aria-current','aria-checked','open','hidden'] });
   collect(root);
   root.addEventListener('click', event => remember(getControl(event.target)), { capture:true, signal });
   root.addEventListener('pointerdown', press, { capture:true, signal });
@@ -327,6 +342,19 @@ export function initMicrointeractions(root = document.body) {
     release();
     resetHover();
   };
+}
+
+export function celebrateReaction(icon) {
+  return play(icon, 'reaction', [
+    { scale: '.86' }, { scale: '1.22 .92', offset: .48 }, { scale: '1' },
+  ], 260);
+}
+
+export function revealLoadedContent(elements) {
+  // No timer, focus move, or skeleton overlap. This only polishes a real handoff.
+  for (const item of elements) {
+    if (!item.hidden) play(item, 'loaded', [{ opacity: .76 }, { opacity: 1 }], 160, settle);
+  }
 }
 
 export function slideContent(panel, direction) {

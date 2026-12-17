@@ -3,6 +3,7 @@ import { mountWorkspace, paintTradingShell, bindSocialPin } from './workspace-sh
 import { formatResetCountdown } from './workspace-ui.js';
 import { button } from './workspace-ui.js';
 import { showSkeleton, routeSkeleton } from '../skeleton.js';
+import { revealLoadedContent } from '../microinteractions.js';
 import { eventPageKey } from '../features/events/routes.js';
 
 const pages = {
@@ -56,6 +57,7 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
   pendingActions.forEach((element)=>{element.inert=true;});
   page.dataset.workspacePending='';
   status.textContent='Loading ' + screen.title.toLowerCase() + '…';
+  const loadingAt=performance.now();
   const hideSkeleton=showSkeleton(status,routeSkeleton(path,location.search,location.hash).layout);
   const endLoading=()=>{
     hideSkeleton();
@@ -77,6 +79,7 @@ export function beginWorkspaceRoute(landing, { path, request, uid, name, email, 
       endLoading();
       status.textContent='';
       content.forEach((element)=>{element.hidden=false;});
+      if (!morph && performance.now() - loadingAt >= 220) revealLoadedContent(content);
       await screen.bind(page,{data,request,save,reload,uid,viewer:{name,photoUrl},signal,morph,openWithinWorkspace});
       if (signal?.aborted) return;
       pendingActions.forEach((element)=>{element.inert=false;});
