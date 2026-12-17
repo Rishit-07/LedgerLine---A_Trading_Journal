@@ -9,6 +9,7 @@ import test from 'node:test';
 import pg from 'pg';
 import {createChat} from '../src/chat.js';
 import {createTicketApi} from '../src/support-tickets.js';
+import {applyChatEventSchema} from './helpers/chat-event-schema.js';
 
 test('chat moderation, both users’ deletion views, read receipts, and private follow-up', {
   skip: process.env.RUN_LOCAL_ENCRYPTION_DB_TEST!=='1',
@@ -21,10 +22,17 @@ test('chat moderation, both users’ deletion views, read receipts, and private 
     await db.query('SET search_path TO '+schema);
     await db.query(`CREATE TABLE ledgerline_accounts(firebase_uid text PRIMARY KEY);
       CREATE TABLE user_profile(user_id text PRIMARY KEY,display_name text,profile_picture bytea);
-      INSERT INTO ledgerline_accounts VALUES('alice'),('bob'),('outsider');`);
+      INSERT INTO ledgerline_accounts VALUES('alice'),('bob'),('outsider');
+      CREATE TABLE streak_friends(user_id text,friend_user_id text,status text);
+      INSERT INTO streak_friends VALUES('alice','bob','active');
+      CREATE TABLE club_members(club_id bigint,user_id text);
+      CREATE TABLE space_members(space_id bigint,user_id text);
+      CREATE TABLE spaces(id bigint,owner_id text);
+      CREATE TABLE space_memberships(space_id bigint,student_id text,status text);`);
     for(const file of ['025_admin_audit_log','027_support_tickets','028_notifications','058_chat','066_grievance_topic','067_chat_message_replies','091_chat_moderation','092_personal_chat_clear']){
       await db.query(await readFile(new URL('../../database/migrations/'+file+'.sql',import.meta.url),'utf8'));
     }
+    await applyChatEventSchema(db.query.bind(db));
     await db.query(`CREATE TABLE support_ticket_files(id bigint,ticket_id bigint,author text,name text,mime text,size int,created_at timestamptz)`);
     const pool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
     const authenticate=async req=>req.uid==='admin'
@@ -128,7 +136,19 @@ test('chat moderation, both users’ deletion views, read receipts, and private 
     const file=async(id,name,mime,data)=>(await db.query(`INSERT INTO chat_files(message_id,name,mime,size,data)
       VALUES($1,$2,$3,$4,$5) RETURNING id::text`,[id,name,mime,data?.length??1,data])).rows[0].id;
     const included=await file(attached,'../../profile.png','image/png',png);
-    await file(secret,'other-chat.pdf','application/pdf',pdf);
+    const directFile=await file(secret,'other-chat.pdf','application/pdf',pdf);
+    const directUrl='/api/chat?file='+directFile;
+    const ownAttachment=await invoke(handler,'alice',directUrl);
+    assert.equal(ownAttachment.status,200);
+    assert.equal(ownAttachment.result.data,pdf.toString('base64'));
+    assert.equal((await invoke(handler,'outsider',directUrl)).status,404);
+    await db.query("INSERT INTO chat_blocks(blocker_id,blocked_id) VALUES('bob','alice')");
+    assert.equal((await invoke(handler,'alice',directUrl)).status,404);
+    assert.equal((await invoke(handler,'bob',directUrl)).status,404);
+    await db.query("DELETE FROM chat_blocks WHERE blocker_id='bob' AND blocked_id='alice'");
+    await db.query("UPDATE streak_friends SET status='inactive'");
+    assert.equal((await invoke(handler,'alice',directUrl)).status,404);
+    await db.query("UPDATE streak_friends SET status='active'");
     await file(expired,'expired.png','image/png',null);
     const exportZip=async(uid,id)=>{
       const req=Object.assign(Readable.from([]),{uid,url:'/api/chat?id='+id+'&export=zip',method:'GET'});
