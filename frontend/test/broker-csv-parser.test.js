@@ -30,3 +30,14 @@ test('rejects other date formats, calendar rollover, mixed offsets, nontrade sid
  assert.throws(()=>parseBrokerCsv(header+'\n"mismatched,FX,BUY','comma'),/quoted/);
  assert.throws(()=>mapBrokerCsv(parseBrokerCsv(header+'\n'+base,'comma'),{...settings,mapping:{...settings.mapping,open:4}}),/separate column/);
 });
+
+test('identifies the row and which timestamp is blank before previewing an import',()=>{
+ const first='1,EURUSD,BUY,2026-01-02T10:00Z,2026-01-02T11:00Z,4,USD';
+ for(const [open,close,problem] of [
+  ['','2026-01-02T11:00Z',/Row 3: open time is missing/],
+  ['2026-01-02T10:00Z','',/Row 3: close time is missing/],
+ ]){
+  const parsed=parseBrokerCsv(header+'\n'+first+'\n2,EURUSD,BUY,'+open+','+close+',4,USD','comma');
+  assert.throws(()=>mapBrokerCsv(parsed,settings),problem);
+ }
+});

@@ -320,6 +320,7 @@ export const history = {
     importForm.addEventListener('submit',(event)=>{
       const trigger=event.submitter;
       return submit(event,select(page,'[data-import-status]'),async({file})=>{
+        if(navigator.onLine===false)throw new Error('Reconnect to import this CSV. Your file is still selected.');
         nativeMotion.reset();
         const records=await readTradeCsv(file);
         const motion=nativeMotion.begin({rows:records,trigger});
