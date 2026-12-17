@@ -75,6 +75,8 @@ export function mapBrokerCsv(parsed,settings) {
    if(!id||id.length>120||/[\p{C}]/u.test(id)||! /^[A-Z0-9][A-Z0-9 .:/_-]{0,47}$/.test(symbol))throw new Error('check the trade ID and symbol');
    const currency=mapping.currency==null?settings.currency:field('currency').toUpperCase();
    if(!validCashCurrency(currency))throw new Error('currency must be a supported three-letter code');
+   if(!field('open'))throw new Error('open time is missing');
+   if(!field('close'))throw new Error('close time is missing');
    const openedAt=timestamp(field('open'),settings.offset),closedAt=timestamp(field('close'),settings.offset);
    if(closedAt<openedAt)throw new Error('close time comes before open time');
    return {id,symbol,side,market:settings.market,openedAt,closedAt,amount:amount(field('net'),settings.decimal),currency};

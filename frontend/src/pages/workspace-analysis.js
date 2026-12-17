@@ -9,6 +9,8 @@ import { createImportMotion } from '../features/metatrader/import-motion.js';
 import { tradeChart } from './history-chart.js';
 import { equitySeries, paintEquity, paintOutcomes, paintTradeHeatmap, sparkline } from './history-charts.js';
 import './history-charts.css';
+import './trade-states.css';
+import { paintTradeState, tradeHistoryState, importReceipt } from './trade-state.js';
 import { tradeScreenshots } from '../components/trade-screenshots.js';
 import { openCloseTrade } from './close-trade.js';
 import { brokerAmountRows } from './broker-profit.js';
@@ -44,7 +46,16 @@ const tradeSourceLabel = value => ({
 
 export const history = {
   title:'Trade history', description:'Every trade you have logged. Filter it, chart it, and open any one to review.', action:log,
-  content:`<section class="n-out ws-card history-filter-bar" aria-label="Filter trades">
+  content:`<p class="trade-state" data-trade-connection role="status" hidden></p>
+  <section class="n-out ws-card trade-account-empty" data-trade-account-empty aria-labelledby="trade-account-empty-heading" hidden>
+    <h2 id="trade-account-empty-heading">No trades yet</h2>
+    <p>Log your first trade or import a CSV to get started.</p>
+    <div class="ws-actions" data-trade-empty-actions>
+      ${log}<button class="btn btn-secondary" type="button" data-empty-import>Import CSV</button>
+    </div>
+  </section>
+  <div class="trade-history-loaded" data-trade-history-loaded>
+  <section class="n-out ws-card history-filter-bar" aria-label="Filter trades">
     <div class="ws-filter-grid"><label>Find trades<input data-history-search type="search" placeholder="Search by symbol or setup"></label></div>
     <details class="history-more route-filter" data-history-more>
       ${routeFilterTrigger()}
@@ -72,20 +83,25 @@ export const history = {
   <section class="n-out ws-card history-review" data-history-detail aria-label="Selected trade"><div data-detail-trade></div></section>
   <section class="n-out ws-card" id="export" tabindex="-1" aria-labelledby="history-trades-title"><div class="ws-section-head"><h2 id="history-trades-title">All trades</h2>${workspaceOverflowMarkup('<button class="btn btn-secondary route-filter-option" type="button" data-trades-import>Import CSV</button><button class="btn btn-secondary route-filter-option" type="button" data-trades-export>Export CSV</button>')}</div>
     <p class="dash-muted">R measures the original risk. Cash comes from recorded broker amounts or a net amount entered by you. Verified copies are not counted or exported here. Open a trade to see its source, prices, volume and charges.</p>
-    <p class="ws-empty" data-trade-empty role="status"></p><p data-export-status role="status"></p>
+    <div class="trade-state" data-trade-empty role="status" hidden></div>
+    <div class="ws-actions trade-empty-actions" data-trade-empty-actions hidden>
+      ${log}<button class="btn btn-secondary" type="button" data-empty-import>Import CSV</button>
+    </div><p data-export-status role="status"></p>
     <div class="ws-table-wrap" role="region" aria-label="Trade history table" tabindex="0"><table class="history-trades" data-trade-table><thead><tr><th>Date</th><th>Symbol</th><th>Setup</th><th>Result</th><th>Rules kept</th><th>Review</th></tr></thead><tbody></tbody></table></div>
     <div class="ws-actions" data-history-pager></div>
     <details data-preserved-copies hidden><summary>Preserved copies</summary><p>These original records and notes stay available but are not counted in totals.</p>
       <div data-preserved-list></div></details>
   </section>
+  </div>
   <dialog class="n-out dash-dialog" data-import-dialog aria-labelledby="ws-import-title">
     <div class="dash-dialog-header"><h2 id="ws-import-title">Import CSV</h2><form method="dialog"><button class="btn btn-secondary" aria-label="Close import">×</button></form></div>
+    <p class="trade-state" data-trade-state="offline" data-import-offline role="status" hidden>You’re offline. Reconnect before submitting an import.</p>
     <div class="ws-actions" aria-label="CSV format"><button type="button" class="btn btn-secondary" aria-pressed="true" data-native-csv>LedgerLine CSV</button><button type="button" class="btn btn-secondary" aria-pressed="false" data-broker-csv>Broker or prop-firm CSV</button></div>
     <section data-native-csv-panel><p class="dash-muted">Import up to 100 trades from the last 48 hours using the Ledgerline export columns. A blank Result R keeps a position open.</p>
     <form class="ws-form" data-import-form><label>Trade CSV<input name="file" type="file" accept=".csv,text/csv" required></label>
-      <button class="btn btn-primary">Import trades</button></form><p role="status" data-import-status></p></section><section data-broker-csv-panel hidden></section>
+      <button class="btn btn-primary">Import trades</button></form><p class="trade-state" role="status" data-import-status hidden></p></section><section data-broker-csv-panel hidden></section>
   </dialog>`,
-  bind(page,{data,request,reload}) {
+  bind(page,{data,request,reload,signal}) {
     const market = select(page,'[data-history-market]');
     const filters = [...page.querySelectorAll('[data-history-result]')];
     const search = select(page,'[data-history-search]');
@@ -93,6 +109,11 @@ export const history = {
     const more = bindRouteFilter(select(page,'[data-history-more]'), 'Trade filters', activeFilters);
     const body = select(page,'tbody');
     const empty = select(page,'[data-trade-empty]');
+    const accountEmpty = select(page,'[data-trade-account-empty]');
+    const loadedHistory = select(page,'[data-trade-history-loaded]');
+    const connection = select(page,'[data-trade-connection]');
+    let lastLoadedAt = new Date();
+    const refresh = async () => { const next = await reload(); lastLoadedAt = new Date(); return next; };
     const table = select(page,'[data-trade-table]');
     const tableRegion = table.closest('.ws-table-wrap');
     const chart = select(page,'[data-history-chart]');
@@ -184,10 +205,10 @@ export const history = {
       rail.append(node('h3','Trade note'),node('p',trade.note || 'No journal note for this trade.','n-in ws-list-card'));
       const links = node('div','','ws-actions');
       if (!trade.closedAt) links.append(button('Close trade',()=>openCloseTrade(page,trade,request,async()=>{
-        Object.assign(data,await reload());paint();
+        Object.assign(data,await refresh());paint();
       })));
       if(trade.closedAt&&trade.canEditCash&&!trade.duplicateOf) links.append(button(trade.manualCash?'Edit cash P&L':'Add cash P&L',()=>openManualTradeCash(page,trade,request,async()=>{
-        Object.assign(data,await reload());paint();
+        Object.assign(data,await refresh());paint();
       })));
       const journal = node('a','Open journal','btn btn-primary');
       journal.href='/journal?'+new URLSearchParams({tradeId:trade.id});links.append(journal);
@@ -198,6 +219,8 @@ export const history = {
         try { await request('/api/streak/review','POST',{tradeId:trade.id}); trade.reviewed=true; target.remove(); }
         catch (error) { links.append(node('p',error.message)); target.disabled=false; }
       }));
+      links.hidden = !navigator.onLine;
+      links.dataset.tradeWriteActions = '';
       rail.append(links);detail.replaceChildren(chartColumn,rail);
     }
     function paint(direction = 0) {
@@ -210,9 +233,14 @@ export const history = {
       more.set({ count: applied.length, selection: applied.join(', ') });
       activeFilters.hidden = !applied.length;
       table.hidden = tableRegion.hidden = !current.length;
-      empty.textContent = !data.trades.length ? 'No trades logged yet. Log a trade or import a CSV to get started.'
-        : !current.length ? 'No trades match these filters. Try changing the market, result, or search.'
-        : data.hasOlder ? 'Showing matches from your latest 500 trades.' : '';
+      const state = tradeHistoryState({online:navigator.onLine,total:data.trades.length,visible:current.length,hasOlder:data.hasOlder});
+      const copy = {
+        filtered: ['No trades match these filters.','Try changing the market, result or search.'],
+        limited: ['Showing matches from your latest 500 trades.'],
+      }[state] ?? [''];
+      paintTradeState(empty,state,...copy);
+      accountEmpty.hidden = state !== 'empty';
+      loadedHistory.hidden = state === 'empty' || state === 'offline';
       exportButton.disabled = !current.length;
       body.replaceChildren(...current.slice(position*10,position*10+10).map((trade) => {
         const row = node('tr');
@@ -300,35 +328,76 @@ export const history = {
     const nativeButton=select(page,'[data-native-csv]'),brokerButton=select(page,'[data-broker-csv]');
     const nativePanel=select(page,'[data-native-csv-panel]'),brokerPanel=select(page,'[data-broker-csv-panel]');
     const nativeMotion=createImportMotion({screen:true});
+    function viewHistory(){
+      importDialog.close();
+      const section = select(page,'#export');
+      if (!loadedHistory.hidden) section.focus();
+      else if (!accountEmpty.hidden) select(page,'[data-empty-import]').focus();
+    }
+    const nativeDone=button('View Trade History',viewHistory);
+    nativeDone.hidden=true;
+    select(page,'[data-import-status]').after(nativeDone);
     importForm.after(nativeMotion.element);
-    importForm.addEventListener('change',()=>{if(!importForm.hasAttribute('aria-busy'))nativeMotion.reset();});
+    importForm.addEventListener('change',()=>{if(!importForm.hasAttribute('aria-busy')){nativeMotion.reset();nativeDone.hidden=true;paintTradeState(select(page,'[data-import-status]'),'ready','');}});
     importDialog.addEventListener('close',()=>nativeMotion.reset());
-    bindBrokerCsv(brokerPanel,{request,onSaved:async()=>{Object.assign(data,await reload());position=0;paint();}});
+    bindBrokerCsv(brokerPanel,{request,onViewHistory:viewHistory,onSaved:async()=>{Object.assign(data,await refresh());position=0;paint();}});
     for(const [button,isBroker] of [[nativeButton,false],[brokerButton,true]])button.addEventListener('click',()=>{
       nativeButton.setAttribute('aria-pressed',String(!isBroker));brokerButton.setAttribute('aria-pressed',String(isBroker));
       nativePanel.hidden=isBroker;brokerPanel.hidden=!isBroker;
     });
     fileAction(exportButton);
-    select(page,'[data-trades-import]').addEventListener('click',()=>{
+    const importButton = select(page,'[data-trades-import]');
+    const emptyImport = select(page,'[data-empty-import]');
+    function showImport(){
+      if(!navigator.onLine || importDialog.open)return;
       csvActions.close({restore:true});
       importDialog.showModal();
-    });
+    }
+    importButton.addEventListener('click',showImport);
+    emptyImport.addEventListener('click',showImport);
+    function connectionChanged(){
+      if (!page.isConnected) return;
+      const offline = !navigator.onLine;
+      paintTradeState(connection,'offline',offline ? 'You’re offline' : '',
+        offline ? 'Showing the history already loaded at ' + lastLoadedAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) + '. Reconnect to log, edit or import trades.' : '');
+      importButton.disabled=offline;
+      emptyImport.disabled=offline;
+      importDialog.querySelector('[data-import-offline]').hidden=!offline;
+      page.querySelectorAll('[data-trade-write-actions]').forEach(actions=>{actions.hidden=offline;});
+      page.querySelectorAll('.workspace-heading a[href="/dashboard#log-trade"]').forEach(link=>{link.hidden=offline;});
+      paint();
+    }
+    for(const event of ['online','offline']) addEventListener(event,connectionChanged,{signal});
     if(location.hash==='#import'){
       if(new URLSearchParams(location.search).get('csv')==='broker')brokerButton.click();
-      importDialog.showModal();
+      showImport();
     }
     importForm.addEventListener('submit',(event)=>{
       const trigger=event.submitter;
-      return submit(event,select(page,'[data-import-status]'),async({file})=>{
+      const status=select(page,'[data-import-status]');
+      if(importForm.hasAttribute('aria-busy')){event.preventDefault();return;}
+      return submit(event,status,async({file})=>{
         nativeMotion.reset();
-        const records=await readTradeCsv(file);
+        nativeDone.hidden=true;
+        let records;
+        try {
+          if(!navigator.onLine)throw new Error('Reconnect before importing trades.');
+          paintTradeState(status,'loading','Reading your CSV. No trades are being saved.');
+          records=await readTradeCsv(file);
+        } catch(error) {
+          status.dataset.tradeState=navigator.onLine?'error':'offline';
+          status.hidden=false;
+          throw error;
+        }
         const motion=nativeMotion.begin({rows:records,trigger});
         let done=0, added=0, repeats=0, unknown=0;
-        const progress=()=>{importProgress(done,records.length);motion.update(done,records.length);};
-        async function refreshHistory(){Object.assign(data,await reload());position=0;paint();}
+        const progress=()=>{importProgress(done,records.length);motion.update(done,records.length);
+          paintTradeState(status,'loading',done+' of '+records.length+' rows confirmed.');};
+        async function refreshHistory(){Object.assign(data,await refresh());position=0;paint();}
         progress();
         try {
           for(const trade of records){
+            if(!navigator.onLine)throw Object.assign(new Error('You’re offline.'),{reason:'offline'});
             const row=await request('/api/trades','POST',{...trade,importReceipt:true});
             if(row?.saved!==true)throw new Error('The server did not confirm this row.');
             if(row.created===true) added++;
@@ -337,7 +406,8 @@ export const history = {
             done++;progress();
           }
         } catch(error) {
-          const reason=`${done} of ${records.length} rows confirmed. ${error.message} You can retry the same file.`;
+          const reason=`${done} of ${records.length} rows confirmed. ${error.message}${error.reason==='offline' ? ' Check your history after reconnecting.' : ' You can retry the same file.'}`;
+          status.dataset.tradeState=error.reason==='offline'?'offline':'error';
           motion.stop(reason);
           if(done)await refreshHistory().catch(()=>{});
           throw new Error(reason);
@@ -348,7 +418,9 @@ export const history = {
         importForm.reset();
         let refreshNote='';
         try{await refreshHistory();}catch{refreshNote=' Reopen Trade history if it hasn’t refreshed.';}
-        return (unknown ? done + ' rows confirmed.' : added + ' added. ' + repeats + ' already in your journal.') + refreshNote;
+        nativeDone.hidden=false;
+        status.dataset.tradeState='success';
+        return (unknown ? done + ' rows confirmed.' : importReceipt(added,repeats)) + refreshNote;
       });
     });
     exportButton.addEventListener('click',() => {
@@ -373,7 +445,7 @@ export const history = {
         status.textContent='Download requested. Check your browser’s downloads.';
       }catch{status.textContent='Could not start the download. Try exporting again.';}
     });
-    paint();
+    connectionChanged();
     if(requested && /^[1-9][0-9]{0,17}$/.test(requested) && !data.trades.some(t=>t.id===requested)) {
       void request('/api/workspace?page=history&tradeId='+encodeURIComponent(requested),'GET').then(({trade})=>{
         if(trade && page.isConnected) { preservedSelection=trade;review(trade); }
@@ -385,7 +457,7 @@ export const history = {
         if(!section.isConnected||location.hash!=='#export')return;
         if(!exportButton.disabled)csvActions.details.open=true;
         (exportButton.disabled?csvActions.trigger:exportButton).focus({preventScroll:true});
-        section.scrollIntoView({block:'start'});
+        if(!loadedHistory.hidden)section.scrollIntoView({block:'start'});
       });
     }
   }
