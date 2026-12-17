@@ -17,25 +17,25 @@ function actionLink(label,href,primary=true) {
 }
 
 export function mentorDecisionCard(decision,{popup=false,onRetry,onClose}={}) {
- const approved=decision.status==='approved', onApplication=typeof onRetry==='function';
+ const approved=decision.status==='approved', needsInfo=decision.status==='needs_info', onApplication=typeof onRetry==='function';
  const date=decision.retry_at?new Date(decision.retry_at):null;
  const cooling=!approved&&date?.getTime()>Date.now();
  const titleId='mentor-decision-'+(popup?'popup':'status');
  const article=node('article','','plan-prompt-paper mentor-decision-paper');
- article.dataset.ink=approved?'pine':'oxblood';
+ article.dataset.ink=approved?'pine':needsInfo?'navy':'oxblood';
  const mast=node('header','','plan-prompt-mast');
  const brand=node('span','','plan-prompt-brand');
  brand.append(symbol(approved),'LedgerLine');
  mast.append(brand,node('span','Mentor verification','plan-prompt-meta'));
  const hero=node('div','','plan-prompt-hero'), intro=node('div');
- const kicker=node('p',approved?'Decision: approved':'Decision: declined','plan-prompt-meta');
- const title=node('h2',approved?'You’re verified to teach.':'Your application wasn’t approved.');
+ const kicker=node('p',approved?'Decision: approved':needsInfo?'Action needed':'Decision: declined','plan-prompt-meta');
+ const title=node('h2',approved?'You’re verified to teach.':needsInfo?'More information needed':'Your application wasn’t approved.');
  title.id=titleId;title.tabIndex=-1;
  intro.append(kicker,title);hero.append(intro,planPromptMascot('mentor'));
  article.append(mast,hero);
  const detail=node('p',approved
   ?'Your verification is complete. Continue to Mentorship to check your plan and set up your space.'
-  : cooling?'You’ve used both attempts. Your next application unlocks after the cooldown.'
+  : needsInfo?'Your reviewer needs a few more details. Read their note and update your existing application.':cooling?'You’ve used both attempts. Your next application unlocks after the cooldown.'
   :'Review the note below, make the changes, and apply again.','plan-prompt-details');
  article.append(detail);
  if(!approved&&decision.reviewer_note) {
@@ -44,10 +44,11 @@ export function mentorDecisionCard(decision,{popup=false,onRetry,onClose}={}) {
   article.append(note);
  }
  if(cooling){
-  const next=node('p','You can reapply after ','plan-prompt-note mentor-decision-next');
+  const next=node('p',needsInfo?'You can update your application after ':'You can reapply after ','plan-prompt-note mentor-decision-next');
   const time=node('time',new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(date));
   time.dateTime=date.toISOString();next.append(time,'.');article.append(next);
  }
+ const updateLabel=needsInfo?'Update application':'Reapply with changes';
  const actions=node('footer','','plan-prompt-actions mentor-decision-actions');
  if(popup){
   const dismiss=button('Not now',onClose);dismiss.className='btn btn-ghost';dismiss.autofocus=true;
@@ -58,8 +59,8 @@ export function mentorDecisionCard(decision,{popup=false,onRetry,onClose}={}) {
   if(!onApplication)actions.append(actionLink('View application','/mentor-verification'));
   else if(!popup)actions.append(actionLink('Back to Mentorship','/mentorship'));
  }else if(onApplication) {
-  const retry=button('Reapply with changes',()=>{onClose?.();onRetry();});retry.className='btn btn-primary';actions.append(retry);
- }else actions.append(actionLink('Reapply with changes','/mentor-verification?retry=1'));
+  const retry=button(updateLabel,()=>{onClose?.();onRetry();});retry.className='btn btn-primary';actions.append(retry);
+ }else actions.append(actionLink(updateLabel,'/mentor-verification?retry=1'));
  if(!popup)actions.append(actionLink('Browse Spaces','/spaces',false));
  article.append(actions);
  return article;
