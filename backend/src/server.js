@@ -5,7 +5,7 @@ import {startBillingMail} from './billing-mail.js';
 import {createBillingApi} from './report-billing.js';
 import {billingProfile} from './billing-profile.js';
 import {startMentorMail} from './mentor-mail.js';
-import {mentorVerification,eligibleReviewer,isReviewerEmail} from './mentor-verification.js';
+import {mentorVerification,mentorVerifierCallback,eligibleReviewer,isReviewerEmail} from './mentor-verification.js';
 import {reportApi} from './reports.js';
 import {createEventsApi,createEventCardHandler} from './events-api.js';
 import {sendEventReminders} from './events.js';
@@ -285,6 +285,7 @@ const routes = new Map([
     }catch{send(res,503,{error:'Group link unavailable.'});}
   }}],
   ['/api/mentor-verification',{methods:['GET','POST'],handler:mentorVerification(pool,authenticateRequest,auth)}],
+  ['/api/mentor-verification/webhook',{methods:['POST'],handler:mentorVerifierCallback(pool)}],
   ['/api/mentor-review',{methods:['GET','POST'],handler:mentorVerification(pool,authenticateRequest,auth,true)}],
   ['/api/clubs/presence', {methods:['POST'],handler:createClubPresenceHandler(pool,authenticateRequest)}],
   ['/api/clubs', {methods:['GET','POST'],handler:groupHandler(pool,authenticateRequest,'club')}],
