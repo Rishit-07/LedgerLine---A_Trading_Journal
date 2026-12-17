@@ -1,6 +1,6 @@
 import {mentorCameraMessage} from './camera-message.js';
 import {fields,steps,mentorEvidenceProblem,mentorFieldApplies,sectionError,termsVersion} from '../../../../src/config/mentor-form.js';
-import {node,button} from '../../pages/workspace-ui.js';
+import {node,button as workspaceButton} from '../../pages/workspace-ui.js';
 import {mentorDecisionCard} from './mentor-decision-card.js';
 import {nudgeMentorDecision} from './mentor-decision-nudge.js';
 import {setRequired,requireAny} from '../../controls.js';
@@ -11,7 +11,15 @@ import '../../pages/onboarding.css';
 import './application.css';
 const path='/api/mentor-verification';
 function field2(text,control){const l=node('label');l.append(node('span',text+' '),control);return l;}
-function link(label,href){const a=node('a',label,'btn btn-secondary');a.href=href;return a;}
+const actionIcons={
+ 'Reapply with changes':'edit','Open camera':'camera','Take photo':'camera','Take live photo':'camera',
+ 'Cancel camera':'close','Remove photo':'trash','Remove':'trash','Back':'back','Save and continue':'check',
+ 'Submit for review':'send','Withdraw and delete application':'trash','Back to Mentorship':'back',
+ 'Browse Spaces':'compass','Terms and conditions':'file',
+};
+function actionIcon(el,label){el.dataset.buttonIcon=actionIcons[label];return el;}
+function button(label,callback){return actionIcon(workspaceButton(label,callback),label);}
+function link(label,href){const a=actionIcon(node('a',label,'btn btn-secondary'),label);a.href=href;return a;}
 export const application={title:'Verify you teach',description:'Apply for human review before unlocking your mentor plan.',endpoint:path,content:'<section class="mentor-application"></section>',bind(page,{data,request,signal}){
  const root=page.querySelector('.mentor-application');let step=data.step??0,stream,photo=data.photo,editing=false,epoch=0,savedLivePhoto=null,savingLivePhoto=false;
  const url=new URL(location.href), retryFromNotice=url.searchParams.get('retry')==='1';
@@ -219,7 +227,8 @@ export const application={title:'Verify you teach',description:'Apply for human 
      preview.hidden=!preview.hasAttribute('src')||!live.hidden;
     };
     const paintLive=(message='')=>{
-     openCam.textContent=data.live_photo?'Retake photo':'Open camera';
+     const cameraLabel=data.live_photo?'Retake photo':'Open camera';
+     if(openCam.textContent!==cameraLabel)openCam.textContent=cameraLabel;
      openCam.hidden=opening||!live.hidden;
      openCam.disabled=savingLivePhoto;
      cancel.hidden=!opening&&live.hidden;
@@ -315,16 +324,28 @@ export const application={title:'Verify you teach',description:'Apply for human 
     form.append(box,docs);
    }
    if(step===4)form.append(link('Terms and conditions','/terms'),node('p','Mentor code · Teach for education only. Do not promise returns, provide trading calls, or sell signals. Version '+termsVersion));
-   const actions=node('div','','form-actions mentor-step-actions');form.append(status,actions);
+   const actions=node('footer','','mentor-step-actions');form.append(status,actions);
    if(step)actions.append(button('Back',()=>{if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}Object.assign(data,Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()])));step--;draw(-1);}));
-   const next=node('button',step===4?'Submit for review':'Save and continue','btn btn-primary');actions.append(next);
+   const nextLabel=step===4?'Submit for review':'Save and continue';
+   const next=actionIcon(node('button',nextLabel,'btn btn-primary'),nextLabel);
+   next.type='submit';actions.append(next);
    form.onsubmit=async e=>{e.preventDefault();if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}const values=Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()]));if(step===3){if(values.sebi_registered)values.education_only_ack=false;else values.sebi_reg_number=values.sebi_verify_url='';}const problem=sectionError(values,step)||(!step&&!photo?'Take or upload a profile photo.':'')||((step===2||step===4)?mentorEvidenceProblem({...data,photo}):'');if(problem){status.textContent=problem;return;}const last=step===4;next.disabled=true;for(const control of actions.children)control.disabled=true;
     try{await request(path,'POST',{action:last?'submit':'save',step,values,...(!step?{photo:photo??null}:{})});Object.assign(data,values);if(last){data.status='pending';data.reviewer_note='';data.retry_at=null;editing=false;}else step++;draw(1);}
     catch(e){status.textContent=e.message;for(const control of actions.children)control.disabled=false;}
    };
    if(direction) {title.focus({preventScroll:true});tracker.scrollIntoView({block:'nearest',behavior:'instant'});}
   }
-  if(data.status!=='pending'&&(data.status!=='draft'||data.id)){const w=button('Withdraw and delete application',async()=>{if(!confirm('Delete your verification data and revoke mentor access?'))return;try{await request(path,'POST',{action:'withdraw'});location.assign('/spaces');}catch(e){status.textContent=e.message;}});w.className='btn btn-danger';root.append(w);}
+  if(data.status!=='pending'&&(data.status!=='draft'||data.id)){
+   const tools=node('div','','mentor-application-tools'), error=node('p','','mentor-withdraw-error');
+   error.setAttribute('role','status');
+   const withdraw=button('Withdraw and delete application',async()=>{
+    if(!confirm('Delete your verification data and revoke mentor access?'))return;
+    withdraw.disabled=true;error.textContent='';
+    try{await request(path,'POST',{action:'withdraw'});location.assign('/spaces');}
+    catch(e){error.textContent=e.message;withdraw.disabled=false;}
+   });
+   withdraw.className='btn btn-danger';tools.append(withdraw,error);root.prepend(tools);
+  }
   if(!status.isConnected)root.append(status);
  }
  draw();

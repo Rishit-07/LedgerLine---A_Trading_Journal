@@ -13,7 +13,9 @@ function symbol(approved) {
  svg.append(path);return svg;
 }
 function actionLink(label,href,primary=true) {
- const link=node('a',label,'btn '+(primary?'btn-primary':'btn-ghost'));link.href=href;return link;
+ const link=node('a',label,'btn '+(primary?'btn-primary':'btn-ghost'));link.href=href;
+ link.dataset.buttonIcon=href==='/spaces'?'compass':href==='/mentor-verification?retry=1'?'edit':label.startsWith('Back')?'back':'next';
+ return link;
 }
 
 export function mentorDecisionCard(decision,{popup=false,onRetry,onClose}={}) {
@@ -51,7 +53,7 @@ export function mentorDecisionCard(decision,{popup=false,onRetry,onClose}={}) {
  const updateLabel=needsInfo?'Update application':'Reapply with changes';
  const actions=node('footer','','plan-prompt-actions mentor-decision-actions');
  if(popup){
-  const dismiss=button('Not now',onClose);dismiss.className='btn btn-ghost';dismiss.autofocus=true;
+  const dismiss=button('Not now',onClose);dismiss.className='btn btn-ghost';dismiss.dataset.buttonIcon='close';dismiss.autofocus=true;
   actions.append(dismiss);
  }
  if(approved)actions.append(actionLink('Continue to Mentorship','/mentorship'));
@@ -59,7 +61,7 @@ export function mentorDecisionCard(decision,{popup=false,onRetry,onClose}={}) {
   if(!onApplication)actions.append(actionLink('View application','/mentor-verification'));
   else if(!popup)actions.append(actionLink('Back to Mentorship','/mentorship'));
  }else if(onApplication) {
-  const retry=button(updateLabel,()=>{onClose?.();onRetry();});retry.className='btn btn-primary';actions.append(retry);
+  const retry=button(updateLabel,()=>{onClose?.();onRetry();});retry.className='btn btn-primary';retry.dataset.buttonIcon='edit';actions.append(retry);
  }else actions.append(actionLink(updateLabel,'/mentor-verification?retry=1'));
  if(!popup)actions.append(actionLink('Browse Spaces','/spaces',false));
  article.append(actions);
