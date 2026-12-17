@@ -38,23 +38,50 @@ export const application={title:'Verify you teach',description:'Apply for human 
  }
  function draw(direction=0){
   stop();root.replaceChildren();const status=node('p');status.setAttribute('role','status');
-  root.classList.toggle('mentor-status-card',!editing && ['pending','needs_info','rejected','approved','revoked'].includes(data.status));
-  if(!editing&&['pending','needs_info','rejected','approved','revoked'].includes(data.status)){
+  const retryDate=data.retry_at?new Date(data.retry_at):null;
+  const cooling=Boolean(retryDate && retryDate.getTime()>Date.now());
+  const showStatus=!editing&&(cooling||['pending','needs_info','rejected','approved','revoked'].includes(data.status));
+  root.classList.toggle('mentor-status-card',showStatus);
+  root.classList.toggle('mentor-status-pending',showStatus&&data.status==='pending');
+  if(showStatus){
+   let heading;
    if(data.status==='approved')root.append(confirmationCard('mentor','Your application has been approved.'));
-   else root.append(node('h2',({pending:'Submitted for review',needs_info:'More information requested',rejected:'Application declined',revoked:'Verification revoked'})[data.status]));
-   const decision = data.reviewer_note || (data.status === 'pending' ? 'Your application is in review. We’ll email you when your status changes.' : '');
-   if (decision) root.append(node('p',decision));
-   const actions = node('div','','mentor-outcome-actions');
-   if (data.status === 'approved') {
-    const next = link('Continue to Mentorship','/mentorship'); next.className = 'btn btn-primary';
+   else {
+    if(data.status==='pending'){
+     const tick=node('span','','mentor-review-tick');
+     tick.setAttribute('aria-hidden','true');
+     tick.innerHTML='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+     root.append(tick);
+    }
+    heading=node('h2',({pending:'Submitted for review',needs_info:'More information requested',rejected:'Application declined',revoked:'Verification revoked'})[data.status]??'Verification cooldown');
+    root.append(heading);
+    if(direction){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+   }
+   if(data.status==='pending')root.append(node('p','We received your application. You don’t need to submit it again. We’ll email you when the reviewer makes a decision.'));
+   else if(data.reviewer_note && ['rejected','needs_info','revoked'].includes(data.status)){
+    const note=node('div','','mentor-review-note');
+    note.append(node('h3',data.status==='rejected'?'Why it was declined':'Reviewer’s note'),node('p',data.reviewer_note));
+    root.append(note);
+   }
+   if(cooling){
+    const notice=node('p','You can apply again after ','mentor-review-cooldown');
+    const date=node('time',new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(retryDate));
+    date.dateTime=retryDate.toISOString();notice.append(date,'.');root.append(notice);
+   }
+   const actions=node('div','','mentor-outcome-actions');
+   if(data.status==='approved'){
+    const next=link('Continue to Mentorship','/mentorship');next.className='btn btn-primary';
     root.append(node('p','Continue in Mentorship to check your plan and open your space.'));
     actions.append(next);
-   } else {
+   }else{
+    if(!cooling&&['rejected','needs_info','revoked'].includes(data.status)){
+     const retry=button(data.status==='needs_info'?'Update application':'Reapply with changes',()=>{editing=true;step=0;draw(1);});
+     retry.className='btn btn-primary';actions.append(retry);
+    }
     actions.append(link('Back to Mentorship','/mentorship'));
    }
    actions.append(link('Browse Spaces','/spaces'));
    root.append(actions);
-   if(!['pending','approved'].includes(data.status))root.append(button('Reapply with changes',()=>{editing=true;step=0;draw();}));
   }else{
    const tracker=node('ol','','onboarding-progress mentor-progress');
    tracker.setAttribute('aria-label','Verification steps');
@@ -291,12 +318,12 @@ export const application={title:'Verify you teach',description:'Apply for human 
    if(step)actions.append(button('Back',()=>{if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}Object.assign(data,Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()])));step--;draw(-1);}));
    const next=node('button',step===4?'Submit for review':'Save and continue','btn btn-primary');actions.append(next);
    form.onsubmit=async e=>{e.preventDefault();if(step===2&&savingLivePhoto){status.textContent='Wait for your photo to finish saving.';return;}const values=Object.fromEntries(Object.entries(getters).map(([k,get])=>[k,get()]));if(step===3){if(values.sebi_registered)values.education_only_ack=false;else values.sebi_reg_number=values.sebi_verify_url='';}const problem=sectionError(values,step)||(!step&&!photo?'Take or upload a profile photo.':'')||(step===2&&!data.live_photo?'Take the live verification photo with your camera.':'')||(step===2&&!(data.documents??[]).length?'Upload at least one document, such as a certificate or an ID.':'');if(problem){status.textContent=problem;return;}const last=step===4;next.disabled=true;for(const control of actions.children)control.disabled=true;
-    try{await request(path,'POST',{action:last?'submit':'save',step,values,...(!step?{photo:photo??null}:{})});Object.assign(data,values);if(last){data.status='pending';data.reviewer_note='';editing=false;}else step++;draw(1);}
+    try{await request(path,'POST',{action:last?'submit':'save',step,values,...(!step?{photo:photo??null}:{})});Object.assign(data,values);if(last){data.status='pending';data.reviewer_note='';data.retry_at=null;editing=false;}else step++;draw(1);}
     catch(e){status.textContent=e.message;for(const control of actions.children)control.disabled=false;}
    };
    if(direction) {title.focus({preventScroll:true});tracker.scrollIntoView({block:'nearest',behavior:'instant'});}
   }
-  if(data.status!=='draft'||data.id){const w=button('Withdraw and delete application',async()=>{if(!confirm('Delete your verification data and revoke mentor access?'))return;try{await request(path,'POST',{action:'withdraw'});location.assign('/spaces');}catch(e){status.textContent=e.message;}});w.className='btn btn-danger';root.append(w);}
+  if(data.status!=='pending'&&(data.status!=='draft'||data.id)){const w=button('Withdraw and delete application',async()=>{if(!confirm('Delete your verification data and revoke mentor access?'))return;try{await request(path,'POST',{action:'withdraw'});location.assign('/spaces');}catch(e){status.textContent=e.message;}});w.className='btn btn-danger';root.append(w);}
   if(!status.isConnected)root.append(status);
  }
  draw();

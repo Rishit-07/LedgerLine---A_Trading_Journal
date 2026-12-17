@@ -8,13 +8,14 @@
   const kind=new URLSearchParams(location.search).get('kind');
   const plan=kind==='grant'?'mentor':'pro';
   window.claims=0;
+  const delayed=new URLSearchParams(location.search).has('delayed');
   const event={kind,plan,activeUntil:'2027-01-19T12:30:00Z'};
   if(kind==='paid')event.payment={invoice_id:'101',transaction_id:'test-confirmed',plan,months:1,price_usd_cents:1100,paid_at:'2026-12-19T12:30:00Z',paid_until:event.activeUntil};
   const request=async(path,method)=>{
     if(path!=='/api/billing/celebration'||method!=='POST')throw new Error('Unexpected request');
     window.claims++;
-    return {event};
+    return {event:delayed&&window.claims===1?null:event};
   };
-  window.play=()=>playPendingPlanCelebration({user:{uid:'fixture:'+kind},request});
+  window.play=(refresh=false)=>playPendingPlanCelebration({user:{uid:'fixture:'+kind+(delayed?':delayed':'')},request,refresh});
   void window.play();
 </script></html>

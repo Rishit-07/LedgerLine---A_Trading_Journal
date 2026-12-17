@@ -629,7 +629,6 @@ export async function renderAccountPage(path, landing, appPages) {
         save: (data) => authenticatedRequest(user, '/api/onboarding', 'PUT', data),
         signOut: () => signOutCleanly(() => signOut(auth)),
       });
-      playPlanUpdate(account,user,(route,method,body)=>authenticatedRequest(user,route,method,body));
     }
     return;
   }

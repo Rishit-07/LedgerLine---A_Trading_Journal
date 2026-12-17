@@ -12,7 +12,7 @@ const usd = (cents) => '$' + (Number(cents) / 100).toFixed(2);
 export const usersPage = {
   title: 'Users', description: 'Every account that has registered. Filter by plan and open one for the controls.', endpoint: path,
   content: '<section class="n-out ws-card ws-stack" data-admin-users></section>',
-  bind(page, { data, request }) {
+  bind(page, { data, request, uid: signedInUid, onOwnPlanGrant }) {
     const root = page.querySelector('[data-admin-users]');
     const status = node('p'); status.setAttribute('role', 'status');
     const state = { q: new URLSearchParams(location.search).get('q') ?? '', plan: new URLSearchParams(location.search).get('plan') ?? '', page: 1 };
@@ -94,6 +94,7 @@ export const usersPage = {
           status.textContent = 'Saved. Refreshing account…';
           try { await open(uid); status.textContent = 'Account updated.'; }
           catch { status.textContent = 'Saved. Reopen this account to see the update.'; }
+          if(body.action === 'grant' && uid === signedInUid)onOwnPlanGrant?.();
         } catch (e) { status.textContent = e.message; }
         finally { saving = false; }
       };
