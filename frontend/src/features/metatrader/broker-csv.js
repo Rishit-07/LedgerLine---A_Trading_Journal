@@ -50,7 +50,7 @@ export function bindBrokerCsv(root,{request,onSaved}){
   const market=selectOptions([['','Choose a market'],...Object.entries(markets)]);market.required=true;
   const decimal=selectOptions([['','Choose one'],['dot','Decimal point (123.45)'],['comma','Decimal comma (123,45)']]);decimal.required=true;
   const timezone=selectOptions([['','Choose one'],['embedded','Each timestamp already contains Z or a UTC offset'],['fixed','Timestamps have no offset; use one offset for this file']]);timezone.required=true;
-  const utc=input('text',6);utc.placeholder='+05:30';utc.pattern='[+-][0-9]{2}:[0-9]{2}';const offsetLabel=field('Fixed UTC offset (one offset throughout)',utc);offsetLabel.hidden=true;
+  const utc=input('text',6);utc.placeholder='+05:30';utc.pattern=String.raw`(?:\+|-)[0-9]{2}:[0-9]{2}`;const offsetLabel=field('Fixed UTC offset (one offset throughout)',utc);offsetLabel.hidden=true;
   const mapping=Object.fromEntries(fields.map(([key,label])=>{
    const n=selectOptions([['',key==='currency'?'Use one currency for all rows':'Choose a column'],...parsed.header.map((value,i)=>[i,(i+1)+'. '+(value||'(no name)')])]);
    n.required=key!=='currency';
@@ -74,6 +74,7 @@ export function bindBrokerCsv(root,{request,onSaved}){
   mappingForm.addEventListener('input',invalidate);mappingForm.addEventListener('change',invalidate);
   mappingForm.addEventListener('submit',async event=>{
    event.preventDefault(); if(preview.disabled||saving)return;
+   if(navigator.onLine===false){status.textContent='Reconnect to preview this CSV. Your column choices are still here.';return;}
    invalidate();
    const run=generation;preview.disabled=true;
    status.textContent='Checking rows and duplicates. Nothing is being saved…';
@@ -111,6 +112,7 @@ export function bindBrokerCsv(root,{request,onSaved}){
   result.append(form);heading.focus();
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(saving||run!==generation||!verify.checked)return;
+   if(navigator.onLine===false){status.textContent='Reconnect to import this CSV. Your preview is still here.';return;}
    saving=true;
    const motionRun=motion.begin({rows:payload.trades,trigger:go});
    const locked=[...chooser.elements,...mappingForm.elements];
@@ -119,7 +121,7 @@ export function bindBrokerCsv(root,{request,onSaved}){
    go.disabled=true;verify.disabled=true;status.textContent='Importing in one batch…';
    try{
     const saved=await request(endpoint,'POST',{...payload,action:'import',confirm:true});
-    chooser.reset();reset(`${saved.saved} saved. ${saved.duplicates} already-imported rows skipped.`);
+    chooser.reset();reset(`${saved.saved} ${saved.saved===1?'trade':'trades'} imported. ${saved.duplicates} ${saved.duplicates===1?'duplicate':'duplicates'} skipped.`);
     if(saved.saved>0)motionRun.success({count:saved.saved,detail:saved.duplicates ? saved.duplicates + ' already in your journal' : 'Added to your journal'});
     else motionRun.stop('No new trades were added. These rows are already in your journal.');
     try{await onSaved();}catch{status.textContent+=' Reopen Trade history if it hasn’t refreshed.';}
