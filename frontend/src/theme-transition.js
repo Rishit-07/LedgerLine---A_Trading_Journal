@@ -109,6 +109,11 @@ export function transitionTheme(event, apply) {
   });
   currentTransition = transition;
 
+  const skip = () => transition.skipTransition();
+  const syncMotion = () => { if (reduceMotion.matches) skip(); };
+  reduceMotion.addEventListener('change', syncMotion);
+  window.addEventListener('resize', skip, { once: true });
+
   transition.ready.then(() => {
     const animation = root.animate([{ opacity: 1 }, { opacity: 1 }], {
       duration, pseudoElement: '::view-transition-new(root)',
@@ -122,6 +127,8 @@ export function transitionTheme(event, apply) {
   }).catch(() => transition.skipTransition());
   const cleanup = () => {
     cancelAnimationFrame(frame);
+    reduceMotion.removeEventListener('change', syncMotion);
+    window.removeEventListener('resize', skip);
     svg.remove();
     root.classList.remove('theme-ink-active');
     currentTransition = undefined;

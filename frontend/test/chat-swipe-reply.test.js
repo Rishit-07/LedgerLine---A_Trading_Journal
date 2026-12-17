@@ -47,3 +47,17 @@ test('preserves mouse, interactive controls, cancellation and removed messages',
   assert.equal(f.replies(),0,mode);
  }
 });
+test('the row handles the gesture, while only the bubble receives transform state',()=>{
+ const hitbox=new EventTarget(), visual=fixture();
+ hitbox.isConnected=true;
+ let replied=0;
+ bindSwipeReply(hitbox,()=>replied++,visual.card);
+ for(const [type,x] of [['pointerdown',0],['pointermove',80],['pointerup',80]]){
+  const e=Object.assign(new Event(type),{pointerId:1,pointerType:'touch',isPrimary:true,button:0,clientX:x,clientY:0});
+  Object.defineProperty(e,'target',{value:{closest:()=>null}});
+  hitbox.dispatchEvent(e);
+  if(type==='pointermove')assert.ok(visual.values.has('ch-reply-armed'));
+ }
+ assert.equal(replied,1);
+ assert.equal(visual.style.size,0);
+});

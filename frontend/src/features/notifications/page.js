@@ -322,7 +322,7 @@ export const notificationsPage = {
       try {
         await act({ action: 'read_all' });
         void load(true);
-        toast('All marked read.');
+        toast('All marked read.', { success: true });
       } catch { fail(); }
       finally { markingAll = false; allBtn.disabled = !unreadCount; }
     });

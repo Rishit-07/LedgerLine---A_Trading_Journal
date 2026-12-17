@@ -1,4 +1,5 @@
 import './pages/landing-hover.css';
+import { bindDecodeHeadline } from './pages/headline-decode.js';
 import { initLetterPortal } from './letter-portal.js';
 import { initLandingPricing } from './landing-pricing.js';
 import { resolveLandingVariant, useBentoHero } from './pages/landing-variant.js';
@@ -59,6 +60,7 @@ export function enhanceLanding(landing) {
   );
 
   initLandingPricing();
+  bindDecodeHeadline(landing.querySelector('#faq h2:has([data-decode-word])'));
   const demos = [['#brokers.lp-sec', 'import'], ['#clubs.lp-sec', 'clubs'], ['#score.lp-sec', 'score'], ['#who-it-is-for.lp-sec', 'audience']];
   const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   if (!motion?.matches && navigator.connection?.saveData !== true && 'IntersectionObserver' in window) {

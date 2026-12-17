@@ -107,7 +107,7 @@ function fillDashboard(page, data, name) {
   set('#dash-greeting', firstName ? greeting+',' : greeting+'.');
   if(firstName) one('#dash-greeting').append(document.createElement('br'),firstName+'.');
   set('[data-dash-date]', `${date.format(new Date(data.day))} · IST`);
-  const setMetric = (selector, value) => { const element = one(selector); if (element.dataset.metricValue !== String(value)) { element.dataset.metricValue = String(value); countMetric(element, value); } };
+  const setMetric = (selector, value) => { const element = one(selector); if (element.dataset.metricValue !== String(value)) { const previous = element.dataset.metricValue; element.dataset.metricValue = String(value); countMetric(element, value, previous); } };
   setMetric('[data-adherence]', pct(data.rulesFollowed));
   const score = data.traderScore;
   setMetric('[data-trader-score]', score?.value ?? '—');
@@ -139,7 +139,7 @@ function fillDashboard(page, data, name) {
     card.dataset.motionSpotlight = '';
     card.dataset.value = value;
     const metric = text('strong', '', valueClass);
-    if (previous.get(label) === value) metric.textContent = value; else countMetric(metric, value);
+    if (previous.get(label) === value) metric.textContent = value; else countMetric(metric, value, previous.get(label));
     card.append(text('span', label), metric, text('small', period));
     return card;
   }));

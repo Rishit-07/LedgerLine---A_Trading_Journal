@@ -11,6 +11,15 @@ import { travelLabel } from './discover-travel.js';
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Use physical viewport geometry, not offsetLeft plus a scrollLeft assumed to be positive.
+// scrollLeft is negative in RTL and offsetLeft may be relative to a different positioned ancestor.
+export function mapCardCenterOffset(strip, card) {
+  const viewport = strip.getBoundingClientRect(), item = card.getBoundingClientRect();
+  // CSS zoom changes rendered rectangles, but scrollBy still takes element CSS pixels.
+  const scale = viewport.width / (strip.offsetWidth || viewport.width || 1) || 1;
+  return (item.left + item.width / 2 - (viewport.left + viewport.width / 2)) / scale;
+}
+
 export async function mountDiscoverMap(root, { request, routing = false, signal, coverLoader, viewer, onChange, travelOf = () => null } = {}) {
   const [{ default: L }] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]);
   if (signal?.aborted) return null;
@@ -94,16 +103,15 @@ export async function mountDiscoverMap(root, { request, routing = false, signal,
   function scrollToCard(i) {
     const kid = strip.children[i]; if (!kid) return;
     programmatic = true; clearTimeout(settle);
-    strip.scrollTo({ left: kid.offsetLeft - (strip.clientWidth - kid.offsetWidth) / 2, behavior: reduced() ? 'auto' : 'smooth' });
+    strip.scrollBy({ left: mapCardCenterOffset(strip, kid), behavior: reduced() ? 'auto' : 'smooth' });
     settle = setTimeout(() => { programmatic = false; }, 600);
   }
   strip.addEventListener('scroll', () => {
     if (programmatic) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const mid = strip.scrollLeft + strip.clientWidth / 2;
       let best = 0, gap = Infinity;
-      [...strip.children].forEach((k, n) => { const d = Math.abs(k.offsetLeft + k.offsetWidth / 2 - mid); if (d < gap) { gap = d; best = n; } });
+      [...strip.children].forEach((k, n) => { const d = Math.abs(mapCardCenterOffset(strip, k)); if (d < gap) { gap = d; best = n; } });
       if (best !== index) select(best, { pan: true, scroll: false });
     }, 110);
   }, { passive: true });

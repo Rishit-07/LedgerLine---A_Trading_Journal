@@ -1,0 +1,7 @@
+[data-decode-word] { display: inline-block; position: relative; }
+.decode-effect { position: absolute; inset: 0 auto auto 0; white-space: nowrap; pointer-events: none; user-select: none; }
+.decode-actual { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .decode-actual { opacity: 1; }
+  .decode-effect { display: none; }
+}

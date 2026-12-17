@@ -1,0 +1,24 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>#map { width:min(100%,520px); height:430px; margin:12px auto; }</style>
+<div class="workspace-content ev"><main id="event"></main><div class="ev-mapv" id="map"></div></div>
+<script type="module">
+import '../../src/styles/tokens.css';
+import '../../src/styles/avatar.css';
+import '../../src/styles/controls.css';
+import '../../src/pages/workspace.css';
+import '../../src/features/events/events.css';
+import { buildEventPage } from '../../src/features/events/event-page.js';
+import { mountDiscoverMap, mapCardCenterOffset } from '../../src/features/events/discover-map-view.js';
+document.documentElement.dir = new URLSearchParams(location.search).has('rtl') ? 'rtl' : 'ltr';
+const event={slug:'demo',title:'Demo',status:'live',format:'online',requireApproval:true,startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString()};
+const data={event,viewer:{status:null},hosts:[],form:[],counts:{going:7},guests:['Rishit S','Alex Sun','Vena Rao','Jia Ma']};
+const request=async()=>({});
+buildEventPage(document.querySelector('#event'),{data,request,reload:async()=>data,config:{}});
+const map=await mountDiscoverMap(document.querySelector('#map'),{request});
+const shapes=[[-1,14],[0,16],[1,18]].map(([lat,lon],i)=>{
+  const model={...event,slug:'event-'+i,title:'Map event '+i,format:'in_person',city:'Demo city'};
+  return {event:model,point:{id:String(i),kind:'area',lat,lon,events:[model],city:'Demo city'}};
+});
+map.setCards(shapes);
+window.mapCardCenterOffset=mapCardCenterOffset;
+</script>

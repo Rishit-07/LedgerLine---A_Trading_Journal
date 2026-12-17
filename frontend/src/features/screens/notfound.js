@@ -1,6 +1,6 @@
 /* The 404 page. The server answers 404 (see write-headers.mjs); this draws the page, hides it from search, and logs only the path and referrer. */
 import './screens.css';
-import { choosePageTheme } from '../../pages/shared.js';
+import { togglePageTheme } from '../../pages/shared.js';
 import { el, mascot, follow, hop, reducedMotion, gsapOnce } from './mascot.js';
 
 const middle = (text, max = 30) => (text.length <= max ? text : text.slice(0, Math.ceil((max - 1) / 2)) + '…' + text.slice(-Math.floor((max - 1) / 2)));
@@ -30,7 +30,7 @@ export function renderNotFound(landing) {
   const top = el('div', 'll-top'), theme = el('button', 'll-th'); theme.type = 'button';
   const dark = () => document.documentElement.classList.contains('dark');
   const label = () => { theme.textContent = dark() ? 'Light' : 'Dark'; };
-  theme.onclick = () => choosePageTheme(!dark());
+  theme.onclick = togglePageTheme;
   const root = document.documentElement;
   const sync = () => { if (theme.isConnected) label(); else root.removeEventListener('ledgerline:theme-changed', sync); };
   root.addEventListener('ledgerline:theme-changed', sync);

@@ -192,7 +192,8 @@
 
 /* Swipe and reply are optional shortcuts; the button remains available. */
 .ch-log{overflow-x:hidden}
-.ch-swipe-reply{position:relative;touch-action:pan-y pinch-zoom;translate:var(--ch-reply-offset,0) 0;transition:translate 150ms ease-out}
+.ch-swipe-zone{touch-action:pan-y pinch-zoom}
+.ch-swipe-reply{position:relative;translate:var(--ch-reply-offset,0) 0;transition:translate 150ms ease-out}
 .ch-swipe-reply.ch-reply-dragging{transition:none}
 .ch-swipe-reply-hint{position:absolute;top:50%;right:calc(100% + .35rem);transform:translateY(-50%);display:grid;place-items:center;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--surface,#fff);color:var(--acc);opacity:0;pointer-events:none}
 .ch-reply-dragging .ch-swipe-reply-hint{opacity:.6}

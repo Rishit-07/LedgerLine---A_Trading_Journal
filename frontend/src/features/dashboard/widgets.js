@@ -165,7 +165,7 @@ export function bindWidgets(page, { request, getData, signal, initialLayout, lay
     if (!card) { card = el('section', 'n-out dash-card dw-compact'); card.dataset.widget = id; card.append(el('h2', '', DEFS[id].title)); card.append(el('div', 'dw-body')); }
     cards.set(id, card);
   }
-  let layout = fromPreset('default'), preset = 'default', edit = false, dirty = false, dragId = null;
+  let layout = fromPreset('default'), preset = 'default', edit = false, dirty = false, dragId = null, dragPreview = null, dragPoint = null;
   const say = (text) => { status.textContent = text; clearTimeout(say.t); say.t = setTimeout(() => { status.textContent = ''; }, 3000); };
 
   /* Mistake lab and Next badge read their own data. It is fetched once, when the widget is first shown. */
@@ -304,13 +304,13 @@ export function bindWidgets(page, { request, getData, signal, initialLayout, lay
   }
   /* Keep the grid full. Columns follow the width the grid actually has (4 wide, 2 narrow). Each row that would end with empty
      columns hands them to its last card, so there are no holes however the widgets are sized or hidden. */
-  function fit() {
+  function fit(items = dragPreview ?? layout) {
     const width = host.clientWidth;
     const cols = width && width < 640 ? 2 : (matchMedia('(max-width: 760px)').matches ? 2 : width && width < 900 ? 2 : 4);
     host.dataset.cols = String(cols);
     const span = { S: 1, M: 2, L: 4 };
     const rows = []; const place = [];
-    for (const { id, size } of layout) {
+    for (const { id, size } of items) {
       const n = Math.min(span[size], cols);
       let row = rows.find((r) => r.free >= n);
       if (!row) { row = { free: cols, items: [] }; rows.push(row); }
@@ -333,35 +333,64 @@ export function bindWidgets(page, { request, getData, signal, initialLayout, lay
   function touch() { preset = 'custom'; dirty = true; render(); }
 
   function clearDrag() {
-    dragId = null;
-    for (const card of host.querySelectorAll('.is-drop,[data-motion-dragging]')) {
-      card.classList.remove('is-drop');
-      delete card.dataset.motionDragging;
+    const animate = dragPreview ? captureMotionLayout(host, ':scope > [data-widget]', c => c.dataset.widget) : null;
+    dragId = dragPreview = dragPoint = null;
+    for (const card of host.children) {
+      card.style.removeProperty('order');
+      delete card.dataset.widgetMoving;
     }
+    fit();
+    animate?.();
   }
   host.addEventListener('dragstart', e => {
     const card = e.target.closest?.('[data-widget]');
-    if (!edit || !card) return;
+    if (!edit || !card || card.parentElement !== host || !e.dataTransfer) return;
     clearDrag();
     dragId = card.dataset.widget;
     e.dataTransfer.effectAllowed = 'move';
     try { e.dataTransfer.setData('text/plain', dragId); } catch { /* native cursor still works */ }
-    card.dataset.motionDragging = '';
+    card.dataset.widgetMoving = '';
   });
-  host.addEventListener('dragover', (e) => { if (!edit || !dragId) return; e.preventDefault(); const card = e.target.closest('[data-widget]'); host.querySelectorAll('.is-drop').forEach(c => { if(c !== card) c.classList.remove('is-drop'); }); if(card?.dataset.widget !== dragId) card?.classList.add('is-drop'); });
-  host.addEventListener('drop', (e) => {
-    if (!edit || !dragId) return; e.preventDefault();
-    const target = e.target.closest('[data-widget]')?.dataset.widget;
-    const from = layout.findIndex((x) => x.id === dragId), to = layout.findIndex((x) => x.id === target);
-    clearDrag();
+  host.addEventListener('dragover', e => {
+    if (!edit || !dragId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    const target = e.target.closest?.('[data-widget]');
+    if (!target || target.parentElement !== host || target.dataset.widget === dragId) return;
+    // Layout motion can retarget dragover without any pointer movement.
+    if (dragPoint && Math.hypot(e.clientX - dragPoint.x, e.clientY - dragPoint.y) < 8) return;
+    const preview = [...(dragPreview ?? layout)];
+    const from = preview.findIndex(item => item.id === dragId);
+    const to = preview.findIndex(item => item.id === target.dataset.widget);
     if (from < 0 || to < 0 || from === to) return;
-    const [moved] = layout.splice(from, 1); layout.splice(to, 0, moved); touch();
+    dragPoint = { x:e.clientX, y:e.clientY };
+    const animate = captureMotionLayout(host, ':scope > [data-widget]:not([data-widget-moving])', c => c.dataset.widget);
+    preview.splice(to, 0, ...preview.splice(from, 1));
+    dragPreview = preview;
+    // Visual order only: do not detach the browser's active native drag source.
+    preview.forEach(({id}, index) => { cards.get(id).style.order = index; });
+    fit(preview);
+    animate();
+  });
+  host.addEventListener('drop', e => {
+    if (!edit || !dragId) return;
+    e.preventDefault();
+    const preview = dragPreview;
+    const moved = dragId;
+    if (!preview) { clearDrag(); return; }
+    layout = preview;
+    // Reset preview styles before rendering committed DOM/keyboard order.
+    dragPreview = null;
+    clearDrag();
+    touch();
+    say(DEFS[moved].title + ' moved to position ' + (layout.findIndex(x => x.id === moved) + 1) + ' of ' + layout.length + '.');
   });
   host.addEventListener('dragend', clearDrag);
+  signal?.addEventListener('abort', clearDrag, { once:true });
 
   editBtn.addEventListener('click', async () => {
     if (!edit) { edit = true; render(); return; }
-    edit = false; render();
+    clearDrag(); edit = false; render();
     if (!dirty) return;
     try { await request('/api/dashboard-layout?device=' + device, 'PUT', { widgets: layout, preset }); dirty = false; say('Layout saved.'); }
     catch { say('Your layout could not be saved. It will go back to the saved one on reload.'); }

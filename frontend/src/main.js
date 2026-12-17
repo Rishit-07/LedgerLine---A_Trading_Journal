@@ -15,6 +15,7 @@ import './styles/selects.css';
 import './styles/landing.css';
 import './styles/responsive.css';
 import './styles/controls.css';
+import './features/notifications/toast.css';
 import './styles/microinteractions.css';
 import { initMicrointeractions } from './microinteractions.js';
 import { installConnectivityNotice, registerOfflinePage } from './connectivity.js';

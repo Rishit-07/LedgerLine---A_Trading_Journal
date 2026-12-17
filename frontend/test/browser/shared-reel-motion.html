@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<title>Shared motion regression fixture</title>
+<style>
+  body{font:20px/1.4 system-ui}
+  strong{display:inline-block;font:600 40px/1.25 system-ui}
+  button{padding:12px}
+  h2{margin-top:900px}
+</style>
+<strong id="value"></strong>
+<button id="roll">Roll</button>
+<button id="theme">Theme</button>
+<h2><span data-decode-word>Plainly</span><br><span data-decode-word>answered.</span></h2>
+<script type="module">
+  import '/src/styles/microinteractions.css';
+  import { countMetric } from '/src/microinteractions.js';
+  import { bindDecodeHeadline } from '/src/pages/headline-decode.js';
+  import { transitionTheme } from '/src/theme-transition.js';
+  document.querySelector('#value').textContent = '$−98.50';
+  document.querySelector('#roll').onclick = () => countMetric(document.querySelector('#value'), '$−1,204.05', '$−98.50');
+  document.querySelector('#theme').onclick = event => transitionTheme(event, () => document.documentElement.classList.toggle('dark'));
+  bindDecodeHeadline(document.querySelector('h2'));
+  document.documentElement.dataset.ready = 'true';
+</script>
+</html>

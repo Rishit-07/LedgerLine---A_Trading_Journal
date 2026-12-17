@@ -17,14 +17,19 @@
 }
 .mi-count-value { opacity: 0; }
 .mi-count {
+  visibility: hidden;
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: 0;
   white-space: nowrap;
   user-select: none;
   pointer-events: none;
-  font-variant-numeric: tabular-nums;
 }
+.mi-count-active { visibility: visible; }
+.mi-reel { display: inline-block; position: relative; overflow: clip; vertical-align: bottom; }
+.mi-reel-size { visibility: hidden; }
+.mi-reel-track, .mi-reel-track > span { display: block; }
+.mi-reel-track { position: absolute; inset: 0 0 auto; }
 [data-mi-counter]:has(> .mi-count) { position: relative; }
 [data-motion-button-label] { display: none; }
 @media (min-width: 1000px) and (hover:hover) and (pointer:fine) {

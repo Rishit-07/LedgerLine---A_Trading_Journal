@@ -45,7 +45,20 @@
 .dw-chip { min-height: 38px; font-size: 12px; }
 .dw-chip[aria-pressed="true"] { box-shadow: inset 5px 5px 10px var(--sd), inset -5px -5px 10px var(--sl); color: var(--acc); }
 .dw-editing { cursor: grab; outline: 1.5px dashed color-mix(in srgb, var(--acc) 35%, transparent); outline-offset: 3px; }
-.dw-editing.is-drop { outline: 2px solid var(--acc); }
+.dw-editing[data-widget-moving] {
+  position: relative; z-index: 2; cursor: grabbing; outline: 2px dashed var(--acc);
+  box-shadow: 0 14px 28px rgb(0 0 0 / .25), 0 4px 8px rgb(0 0 0 / .14);
+  scale: 1.025;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dw-editing[data-widget-moving] { animation: dw-drag-lift 170ms ease-out both; }
+  @keyframes dw-drag-lift {
+    from { scale: 1; box-shadow: 0 2px 4px rgb(0 0 0 / .1); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dw-editing[data-widget-moving] { scale: 1; }
+}
 .dw-edit { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--track); }
 .dw-grip { color: var(--mut); font-weight: 800; letter-spacing: -3px; margin-right: 4px; user-select: none; }
 .dw-sizes { display: inline-flex; padding: 3px; border-radius: 12px; gap: 2px; }

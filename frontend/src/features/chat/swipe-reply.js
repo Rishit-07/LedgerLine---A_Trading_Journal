@@ -3,12 +3,12 @@ const COMMIT=56;
 const INTERACTIVE='a,button,input,select,textarea,label,audio,video,summary,[contenteditable],[role="button"]';
 
 // Touch and pen only. Let the browser own vertical scrolling, zoom and selection.
-export function bindSwipeReply(card,onReply){
+export function bindSwipeReply(card,onReply,visual=card){
  let gesture=null;
  const reset=()=>{
   gesture=null;
-  card.classList.remove('ch-reply-dragging','ch-reply-armed');
-  card.style.removeProperty('--ch-reply-offset');
+  visual.classList.remove('ch-reply-dragging','ch-reply-armed');
+  visual.style.removeProperty('--ch-reply-offset');
  };
  card.addEventListener('pointerdown',event=>{
   if(!event.isPrimary){reset();return;}
@@ -25,9 +25,9 @@ export function bindSwipeReply(card,onReply){
   }
   if(dy>36&&dy>dx*.75){reset();return false;}
   const offset=Math.min(46,Math.max(0,dx*.7));
-  card.style.setProperty('--ch-reply-offset',offset+'px');
-  card.classList.add('ch-reply-dragging');
-  card.classList.toggle('ch-reply-armed',dx>=COMMIT);
+  visual.style.setProperty('--ch-reply-offset',offset+'px');
+  visual.classList.add('ch-reply-dragging');
+  visual.classList.toggle('ch-reply-armed',dx>=COMMIT);
   return dx>=COMMIT;
  };
  card.addEventListener('pointermove',update,{passive:true});

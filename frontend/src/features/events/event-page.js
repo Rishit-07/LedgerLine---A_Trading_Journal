@@ -104,7 +104,10 @@ export function buildEventPage(root, { data, request, reload, config, signal }) 
     const othersGoing = Math.max(0, counts.going - visibleGuests.length);
     const guests = visibleGuests.length
       ? h('section', { class: 'ev-going', 'aria-label': 'Going' },
-          h('div', { class: 'ev-stacked-people' },
+          h('div', {
+            class: 'ev-stacked-people', role: 'group', 'aria-label': 'Visible attendees',
+            tabindex: visibleGuests.length > 1 ? 0 : null, 'data-count': visibleGuests.length,
+          },
             ...visibleGuests.map((name, index) => h('span', { class: 'ev-av ev-going-avatar', 'data-tone': index, role: 'img', title: name, 'aria-label': name, text: initials(name) }))),
           othersGoing ? h('span', { class: 'ev-going-label', text: `+${othersGoing} ${othersGoing === 1 ? 'other' : 'others'} going` })
             : h('span', { class: 'ev-going-label', text: 'Going' }))

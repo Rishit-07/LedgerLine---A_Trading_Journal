@@ -1,3 +1,4 @@
+import {captureRemovalGap,collapseRemovalGap} from './removal-motion.js';
 import {node} from '../../pages/workspace-ui.js';
 import {communityAvatar} from '../../pages/profile-picture.js';
 import {createVoiceGlow} from '../../components/voice-glow.js';
@@ -248,7 +249,9 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
     else void paintThread(true);
    }
    if(phase==='committed')say('Message deleted for you.');
+   const gap=phase==='pending'?captureRemovalGap(main.querySelector('[data-message-id="'+CSS.escape(message)+'"]')):null;
    renderThread(display);
+   collapseRemovalGap(main.querySelector('.ch-log'),gap);
    if(restoreFocus){
     const restored=main.querySelector('[data-message-id="'+CSS.escape(message)+'"]');
     (restored||main.querySelector('.ch-log'))?.focus({preventScroll:true});
@@ -794,7 +797,8 @@ export const messagesPage={title:'Messages',description:'',endpoint:'/api/chat',
       action('reply','reply','Reply','Reply to '+(mineMsg?'your message':m.sender),startReply);
       card.classList.add('ch-swipe-reply');
       const hint=node('span','','ch-swipe-reply-hint');hint.setAttribute('aria-hidden','true');hint.append(svg('reply'));card.append(hint);
-      bindSwipeReply(card,startReply);
+      bubble.classList.add('ch-swipe-zone');
+      bindSwipeReply(bubble,startReply,card);
      }
      if(mineMsg&&canDelete(m)){
       const undo=action('unsend','back','Unsend','Unsend for everyone',()=>{

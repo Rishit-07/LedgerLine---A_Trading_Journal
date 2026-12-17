@@ -53,45 +53,82 @@ export function motionIcon(node, from) {
   });
 }
 
-// The real formatted number is always in the DOM. A temporary, aria-hidden visual
-// counter never changes financial data, focus, or what a screen reader announces.
-export function countMetric(node, formatted) {
+// Preserve the original display string, including currency, grouping, and sign.
+const metricPattern = /^([^\d+\-−]*)([+\-−]?)(\d[\d,]*)(\.\d+)?([^\d]*)$/u;
+export function metricReels(value, previous) {
+  const target = String(value).match(metricPattern);
+  if (!target || value.length > 22) return null;
+  const before = String(previous ?? '').match(metricPattern);
+  const [, prefix, sign, whole, decimal = '', suffix] = target;
+  const initial = before?.[3].replaceAll(',', '') ?? '';
+  const offset = initial.length - whole.replaceAll(',', '').length;
+  const oldFraction = before?.[4]?.slice(1) ?? '';
+  let place = 0;
+  const reel = (to, from = '0') => to === from ? to : { from: +from, to: +to };
+  return [prefix + sign, ...[...whole].map(char => char === ',' ? char : reel(char, initial[offset + place++])),
+    ...[...decimal].map((char, i) => i === 0 ? char : reel(char, oldFraction[i - 1])), suffix];
+}
+
+// The real metric remains readable to assistive tech. Only the decorative reels roll.
+export function countMetric(node, formatted, previous) {
   const value = formatted == null ? '' : String(formatted);
-  const raw = value.match(/^([^\d+\-−]*)([+\-−]?)(\d[\d,]*)(\.\d+)?([^\d]*)$/u);
-  node.replaceChildren();
-  if (!raw || value.length > 22 || reduced()) { node.textContent = value; return node; }
-  const [,prefix,sign,whole,decimal,suffix] = raw;
-  const target = +(whole.replaceAll(',', '') + (decimal ?? '')) * (/[-−]/.test(sign) ? -1 : 1);
-  if (!target || !Number.isFinite(target)) { node.textContent = value; return node; }
+  counts.get(node)?.();
+  node.textContent = value;
+  if (reduced() || !node.animate || value === previous) return node;
+  const cells = metricReels(value, previous);
+  if (!cells?.some(cell => typeof cell === 'object')) return node;
   const actual = document.createElement('span');
   actual.textContent = value;
   const visual = document.createElement('span');
   visual.className = 'mi-count';
   visual.setAttribute('aria-hidden', 'true');
   node.dataset.miCounter = '';
-  node.append(actual, visual);
-  const format = new Intl.NumberFormat('en-IN', {
-    useGrouping: whole.includes(','),
-    minimumFractionDigits: decimal ? decimal.length - 1 : 0,
-    maximumFractionDigits: decimal ? decimal.length - 1 : 0,
-  });
-  let start;
+  node.replaceChildren(actual, visual);
+  const tracks = [];
+  for (const cell of cells) {
+    if (typeof cell === 'string') { visual.append(cell); continue; }
+    const mask = document.createElement('span');
+    const track = document.createElement('span');
+    mask.className = 'mi-reel';
+    // The static target reserves its exact width; the moving track overlays it.
+    const measure = document.createElement('span');
+    measure.className = 'mi-reel-size';
+    measure.textContent = cell.to;
+    const distance = Math.abs(cell.to - cell.from);
+    const direction = Math.sign(cell.to - cell.from);
+    track.className = 'mi-reel-track';
+    for (let step = 0; step <= distance; step++) {
+      const digit = document.createElement('span');
+      digit.textContent = cell.from + step * direction;
+      track.append(digit);
+    }
+    mask.append(measure, track);
+    visual.append(mask);
+    tracks.push({ track, distance });
+  }
+  let frame;
+  let animations = [];
   const end = () => {
-    cancelAnimationFrame(counts.get(end));
-    counts.delete(end);
+    if (counts.get(node) !== end) return;
+    counts.delete(node);
+    cancelAnimationFrame(frame);
+    for (const animation of animations) animation.cancel();
     actual.classList.remove('mi-count-value');
     visual.remove();
   };
-  const update = (now) => {
+  counts.set(node, end);
+  frame = requestAnimationFrame(() => {
     if (!node.isConnected || visual.parentElement !== node || reduced() || !node.getClientRects().length) { end(); return; }
-    if (start === undefined) { start = now; actual.classList.add('mi-count-value'); }
-    const fraction = Math.min(1, (now - start) / 420);
-    if (fraction === 1) { end(); return; }
-    const amount = Math.abs(target * (1 - (1 - fraction) ** 3));
-    visual.textContent = prefix + sign + format.format(amount) + suffix;
-    counts.set(end, requestAnimationFrame(update));
-  };
-  counts.set(end, requestAnimationFrame(update));
+    try {
+      animations = tracks.map(({ track, distance }, i) => track.animate(
+        [{ transform: 'translateY(0)' }, { transform: `translateY(-${distance}lh)` }],
+        { duration: 310, delay: Math.min(i, 8) * 16, easing: settle, fill: 'both' },
+      ));
+      actual.classList.add('mi-count-value');
+      visual.classList.add('mi-count-active');
+      void Promise.all(animations.map(animation => animation.finished)).then(end, end);
+    } catch { end(); }
+  });
   return node;
 }
 
@@ -329,7 +366,7 @@ export function initMicrointeractions(root = document.body) {
       release();
       resetHover();
       for (const action of running) action.cancel();
-      for (const end of counts.keys()) end();
+      for (const end of counts.values()) end();
       for (const stop of glyphRuns) stop();
     }
   }, { signal });

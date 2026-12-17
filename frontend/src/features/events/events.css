@@ -355,6 +355,25 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-going-avatar[data-tone="1"] { background: color-mix(in srgb, #7261c4 22%, var(--raised-bg)); }
 .ev-going-avatar[data-tone="2"] { background: color-mix(in srgb, #388b99 23%, var(--raised-bg)); }
 .ev-going-avatar[data-tone="3"] { background: color-mix(in srgb, #5279bc 32%, var(--raised-bg)); }
+/* Reserve the room for the fan so the count and surrounding content never jump. */
+.ev-stacked-people { --ev-fan-direction: 1; }
+.ev-stacked-people:dir(rtl) { --ev-fan-direction: -1; }
+.ev-stacked-people .ev-going-avatar { translate: calc(var(--ev-fan-offset, 0px) * var(--ev-fan-direction)) 0; }
+.ev-stacked-people[data-count="2"] { --ev-fan-room: 8px; }
+.ev-stacked-people[data-count="3"] { --ev-fan-room: 16px; }
+.ev-stacked-people[data-count="4"] { --ev-fan-room: 24px; }
+.ev-stacked-people:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; border-radius: 20px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ev-stacked-people .ev-going-avatar { transition: translate 175ms cubic-bezier(.2,.7,.2,1); }
+  /* Fine-pointer users get the unfold; touch keeps the original compact stack. */
+  @media (hover: hover) and (pointer: fine) {
+    .ev-stacked-people { padding-inline-end: var(--ev-fan-room, 0px); }
+    .ev-stacked-people:is(:hover,:focus-visible) [data-tone="1"] { --ev-fan-offset: 8px; }
+    .ev-stacked-people:is(:hover,:focus-visible) [data-tone="2"] { --ev-fan-offset: 16px; }
+    .ev-stacked-people:is(:hover,:focus-visible) [data-tone="3"] { --ev-fan-offset: 24px; }
+  }
+}
+
 .ev-editor-artwork { max-width: 390px; width: 100%; justify-self: center; }
 .ev-editor-art .ev-image-controls { position: absolute; z-index: 1; inset: 12px 12px auto auto; align-items: center; gap: 6px; padding: 4px; background: #0f182ca8; border-radius: 13px; }
 .ev-editor-art .ev-image-controls .ev-cover-name { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
@@ -553,8 +572,13 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-mapv-empty strong { color: var(--ink); font-size: 17px; }
 .ev-mapv-strip { position: absolute; inset-inline: 0; inset-block-end: 0; z-index: 700; display: flex; gap: 12px; padding: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .ev-mapv-strip::-webkit-scrollbar { display: none; }
-.ev-mc { position: relative; flex: 0 0 min(86%, 360px); scroll-snap-align: center; display: grid; gap: 10px; padding: 12px; border-radius: 20px; background: var(--raised-bg); border: 1.5px solid var(--edge); box-shadow: 0 10px 26px var(--shadow-far); cursor: pointer; }
-.ev-mc.sel { border-color: var(--acc); }
+.ev-mc { position: relative; flex: 0 0 min(86%, 360px); scroll-snap-align: center; display: grid; gap: 10px; padding: 12px; border-radius: 20px; background: var(--raised-bg); border: 1.5px solid var(--edge); box-shadow: 0 4px 12px var(--shadow-near); cursor: pointer; }
+/* Give the chosen card a front layer without scaling or dimming the other cards' text. */
+.ev-mc:is(.sel,:focus-within) { border-color: var(--acc); box-shadow: 0 10px 24px var(--shadow-far); }
+@media (prefers-reduced-motion: no-preference) {
+  .ev-mapv-strip:has(> :nth-child(2)) > .ev-mc { translate: 0 4px; transition: translate 170ms ease, border-color 170ms ease; }
+  .ev-mapv-strip:has(> :nth-child(2)) > .ev-mc:is(.sel,:focus-within) { translate: 0 0; }
+}
 .ev-mc-top { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .ev-mc-top .ev-thumb { flex: none; width: 64px; height: 64px; border-radius: 16px; order: -1; }
 .ev-mc-copy { display: grid; gap: 3px; min-width: 0; }

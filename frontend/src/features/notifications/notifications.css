@@ -24,9 +24,6 @@
 .notif-kind strong { font-size: 13px; }
 .notif-kind p { margin: 0; font-size: 12px; font-weight: 600; color: var(--mut); line-height: 1.5; }
 .notif-note { font-size: 12px; font-weight: 600; color: var(--mut); line-height: 1.6; margin-top: 12px; }
-.notif-toast { position: fixed; right: 28px; bottom: 28px; z-index: 110; padding: 16px 20px; border-radius: 18px; font-weight: 700; font-size: 13px; max-width: calc(100vw - 32px); }
-.notif-toast[hidden] { display: none; }
-@media (max-width: 640px) { .notif-toast { right: 16px; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .notif-ping { animation: none !important; } .notif-row:hover { transform: none; } }
 
 .notif-bell:hover svg { transform: rotate(-12deg); }

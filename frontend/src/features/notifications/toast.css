@@ -1,0 +1,86 @@
+.notif-toast-stack {
+  position: fixed;
+  z-index: 110;
+  inset-inline-end: 28px;
+  inset-block-end: calc(24px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  inline-size: min(24rem, calc(100vw - 32px));
+  max-block-size: calc(100dvh - 48px - env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 5px;
+}
+.notif-toast-stack[hidden] { display: none; }
+
+.notif-toast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 6px 6px 6px 14px;
+  margin-inline: calc(var(--toast-depth, 0) * 6px);
+  border-radius: 16px;
+  background: var(--raised-bg);
+  color: var(--ink);
+  font: 650 13px/1.45 var(--font-sans, system-ui);
+  animation: notif-toast-enter .24s ease-out both;
+  transition: margin .2s ease-out;
+}
+.notif-toast + .notif-toast { margin-block-start: -5px; }
+.notif-toast-stack:focus-within .notif-toast { margin-inline: 0; }
+.notif-toast-stack:focus-within .notif-toast + .notif-toast { margin-block-start: 6px; }
+@media (hover: hover) and (pointer: fine) {
+  .notif-toast-stack:hover .notif-toast { margin-inline: 0; }
+  .notif-toast-stack:hover .notif-toast + .notif-toast { margin-block-start: 6px; }
+}
+.notif-toast-message { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.notif-toast .notif-toast-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  min-inline-size: 40px;
+  min-block-size: 40px;
+  padding: 0;
+  border-radius: 10px;
+}
+.notif-toast-close svg, .notif-toast-check {
+  inline-size: 17px;
+  block-size: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.notif-toast-check {
+  flex: none;
+  color: var(--up);
+}
+.notif-toast-check > :is(circle, path) {
+  stroke-dasharray: 1;
+  animation: notif-toast-check .24s .10s ease-out both;
+}
+.notif-toast-check > path { animation-delay: .22s; }
+.notif-toast-announcer {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@keyframes notif-toast-enter { from { opacity: 0; translate: 0 9px; } }
+@keyframes notif-toast-check { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+@media (max-width: 760px) {
+  .notif-toast-stack { inset-inline: 11px; inline-size: auto; inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .notif-toast .notif-toast-close { flex-basis: 44px; min-inline-size: 44px; min-block-size: 44px; }
+  body:has(:is(.dashboard-page, .ad-shell) .dash-sidebar) .notif-toast-stack {
+    inset-block-end: calc(82px + env(safe-area-inset-bottom, 0px));
+    max-block-size: calc(100dvh - 96px - env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notif-toast, .notif-toast-check > :is(circle, path) { animation: none; transition: none; }
+}
