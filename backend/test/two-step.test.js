@@ -70,6 +70,15 @@ test('MFA setup never replaces an enabled authenticator', async () => {
   await assert.rejects(store.begin('owner', 'member@example.invalid'), { status: 409 });
 });
 
+test('regenerating a pending setup key preserves the stored attempt budget', async () => {
+  const store = createTwoStepStore(async (sql) => {
+    const assignments = sql.match(/DO UPDATE SET ([^\n]+)/)?.[1].trim();
+    assert.equal(assignments, 'secret = excluded.secret');
+    return [{ exists: 1 }];
+  });
+  await store.begin('owner', 'member@example.invalid');
+});
+
 test('repeat MFA enable leaves existing recovery codes and attempts alone', async () => {
   const statements = [];
   const store = createTwoStepStore(async (sql, [uid]) => {
