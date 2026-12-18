@@ -1,4 +1,4 @@
-import { validRasterAttachment } from './raster-attachment.js';
+import { prepareRasterAttachment } from './raster-attachment.js';
 /* Messages: one-to-one chats and small groups between people who are already connected.
    Rules (also written on the page):
    - You can only start a chat with someone you are connected to (People) or who shares a club, space or mentor space with you, or an event host from an eligible RSVP.
@@ -466,8 +466,10 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
           const room=await membership(pool,id,uid);
           if(room.status!=='active')fail(403,'Accept the chat request before sharing an image.');
           if(room.kind==='direct')await activeChatAccess(pool,id,uid);
-          if (!await validRasterAttachment(bytes, mime)) fail(415, 'Choose a valid JPG, PNG, GIF or WebP image within the size limits.');
-          const screened=await prepareScreenedChatImage(bytes,uid);
+          const cleanImage = await prepareRasterAttachment(bytes, mime, MAX_FILE);
+          if (!cleanImage) fail(415, 'Choose a valid JPG, PNG, GIF or WebP image within the size limits.');
+          const screened=await prepareScreenedChatImage(cleanImage,uid);
+          bytes=cleanImage;
           if(screened){bytes=screened;mime='image/jpeg';name=(name.replace(/\.[^.]+$/,'').slice(0,115)||'photo')+'.jpg';}
         }
         const seconds = kind === 'voice' ? Math.min(MAX_VOICE_SECONDS, Math.max(1, Math.round(Number(data.seconds) || 1))) : null;

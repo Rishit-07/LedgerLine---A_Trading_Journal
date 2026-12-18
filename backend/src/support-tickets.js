@@ -1,4 +1,4 @@
-import { validRasterAttachment } from './raster-attachment.js';
+import { prepareRasterAttachment } from './raster-attachment.js';
 /* Support tickets: the help form creates one, the user follows it under "My tickets",
    and the reviewer/admin account answers and resolves them. The team inbox still gets an email. */
 import { isEmail, readJson, send } from './http.js';
@@ -282,14 +282,16 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
     const data = await readBody(request, 4.6 * 1024 * 1024);
     const ticketId = idFrom(data.ticket);
     if (!ticketId || typeof data.data !== 'string') return send(response, 400, { error: 'Choose a file to attach.' });
-    const bytes = Buffer.from(data.data, 'base64');
+    let bytes = Buffer.from(data.data, 'base64');
     if (!bytes.length) return send(response, 400, { error: 'That file is empty.' });
     if (bytes.length > MAX_FILE_BYTES) return send(response, 413, { error: 'Files can be up to 3 MB each.' });
     const name = fileName(data.name);
     const mime = sniff(bytes, name);
     if (!mime) return send(response, 415, { error: 'Attach an image (PNG, JPG, GIF, WebP), a PDF, or a .txt file.' });
-    if (mime.startsWith('image/') && !await validRasterAttachment(bytes, mime))
-      return send(response, 415, { error: 'Choose a valid JPG, PNG, GIF or WebP image within the size limits.' });
+    if (mime.startsWith('image/')) {
+      bytes = await prepareRasterAttachment(bytes, mime, MAX_FILE_BYTES);
+      if (!bytes) return send(response, 415, { error: 'Choose a valid JPG, PNG, GIF or WebP image within the size limits.' });
+    }
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
