@@ -55,7 +55,8 @@ export function paintDashboardHeadline(page, data) {
   label.textContent=info.label;
   if(previous!==info.value) {
     result.dataset.metricValue=info.value;
-    countMetric(result,info.value,previous,{actualOnly:true});
+    // Always reveal money from blank; never show part of an old amount as the new P&L.
+    countMetric(result,info.value,undefined,{actualOnly:true});
   }
   result.dataset.resultTone=info.tone;
   one('[data-month-note]').textContent=info.note;

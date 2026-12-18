@@ -55,13 +55,17 @@ export function motionIcon(node, from) {
 
 // Preserve the original display string, including currency, grouping, and sign.
 const metricPattern = /^([^\d]*)(\d[\d,]*)(\.\d+)?([^\d]*)$/u;
-const unsignedPrefix = prefix => prefix.replace(/[+\-−]/gu, '');
+const digitShape = segment => (segment ?? '').replace(/\d/g, '0');
 export function metricReels(value, previous, { actualOnly = false } = {}) {
   const target = String(value).match(metricPattern);
   if (!target || value.length > 22) return null;
   let before = String(previous ?? '').match(metricPattern);
   const [, prefix, whole, decimal = '', suffix] = target;
-  if (actualOnly && before && (unsignedPrefix(before[1]) !== unsignedPrefix(prefix) || before[4] !== suffix)) before = null;
+  // Only reuse old glyphs when the sign, units, and the full number shape match.
+  if (actualOnly && before && (
+    before[1] !== prefix || before[4] !== suffix ||
+    digitShape(before[2]) !== digitShape(whole) || digitShape(before[3]) !== digitShape(decimal)
+  )) before = null;
   const initial = before?.[2].replaceAll(',', '') ?? '';
   const offset = initial.length - whole.replaceAll(',', '').length;
   const oldFraction = before?.[3]?.slice(1) ?? '';
@@ -115,6 +119,7 @@ export function countMetric(node, formatted, previous, options) {
     visual.append(mask);
     tracks.push({ track, distance });
   }
+  const revealTogether = options?.actualOnly && cells.every(cell => typeof cell === 'string' || cell.from === null);
   let frame;
   let animations = [];
   const end = () => {
@@ -131,7 +136,7 @@ export function countMetric(node, formatted, previous, options) {
     try {
       animations = tracks.map(({ track, distance }, i) => track.animate(
         [{ transform: 'translateY(0)' }, { transform: `translateY(-${distance}lh)` }],
-        { duration: 310, delay: Math.min(i, 8) * 16, easing: settle, fill: 'both' },
+        { duration: 310, delay: revealTogether ? 0 : Math.min(i, 8) * 16, easing: settle, fill: 'both' },
       ));
       actual.classList.add('mi-count-value');
       visual.classList.add('mi-count-active');

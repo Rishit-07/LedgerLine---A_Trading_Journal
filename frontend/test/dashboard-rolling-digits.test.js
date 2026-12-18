@@ -8,7 +8,7 @@ const finalText = cells => cells.map(cell => typeof cell === 'string' ? cell : c
 
 test('signed currency, grouping, decimal places and suffix stay exact', () => {
   const value = '-$1,23,456.70';
-  const cells = metricReels(value, '+$1,23,451.75', actualOnly);
+  const cells = metricReels(value, '-$1,23,451.75', actualOnly);
   assert.equal(finalText(cells), value);
   assert.deepEqual(cells.filter(cell => typeof cell === 'object'), [
     { from: 1, to: 6 }, { from: 5, to: 0 },
@@ -16,10 +16,18 @@ test('signed currency, grouping, decimal places and suffix stay exact', () => {
   assert.equal(finalText(metricReels('-1.25R', '+0.75R', actualOnly)), '-1.25R');
 });
 
-test('initial, new places and currency changes enter from blank, never a synthetic zero', () => {
+test('first, sign, shape and currency changes enter from blank, never old digits or synthetic zero', () => {
   const opening = metricReels('+$12.43', undefined, actualOnly);
   assert.ok(opening.filter(cell => typeof cell === 'object').every(cell => cell.from === null));
-  assert.deepEqual(metricReels('100%', '99%', actualOnly)[1], { from: null, to: 1 });
+  for (const [after, before] of [
+    ['100%', '99%'], ['1,001', '999'], ['999', '1,001'], ['1.05', '1.5'],
+    ['+$1,023.75', '-$9,847.25'], ['-$1,023.75', '+$9,847.25'],
+  ]) {
+    const reels = metricReels(after, before, actualOnly);
+    assert.equal(finalText(reels), after);
+    assert.ok(reels.filter(cell => typeof cell === 'object').every(cell => cell.from === null));
+    assert.equal(reels.filter(cell => typeof cell === 'object').length, after.replace(/\D/g, '').length);
+  }
   const currencyChange = metricReels('-EUR 12.43', '-$12.43', actualOnly);
   assert.equal(finalText(currencyChange), '-EUR 12.43');
   assert.ok(currencyChange.filter(cell => typeof cell === 'object').every(cell => cell.from === null));
