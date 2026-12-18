@@ -8,7 +8,7 @@ import { eventGeocoder } from './event-geocoder.js';
 import { eventRouter } from './event-router.js';
 import { eligibleReviewer } from './mentor-verification.js';
 import { eventReportQueue, reviewEventReport } from './event-moderation.js';
-import { isToken } from './events-core.js';
+import { isToken, icsFeed } from './events-core.js';
 
 export function createEventsApi(pool, authenticate, deps = {}) {
   const search = deps.geocoder ?? eventGeocoder({ env: deps.env });
@@ -208,6 +208,30 @@ export function createEventCardHandler(pool) {
       if (!rows[0]) return send(response, 404, { error: 'Not found.' });
       const e = rows[0];
       send(response, 200, { title: e.title, startsAt: new Date(e.starts_at).toISOString(), tz: e.tz, format: e.format, place: e.format === 'online' ? 'Online' : [e.city, e.country].filter(Boolean).join(', ') });
+    } catch { send(response, 503, { error: 'Unavailable.' }); }
+  };
+}
+
+/** Public calendar feed of live public events, optionally for one city. Same visibility as a link preview: no venue, meeting link or guests. */
+export function createEventFeedHandler(pool, { origin = 'https://ledgerline.app', now = () => new Date() } = {}) {
+  const limit = createRateLimiter({ windowMs: 60_000, max: 30 });
+  return async function feed(request, response) {
+    const ip = String(request.headers['x-ledgerline-client-ip'] ?? request.socket?.remoteAddress ?? 'x');
+    if (!limit(ip).allowed) return send(response, 429, { error: 'Too many tries.' });
+    const wanted = (new URL(request.url, 'http://localhost').searchParams.get('city') ?? '').trim().slice(0, 80);
+    const city = wanted ? CITIES.find((c) => (c.name ?? c[0]).toLowerCase() === wanted.toLowerCase()) : null;
+    if (wanted && !city) return send(response, 404, { error: 'Unknown city.' });
+    const cityName = city ? (city.name ?? city[0]) : null;
+    try {
+      const { rows } = await pool.query(`SELECT e.id, e.slug, e.title, e.about, e.starts_at, e.ends_at, e.format, e.city, e.country FROM events e
+        WHERE e.visibility='public' AND e.status='live' AND (to_jsonb(e)->>'excluded_from_discovery') IS DISTINCT FROM 'true' AND e.ends_at > now()
+          AND ($1::text IS NULL OR lower(e.city)=lower($1)) ORDER BY e.starts_at, e.id LIMIT 200`, [cityName]);
+      const text = icsFeed(rows, { name: cityName ? `Ledgerline events in ${cityName}` : 'Ledgerline events', origin, now: now() });
+      response.writeHead(200, {
+        'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="ledgerline-events.ics"',
+        'Cache-Control': 'public, max-age=900', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'",
+      });
+      response.end(text);
     } catch { send(response, 503, { error: 'Unavailable.' }); }
   };
 }

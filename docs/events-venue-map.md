@@ -45,3 +45,10 @@ While following a route, a **3D** button leans the map back (50 degrees, with pe
 ### Event page: countdown and leave-by
 - Every live event shows "Starts in 3 h 10 min" or "Live now" under the date, in the viewer's own timezone, refreshed every 30 seconds. It disappears when the event is over. Online events already showed the start time in the viewer's timezone and the Join button for confirmed guests.
 - "Get ready" has a **Leave by** row for in-person events with a venue the viewer may see, when routing is configured and the event has not started. Tapping **When to leave** asks for the location once and calls the same `route` action as Directions. The answer is a sentence: when to leave, the drive time and any traffic. Beyond 14 days, or without a live provider, the server gives only the drive time. Nothing is stored.
+
+### Calendar subscription feed
+- `GET /api/event-feed` (optionally `?city=Bengaluru`) returns a public `.ics` calendar of live, public events that are not hidden from Discover. No sign-in needed, 30 requests a minute per address, cached for 15 minutes, asks calendar apps to refresh every 6 hours.
+- It shows the same as a link preview: title, time, city (or "Online"), a short description and the event page link. Never an exact venue, meeting link, guest or private event.
+- Discover has a calendar button that opens a dialog with Google Calendar, Outlook and Apple (`webcal://`) links and a copy button. When a city is selected the feed is for that city.
+- Calendar apps fetch the feed from their own servers, so it only works on the deployed site, not on localhost.
+- Also fixed: semicolons in event titles are now escaped in calendar files.

@@ -134,3 +134,14 @@ test('leave summary says when to leave, or only the drive time when there is no 
   assert.equal(leaveSummary({ seconds: 600, delaySeconds: 0 }, now), '10 min by car.');
   assert.equal(leaveSummary(null, now), '');
 });
+
+import { subscribeLinks } from '../src/features/events/discover-subscribe.js';
+test('subscribe links point every calendar app at the same feed, for one city when chosen', () => {
+  const all = subscribeLinks('https://ledgerline.example');
+  assert.equal(all.https, 'https://ledgerline.example/api/event-feed');
+  assert.equal(all.webcal, 'webcal://ledgerline.example/api/event-feed');
+  assert.ok(all.google.startsWith('https://calendar.google.com/calendar/r?cid=webcal'));
+  const blr = subscribeLinks('https://ledgerline.example', 'Bengaluru');
+  assert.equal(blr.https, 'https://ledgerline.example/api/event-feed?city=Bengaluru');
+  assert.match(blr.outlook, /name=Ledgerline%20events%20in%20Bengaluru/);
+});

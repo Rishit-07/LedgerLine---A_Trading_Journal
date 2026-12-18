@@ -78,7 +78,7 @@ test('cities are a fixed table; a client can never send its own coordinates', ()
 test('ics has the time, a one hour alarm and no venue unless given', () => {
   const e = { id: 'abc', title: 'Review, weekly', about: 'Bring a trade', starts_at: '2026-12-13T05:30:00Z', ends_at: '2026-12-13T07:00:00Z', status: 'live' };
   const text = icsFor(e, { where: 'Hall; 3rd floor', url: 'https://app.test/e/x', now: new Date('2026-12-09T00:00:00Z') });
-  assert.match(text, /DTSTART:20261213T053000Z/); assert.match(text, /TRIGGER:-PT1H/); assert.match(text, /LOCATION:Hall\; 3rd floor/); assert.match(text, /SUMMARY:Review\\, weekly/);
+  assert.match(text, /DTSTART:20261213T053000Z/); assert.match(text, /TRIGGER:-PT1H/); assert.match(text, /LOCATION:Hall\\; 3rd floor/); assert.match(text, /SUMMARY:Review\\, weekly/);
   assert.ok(!icsFor(e).includes('LOCATION'));
 });
 

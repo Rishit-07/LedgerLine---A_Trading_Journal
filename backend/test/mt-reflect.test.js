@@ -32,21 +32,24 @@ test('imported MetaTrader trades reach the calendar in the profile timezone, add
     const pool = { query: (...a) => db.query(...a), connect: async () => ({ release() {},
       query: (sql, v) => db.query({ BEGIN: 'SAVEPOINT r', COMMIT: 'RELEASE SAVEPOINT r', ROLLBACK: 'ROLLBACK TO SAVEPOINT r' }[sql] ?? sql, v) }) };
     const authenticate = async (r) => ({ uid: r.uid });
-    const now = new Date('2026-11-20T12:00:00Z');
+    const now = new Date();
+    // The dashboard looks back from the real clock, so the sample trade is placed a few days before today.
+    const closed = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 3, 2, 30));
+    const opened = new Date(closed.getTime() - 90 * 60000), nyDay = new Date(closed.getTime() - 3 * 3600000).toISOString().slice(0, 10), utcDay = closed.toISOString().slice(0, 10);
     const mt = createMetaTraderApi(pool, { authenticate, now: () => now });
-    // closed 02:30 UTC on 4 Nov = 21:30 on 3 Nov in New York
+    // closed 02:30 UTC = 21:30 the evening before in New York
     const trade = { ref: 'mt:1:1', symbol: 'XAUUSD', market: 'forex', side: 'long', qty: 1, entry: 100, exit: 102, stop: 99, target: null, fees: null,
-      openedAt: new Date('2026-11-04T01:00:00Z'), closedAt: new Date('2026-11-04T02:30:00Z'), result: 2 };
+      openedAt: opened, closedAt: closed, result: 2 };
     assert.equal((await mt.store(uid, [trade], 'report', Infinity)).imported, 1);
     const { rows: [p] } = await db.query('SELECT markets FROM user_profile WHERE user_id=$1', [uid]);
     assert.deepEqual(p.markets, ['forex', 'stocks']);
 
     const calendar = createCalendarHandlers(pool, authenticate, { now: () => now });
-    const month = await call(calendar.month, uid, { url: '/?month=2026-11' });
+    const month = await call(calendar.month, uid, { url: '/?month=' + nyDay.slice(0, 7) });
     assert.equal(month.status, 200); assert.equal(month.body.tradeCount, 1);
-    const day = await call(calendar.day, uid, { url: '/?date=2026-11-03' });
+    const day = await call(calendar.day, uid, { url: '/?date=' + nyDay });
     assert.equal(day.status, 200); assert.equal(day.body.trades.length, 1, 'trade sits on the New York day');
-    assert.equal((await call(calendar.day, uid, { url: '/?date=2026-11-04' })).body.trades.length, 0);
+    assert.equal((await call(calendar.day, uid, { url: '/?date=' + utcDay })).body.trades.length, 0);
 
     const dash = await call(createDashboardHandler(pool, authenticate), uid);
     assert.equal(dash.status, 200); assert.equal(dash.body.streakTimezone, 'America/New_York');

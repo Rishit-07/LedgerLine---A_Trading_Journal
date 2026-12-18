@@ -98,7 +98,7 @@ export const normaliseCode = (value) => {
 export const ticketUrl = (origin, slug, token) => new URL('/e/' + slug + '/t/' + token, origin).href;
 
 /* ---- Calendar files ---- */
-const icsEscape = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const icsEscape = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 const icsTime = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const fold = (line) => { const out = []; let rest = line; while (rest.length > 74) { out.push(rest.slice(0, 74)); rest = ' ' + rest.slice(74); } out.push(rest); return out.join('\r\n'); };
 /** An .ics for Apple, Outlook and Google. `where` is the venue or link only a going guest may have. */
@@ -109,6 +109,21 @@ export function icsFor(event, { where = '', url = '', now = new Date() } = {}) {
     ...(where ? ['LOCATION:' + icsEscape(where)] : []), ...(url ? ['URL:' + url] : []),
     'STATUS:' + (event.status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'),
     'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape(event.title), 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  return lines.map(fold).join('\r\n') + '\r\n';
+}
+
+/** One public calendar for Google, Outlook and Apple to subscribe to. Only what a link preview already shows: title, time, city and the public page. Never a venue, meeting link or guest. */
+export function icsFeed(events, { name = 'Ledgerline events', origin = 'https://ledgerline.app', now = new Date() } = {}) {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ledgerline//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:' + icsEscape(name), 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
+  for (const e of events) {
+    const url = new URL('/e/' + e.slug, origin).href;
+    const place = e.format === 'online' ? 'Online' : [e.city, e.country].filter(Boolean).join(', ');
+    lines.push('BEGIN:VEVENT', 'UID:' + e.id + '@ledgerline.app', 'DTSTAMP:' + icsTime(now), 'DTSTART:' + icsTime(e.starts_at), 'DTEND:' + icsTime(e.ends_at),
+      'SUMMARY:' + icsEscape(e.title), 'DESCRIPTION:' + icsEscape((e.about ? e.about.slice(0, 300) + '\n\n' : '') + url),
+      ...(place ? ['LOCATION:' + icsEscape(place)] : []), 'URL:' + url, 'STATUS:CONFIRMED', 'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
   return lines.map(fold).join('\r\n') + '\r\n';
 }
 

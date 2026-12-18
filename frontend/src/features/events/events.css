@@ -891,3 +891,11 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-nav-horizon { position: absolute; z-index: 5; inset: 0 0 auto 0; height: 42%; pointer-events: none; opacity: 0; transition: opacity .5s; background: linear-gradient(to bottom, var(--inset-bg) 12%, transparent); }
 .ev-nav.tilted .ev-nav-horizon { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .ev-nav-horizon { transition: none; } }
+
+.ev-sub-dialog { width: min(92vw, 400px); padding: 22px; border: 1px solid var(--edge); border-radius: 18px; background: var(--raised-bg); color: var(--ink); }
+.ev-sub-dialog::backdrop { background: rgba(10, 14, 24, .55); }
+.ev-sub-dialog h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.ev-sub-links { display: grid; gap: 8px; margin: 14px 0; }
+.ev-sub-link { justify-content: center; text-decoration: none; }
+.ev-sub-url { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--edge); background: var(--inset-bg); color: var(--sub); font-size: 12px; }
+.ev-sub-actions { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 12px; }
