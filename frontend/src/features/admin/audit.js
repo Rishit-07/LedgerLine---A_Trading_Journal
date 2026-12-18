@@ -32,7 +32,7 @@ export const auditPage = {
         a.href = '/admin/chat?report='+encodeURIComponent(r.target);
         return a;
       };
-      const rows = data.items.map((r) => [when(r.created_at), r.action, target(r), Object.entries(r.detail ?? {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') || '—', r.actor_id]);
+      const rows = data.items.map((r) => [when(r.created_at), r.action, target(r), Object.entries(r.detail ?? {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') || 'n/a', r.actor_id]);
       root.replaceChildren(chips(SECTIONS.map(([v, l]) => [v, l + ' (' + (data.counts?.[v || 'all'] ?? 0) + ')']), state.section, (v) => { state.section = v; state.page = 1; list().catch(fail); }), chips(RANGES, state.days, (v) => { state.days = v; state.page = 1; list().catch(fail); }), mineToggle, bar,
         rows.length ? table(['When', 'Action', 'Target', 'Detail', 'By'], rows) : node('p', 'Nothing logged yet.', 'ws-empty'),
         pager(data, (n) => { state.page = n; list().catch(fail); }), status);

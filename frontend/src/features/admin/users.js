@@ -55,7 +55,7 @@ export const usersPage = {
       bar.append(search, searchButton, planFilter);
       const rows = data.items.map((u) => [
         cellWith(Object.assign(node('button', u.name || '(no name yet)', 'ad-open'), { type: 'button', onclick: () => open(u.uid).catch(fail), id: 'admin-user-' + u.uid }), u.email ?? 'email unavailable'),
-        pill(u.plan, u.plan), day(u.createdAt), u.lastSignIn ? day(u.lastSignIn) : '—',
+        pill(u.plan, u.plan), day(u.createdAt), u.lastSignIn ? day(u.lastSignIn) : 'n/a',
         u.disabled ? pill('Sign-in disabled', 'bad') : Object.hasOwn(restrictionLabel,u.moderationKind) ? pill(restrictionLabel[u.moderationKind], 'bad') : u.onboarded ? pill('Active') : pill('Not set up'),
       ]);
       root.replaceChildren(
@@ -99,17 +99,17 @@ export const usersPage = {
         } catch (e) { status.textContent = e.message; }
         finally { saving = false; }
       };
-      const kv = (pairs) => { const dl = node('dl', '', 'ad-kv'); for (const [k, v] of pairs) dl.append(node('dt', k), node('dd', v ?? '—')); return dl; };
+      const kv = (pairs) => { const dl = node('dl', '', 'ad-kv'); for (const [k, v] of pairs) dl.append(node('dt', k), node('dd', v ?? 'n/a')); return dl; };
 
       const account = node('div', '', 'ad-panel'); account.append(node('h3', 'Account'), kv([
         ['Name', a.name], ['Email', a.email], ['Account id', a.uid], ['Joined', when(a.createdAt)], ['Last sign-in', when(a.lastSignIn)],
-        ['Email verified', a.verified == null ? '—' : a.verified ? 'Yes' : 'No'], ['Sign-up finished', a.onboarded ? 'Yes' : 'No'], ['Status', a.disabled ? 'Sign-in disabled' : (restrictionLabel[a.moderation?.kind]??'Active')]]));
+        ['Email verified', a.verified == null ? 'n/a' : a.verified ? 'Yes' : 'No'], ['Sign-up finished', a.onboarded ? 'Yes' : 'No'], ['Status', a.disabled ? 'Sign-in disabled' : (restrictionLabel[a.moderation?.kind]??'Active')]]));
       const use = node('div', '', 'ad-panel'); use.append(node('h3', 'Usage'), kv([
         ['Trades logged', String(d.stats.trades)], ['Support tickets', String(d.stats.tickets)], ['MetaTrader links', String(d.stats.mt_links)], ['AI runs this month', String(d.stats.ai_runs_month)],
         ['Mentor application', d.mentor ? d.mentor.status : 'None']]));
 
       const plan = node('div', '', 'ad-panel');
-      plan.append(node('h3', 'Plan'), kv([['Current plan', d.plan.plan], ['Pro runs to', d.plan.proUntil ? when(d.plan.proUntil) : '—'], ['Mentor runs to', d.plan.mentorUntil ? when(d.plan.mentorUntil) : (d.plan.plan === 'mentor' ? 'No end date' : '—')]]));
+      plan.append(node('h3', 'Plan'), kv([['Current plan', d.plan.plan], ['Pro runs to', d.plan.proUntil ? when(d.plan.proUntil) : 'n/a'], ['Mentor runs to', d.plan.mentorUntil ? when(d.plan.mentorUntil) : (d.plan.plan === 'mentor' ? 'No end date' : 'n/a')]]));
       const which = select([['pro', 'Pro'], ['mentor', 'Mentor']], 'pro'), days = input({ type: 'number', min: 1, max: 366, value: 30 }), why = input({ type: 'text', maxLength: 300, placeholder: 'Reason (kept in the audit log)' });
       const form = node('div', '', 'ad-form');
       form.append(field('Give plan', which), field('Days', days), field('Reason', why),
@@ -138,7 +138,7 @@ export const usersPage = {
         node('small','Restrictions do not delete journal data, change plans, or issue refunds. Reasons are private to admins.'));
       const receipt = async (id) => { try { const r = await request(path + '?receipt=' + encodeURIComponent(id), 'GET'); const link = node('a'); link.download = 'Ledgerline-receipt-LL-' + String(id).padStart(6, '0') + '.pdf'; link.href = 'data:application/pdf;base64,' + r.pdf; link.click(); } catch (e) { status.textContent = e.message; } };
       const orders = node('div', '', 'ad-panel'); orders.append(node('h3', 'Payments and receipts'));
-      orders.append(d.orders.length ? table(['Date', 'Plan', 'Months', 'Price', 'State', 'Receipt'], d.orders.map((o) => [day(o.created_at), o.plan ?? '—', String(o.months ?? '—') + (o.discounted ? ' (30% off)' : ''), usd(o.price_usd_cents), o.payment_state, o.invoice_id ? Object.assign(node('button', 'LL-' + String(o.invoice_id).padStart(6, '0'), 'ad-open'), { type: 'button', onclick: () => receipt(o.invoice_id) }) : '—']), 8) : node('p', 'No orders.', 'ws-empty'));
+      orders.append(d.orders.length ? table(['Date', 'Plan', 'Months', 'Price', 'State', 'Receipt'], d.orders.map((o) => [day(o.created_at), o.plan ?? 'n/a', String(o.months ?? 'n/a') + (o.discounted ? ' (30% off)' : ''), usd(o.price_usd_cents), o.payment_state, o.invoice_id ? Object.assign(node('button', 'LL-' + String(o.invoice_id).padStart(6, '0'), 'ad-open'), { type: 'button', onclick: () => receipt(o.invoice_id) }) : 'n/a']), 8) : node('p', 'No orders.', 'ws-empty'));
       const billing = node('a', 'Open Billing', 'btn btn-secondary'); billing.href = '/admin/billing'; orders.append(billing);
 
       const rewards = node('div', '', 'ad-panel'); rewards.append(node('h3', 'Reward vouchers'));

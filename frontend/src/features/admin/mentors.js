@@ -37,13 +37,13 @@ export const mentorsPage = {
       const shown = closerFirst ? [...data.items].sort((a, b) => (level[a.triage?.level] ?? 3) - (level[b.triage?.level] ?? 3)) : data.items;
       const sortBtn = button(closerFirst ? 'Showing closer look first' : 'Show closer look first', () => { closerFirst = !closerFirst; queue().catch(fail); });
       sortBtn.className = 'btn btn-secondary'; sortBtn.setAttribute('aria-pressed', String(closerFirst));
-      const checkPill = (t) => !t ? '—' : t.level === 'review' ? pill(`Look closely (${t.high})`, 'bad') : t.level === 'attention' ? pill(`Check ${t.warn}`, 'pending') : pill('Clear', 'approved');
+      const checkPill = (t) => !t ? 'n/a' : t.level === 'review' ? pill(`Look closely (${t.high})`, 'bad') : t.level === 'attention' ? pill(`Check ${t.warn}`, 'pending') : pill('Clear', 'approved');
       const rows = shown.map((r) => [
         cellWith(Object.assign(node('button', r.display_name || r.full_name || 'Mentor', 'ad-open'), { type: 'button', onclick: () => open(r.id).catch(fail), id: 'mentor-application-' + r.id }), r.email),
         pill(r.status.replace('_', ' '), r.status), day(r.submitted_at),
         `${r.has_live_photo ? 'Live photo' : 'No live photo'} · ${r.documents} document${r.documents === 1 ? '' : 's'}`,
         checkPill(r.triage),
-        r.next_review_at && Date.parse(r.next_review_at) <= Date.now() ? pill('Review due', 'bad') : '—',
+        r.next_review_at && Date.parse(r.next_review_at) <= Date.now() ? pill('Review due', 'bad') : 'n/a',
       ]);
       root.replaceChildren(bar, rows.length ? sortBtn : '', rows.length ? table(['Applicant', 'Status', 'Submitted', 'Proof', 'Automatic checks', 'Renewal'], rows) : node('p', 'No applications here.', 'ws-empty'), msg);
       msg.textContent = `${rows.length} applications shown.`;
@@ -85,7 +85,7 @@ export const mentorsPage = {
         else dd.append(Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v));
         dl.append(dd);
       }
-      dl.append(node('dt', 'Terms'), node('dd', `${r.terms_version ?? '—'} · code ${r.conduct_version ?? '—'}`));
+      dl.append(node('dt', 'Terms'), node('dd', `${r.terms_version ?? 'n/a'} · code ${r.conduct_version ?? 'n/a'}`));
       details.append(dl);
 
       const auto = node('div', '', 'ad-panel'); auto.append(node('h3', 'Automatic checks'));

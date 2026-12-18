@@ -337,7 +337,7 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-detail-intro .ev-meta li > div { align-self: center; }
 .ev-meta-tile, .ev-date-tile { height: 44px; width: 44px; display: grid; place-items: center; background: var(--raised-bg); border: 1px solid var(--edge); border-radius: 11px; color: var(--sub); overflow: hidden; }
 .ev-date-tile { grid-template-rows: 16px 1fr; }
-.ev-date-tile small { width: 100%; text-align: center; background: var(--inset-bg); text-transform: uppercase; font-weight: 700; font-size: 9px; }
+.ev-date-tile small { width: 100%; text-align: center; background: var(--inset-bg); text-transform: uppercase; font-weight: 700; font-size: 11px; }
 .ev-date-tile b { font-size: 17px; line-height: 1; color: var(--ink); }
 .ev-detail-register .ev-card { padding: clamp(16px, 3vw, 24px); }
 .ev-detail-register .ev-card h2 { font-size: 21px; }
@@ -345,7 +345,7 @@ html:root body .ev-editor .ev-input-shell.ev-invalid:focus-within {
 .ev-detail-block .ev-about { margin: 0; overflow-wrap: anywhere; }
 .ev-going { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .ev-going-badge { display: inline-flex; align-items: center; gap: 5px; color: var(--sub); font-size: 12px; font-weight: 650; }
-.ev-going-mini { width: 24px; height: 24px; flex: none; overflow: hidden; font-size: 10px; }
+.ev-going-mini { width: 24px; height: 24px; flex: none; overflow: hidden; font-size: 11px; }
 .ev-going-mini img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .ev-going-mini [hidden] { display: none; }
 .ev-going-label { color: var(--sub); font-size: 13px; font-weight: 650; }

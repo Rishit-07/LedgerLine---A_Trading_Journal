@@ -7,10 +7,10 @@ const periods = [[1, 'Today (UTC)'], [7, 'Last 7 days'], [30, 'Last 30 days']];
 const orderings = [['requests', 'Most requests'], ['serverErrors', 'Most server errors'], ['p95Ms', 'Slowest p95']];
 const numbers = new Intl.NumberFormat('en-IN');
 const dateOnly = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'UTC' });
-const n = value => typeof value === 'number' && Number.isFinite(value) ? numbers.format(value) : '—';
-const ms = value => typeof value === 'number' && Number.isFinite(value) ? n(Math.round(value)) + ' ms' : '—';
-const dateTime = value => value && Number.isFinite(Date.parse(value)) ? when(value) : '—';
-const day = value => value && Number.isFinite(Date.parse(value)) ? dateOnly.format(new Date(value)) : '—';
+const n = value => typeof value === 'number' && Number.isFinite(value) ? numbers.format(value) : 'n/a';
+const ms = value => typeof value === 'number' && Number.isFinite(value) ? n(Math.round(value)) + ' ms' : 'n/a';
+const dateTime = value => value && Number.isFinite(Date.parse(value)) ? when(value) : 'n/a';
+const day = value => value && Number.isFinite(Date.parse(value)) ? dateOnly.format(new Date(value)) : 'n/a';
 const statusName = value => ({
   ok: 'Responding', healthy: 'Responding', up: 'Responding', reachable: 'Reachable',
   degraded: 'Degraded', down: 'Unavailable', unavailable: 'Unavailable', error: 'Error',
@@ -79,20 +79,20 @@ export const analyticsPage = {
       const heading = node('h2', 'Overview');
       const notes = node('p', '', 'ad-analytics-meta');
       const coverage = dateTime(data.collectionStartedAt);
-      notes.textContent = coverage === '—'
+      notes.textContent = coverage === 'n/a'
         ? 'No collection start recorded. Historical traffic was not imported.'
         : 'This API process started collecting on ' + coverage + '. Counters reset when it restarts; earlier traffic was not imported.';
       const health = data.health ?? {};
       const healthDetails = node('p');
       const healthSnapshot = dateTime(health.checkedAt);
-      healthDetails.textContent = healthSnapshot === '—'
+      healthDetails.textContent = healthSnapshot === 'n/a'
         ? 'No application health check recorded.'
         : 'App: ' + statusName(health.status) + ' · Database: ' + statusName(health.database) + ' · Checked ' + healthSnapshot;
       const healthPanel = panel('Application health', healthDetails);
       healthPanel.append(node('p', 'This is a point-in-time check from LedgerLine. It does not measure uptime, incidents, or requests that never reached the application.', 'ad-analytics-meta'));
 
       const totals = data.totals ?? {};
-      const noCoverage = coverage === '—' && !totals.pageViews && !totals.apiRequests;
+      const noCoverage = coverage === 'n/a' && !totals.pageViews && !totals.apiRequests;
       const firstParty = panel('Traffic and performance',
         noCoverage ? node('p', 'There are no recorded measurements yet. This does not mean that traffic was zero.', 'ws-empty') : measurements([
           ['Page views', n(totals.pageViews), 'Page visits from browsers that opted in. Not unique people.'],
@@ -101,7 +101,7 @@ export const analyticsPage = {
           ['Client errors', n(totals.clientErrors), 'Responses with a 4xx status.'],
           ['p95 API duration', ms(totals.p95Ms), 'Estimated from latency buckets. The last bucket includes requests of 120 seconds or longer.'],
         ]));
-      const firstUtcDay = coverage === '—' ? null : new Date(data.collectionStartedAt).toISOString().slice(0, 10);
+      const firstUtcDay = coverage === 'n/a' ? null : new Date(data.collectionStartedAt).toISOString().slice(0, 10);
       const days = (data.daily ?? []).filter(row => firstUtcDay ? String(row.day).slice(0, 10) >= firstUtcDay : row.pageViews || row.apiRequests || row.serverErrors)
         .sort((a, b) => String(b.day).localeCompare(String(a.day)));
       const activity = panel('Recorded daily activity (UTC)', days.length && !noCoverage
@@ -124,7 +124,7 @@ export const analyticsPage = {
       }
       order.onchange = paintEndpoints;
       paintEndpoints();
-      const footer = node('p', dateTime(data.generatedAt) === '—' ? '' : 'Snapshot generated ' + dateTime(data.generatedAt) + '.', 'ad-analytics-meta');
+      const footer = node('p', dateTime(data.generatedAt) === 'n/a' ? '' : 'Snapshot generated ' + dateTime(data.generatedAt) + '.', 'ad-analytics-meta');
       const overview = node('a', 'Account and business totals', 'btn btn-secondary'); overview.href = '/admin';
       results.replaceChildren(heading, notes, firstParty, healthPanel, activity, topPages, endpoints, footer, overview);
       if (data.truncated) results.prepend(node('p', 'Some rows are omitted. This snapshot is not a complete export.', 'ws-empty'));

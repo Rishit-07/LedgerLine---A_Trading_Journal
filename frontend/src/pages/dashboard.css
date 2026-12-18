@@ -247,8 +247,8 @@
 @media (max-width: 520px) {
   .dash-calendar { width: calc(100% + 6px); margin-inline: -3px; border-spacing: 3px; }
   .dash-calendar-card { padding-inline: 12px; }
-  .dash-calendar-day, .dash-calendar-week { gap: 2px; padding-inline: 1px; border-radius: 7px; font-size: 10px; }
-  .dash-calendar th, .dash-calendar-day .dash-date-number, .dash-calendar-day small, .dash-calendar-week small { font-size: 10px; }
+  .dash-calendar-day, .dash-calendar-week { gap: 2px; padding-inline: 1px; border-radius: 7px; font-size: 11px; }
+  .dash-calendar th, .dash-calendar-day .dash-date-number, .dash-calendar-day small, .dash-calendar-week small { font-size: 11px; }
   .dash-calendar-day .dash-date-number { right: 4px; }
   .dash-calendar-day small, .dash-calendar-week small { line-height: 1; }
   .dash-month-metrics { gap: 6px; }
@@ -270,13 +270,13 @@
 .dash-hero .dash-month { font-size: clamp(32px,7vw,96px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dash-hero .dash-label { color: var(--sub); }
 .dash-score-ring > div { display:grid; justify-items:center; color:var(--ink); }
-.dash-score-ring small { font-weight:700; line-height:1.2; font-size:9px; color:var(--acc); text-transform:uppercase; }
+.dash-score-ring small { font-weight:700; line-height:1.2; font-size:11px; color:var(--acc); text-transform:uppercase; }
 .dash-hero .dash-score-tile { border-radius:24px; text-align:center; border:1px solid var(--track); box-shadow:none; }
 .dash-hero .dash-score-tile h2,.dash-hero [data-score-detail] { font-size:12px; }
 .dash-hero-tiles .dash-mini-tile { grid-template-columns:auto 1fr; align-items:center; column-gap:9px; row-gap:0; text-align:left; }
 .dash-hero-tiles .dash-mini-tile::before { content:"✓"; display:grid; place-items:center; grid-row:span 2; width:32px; height:32px; border-radius:10px; background:var(--acc-fill); color:var(--on-acc-fill); font-weight:700; }
 .dash-hero-tiles .dash-streak-badge::before { content:""; background:#e89946 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M13 3c2 6-3 6-2 10 2 0 4-2 4-4 4 4 4 11-3 11-6 0-8-6-4-11 0 3 1 4 2 4-1-5 4-6 3-10Z'/%3E%3C/svg%3E") center/20px no-repeat; }
-.dash-hero-tiles .dash-mini-tile span { font-size:10px; text-transform:uppercase; }
+.dash-hero-tiles .dash-mini-tile span { font-size:11px; text-transform:uppercase; }
 @media(min-width:761px) {
  .dash-hero-tiles { align-self:stretch; grid-template-columns:1fr; justify-items:end; align-content:space-between; }
  .dash-score-tile { width:min(78%,220px); padding:22px 14px 28px; }

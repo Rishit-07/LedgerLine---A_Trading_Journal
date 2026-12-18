@@ -94,7 +94,7 @@
 }
 .trader-profile-label {
   position:absolute;top:18px;left:20px;color:var(--portrait-ink);
-  font-size:10px;padding:6px 9px;border-radius:8px;background:#191e4b80;
+  font-size:11px;padding:6px 9px;border-radius:8px;background:#191e4b80;
 }
 .trader-profile-avatar {
   --portrait-size:clamp(110px,12vw,168px);

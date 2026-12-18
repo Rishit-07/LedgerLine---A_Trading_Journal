@@ -210,7 +210,7 @@ export const notificationsPage = {
       open.addEventListener('click', async () => {
         open.disabled = true;
         if (!item.read_at) { try { await act({ action: 'read', id: item.id }); } catch { /* still navigate */ } }
-        if (page.isConnected && !openWithinWorkspace?.(item.target_url)) location.assign(item.target_url);
+        if (page.isConnected && !openWithinWorkspace?.(item.target_url) && /^\/(?!\/)/.test(String(item.target_url))) location.assign(item.target_url);
       });
       del.addEventListener('click', async () => {
         del.disabled = true;

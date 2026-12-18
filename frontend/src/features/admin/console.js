@@ -101,7 +101,7 @@ export async function renderAdminConsole(path, landing) {
     data = null;
     failure = error.message || 'The admin console could not load.';
   }
-  document.title = screen.title + ' — Ledgerline admin';
+  document.title = screen.title + ' | Ledgerline admin';
   const groups = [['Workspace', NAV.slice(0, 3)], ['Operations', NAV.slice(3, 8)], ['Governance', NAV.slice(8, 10)], ['Account', NAV.slice(10)]];
   const links = groups.map(([group, entries]) => `<div class="ad-nav-group"><strong>${group}</strong>${entries.map(([href, label]) => `<a href="${href}" class="ad-nav-link"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div>`).join('');
   const mobileLinks = groups.map(([group, entries]) => `<div><p class="dash-label">${esc(group)}</p><div class="dash-nav-collapsible">${entries.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</div></div>`).join('');

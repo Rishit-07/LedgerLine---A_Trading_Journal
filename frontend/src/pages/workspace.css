@@ -202,7 +202,7 @@
 .plan-bias label:has(:checked) strong { color:var(--acc); }
 .plan-bias input { position:absolute; opacity:0; }
 .plan-bias label:has(:focus-visible) { outline:2px solid var(--acc); outline-offset:3px; }
-.plan-state { padding:7px 11px; border-radius:99px; text-transform:uppercase; font-size:10px; letter-spacing:.09em; font-weight:750; }
+.plan-state { padding:7px 11px; border-radius:99px; text-transform:uppercase; font-size:11px; letter-spacing:.09em; font-weight:750; }
 .plan-summary-copy { display:grid; gap:7px; }
 .plan-summary-copy small { margin-top:5px; color:var(--mut); font-size:11px; font-weight:700; }
 .plan-market-clock { padding:10px 15px; border-radius:16px; color:var(--sub); font-size:13px; font-weight:650; }
@@ -371,7 +371,7 @@
 .history-review-rail h3 { margin:14px 0 7px; font-size:13px; }
 .history-review-rail small { color:var(--mut); }
 .history-trades { font-size:13px; }
-.history-trades .history-side { display:inline-block; margin-right:8px; border-radius:6px; padding:3px 6px; text-transform:uppercase; font-size:9px; font-weight:800; color:var(--up); background:color-mix(in srgb,var(--up) 13%,var(--bg)); }
+.history-trades .history-side { display:inline-block; margin-right:8px; border-radius:6px; padding:3px 6px; text-transform:uppercase; font-size:11px; font-weight:800; color:var(--up); background:color-mix(in srgb,var(--up) 13%,var(--bg)); }
 .history-trades .history-side.is-short { color:var(--down); background:color-mix(in srgb,var(--down) 13%,var(--bg)); }
 .history-trades progress { width:65px; height:7px; margin-right:8px; --bar:var(--up); vertical-align:middle; }
 .history-trades progress.is-loss { --bar:var(--down); }
@@ -417,7 +417,7 @@
   :is([data-workspace-mode=plan],[data-workspace-mode=history],[data-workspace-mode=calendar]) .ws-columns { gap:18px; }
   :is([data-workspace-mode=plan],[data-workspace-mode=history],[data-workspace-mode=journal],[data-workspace-mode=calendar]) .ws-card { border-radius:22px; }
   .ws-calendar-board .dash-calendar-day,.ws-calendar-board .dash-calendar-week { min-height:56px; padding-inline:2px; }
-  .ws-calendar-board .dash-calendar :is(th,small) { font-size:10px; }
+  .ws-calendar-board .dash-calendar :is(th,small) { font-size:11px; }
 }
 @media (max-width:860px) {
   .workspace-page :is(.ws-calendar-metric-grid,.ws-history-metrics,.journal-metrics) { grid-template-columns:repeat(3,minmax(0,1fr)); }

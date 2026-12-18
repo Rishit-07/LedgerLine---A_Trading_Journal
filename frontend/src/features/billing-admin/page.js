@@ -4,7 +4,7 @@ import './page.css';
 import { actionIcon, table, pill, chips, rememberListFocus, restoreListFocus, focusHeading } from '../admin/ui.js';
 
 const path = '/api/billing-admin';
-const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'n/a');
 const usd = (cents) => '$' + (Number(cents) / 100).toFixed(2);
 const reasonLabel = { duplicate_payment: 'Paid twice', wrong_amount: 'Wrong amount', service_problem: 'Service problem', goodwill: 'Goodwill', other: 'Other' };
 const stateLabel = { paid: 'Paid', waiting: 'Waiting', confirming: 'Confirming', underpaid: 'Underpaid', overpaid: 'Overpaid', expired: 'Expired', failed: 'Failed', cancelled: 'Cancelled', needs_review: 'Needs review' };
@@ -116,7 +116,7 @@ export const billingAdminPage = {
       root.append(node('h3', `Refunds owed (${t.refunds_owed})`));
       if (!owed.length) root.append(node('p', 'No returns are waiting. A return is money you owe back to a customer; it appears here after you record a refund on a paid order.', 'ws-empty'));
       if (owed.length) root.append(table(['Account','Amount','Reason','Wallet','Order'], owed.map(r => [
-        r.email ?? r.recipient ?? '—', usd(r.amount_usd_cents), reasonLabel[r.reason] ?? r.reason,
+        r.email ?? r.recipient ?? 'n/a', usd(r.amount_usd_cents), reasonLabel[r.reason] ?? r.reason,
         r.refund_to ? 'Address on file' : 'Address needed', openOrder(r.checkout_id),
       ])), pagination('refunds', refundPage, t.refunds_owed, n => { refundPage = n; list().catch(fail); }));
       root.append(status);

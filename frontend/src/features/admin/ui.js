@@ -2,8 +2,8 @@
 import { paginate } from '../../pages/pagination.js';
 import { node, button } from '../../pages/workspace-ui.js';
 
-export const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-export const day = (value) => (value ? new Date(value).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : '—');
+export const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'n/a');
+export const day = (value) => (value ? new Date(value).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : 'n/a');
 export const pill = (text, tone = '') => { const p = node('span', text, 'ad-pill'); if (tone) p.dataset.tone = tone; return p; };
 export const primary = (text, handler) => { const b = node('button', text, 'btn btn-primary'); b.type = 'button'; b.addEventListener('click', handler); return b; };
 export function field(label, control) { const wrap = node('label'); wrap.append(node('span', label), control); return wrap; }
@@ -58,7 +58,7 @@ export function table(headers, rows, pageSize = 0) {
     head.append(th);
   }
   const body = node('tbody');
-  for (const cells of rows) { const tr = node('tr'); for (const cell of cells) { const td = node('td'); td.append(cell instanceof Node ? cell : document.createTextNode(cell ?? '—')); tr.append(td); } body.append(tr); }
+  for (const cells of rows) { const tr = node('tr'); for (const cell of cells) { const td = node('td'); td.append(cell instanceof Node ? cell : document.createTextNode(cell ?? 'n/a')); tr.append(td); } body.append(tr); }
   t.append(node('thead')); t.firstChild.append(head); t.append(body); wrap.append(t);
   if (pageSize && rows.length > pageSize) { paginate(body, 'Table', pageSize); wrap.append(t.nextElementSibling ?? body.nextElementSibling); }
   return wrap;
