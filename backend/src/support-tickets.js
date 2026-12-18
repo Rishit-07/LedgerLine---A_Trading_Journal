@@ -174,10 +174,24 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
         'SELECT id::text,subject,topic,priority,status,created_at,updated_at,resolved_at FROM support_tickets WHERE id=$1 AND user_id=$2', [id, claims.uid]);
       if (!row) return send(response, 404, { error: 'Ticket not found.' });
       const messages = (await pool.query('SELECT author,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 ORDER BY id', [id])).rows;
-      return send(response, 200, { inbox, ticket: { ...row, ref: reference(row.id) }, messages, files: await filesOf(pool, id) });
+      const solved = (await pool.query('SELECT solved FROM support_tickets WHERE id=$1', [id]).catch(() => ({ rows: [] }))).rows[0]?.solved ?? null;
+      return send(response, 200, { inbox, ticket: { ...row, ref: reference(row.id), solved }, messages, files: await filesOf(pool, id) });
     }
     const data = await readBody(request, 16384);
     if (data.action === 'create') return openTicket(request, response, data, claims);
+    if (data.action === 'feedback') {
+      const ticketId = idFrom(data.id);
+      if (!ticketId || typeof data.solved !== 'boolean') return send(response, 400, { error: 'Choose yes or no.' });
+      try {
+        const { rows: [done] } = await pool.query(
+          `UPDATE support_tickets SET solved=$3, solved_at=now(),
+             status=CASE WHEN $3 THEN status ELSE 'open' END, resolved_at=CASE WHEN $3 THEN resolved_at END, updated_at=now()
+           WHERE id=$1 AND user_id=$2 AND status='resolved' RETURNING id`, [ticketId, claims.uid, data.solved]);
+        if (!done) return send(response, 404, { error: 'That ticket is not resolved, or is not yours.' });
+        if (!data.solved) await pool.query("INSERT INTO support_ticket_messages(ticket_id,author,body) VALUES($1,'user','This is not fixed yet.')", [ticketId]);
+      } catch { return send(response, 503, { error: 'Feedback is not available right now. Reply to the ticket instead.' }); }
+      return send(response, 200, { saved: true, reopened: !data.solved });
+    }
     const id = idFrom(data.id);
     const body = text(data.body);
     if (!id || !body || body.length > 1200) return send(response, 400, { error: 'Write a message under 1,200 characters.' });
@@ -211,11 +225,28 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
     const url = new URL(request.url, 'http://localhost');
     if (request.method === 'GET') {
       const id = url.searchParams.get('id');
+      if (url.searchParams.get('summary') === '1') {
+        const q = async (sql) => (await pool.query(sql)).rows;
+        const [pages, topics30, failing, answers, response_time] = await Promise.all([
+          q(`SELECT coalesce(diagnostics->>'page','(no page shared)') AS page, count(*)::int AS n, count(*) FILTER (WHERE status<>'resolved')::int AS open
+             FROM support_tickets WHERE created_at > now() - interval '30 days' GROUP BY 1 ORDER BY n DESC LIMIT 8`),
+          q(`SELECT topic, count(*)::int AS n FROM support_tickets WHERE created_at > now() - interval '30 days' GROUP BY 1 ORDER BY n DESC`),
+          q(`SELECT regexp_replace(f, '^[0-9:]+ ', '') AS call, count(*)::int AS n FROM support_tickets t,
+             LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(t.diagnostics->'failedRequests')='array' THEN t.diagnostics->'failedRequests' ELSE '[]'::jsonb END) f
+             WHERE t.created_at > now() - interval '30 days' GROUP BY 1 ORDER BY n DESC LIMIT 8`),
+          q(`SELECT count(*) FILTER (WHERE solved)::int AS fixed, count(*) FILTER (WHERE solved = false)::int AS not_fixed FROM support_tickets WHERE solved_at > now() - interval '30 days'`).catch(() => []),
+          q(`SELECT round(avg(extract(epoch FROM (a.first - t.created_at)) / 3600)::numeric, 1)::float AS hours FROM support_tickets t
+             JOIN LATERAL (SELECT min(created_at) AS first FROM support_ticket_messages m WHERE m.ticket_id=t.id AND m.author='admin') a ON a.first IS NOT NULL
+             WHERE t.created_at > now() - interval '30 days'`),
+        ]);
+        return send(response, 200, { pages, topics: topics30, failing, feedback: answers[0] ?? { fixed: 0, not_fixed: 0 }, firstReplyHours: response_time[0]?.hours ?? null });
+      }
       if (!id) {
         const filter = url.searchParams.get('status');
         const { rows } = await pool.query(
-          `SELECT id::text,email,subject,topic,priority,status,created_at,updated_at,(user_id IS NOT NULL) AS member
-           FROM support_tickets WHERE ($1::text IS NULL OR status=$1)
+          `SELECT t.id::text,email,subject,topic,priority,status,created_at,updated_at,(user_id IS NOT NULL) AS member,
+             NOT EXISTS (SELECT 1 FROM support_ticket_messages m WHERE m.ticket_id=t.id AND m.author='admin') AS unanswered
+           FROM support_tickets t WHERE ($1::text IS NULL OR status=$1)
            ORDER BY (status='resolved'), (priority='Urgent') DESC, updated_at DESC LIMIT 200`, [statuses.includes(filter) ? filter : null]);
         const { rows: counts } = await pool.query('SELECT status,count(*)::int AS n FROM support_tickets GROUP BY status');
         return send(response, 200, { inbox, items: rows.map((row) => ({ ...row, ref: reference(row.id) })), counts: Object.fromEntries(counts.map((c) => [c.status, c.n])) });

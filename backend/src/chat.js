@@ -703,7 +703,11 @@ export function createChat(pool, { authenticate, auth, notify = async () => null
           EXISTS(SELECT 1 FROM chat_messages g JOIN admin_audit_log a ON a.target=r.id::text
             WHERE g.id=r.message_id AND g.conversation_id=r.conversation_id AND a.action='chat_report_message_hidden'
             AND a.detail->>'messageId'=g.id::text AND a.detail->>'stamp'=extract(epoch FROM g.deleted_at)::text) AS can_restore,
-          coalesce((SELECT jsonb_object_agg(c.recipient_role,c.ticket_id::text) FROM chat_report_contacts c WHERE c.report_id=r.id),'{}') AS contacts
+          coalesce((SELECT jsonb_object_agg(c.recipient_role,c.ticket_id::text) FROM chat_report_contacts c WHERE c.report_id=r.id),'{}') AS contacts,
+          (SELECT count(*)::int FROM chat_reports x WHERE x.reported_id=r.reported_id AND x.id<>r.id) AS prior_against,
+          (SELECT count(*)::int FROM chat_reports x WHERE x.reported_id=r.reported_id AND x.id<>r.id AND x.status='actioned') AS prior_actioned,
+          (SELECT count(*)::int FROM chat_reports x WHERE x.reporter_id=r.reporter_id AND x.id<>r.id) AS reporter_total,
+          (SELECT count(*)::int FROM chat_reports x WHERE x.reporter_id=r.reporter_id AND x.id<>r.id AND x.status='dismissed') AS reporter_dismissed
           FROM chat_reports r LEFT JOIN user_profile a ON a.user_id=r.reporter_id LEFT JOIN user_profile b ON b.user_id=r.reported_id
           WHERE ($1::bigint IS NULL OR r.id=$1) ORDER BY (r.status='open') DESC,r.id DESC LIMIT 100`, [id]);
         return send(response, 200, { reports: rows });

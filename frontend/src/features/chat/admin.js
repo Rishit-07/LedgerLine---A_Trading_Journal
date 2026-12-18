@@ -31,6 +31,7 @@ export const chatAdminPage={
      node('small',`${when(r.created_at)} · ${r.status}`),
      node('p',`${r.reporter||'A member'} reported ${r.reported_id?r.reported:'a conversation'}`));
     if(r.note)card.append(node('p','Note: '+r.note));
+    if(r.reported_id)card.append(node('small',`Reported before: ${r.prior_against} other report${r.prior_against===1?'':'s'}, ${r.prior_actioned} acted on. Reporter has filed ${r.reporter_total} other report${r.reporter_total===1?'':'s'}, ${r.reporter_dismissed} dismissed.`));
     const log=node('ul');
     for(const m of r.excerpt||[])log.append(node('li',`${m.body||'['+m.kind+']'} (${when(m.created_at)})`));
     card.append(log);

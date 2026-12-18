@@ -145,3 +145,22 @@ test('subscribe links point every calendar app at the same feed, for one city wh
   assert.equal(blr.https, 'https://ledgerline.example/api/event-feed?city=Bengaluru');
   assert.match(blr.outlook, /name=Ledgerline%20events%20in%20Bengaluru/);
 });
+
+import { suggestReply, waitingLabel, replyFor } from '../src/features/tickets/replies.js';
+test('suggested replies follow what is known about the customer', () => {
+  const now = Date.parse('2026-12-18T10:00:00Z');
+  const base = { found: true, account: { name: 'Asha Rao', verified: true }, orders: [], imports: [], mtLinks: [] };
+  assert.equal(suggestReply({ found: false }, {}), null);
+  assert.equal(suggestReply(base, { subject: 'hi', topic: 'Bug' }, now), null);
+  assert.match(suggestReply({ ...base, orders: [{ payment_state: 'pending', created_at: '2026-12-17T10:00:00Z' }] }, { subject: 'x', topic: 'Billing' }, now).text, /^Hi Asha,/);
+  assert.match(suggestReply({ ...base, imports: [{ rows_total: 40, rows_new: 0 }] }, { subject: 'My import is empty', topic: 'Bug' }, now).why, /import/i);
+  assert.match(replyFor('Fixed, please confirm', ''), /^Hi there,/);
+});
+test('waiting labels flag late tickets sooner when urgent', () => {
+  const now = Date.parse('2026-12-18T10:00:00Z');
+  const at = (h) => new Date(now - h * 36e5).toISOString();
+  assert.equal(waitingLabel({ status: 'resolved' }, now), null);
+  assert.equal(waitingLabel({ status: 'open', unanswered: true, priority: 'Normal', updated_at: at(5) }, now).late, false);
+  assert.equal(waitingLabel({ status: 'open', unanswered: true, priority: 'Urgent', updated_at: at(5) }, now).late, true);
+  assert.equal(waitingLabel({ status: 'open', unanswered: false, priority: 'Normal', updated_at: at(80) }, now).text, 'Quiet for 3 days');
+});

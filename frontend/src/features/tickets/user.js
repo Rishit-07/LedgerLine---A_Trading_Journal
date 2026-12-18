@@ -81,6 +81,12 @@ export const ticketsPage={title:'My tickets',description:'Follow your support re
    root.append(node('p',nextStep(t,messages.at(-1))));
    for(const m of messages){const item=node('div','','n-in ws-stat');item.append(node('strong',m.author==='admin'?'Ledgerline Support':'You'),node('small',when(m.created_at)),node('p',m.body));root.append(item);}
    root.append(fileList(files,request,{admin:'Ledgerline Support',user:'You'}));
+   if(t.status==='resolved'&&t.solved==null){
+    const ask=node('div','','btn-row');
+    const answer=async(solved)=>{try{await request(path,'POST',{action:'feedback',id,solved});await thread(id);msg.textContent=solved?'Thanks. Glad it is fixed.':'Thanks. We reopened this ticket.';}catch(err){msg.textContent=err.message;}};
+    ask.append(node('strong','Did this fix it?'),button('Yes, fixed',()=>answer(true)),button('No, still broken',()=>answer(false)));
+    root.append(ask);
+   }
    const form=node('form','','ws-stack'),box=node('textarea','','n-in'),picker=filePicker(request,pending);box.maxLength=1200;box.placeholder=t.status==='resolved'?'Still need help? Reply to reopen this ticket':'Write a reply';box.setAttribute('aria-label','Reply');
    box.value=replyDraft;
    const send=node('button','Send reply','btn btn-primary');send.type='submit';
