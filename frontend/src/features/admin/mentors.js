@@ -19,7 +19,7 @@ export const mentorsPage = {
     const root = page.querySelector('[data-reviewer]');
     const msg = node('p'); msg.setAttribute('role', 'status');
     const fail = (e) => { msg.textContent = e.message || 'Something went wrong.'; };
-    let filter = 'pending';
+    let filter = 'pending', closerFirst = false;
     const lightbox = node('dialog', '', 'ad-lightbox'); const big = node('img'); big.alt = 'Enlarged upload';
     lightbox.setAttribute('aria-label', 'Application upload'); const closeBtn = button('Close', () => lightbox.close()); lightbox.append(big, closeBtn); page.append(lightbox);
     const zoom = (src) => { big.src = src; lightbox.showModal(); };
@@ -33,20 +33,26 @@ export const mentorsPage = {
       data = result;
       const c = data.counts ?? {};
       const bar = chips(FILTERS.map(([v, l]) => [v, `${l} (${c[v] ?? 0})`]), filter, (v) => { filter = v; queue().catch(fail); });
-      const rows = data.items.map((r) => [
+      const level = { review: 0, attention: 1, clear: 2 };
+      const shown = closerFirst ? [...data.items].sort((a, b) => (level[a.triage?.level] ?? 3) - (level[b.triage?.level] ?? 3)) : data.items;
+      const sortBtn = button(closerFirst ? 'Showing closer look first' : 'Show closer look first', () => { closerFirst = !closerFirst; queue().catch(fail); });
+      sortBtn.className = 'btn btn-secondary'; sortBtn.setAttribute('aria-pressed', String(closerFirst));
+      const checkPill = (t) => !t ? '—' : t.level === 'review' ? pill(`Look closely (${t.high})`, 'bad') : t.level === 'attention' ? pill(`Check ${t.warn}`, 'pending') : pill('Clear', 'approved');
+      const rows = shown.map((r) => [
         cellWith(Object.assign(node('button', r.display_name || r.full_name || 'Mentor', 'ad-open'), { type: 'button', onclick: () => open(r.id).catch(fail), id: 'mentor-application-' + r.id }), r.email),
         pill(r.status.replace('_', ' '), r.status), day(r.submitted_at),
         `${r.has_live_photo ? 'Live photo' : 'No live photo'} · ${r.documents} document${r.documents === 1 ? '' : 's'}`,
+        checkPill(r.triage),
         r.next_review_at && Date.parse(r.next_review_at) <= Date.now() ? pill('Review due', 'bad') : '—',
       ]);
-      root.replaceChildren(bar, rows.length ? table(['Applicant', 'Status', 'Submitted', 'Proof', 'Renewal'], rows) : node('p', 'No applications here.', 'ws-empty'), msg);
+      root.replaceChildren(bar, rows.length ? sortBtn : '', rows.length ? table(['Applicant', 'Status', 'Submitted', 'Proof', 'Automatic checks', 'Renewal'], rows) : node('p', 'No applications here.', 'ws-empty'), msg);
       msg.textContent = `${rows.length} applications shown.`;
       restoreListFocus(root, activeKey);
     }
 
     async function open(id) {
       const run = ++generation;
-      const { record: r, events, reports } = await request(path + '?id=' + encodeURIComponent(id), 'GET');
+      const { record: r, events, reports, checks } = await request(path + '?id=' + encodeURIComponent(id), 'GET');
       if (run !== generation) return;
       const proof = node('div', '', 'ad-proof');
       const shot = (b64, caption, eager = false) => {
@@ -82,6 +88,15 @@ export const mentorsPage = {
       dl.append(node('dt', 'Terms'), node('dd', `${r.terms_version ?? '—'} · code ${r.conduct_version ?? '—'}`));
       details.append(dl);
 
+      const auto = node('div', '', 'ad-panel'); auto.append(node('h3', 'Automatic checks'));
+      if (!checks) auto.append(node('p', 'The checks could not run for this record.', 'ws-empty'));
+      else {
+        auto.append(node('p', 'These point out where to look. They do not decide anything.', 'ws-note'));
+        for (const f of checks.flags) auto.append(node('p', (f.level === 'high' ? 'Look closely: ' : f.level === 'warn' ? 'Check: ' : 'Note: ') + f.text));
+        if (!checks.flags.length) auto.append(node('p', 'Nothing unusual found.'));
+        for (const text of checks.passed) auto.append(node('p', 'OK: ' + text));
+      }
+
       const history = node('div', '', 'ad-panel'); history.append(node('h3', 'Review history'));
       if (!events.length && !reports.length) history.append(node('p', 'No history yet.', 'ws-empty'));
       for (const ev of events) history.append(node('p', `${when(ev.created_at)} · ${ev.action} ${ev.reason ?? ''}`));
@@ -102,7 +117,7 @@ export const mentorsPage = {
       }
       const decide = node('div', '', 'ad-panel'); decide.append(node('h3', 'Decision'), choices.length ? mentorReasonField(reason) : node('p', 'This application is ' + r.status.replace('_', ' ') + '. No decision is open.'), actions);
 
-      const grid = node('div', '', 'ad-grid'); grid.append(details, history, decide);
+      const grid = node('div', '', 'ad-grid'); grid.append(details, auto, history, decide);
       root.replaceChildren(button('Back to queue', () => queue().then(() => document.getElementById('mentor-application-' + id)?.focus()).catch(fail)), node('h2', r.display_name || 'Mentor application'), node('p', `${r.full_name ?? ''} · ${r.email ?? ''}`),
         node('h3', 'What they uploaded'), node('p', 'Opening this record is written to the audit log.'), proof, grid, msg);
       focusHeading(root);

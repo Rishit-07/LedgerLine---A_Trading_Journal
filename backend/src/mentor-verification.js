@@ -6,6 +6,7 @@ import {notify} from './notifications.js';
 import {checkSharedImage} from './image-moderation.js';
 import {prepareScreenshot,imageRequestLimit} from './trade-screenshots.js';
 import {encryptField,decryptField} from './field-crypto.js';
+import {triage,TRIAGE_COLUMNS,sharedCounts,reportCounts,rejectionCounts} from './mentor-triage.js';
 import {claimMentorDecision} from './mentor-decisions.js';
 
 const keys=fields.flat().map(([name])=>name);
@@ -84,6 +85,16 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
      const wanted=url.searchParams.get('status');const only=STATUSES.includes(wanted)?wanted:null;
      const items=(await pool.query("SELECT id,display_name,full_name,email,status,submitted_at,next_review_at,(live_photo IS NOT NULL) AS has_live_photo,(SELECT count(*)::int FROM mentor_documents d WHERE d.verification_id=mentor_verifications.id) AS documents FROM mentor_verifications WHERE status=ANY($1) ORDER BY (status='pending') DESC,next_review_at NULLS LAST,submitted_at LIMIT 200",[only?[only]:STATUSES])).rows;
      const counts=Object.fromEntries((await pool.query("SELECT status,count(*)::int n FROM mentor_verifications WHERE status=ANY($1) GROUP BY status",[STATUSES])).rows.map(c=>[c.status,c.n]));
+     // Automatic checks help the reviewer choose where to look first. They never change a status.
+     try{
+      const ids=items.map(i=>i.id);
+      const rowsFor=(await pool.query(`SELECT ${TRIAGE_COLUMNS} FROM mentor_verifications WHERE id::text=ANY($1)`,[ids])).rows;
+      const kinds=new Map();for(const d of (await pool.query('SELECT verification_id::text AS id,kind FROM mentor_documents WHERE verification_id::text=ANY($1)',[ids])).rows)kinds.set(d.id,[...(kinds.get(d.id)??[]),{kind:d.kind}]);
+      const [shared,reports,rejected]=await Promise.all([sharedCounts(pool,ids),reportCounts(pool,rowsFor.map(r=>r.user_id)),rejectionCounts(pool,ids)]);
+      const byId=new Map(rowsFor.map(r=>[String(r.id),r]));
+      for(const item of items){const r=byId.get(String(item.id));if(!r)continue;const t=triage({...r,has_live_photo:item.has_live_photo},{documents:kinds.get(String(item.id))??[],sharedWith:shared.get(String(item.id))??0,openReports:reports.get(r.user_id)??0,earlierRejections:rejected.get(String(item.id))??0});
+       item.triage={level:t.level,high:t.flags.filter(f=>f.level==='high').length,warn:t.flags.filter(f=>f.level==='warn').length};}
+     }catch{/* The queue still works without the checks. */}
      return send(res,200,{items,counts});
     }
     const {rows:[r]}=await pool.query('SELECT * FROM mentor_verifications WHERE id::text=$1',[id]);if(!r)reject('Application unavailable.',404);
@@ -94,7 +105,12 @@ export function mentorVerification(pool,authenticate,auth,admin=false){
     record.documents=(await pool.query('SELECT id,kind,label,image,created_at FROM mentor_documents WHERE verification_id=$1 ORDER BY created_at',[r.id])).rows.map(d=>({...d,image:decryptField(d.image)}));
     // Opening a record shows identity documents, so every opening is written to the append-only log.
     await pool.query("INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,'mentor_view_proof',$2,$3)",[user.uid,String(r.id),JSON.stringify({live_photo:Boolean(r.live_photo),documents:record.documents.length})]);
-    return send(res,200,{record,events,reports});
+    let checks=null;
+    try{
+     const [shared,rep,rej]=await Promise.all([sharedCounts(pool,[String(r.id)]),reportCounts(pool,[r.user_id]),rejectionCounts(pool,[String(r.id)])]);
+     checks=triage(r,{documents:record.documents,sharedWith:shared.get(String(r.id))??0,openReports:rep.get(r.user_id)??0,earlierRejections:rej.get(String(r.id))??0});
+    }catch{/* The record still opens without the checks. */}
+    return send(res,200,{record,events,reports,checks});
    }
    const {data,error}=await readJson(req,admin?4096:imageRequestLimit+24000);if(error||!data)reject('Invalid form.',error??400);
    db=await pool.connect();await db.query('BEGIN');
