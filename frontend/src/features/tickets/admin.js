@@ -44,7 +44,7 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    const details=node('details'),entries=Object.entries(t.diagnostics??{});details.append(node('summary','System details ('+entries.length+')'));
    if(!entries.length)details.append(node('p','The customer did not share technical details.'));
    for(const [k,v] of entries)details.append(node('p',k+': '+(Array.isArray(v)?(v.join(' | ')||'none'):v)));
-   root.append(details,contextPanel(context,t,request,(text)=>{msg.textContent=text;}),fileList(files,request,{admin:'Support',user:'Customer'}));
+   root.append(details,contextPanel(context,t,request,(text)=>{msg.textContent=text;},()=>open(id).catch(e=>{msg.textContent=e.message;})),fileList(files,request,{admin:'Support',user:'Customer'}));
    const picker=filePicker(request,pending),box=node('textarea','','n-in');box.maxLength=2000;box.placeholder=t.email?'Reply by email and in My tickets':'Reply privately in My tickets';box.setAttribute('aria-label','Reply');
    const actions=node('div','','btn-row');root.append(box,picker.el,actions,msg);
    box.value=replyDraft;

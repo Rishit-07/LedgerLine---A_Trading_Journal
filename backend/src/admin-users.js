@@ -8,6 +8,8 @@ import { invoicePdf } from './billing-ledger.js';
 import { queuePlanCelebration } from './plan-celebrations.js';
 import { MODERATION_ACTIONS, moderationAccount, activeModerationView, moderationChange } from './account-moderation.js';
 import { encryptField, decryptField } from './field-crypto.js';
+import { ticketContext } from './ticket-context.js';
+import { createAccountsApi } from './metatrader-accounts.js';
 
 const PAGE_SIZE = 25;
 const PLANS = ['free', 'pro', 'mentor'];
@@ -15,6 +17,8 @@ const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]
 const like = (value) => '%' + value.replace(/[\\%_]/g, '\\$&') + '%';
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const MAX_GRANT_DAYS = 366;
+// Hands-on fixes for a customer's data and connections. Each needs a reason, is audited, and tells the customer.
+const SUPPORT_ACTIONS = ['undo_import', 'revoke_mt_link', 'end_device', 'verify_email'];
 
 // The same rule as activePlan() in entitlements.js, written once as SQL so a list of accounts needs one query.
 const PLAN_SQL = `
@@ -79,7 +83,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     if (!row) return send(response, 404, { error: 'No account with that id.' });
     const people = await emailsFor([uid]);
     const person = people.get(uid) ?? {};
-    const [orders, stats, mentor, notes, mentorUntil, vouchers, restriction] = await Promise.all([
+    const [orders, stats, mentor, notes, mentorUntil, vouchers, restriction, history, support] = await Promise.all([
       pool.query(`SELECT c.id::text, c.plan, c.method, c.months, c.price_usd_cents, c.payment_state, c.paid_until, c.created_at, c.intro_months > 0 AS discounted,
                     i.id::text AS invoice_id, i.transaction_id
                   FROM report_checkouts c LEFT JOIN billing_invoices i ON i.checkout_id = c.id AND i.transaction_id NOT LIKE 'manual-%' WHERE c.user_id = $1 ORDER BY c.created_at DESC LIMIT 50`, [uid]),
@@ -93,6 +97,8 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       pool.query('SELECT expires_at FROM mentor_entitlements WHERE user_id = $1 AND active', [uid]),
       pool.query('SELECT id::text, badge_key, issued_at, expires_at, claimed_at, pro_until FROM reward_vouchers WHERE user_id = $1 ORDER BY issued_at DESC', [uid]),
       moderationAccount(pool,uid),
+      pool.query("SELECT action, detail, created_at FROM admin_audit_log WHERE target = $1 ORDER BY created_at DESC LIMIT 40", [uid]).then(r => r.rows).catch(() => []),
+      ticketContext(pool, auth, { userId: uid }).catch(() => null),
     ]);
     send(response, 200, {
       account: {
@@ -102,6 +108,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       },
       plan: { plan: row.plan, proUntil: row.pro_until, mentorUntil: mentorUntil.rows[0]?.expires_at ?? null },
       stats: stats.rows[0], orders: orders.rows, vouchers: vouchers.rows, mentor: mentor.rows[0] ?? null,
+      history, support: support && { devices: support.devices, imports: support.imports, mtLinks: support.mtLinks, otherTickets: support.otherTickets },
       notes: notes.rows.map(note => ({ ...note, body: decryptField(note.body) })),
     });
   }
@@ -113,7 +120,7 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     const uid = clean(data.uid, 128);
     const reason = clean(data.reason, 300);
     const action = data.action;
-    if (!uid || !['grant', 'end_plan', 'end_pro', 'end_mentor', 'grant_voucher', 'revoke_voucher', 'revoke_sessions', 'note', 'unsuspend', ...MODERATION_ACTIONS].includes(action)) return send(response, 400, { error: 'Choose a valid action.' });
+    if (!uid || !['grant', 'end_plan', 'end_pro', 'end_mentor', 'grant_voucher', 'revoke_voucher', 'revoke_sessions', 'note', 'unsuspend', ...SUPPORT_ACTIONS, ...MODERATION_ACTIONS].includes(action)) return send(response, 400, { error: 'Choose a valid action.' });
     if (action === 'note') {
       const body = clean(data.body, 1000);
       if (!body) return send(response, 400, { error: 'Write the note first.' });
@@ -137,6 +144,35 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
       await auth.updateUser(uid, { disabled: false });
       await pool.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_' + action, uid, JSON.stringify({ reason })]);
       await tell(uid, 'security', 'Your account was restored', 'A Ledgerline admin restored your account. You can sign in again.');
+      return send(response, 200, { saved: true });
+    }
+
+    if (SUPPORT_ACTIONS.includes(action)) {
+      if (!(await pool.query('SELECT 1 FROM ledgerline_accounts WHERE firebase_uid = $1', [uid])).rowCount) return send(response, 404, { error: 'No account with that id.' });
+      const id = clean(data.id, 64);
+      let detail = { reason }, title, message;
+      if (action === 'verify_email') {
+        await auth.updateUser(uid, { emailVerified: true });
+        title = 'Your email was verified'; message = 'A Ledgerline admin marked your email as verified while helping you.';
+      } else {
+        if (!/^[0-9a-f-]{36}$/i.test(id)) return send(response, 400, { error: 'Choose the item to fix.' });
+        detail.item = id;
+        if (action === 'undo_import') {
+          const out = await createAccountsApi(pool).actions.batch_delete(uid, { id });
+          detail.tradesRemoved = out.removed;
+          title = 'An import was undone'; message = `A Ledgerline admin undid one import while helping you. ${out.removed} trades from it were removed.`;
+        } else if (action === 'revoke_mt_link') {
+          const r = await pool.query('UPDATE mt_links SET revoked_at = now() WHERE id::text = $1 AND user_id = $2 AND revoked_at IS NULL', [id, uid]);
+          if (!r.rowCount) return send(response, 404, { error: 'That connection is already gone.' });
+          title = 'A MetaTrader connection was ended'; message = 'A Ledgerline admin ended one MetaTrader connection while helping you. You can create a new one in Settings.';
+        } else {
+          const r = await pool.query("UPDATE device_sessions SET status = 'revoked', ended_at = now() WHERE id::text = $1 AND user_id = $2 AND status IN ('active','pending')", [id, uid]);
+          if (!r.rowCount) return send(response, 404, { error: 'That device is already signed out.' });
+          title = 'A device was signed out'; message = 'A Ledgerline admin signed out one of your devices while helping you.';
+        }
+      }
+      await pool.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)', [admin.uid, 'user_' + action, uid, JSON.stringify(detail)]);
+      await tell(uid, 'security', title, message);
       return send(response, 200, { saved: true });
     }
 

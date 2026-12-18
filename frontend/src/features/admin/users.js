@@ -3,6 +3,7 @@ import { node, button } from '../../pages/workspace-ui.js';
 import { createRouteFilter } from '../../components/route-filters.js';
 import '../../components/route-filters.css';
 import './users-filters.css';
+import { fixSections } from '../tickets/admin-context.js';
 import { when, day, pill, primary, field, input, select, table, cellWith, pager, actionIcon, confirmAccountChange, rememberListFocus, restoreListFocus, focusHeading } from './ui.js';
 
 const restrictionLabel={block:'Community blocked',suspend:'Suspended',ban:'Banned'};
@@ -160,7 +161,15 @@ export const usersPage = {
         else endActions.append(actionIcon(control, 'end'));
       }
       form.append(endActions);
-      const grid = node('div', '', 'ad-grid'); grid.append(account, plan, access, orders, use, rewards, notes);
+      const fixes = node('div', '', 'ad-panel'); fixes.append(node('h3', 'Support fixes'));
+      const sup = d.support ?? {};
+      fixes.append(...fixSections({ uid, imports: sup.imports, mtLinks: sup.mtLinks, devices: sup.devices, orders: [],
+        otherTickets: (sup.otherTickets ?? []).map(t => ({ ...t, ref: 'LL-' + t.id })) }, 'Support from the account page',
+        request, (text) => { status.textContent = text; }, () => open(uid).catch(fail)));
+      const history = node('div', '', 'ad-panel'); history.append(node('h3', 'Admin history'));
+      if (!(d.history ?? []).length) history.append(node('p', 'No admin action has touched this account.'));
+      for (const h of d.history ?? []) history.append(node('p', `${when(h.created_at)} · ${h.action.replace(/_/g, ' ')}${h.detail?.reason ? ' · ' + h.detail.reason : ''}`));
+      const grid = node('div', '', 'ad-grid'); grid.append(account, plan, access, orders, use, fixes, history, rewards, notes);
       root.replaceChildren(button('Back to users', () => list().then(() => document.getElementById('admin-user-' + uid)?.focus()).catch(fail)), node('h2', a.name || a.email || a.uid), status, grid);
       focusHeading(root);
     }

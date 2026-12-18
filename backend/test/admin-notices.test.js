@@ -54,3 +54,12 @@ test('the admin reason is never put in the notice', async () => {
   const { notices } = await run({ ...base, reason: 'Suspected chargeback fraud', action: 'suspend',days:7 });
   assert.ok(!/fraud|chargeback/i.test(notices[0].title + notices[0].body));
 });
+test('support fixes (device, connection, email) are announced and need an item id', async () => {
+  const id = '11111111-2222-3333-4444-555555555555';
+  for (const [body, pattern] of [[{ action: 'end_device', id }, /device was signed out/], [{ action: 'revoke_mt_link', id }, /connection was ended/], [{ action: 'verify_email' }, /email was verified/]]) {
+    const { status, notices } = await run({ ...base, ...body });
+    assert.equal(status, 200, body.action);
+    assert.match(notices[0].title, pattern, body.action);
+  }
+  assert.equal((await run({ ...base, action: 'end_device', id: 'nope' })).status, 400);
+});
