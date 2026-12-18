@@ -3,6 +3,7 @@ import { prepareRasterAttachment } from './raster-attachment.js';
    and the reviewer/admin account answers and resolves them. The team inbox still gets an email. */
 import { isEmail, readJson, send } from './http.js';
 import { reviewer } from './mentor-verification.js';
+import { ticketContext } from './ticket-context.js';
 
 export const inbox = 'ledgerline.team@gmail.com';
 export const topics = ['Bug', 'Billing', 'Feature idea', 'Data request', 'Grievance'];
@@ -215,10 +216,13 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
       }
       if (!idFrom(id)) return send(response, 404, { error: 'Ticket not found.' });
       const { rows: [row] } = await pool.query(
-        'SELECT id::text,email,subject,topic,priority,status,diagnostics,created_at,updated_at,resolved_at,(user_id IS NOT NULL) AS member FROM support_tickets WHERE id=$1', [id]);
+        'SELECT id::text,email,subject,topic,priority,status,diagnostics,created_at,updated_at,resolved_at,user_id,(user_id IS NOT NULL) AS member FROM support_tickets WHERE id=$1', [id]);
       if (!row) return send(response, 404, { error: 'Ticket not found.' });
       const messages = (await pool.query('SELECT author,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 ORDER BY id', [id])).rows;
-      return send(response, 200, { ticket: { ...row, ref: reference(row.id) }, messages, files: await filesOf(pool, id) });
+      const { user_id: ownerId, ...shown } = row;
+      const context = await ticketContext(pool, auth, { userId: ownerId, email: shown.email }).catch(() => ({ found: false }));
+      if (context.otherTickets) context.otherTickets = context.otherTickets.filter((t) => t.id !== String(id)).map((t) => ({ ...t, ref: reference(t.id) }));
+      return send(response, 200, { ticket: { ...shown, ref: reference(shown.id) }, messages, files: await filesOf(pool, id), context });
     }
     const data = await readBody(request, 4096);
     const id = idFrom(data.id);

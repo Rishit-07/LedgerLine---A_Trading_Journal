@@ -1,5 +1,6 @@
 import {node,button} from '../../pages/workspace-ui.js';
 import {filePicker,fileList} from './files.js';
+import {contextPanel} from './admin-context.js';
 import {writeNeedsConfirmation} from './attachment-recovery.js';
 import {queueCard,queueGrid} from '../admin/queue.js';
 import {chips, focusHeading, rememberListFocus, restoreListFocus} from '../admin/ui.js';
@@ -35,7 +36,7 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
   }
   async function open(id,pending={},replyDraft=''){
    const run=++generation;
-   const {ticket:t,messages,files}=await request(path+'?id='+encodeURIComponent(id),'GET');
+   const {ticket:t,messages,files,context}=await request(path+'?id='+encodeURIComponent(id),'GET');
    if(run!==generation)return;
    root.replaceChildren(button('Back to queue',()=>queue().then(()=>{const previous=document.getElementById('admin-ticket-'+id);if(previous)previous.focus();else focusHeading(root);}).catch(e=>{msg.textContent=e.message;})),node('h2',`${t.ref} · ${t.subject}`),
     node('p',`${t.email||'In-app only'}${t.member?'':' (visitor, no account)'} · ${t.topic} · ${t.priority} priority · ${labels[t.status]} · opened ${when(t.created_at)}`));
@@ -43,7 +44,7 @@ export const ticketAdminPage={title:'Ticket queue',description:'Answer and resol
    const details=node('details'),entries=Object.entries(t.diagnostics??{});details.append(node('summary','System details ('+entries.length+')'));
    if(!entries.length)details.append(node('p','The customer did not share technical details.'));
    for(const [k,v] of entries)details.append(node('p',k+': '+(Array.isArray(v)?(v.join(' | ')||'none'):v)));
-   root.append(details,fileList(files,request,{admin:'Support',user:'Customer'}));
+   root.append(details,contextPanel(context,t,request,(text)=>{msg.textContent=text;}),fileList(files,request,{admin:'Support',user:'Customer'}));
    const picker=filePicker(request,pending),box=node('textarea','','n-in');box.maxLength=2000;box.placeholder=t.email?'Reply by email and in My tickets':'Reply privately in My tickets';box.setAttribute('aria-label','Reply');
    const actions=node('div','','btn-row');root.append(box,picker.el,actions,msg);
    box.value=replyDraft;

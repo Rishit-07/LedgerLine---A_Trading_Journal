@@ -30,7 +30,7 @@ export const legalDocuments = {
       ],
       [
         'Who else handles your data',
-        'Firebase Authentication (Google) for sign-in. Neon for our Postgres database. An email delivery provider to send our emails. NOWPayments to take crypto payments. TomTom and Geoapify for event routes, travel times and parking. AI providers for the features above, including OpenAI for shared image screening when enabled. Our hosting provider to serve the site, and Cloudflare for delivery and, where switched on, a bot check (Turnstile) on the support and newsletter forms. An error-reporting provider, only if we switch it on. These providers act on our behalf and may process data outside India. A blockchain transaction is public and permanent, and we cannot remove it.',
+        'Firebase Authentication (Google) for sign-in. Neon for our Postgres database. An email delivery provider to send our emails. NOWPayments to take crypto payments. TomTom and Geoapify for event routes, travel times and parking. OpenStreetMap map tiles, which your browser loads directly when you open a map, so their servers see your IP address and the area you view. AI providers for the features above, including OpenAI for shared image screening when enabled. Our hosting provider to serve the site, and Cloudflare for delivery and, where switched on, a bot check (Turnstile) on the support and newsletter forms. An error-reporting provider, only if we switch it on. These providers act on our behalf and may process data outside India. A blockchain transaction is public and permanent, and we cannot remove it.',
       ],
       [
         'Legal basis and who we share with',

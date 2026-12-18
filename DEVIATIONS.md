@@ -395,3 +395,9 @@ Invalid fields use the existing error color with a short, localized outline glow
 - Leave-by is shown in the navigation preview only. Predicted traffic is TomTom's estimate for the hour, not a promise; a 10-minute buffer is added.
 - Parking shows nearby car parks, not availability or prices.
 - Online events get no map or travel features. A countdown and a viewer-timezone start time for online events were discussed but not built.
+
+## Admin ticket context, button icons and pairing, small security fixes
+- Ticket view (`/api/ticket-admin?id=`) now returns a read-only `context` bundle (`backend/src/ticket-context.js`): plan, payments, imports, MetaTrader links, devices, other tickets. Each section fails on its own so unapplied migrations never break the ticket. Quick actions reuse `/api/admin-users` (sign out everywhere, restore, private note), so they stay audited and need confirmation.
+- `button-icons.js` has a wider icon vocabulary and pairs buttons that sit together: one blue lead action, white for the rest, red for destructive ones. Groups with tabs, toggles, pagers or no clear lead verb are left alone (`data-no-pair` opts out).
+- Event feed/card rate limits use the trusted client address instead of a spoofable header. Privacy copy now mentions OpenStreetMap map tiles.
+- CSP is still report-only; enforcing it needs a real-browser check with Firebase sign-in first.

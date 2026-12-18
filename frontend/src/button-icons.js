@@ -39,6 +39,16 @@ const ICONS = {
   bookmark: 'M6 4h12v16l-6-4-6 4z',
   trend: 'M4 17l6-6 4 4 6-8m-5 0h5v5',
   user: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8z M5 20c0-4 3-6 7-6s7 2 7 6',
+  open: 'M14 4h6v6 M20 4l-9 9 M18 14v5H5V6h5',
+  note: 'M5 4h14v16H5z M9 9h6 M9 13h6 M9 17h3',
+  restore: 'M4 12a8 8 0 1 0 2.3-5.7 M4 4v6h6',
+  shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',
+  filter: 'M4 5h16l-6 7v6l-4 2v-8z',
+  upload: 'M12 16V5 M7 9l5-5 5 5 M5 20h14',
+  mail: 'M4 6h16v12H4z M4 7l8 6 8-6',
+  gift: 'M4 10h16v10H4z M3 7h18v3H3z M12 7v13 M12 7c-2 0-4-1-4-3s3-2 4 3c1-5 4-5 4-3s-2 3-4 3',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
+  pause: 'M8 5v14 M16 5v14',
 };
 // A small vocabulary for common commands. Navigation, tiers, presets, and generic "open"/"view" links stay quiet.
 const RULES = [
@@ -57,6 +67,24 @@ const RULES = [
   [/^undo(?:\b|$)/i, 'undo'],
   [/^(sign out|log out)$/i, 'out'],
   [/^(sign in|log in)$/i, 'user'],
+  [/^(open|view)(?: (?:full )?(?:account|billing|ticket|queue|report|details|record|audit log|user|users|event|events|mentors?))?$/i, 'open'],
+  [/^(sign out everywhere|end (?:all )?sessions?|revoke(?: all)?(?: sessions?)?)$/i, 'out'],
+  [/^(restore|reactivate|reopen|unsuspend|unban)(?:\b|$)/i, 'restore'],
+  [/^(mark resolved|resolve|reply and resolve|mark in progress|mark done)(?:\b|$)/i, 'check'],
+  [/^(send reply|send|reply|send message|send email|send test)(?:\b|$)/i, 'send'],
+  [/^save (?:private )?note$|^add note$/i, 'note'],
+  [/^(approve|grant|accept)(?:\b|$)/i, 'check'],
+  [/^(reject|decline|deny|suspend|disable|ban|end|cancel plan)(?:\b|$)/i, 'ban'],
+  [/^(upload|attach)(?:\b|$)/i, 'upload'],
+  [/^(filter|apply filters?|show filters?)$/i, 'filter'],
+  [/^(clear|reset)(?: filters?| search)?$/i, 'close'],
+  [/^(previous|prev)$/i, 'back'],
+  [/^(load more|show more)(?:\b|$)/i, 'expand'],
+  [/^(subscribe|notify me)(?:\b|$)/i, 'mail'],
+  [/^(give|gift)(?:\b|$)/i, 'gift'],
+  [/^(preview|show|reveal)(?: .+)?$/i, 'eye'],
+  [/^(connect|link)(?:\b|$)/i, 'link'],
+  [/^(pause)(?:\b|$)/i, 'pause'],
 ];
 // Supplement the shared vocabulary inside Clubs without decorating unrelated Workspace navigation.
 const CLUB_RULES = [
@@ -88,6 +116,32 @@ const CLUB_RULES = [
 ];
 const BACK_LABEL = /^(?:back|go back|previous|(?:back|return) (?:to|from) .+)$/i;
 const lastGlyph = new WeakMap();
+
+/* Buttons that sit together: one blue lead action, the rest white, a red one for anything destructive.
+   Only groups with a clear lead verb are touched, so choosers, tabs, pagers and toggles are left alone. */
+const LEAD = /^(save|send|confirm|apply|submit|create|add|approve|grant|open|publish|reply|post|resolve|mark resolved|reply and resolve|continue|done|upload|restore|invite|start|accept|log|sign in|subscribe|pay|upgrade)(?:\b|$)/i;
+const DESTRUCTIVE = /^(delete|remove|end|revoke|ban|reject|decline|deny|suspend|disable|sign out everywhere|cancel plan|discard)(?:\b|$)/i;
+const GROUPS = '.btn-row, .form-actions, .btn-group, .ad-bar, dialog > div, dialog > form > div, [data-btn-pair]';
+function pairGroup(group) {
+  if (group.closest('[data-no-pair]') || group.matches('[role="tablist"], [role="radiogroup"], [role="toolbar"]')) return;
+  const buttons = [...group.children].filter(el => el.matches('button.btn, a.btn') &&
+    !el.matches('.btn-icon, [role], [aria-pressed], [aria-expanded], [aria-haspopup], [data-no-pair], .btn-ghost, [hidden]'));
+  if (buttons.length < 2) return;
+  const label = (el) => el.textContent.trim();
+  if (buttons.some(el => /^(next|previous|prev|back)$/i.test(label(el)))) return;
+  for (const el of buttons) {
+    if (DESTRUCTIVE.test(label(el)) && !el.matches('.btn-primary, .btn-danger')) el.classList.replace('btn-secondary', 'btn-danger') || el.classList.add('btn-danger');
+  }
+  const leads = buttons.filter(el => el.matches('.btn-primary'));
+  if (leads.length > 1) {
+    for (const el of leads.slice(1)) { el.classList.remove('btn-primary'); el.classList.add('btn-secondary'); }
+  } else if (!leads.length) {
+    const pick = buttons.find(el => !el.matches('.btn-danger') && LEAD.test(label(el)));
+    if (pick) { pick.classList.remove('btn-secondary'); pick.classList.add('btn-primary'); }
+  }
+  // Everything else that is not the lead or a danger button is the white one.
+  for (const el of buttons) if (!el.matches('.btn-primary, .btn-danger, .btn-secondary')) el.classList.add('btn-secondary');
+}
 const NS = 'http://www.w3.org/2000/svg';
 
 const utilityActions = /^(?:copy link|refresh(?: connections| messages and attachments)?|search|share(?: badge| streak| card)?|download(?: csv| pdf)?|export(?: csv)?)$/i;
@@ -137,7 +191,7 @@ function decorate(button) {
       ? 'next' : CLUB_RULES.find(([pattern]) => pattern.test(label))?.[1];
   }
   const icon = !skip && label && (Object.hasOwn(ICONS, explicit) ? explicit : (BACK_LABEL.test(label) && 'back') || implicit ||
-    (label.length <= 28 && RULES.find(([pattern]) => pattern.test(label))?.[1]));
+    (label.length <= 40 && RULES.find(([pattern]) => pattern.test(label))?.[1]));
 
   const plainLabel = [...button.children].every(child => child.matches('[data-auto-glyph], [data-compact-label]'));
   syncCompactLabel(button, plainLabel && compactUtility(button, label, icon, skip));
@@ -177,7 +231,13 @@ export function initButtonIcons() {
     for (const button of root.querySelectorAll(selector)) pending.add(button);
   };
   const flush = () => {
-    for (const button of pending) if (button.isConnected) decorate(button);
+    const groups = new Set();
+    for (const button of pending) if (button.isConnected) {
+      decorate(button);
+      const group = button.parentElement?.closest(GROUPS);
+      if (group && button.parentElement === group) groups.add(group);
+    }
+    for (const group of groups) pairGroup(group);
     pending.clear();
   };
   let queued = false;

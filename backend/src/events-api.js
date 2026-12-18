@@ -1,6 +1,6 @@
 /* HTTP for /api/events. One transaction per request; mail, push and calendar work run after COMMIT and never fail the request. */
 import { readJson, send } from './http.js';
-import { createRateLimiter } from './guard.js';
+import { createRateLimiter, clientAddress } from './guard.js';
 import { eventsStore } from './events.js';
 import { CITIES } from './event-cities.js';
 import { eventCoverJsonLimit, prepareEventCover } from './event-cover.js';
@@ -199,7 +199,7 @@ export function createEventsApi(pool, authenticate, deps = {}) {
 export function createEventCardHandler(pool) {
   const limit = createRateLimiter({ windowMs: 60_000, max: 240 });
   return async function card(request, response) {
-    const ip = String(request.headers['x-ledgerline-client-ip'] ?? request.socket?.remoteAddress ?? 'x');
+    const ip = String(clientAddress(request));
     if (!limit(ip).allowed) return send(response, 429, { error: 'Too many tries.' });
     const slug = new URL(request.url, 'http://localhost').searchParams.get('slug') ?? '';
     if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(slug)) return send(response, 404, { error: 'Not found.' });
@@ -216,7 +216,7 @@ export function createEventCardHandler(pool) {
 export function createEventFeedHandler(pool, { origin = 'https://ledgerline.app', now = () => new Date() } = {}) {
   const limit = createRateLimiter({ windowMs: 60_000, max: 30 });
   return async function feed(request, response) {
-    const ip = String(request.headers['x-ledgerline-client-ip'] ?? request.socket?.remoteAddress ?? 'x');
+    const ip = String(clientAddress(request));
     if (!limit(ip).allowed) return send(response, 429, { error: 'Too many tries.' });
     const wanted = (new URL(request.url, 'http://localhost').searchParams.get('city') ?? '').trim().slice(0, 80);
     const city = wanted ? CITIES.find((c) => (c.name ?? c[0]).toLowerCase() === wanted.toLowerCase()) : null;
