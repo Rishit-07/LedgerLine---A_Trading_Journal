@@ -54,28 +54,38 @@ export function motionIcon(node, from) {
 }
 
 // Preserve the original display string, including currency, grouping, and sign.
-const metricPattern = /^([^\d+\-−]*)([+\-−]?)(\d[\d,]*)(\.\d+)?([^\d]*)$/u;
-export function metricReels(value, previous) {
+const metricPattern = /^([^\d]*)(\d[\d,]*)(\.\d+)?([^\d]*)$/u;
+const digitShape = segment => (segment ?? '').replace(/\d/g, '0');
+export function metricReels(value, previous, { actualOnly = false } = {}) {
   const target = String(value).match(metricPattern);
   if (!target || value.length > 22) return null;
-  const before = String(previous ?? '').match(metricPattern);
-  const [, prefix, sign, whole, decimal = '', suffix] = target;
-  const initial = before?.[3].replaceAll(',', '') ?? '';
+  let before = String(previous ?? '').match(metricPattern);
+  const [, prefix, whole, decimal = '', suffix] = target;
+  // Only reuse old glyphs when the sign, units, and the full number shape match.
+  if (actualOnly && before && (
+    before[1] !== prefix || before[4] !== suffix ||
+    digitShape(before[2]) !== digitShape(whole) || digitShape(before[3]) !== digitShape(decimal)
+  )) before = null;
+  const initial = before?.[2].replaceAll(',', '') ?? '';
   const offset = initial.length - whole.replaceAll(',', '').length;
-  const oldFraction = before?.[4]?.slice(1) ?? '';
+  const oldFraction = before?.[3]?.slice(1) ?? '';
   let place = 0;
-  const reel = (to, from = '0') => to === from ? to : { from: +from, to: +to };
-  return [prefix + sign, ...[...whole].map(char => char === ',' ? char : reel(char, initial[offset + place++])),
+  const reel = (to, from) => {
+    if (actualOnly && from == null) return { from: null, to: +to };
+    from ??= '0';
+    return to === from ? to : { from: +from, to: +to };
+  };
+  return [prefix, ...[...whole].map(char => char === ',' ? char : reel(char, initial[offset + place++])),
     ...[...decimal].map((char, i) => i === 0 ? char : reel(char, oldFraction[i - 1])), suffix];
 }
 
 // The real metric remains readable to assistive tech. Only the decorative reels roll.
-export function countMetric(node, formatted, previous) {
+export function countMetric(node, formatted, previous, options) {
   const value = formatted == null ? '' : String(formatted);
   counts.get(node)?.();
   node.textContent = value;
   if (reduced() || !node.animate || value === previous) return node;
-  const cells = metricReels(value, previous);
+  const cells = metricReels(value, previous, options);
   if (!cells?.some(cell => typeof cell === 'object')) return node;
   const actual = document.createElement('span');
   actual.textContent = value;
@@ -94,18 +104,22 @@ export function countMetric(node, formatted, previous) {
     const measure = document.createElement('span');
     measure.className = 'mi-reel-size';
     measure.textContent = cell.to;
-    const distance = Math.abs(cell.to - cell.from);
-    const direction = Math.sign(cell.to - cell.from);
     track.className = 'mi-reel-track';
+    const distance = options?.actualOnly ? 1 : Math.abs(cell.to - cell.from);
+    const direction = Math.sign(cell.to - cell.from);
     for (let step = 0; step <= distance; step++) {
       const digit = document.createElement('span');
-      digit.textContent = cell.from + step * direction;
+      // An entering place rolls in from a blank, not a made-up zero.
+      digit.textContent = options?.actualOnly
+        ? (step ? cell.to : cell.from ?? '')
+        : cell.from + step * direction;
       track.append(digit);
     }
     mask.append(measure, track);
     visual.append(mask);
     tracks.push({ track, distance });
   }
+  const revealTogether = options?.actualOnly && cells.every(cell => typeof cell === 'string' || cell.from === null);
   let frame;
   let animations = [];
   const end = () => {
@@ -122,7 +136,7 @@ export function countMetric(node, formatted, previous) {
     try {
       animations = tracks.map(({ track, distance }, i) => track.animate(
         [{ transform: 'translateY(0)' }, { transform: `translateY(-${distance}lh)` }],
-        { duration: 310, delay: Math.min(i, 8) * 16, easing: settle, fill: 'both' },
+        { duration: 310, delay: revealTogether ? 0 : Math.min(i, 8) * 16, easing: settle, fill: 'both' },
       ));
       actual.classList.add('mi-count-value');
       visual.classList.add('mi-count-active');

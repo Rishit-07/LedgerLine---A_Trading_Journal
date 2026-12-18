@@ -1,3 +1,4 @@
+import { countMetric } from '../microinteractions.js';
 import { calendarCash } from './calendar-cash.js';
 import { dashboardMonthCash } from './broker-profit.js';
 import { dashboardMonthResult } from './dashboard-overview.js';
@@ -48,9 +49,15 @@ export function dashboardHeadline(data) {
 export function paintDashboardHeadline(page, data) {
   const info=dashboardHeadline(data);
   const one=selector=>page.querySelector(selector);
-  one('[data-month-label]').textContent=info.label;
+  const label=one('[data-month-label]');
   const result=one('[data-month-result]');
-  result.textContent=info.value;
+  const previous=label.textContent===info.label ? result.dataset.metricValue : undefined;
+  label.textContent=info.label;
+  if(previous!==info.value) {
+    result.dataset.metricValue=info.value;
+    // Always reveal money from blank; never show part of an old amount as the new P&L.
+    countMetric(result,info.value,undefined,{actualOnly:true});
+  }
   result.dataset.resultTone=info.tone;
   one('[data-month-note]').textContent=info.note;
   const other=one('[data-month-broker-profit]');
