@@ -107,7 +107,7 @@
 .dash-mini-tile span { color: var(--sub); font-size: 12px; font-weight: 700; }
 .dash-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-5); }
 .dash-kpi { min-width: 0; display: grid; gap: 5px; padding: 14px; border-radius: 18px; }
-.dash-kpi span { color: var(--sub); font-size: 13px; font-weight: 700; }
+.dash-kpi > span { color: var(--sub); font-size: 13px; font-weight: 700; }
 .dash-kpi strong { font: 600 clamp(19px, 2.2vw, 27px) var(--font-mono); overflow-wrap: anywhere; }
 .dash-kpi small { color: var(--sub); font-size: 11px; }
 .dash-board { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-5); }
