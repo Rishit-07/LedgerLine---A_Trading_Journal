@@ -57,8 +57,9 @@ export function createTwoStepStore(query) {
       const secret = newSecret();
       // An enrollment can finish while another setup request waits. Apply
       // the pending-only condition when PostgreSQL resolves the conflict.
+      // Rotating an unfinished setup key must not reset the account's attempt budget.
       const [pending] = await query(`INSERT INTO user_totp (user_id, secret) VALUES ($1, $2)
-        ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret, failed_attempts = 0, locked_until = NULL, last_step = 0
+        ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret
         WHERE user_totp.enabled_at IS NULL RETURNING 1`, [uid, encryptField(secret)]);
       if (!pending) throw new TwoStepError(409, 'Two-step sign-in is already on.');
       return { secret, url: otpauthUrl(secret, account) };
