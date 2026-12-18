@@ -28,6 +28,7 @@ export function fixSections(c, reason, request, report, refresh = () => {}) {
   const fixer = (label, body, ask, done) => ({ label, run: () => { if (confirm(ask)) post(body, done); } });
   return [
     section('Payments', (c.orders ?? []).map((o) => `${when(o.created_at)} · ${o.plan} ${o.months} mo · ${money(o.price_usd_cents)} · ${o.method} · ${o.payment_state}`)),
+    section('Recent trades (opening this ticket is logged)', (c.recentTrades ?? []).map((t) => `${when(t.opened_at)} · ${t.symbol} ${t.side} (${t.market}) · qty ${t.qty ?? '?'} · ${t.entry ?? '?'} to ${t.exit ?? 'open'}${t.imported ? ' · imported' : ''}`)),
     section('Imports', (c.imports ?? []).map((b) => ({ text: `${when(b.created_at)} · ${b.source}${b.filename ? ' · ' + b.filename : ''} · ${b.rows_new} new, ${b.rows_skipped} skipped of ${b.rows_total}${b.undone_at ? ' · undone' : ''}`,
       fix: b.undone_at ? null : fixer('Undo import', { action: 'undo_import', id: b.id, reason }, `Undo this import? The ${b.rows_new} trades it added (and their notes) will be removed from the customer's journal.`, 'Import undone. The customer was told.') }))),
     section('MetaTrader connections', (c.mtLinks ?? []).map((l) => ({ text: `${l.label} (${l.platform}) · last seen ${when(l.last_seen_at)}`,

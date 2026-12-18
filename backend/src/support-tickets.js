@@ -17,7 +17,10 @@ export const reference = (id) => 'LL-' + id;
 const DIAGNOSTIC_FIELDS = {
   page: 160, appVersion: 40, userAgent: 300, platform: 60, language: 20, timezone: 60, screen: 30, viewport: 30,
   pixelRatio: 10, theme: 20, online: 10, connection: 30, cookiesEnabled: 10, touch: 10, referrer: 160,
+  pageTitle: 120, heading: 120, queryKeys: 120, scrolled: 12,
 };
+// Short lists the browser keeps while the person works: what they last did, requests that failed, and messages shown on the page.
+const DIAGNOSTIC_LISTS = { trail: [15, 120], failedRequests: [6, 120], pageNotes: [6, 160] };
 export function cleanDiagnostics(raw) {
   const out = {};
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
@@ -25,6 +28,9 @@ export function cleanDiagnostics(raw) {
       if (raw[key] !== undefined && raw[key] !== null) out[key] = clean(raw[key], max);
     }
     if (Array.isArray(raw.recentErrors)) out.recentErrors = raw.recentErrors.slice(-5).map((item) => clean(item, 240));
+    for (const [key, [count, max]] of Object.entries(DIAGNOSTIC_LISTS)) {
+      if (Array.isArray(raw[key])) out[key] = raw[key].slice(-count).map((item) => clean(item, max));
+    }
   }
   return out;
 }
@@ -221,6 +227,8 @@ export function createTicketApi(pool, mailConfig, { authenticate, identify, auth
       const messages = (await pool.query('SELECT author,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 ORDER BY id', [id])).rows;
       const { user_id: ownerId, ...shown } = row;
       const context = await ticketContext(pool, auth, { userId: ownerId, email: shown.email }).catch(() => ({ found: false }));
+      if (context.found) await pool.query('INSERT INTO admin_audit_log(actor_id,action,target,detail) VALUES($1,$2,$3,$4)',
+        [claims.uid, 'ticket_view_context', reference(shown.id), JSON.stringify({ account: context.uid })]).catch(() => {});
       if (context.otherTickets) context.otherTickets = context.otherTickets.filter((t) => t.id !== String(id)).map((t) => ({ ...t, ref: reference(t.id) }));
       return send(response, 200, { ticket: { ...shown, ref: reference(shown.id) }, messages, files: await filesOf(pool, id), context });
     }

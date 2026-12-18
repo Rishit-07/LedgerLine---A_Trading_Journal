@@ -18,6 +18,19 @@ const like = (value) => '%' + value.replace(/[\\%_]/g, '\\$&') + '%';
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const MAX_GRANT_DAYS = 366;
 // Hands-on fixes for a customer's data and connections. Each needs a reason, is audited, and tells the customer.
+// Sections of the audit log. A section is a list of LIKE patterns on the action name.
+export const AUDIT_SECTIONS = {
+  plans: ['user_grant', 'user_grant_voucher', 'user_revoke_voucher', 'user_end_plan', 'user_end_pro', 'user_end_mentor'],
+  moderation: ['user_block', 'user_suspend', 'user_ban', 'user_restore_access', 'user_unsuspend'],
+  fixes: ['user_undo_import', 'user_revoke_mt_link', 'user_end_device', 'user_verify_email', 'user_revoke_sessions'],
+  notes: ['user_note'],
+  tickets: ['ticket_%'],
+  mentors: ['mentor_%'],
+  chat: ['chat_%'],
+  events: ['event_%'],
+  billing: ['billing_%'],
+  newsletter: ['newsletter_%'],
+};
 const SUPPORT_ACTIONS = ['undo_import', 'revoke_mt_link', 'end_device', 'verify_email'];
 
 // The same rule as activePlan() in entitlements.js, written once as SQL so a list of accounts needs one query.
@@ -291,16 +304,25 @@ export function createAdminUsersApi(pool, { authenticate, auth, now = () => new 
     try {
       if (!await reviewer(admin, auth)) return send(response, 403, { error: 'Admin access required.' });
       const url = new URL(request.url, 'http://localhost');
+      const section = clean(url.searchParams.get('section'), 20);
       const kind = clean(url.searchParams.get('kind'), 30);
+      const patterns = AUDIT_SECTIONS[section] ?? (kind ? [like(kind).replace(/^%/, '')] : null);
+      const mine = url.searchParams.get('mine') === '1' ? admin.uid : null;
       const q = clean(url.searchParams.get('q'), 80);
+      const days = Math.min(365, Math.max(0, Number.parseInt(url.searchParams.get('days'), 10) || 0));
       const page = Math.max(1, Math.min(10_000, Number.parseInt(url.searchParams.get('page'), 10) || 1));
+      const filters = `($1::text[] IS NULL OR action LIKE ANY($1::text[])) AND ($2::text IS NULL OR target ILIKE $2)
+         AND ($3::text IS NULL OR actor_id = $3) AND ($4::int = 0 OR created_at >= now() - make_interval(days => $4::int))`;
+      const args = [patterns, q ? like(q) : null, mine, days];
       const { rows } = await pool.query(
         `SELECT id::text, actor_id, action, target, detail, created_at, count(*) OVER() AS total FROM admin_audit_log
-         WHERE ($1::text IS NULL OR action LIKE $1) AND ($2::text IS NULL OR target ILIKE $2)
-         ORDER BY id DESC LIMIT 50 OFFSET ${(page - 1) * 50}`,
-        [kind ? like(kind).replace(/^%/, '') : null, q ? like(q) : null]);
+         WHERE ${filters} ORDER BY id DESC LIMIT 50 OFFSET ${(page - 1) * 50}`, args);
+      const { rows: all } = await pool.query(`SELECT action, count(*)::int AS n FROM admin_audit_log WHERE ($1::text IS NULL OR target ILIKE $1) AND ($2::text IS NULL OR actor_id = $2) AND ($3::int = 0 OR created_at >= now() - make_interval(days => $3::int)) GROUP BY action`, [args[1], mine, days]);
+      const counts = Object.fromEntries(Object.entries(AUDIT_SECTIONS).map(([key, list]) => [key,
+        all.filter((r) => list.some((pat) => pat.endsWith('%') ? r.action.startsWith(pat.slice(0, -1)) : r.action === pat)).reduce((sum, r) => sum + r.n, 0)]));
+      counts.all = all.reduce((sum, r) => sum + r.n, 0);
       const total = rows[0] ? Number(rows[0].total) : 0;
-      send(response, 200, { page, pages: Math.max(1, Math.ceil(total / 50)), total, items: rows.map(({ total: _t, ...item }) => item) });
+      send(response, 200, { page, pages: Math.max(1, Math.ceil(total / 50)), total, counts, items: rows.map(({ total: _t, ...item }) => item) });
     } catch (error) {
       console.error('Admin audit request failed (' + (error?.code ?? 'unknown') + ').');
       send(response, 503, { error: 'The audit log is unavailable right now.' });

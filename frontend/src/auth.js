@@ -639,6 +639,7 @@ export async function renderAccountPage(path, landing, appPages) {
 
 
   const request = tourRequestFor(user, (route, method, body) => authenticatedRequest(user, route, method, body));
+  void import('./help-anywhere.js').then(({ bindHelpAnywhere }) => bindHelpAnywhere(request)).catch(() => {});
   // Once per browser session, over the page while it loads: the opening screen with real counts.
   let opening=Promise.resolve();
   try { if (!sessionStorage.getItem('ledgerline-opened')) opening=import('./features/screens/opening.js').then(({showOpening})=>showOpening(request)).catch(()=>{}); } catch { /* storage blocked: skip it */ }

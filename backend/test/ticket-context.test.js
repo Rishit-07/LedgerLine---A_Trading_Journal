@@ -28,3 +28,12 @@ test('a visitor is matched to an account by email, and unknown emails are not fo
   const none = { getUserByEmail: async () => { throw new Error('no'); } };
   assert.equal((await ticketContext(pool(), none, { email: 'x@y.z' })).found, false);
 });
+test('the browser trail, failed requests and page notes survive cleaning, trimmed', async () => {
+  const { cleanDiagnostics } = await import('../src/support-tickets.js');
+  const out = cleanDiagnostics({ trail: Array(30).fill('x'.repeat(300)), failedRequests: ['GET /api/a 500'], pageNotes: ['Could not load'], heading: 'Journal', secret: 'no' });
+  assert.equal(out.trail.length, 15);
+  assert.equal(out.trail[0].length, 120);
+  assert.deepEqual(out.failedRequests, ['GET /api/a 500']);
+  assert.equal(out.heading, 'Journal');
+  assert.equal(out.secret, undefined);
+});

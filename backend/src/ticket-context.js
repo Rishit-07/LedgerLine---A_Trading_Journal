@@ -14,7 +14,8 @@ export async function ticketContext(pool, auth, { userId, email }) {
   if (!uid) return { found: false };
   const one = (sql, params = [uid]) => safe(async () => (await pool.query(sql, params)).rows[0] ?? null);
   const many = (sql, params = [uid]) => safe(async () => (await pool.query(sql, params)).rows, []);
-  const [account, pro, mentor, orders, counts, devices, batches, links, tickets, moderation, notes] = await Promise.all([
+  const [recentTrades, account, pro, mentor, orders, counts, devices, batches, links, tickets, moderation, notes] = await Promise.all([
+    many(`SELECT symbol, market, side, opened_at, closed_at, qty, entry, exit, (import_batch_id IS NOT NULL) AS imported FROM trades WHERE user_id=$1 ORDER BY opened_at DESC LIMIT 8`),
     one(`SELECT a.created_at, p.display_name, p.onboarded_at FROM ledgerline_accounts a LEFT JOIN user_profile p ON p.user_id=a.firebase_uid WHERE a.firebase_uid=$1`),
     one('SELECT plan, valid_until FROM report_subscriptions WHERE user_id=$1'),
     one('SELECT active, expires_at FROM mentor_entitlements WHERE user_id=$1 AND active ORDER BY expires_at DESC NULLS FIRST LIMIT 1'),
@@ -44,7 +45,7 @@ export async function ticketContext(pool, auth, { userId, email }) {
     },
     plan: mentorActive ? 'mentor' : proActive ? 'pro' : 'free',
     planUntil: mentorActive ? mentor.expires_at : proActive ? pro.valid_until : null,
-    orders, usage: counts, devices, imports: batches, mtLinks: links,
+    orders, recentTrades, usage: counts, devices, imports: batches, mtLinks: links,
     otherTickets: tickets.filter((t) => t.status !== undefined),
   };
 }

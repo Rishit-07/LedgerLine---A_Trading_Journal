@@ -49,6 +49,7 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
       <div class="am-group am-utilities">
         ${link(['/support','Help center','help'])}
         ${section!=='admin'?link(['/support?topic=feedback#contact','Give feedback','feedback']):''}
+        <button type="button" class="am-row" data-no-icon data-report-problem>${svg('help')}<span>Report a problem here</span></button>
         <button type="button" class="am-row am-sign-out" data-no-icon data-sign-out>${svg('logout')}<span>Sign out</span></button>
       </div>
     </nav>
@@ -57,6 +58,7 @@ export function bindAccountMenu(page, { name, email, plan, photoUrl, signOut, st
   const trigger = account.querySelector('[data-account-trigger]');
   const panel = account.querySelector('nav');
   const signOutButton = account.querySelector('[data-sign-out]');
+  account.querySelector('[data-report-problem]')?.addEventListener('click', () => { document.dispatchEvent(new CustomEvent('ledgerline:report-problem')); });
   const chip=account.querySelector('[data-account-plan]');
   const plans={free:'Free',pro:'Pro',mentor:'Mentor'};
   const paintPlan=value=>{
