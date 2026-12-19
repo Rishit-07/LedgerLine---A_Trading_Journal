@@ -121,6 +121,7 @@ async function authenticateRequest(request, response, { skipSecondStep = false, 
     const path = target.pathname;
     const privilegedRead = path.startsWith('/api/admin') || path.endsWith('-admin')
       || (path === '/api/events' && target.searchParams.get('scope') === 'moderation')
+      || (path === '/api/chat' && (target.searchParams.get('export') === 'zip' || target.searchParams.has('file')))
       || ['/api/account/export', '/api/mentor-review', '/api/billing/needs-review', '/api/billing/invoice', '/api/billing/status', '/api/mfa/status', '/api/ticket-files'].includes(path);
     const sensitive = (hasAdminCreds || process.env.NODE_ENV === 'production')
       && (!['GET', 'HEAD'].includes(request.method) || privilegedRead);
