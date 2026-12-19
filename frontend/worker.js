@@ -5,9 +5,16 @@ import { roomPath, communityRedirect } from './src/features/community/routes.js'
 import { eventPageKey } from './src/features/events/routes.js';
 import { subscriptionRedirect } from './src/features/billing/route.js';
 
+const apiTypes = new Set(['application/json', 'application/zip', 'text/calendar', 'text/event-stream']);
+
 const json = (status, body, extra = {}) => new Response(JSON.stringify(body), {
   status,
-  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra },
+  headers: {
+    'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+    ...extra,
+  },
 });
 
 export default {
@@ -35,11 +42,24 @@ export default {
         return json(502, { error: 'The API did not answer.', reason: 'upstream_unreachable' }, { 'Retry-After': '5' });
       }
       // A sleeping free host answers with an HTML page, not JSON. Turn it into a JSON message the app can retry.
-      if ([502, 503, 504].includes(response.status) && !(response.headers.get('content-type') ?? '').includes('json')) {
+      const type = (response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
+      if ([502, 503, 504].includes(response.status) && type !== 'application/json') {
         console.error('API answered ' + response.status + ' with a non-JSON page (host asleep, deploying or crashed).');
+        void response.body?.cancel().catch(() => {});
         return json(503, { error: 'The API is starting. Try again in a moment.', reason: 'upstream_waking' }, { 'Retry-After': '5' });
       }
-      return response;
+      // These endpoints share the app origin. Do not serve an upstream error page
+      // or other active content as a LedgerLine document.
+      if (![204, 205, 304].includes(response.status) && !apiTypes.has(type)) {
+        void response.body?.cancel().catch(() => {});
+        return json(502, { error: 'The API returned an unexpected response.', reason: 'invalid_upstream_response' });
+      }
+      const headers = new Headers(response.headers);
+      headers.set('X-Content-Type-Options', 'nosniff');
+      headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox");
+      headers.set('X-Frame-Options', 'DENY');
+      // Keep the original byte stream for downloads and on-screen notifications.
+      return new Response(response.body, { status: response.status, headers });
     }
     if (!['GET', 'HEAD'].includes(request.method)) return env.ASSETS.fetch(request);
     const path = url.pathname.replace(/\/$/, '') || '/';

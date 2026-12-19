@@ -182,6 +182,11 @@ export async function clearTradeHistory(pool, uid) {
   finally { client.release(); }
 }
 
+const recentlyAuthenticated = (claims) => {
+  const age = Date.now() / 1000 - claims.auth_time;
+  return Number.isFinite(claims.auth_time) && age >= -60 && age <= 10 * 60;
+};
+
 export function createAccountDataApi(pool, authenticate, firebaseAuth) {
   return {
     async export(request, response) {
@@ -207,6 +212,9 @@ export function createAccountDataApi(pool, authenticate, firebaseAuth) {
       const { data, error } = await readJson(request, 1024);
       if (error) return send(response, error, { error: 'Send the confirmation as JSON.' });
       if (data?.confirm !== 'DELETE MY TRADES') return send(response, 400, { error: 'Type DELETE MY TRADES to confirm.' });
+      if (!recentlyAuthenticated(claims)) {
+        return send(response, 401, { error: 'Sign in again, then clear your trade history.', reauthenticate: true });
+      }
       try { send(response, 200, { cleared: true, removed: await clearTradeHistory(pool, claims.uid) }); }
       catch { console.error('Could not clear a trade history.'); send(response, 503, { error: 'We could not clear your trade history. Nothing was removed. Try again in a moment.' }); }
     },
@@ -217,7 +225,7 @@ export function createAccountDataApi(pool, authenticate, firebaseAuth) {
       if (error) return send(response, error, { error: 'Send the confirmation as JSON.' });
       if (data?.confirm !== 'DELETE') return send(response, 400, { error: 'Type DELETE to confirm.' });
       // A token minted long ago is not proof the person is here now.
-      if (!claims.auth_time || Date.now() / 1000 - claims.auth_time > 10 * 60) {
+      if (!recentlyAuthenticated(claims)) {
         return send(response, 401, { error: 'Sign in again, then delete your account.', reauthenticate: true });
       }
       try {

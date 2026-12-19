@@ -26,13 +26,13 @@ function setup({ verify, mfaEnrolledAt = null, deviceStatus = null } = {}) {
   return { authenticate, request, verification, responses };
 }
 
-test('receipt downloads, settlement status and MFA status verify Firebase revocation', async () => {
+test('receipt, chat downloads, settlement status and MFA status verify Firebase revocation', async () => {
   const f = setup();
-  for (const path of ['/api/billing/invoice', '/api/billing/status', '/api/mfa/status']) {
+  for (const path of ['/api/billing/invoice', '/api/billing/status', '/api/mfa/status', '/api/chat?id=fixture&export=zip', '/api/chat?file=5']) {
     assert.ok(await f.authenticate(f.request(path), {}));
   }
   assert.ok(await f.authenticate(f.request('/api/workspace'), {}));
-  assert.deepEqual(f.verification, [true, true, true, false]);
+  assert.deepEqual(f.verification, [true, true, true, true, true, false]);
 });
 
 test('optional support identity does not attach unverified sign-ins or bypass session checks', async () => {

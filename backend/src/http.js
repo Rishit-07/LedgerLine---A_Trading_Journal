@@ -17,6 +17,11 @@ export async function readJson(request, maxBytes) {
     request.resume();
     return { error: 415 };
   }
+  const declared = request.headers['content-length'];
+  if (declared !== undefined && Number(declared) > maxBytes) {
+    request.resume();
+    return { error: 413 };
+  }
   try {
     const chunks = [];
     let size = 0;

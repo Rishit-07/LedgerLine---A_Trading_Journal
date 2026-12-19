@@ -99,3 +99,26 @@ test('event preview uses only the public card lookup and falls back on not found
   await open('/e/review-night/manage');
   assert.equal(lookup, null);
 });
+
+test('API proxy suppresses unexpected documents without breaking downloads or streams', async t => {
+  const previousFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+  const proxyEnv = { ...env, API_ORIGIN: 'https://api.example', PROXY_KEY: 'unit-test-proxy' };
+  const forward = (type, status = 200, body = 'fixture') => {
+    globalThis.fetch = async () => new Response(body, { status, headers: { 'content-type': type } });
+    return worker.fetch(new Request(origin + '/api/test'), proxyEnv);
+  };
+  const unexpected = await forward('text/html', 200, '<html>Private host error page</html>');
+  assert.equal(unexpected.status, 502);
+  assert.equal((await unexpected.json()).reason, 'invalid_upstream_response');
+  assert.equal((await forward('text/html', 503)).headers.get('retry-after'), '5');
+  for (const type of ['application/json', 'application/zip', 'text/calendar; charset=utf-8', 'text/event-stream']) {
+    const response = await forward(type);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), type);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.equal(await response.text(), 'fixture');
+  }
+  assert.equal((await forward('text/plain', 204, null)).status, 204);
+});

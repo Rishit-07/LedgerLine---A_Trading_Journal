@@ -1,9 +1,10 @@
--- Least-privilege database role for the running API. Run once as the database owner, after choosing a strong password.
+-- Least-privilege database role for the running API. Run as the database owner after securely provisioning the login.
 -- The API connects as ledgerline_app (can read and write rows only). Migrations keep using the owner via DATABASE_URL_UNPOOLED.
--- In Neon: Roles tab > New role, or run this in the SQL editor. Then put the new role's connection string in DATABASE_URL.
+-- Provision a non-privileged login without provider admin membership before running this file. Then put the new role's connection string in DATABASE_URL.
+-- Provision this login separately with a generated secret. Never embed its password in SQL.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ledgerline_app') THEN
-    CREATE ROLE ledgerline_app LOGIN PASSWORD 'CHANGE_ME_TO_A_LONG_RANDOM_PASSWORD';
+    RAISE EXCEPTION 'Provision ledgerline_app before applying these grants';
   END IF;
 END $$;
 GRANT CONNECT ON DATABASE neondb TO ledgerline_app;   -- change neondb if your database has another name
