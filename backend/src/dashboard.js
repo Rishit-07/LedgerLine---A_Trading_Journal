@@ -42,6 +42,15 @@ function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolka
   const closed = trades.filter((trade) => trade.result !== null);
   const monthClosed = trades.filter((trade) => trade.closedDay?.startsWith(day.slice(0, 7)));
   const month = monthClosed.filter((trade) => trade.result !== null);
+  // Reuse the exact in-scope trades and cash records behind the monthly headline.
+  const monthlyPnlRows = monthClosed.map(({ symbol, closedDay, result, brokerDetails, manualCash }) => {
+    const cash = calendarTradeCash(brokerDetails, manualCash);
+    const charges = {};
+    if (cash) for (const key of ['commission', 'swap', 'fee', 'tax']) {
+      if (Number.isFinite(brokerDetails?.[key])) charges[key] = brokerDetails[key];
+    }
+    return { symbol, closedDay, result, cash, charges, manual: !brokerDetails && !!cash };
+  });
   const brokerTotals = new Map();
   for (const { brokerDetails: broker } of monthClosed) {
     if (!broker?.currency || !Number.isFinite(broker.profit)) continue;
@@ -92,7 +101,8 @@ function metrics({ day, trades, maxTrades, forecastBrier, timezone = 'Asia/Kolka
   }));
   return {
     monthlyBooked, monthlyClosedCount: monthClosed.length, monthlyScoredCount: month.length,
-    monthlyCash:monthClosed.map(t=>calendarTradeCash(t.brokerDetails,t.manualCash)).filter(Boolean),
+    monthlyCash: monthlyPnlRows.flatMap(row => row.cash ? [row.cash] : []),
+    monthlyPnlRows,
     monthlyBrokerProfit: [...brokerTotals.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
     winRate: percent(recent.filter((trade) => trade.result > 0).length, recent.length),
     average: recent.length ? total(recent) / recent.length : null,

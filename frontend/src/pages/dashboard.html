@@ -52,6 +52,7 @@
         <h1 id="dash-greeting">Dashboard</h1>
         <p class="dash-month-label" data-month-label>This month’s result</p>
         <p class="dash-month" data-month-result>—</p>
+        <button class="btn btn-secondary dash-pnl-trigger" type="button" data-pnl-open aria-haspopup="dialog" aria-controls="dash-pnl-dialog" hidden>View P&amp;L breakdown</button>
         <div class="dash-actions"><button class="btn btn-primary" type="button" data-log-trade data-motion-magnet><span aria-hidden="true">＋</span> Log a trade</button><a class="btn btn-secondary" href="#today">Review today</a><a class="btn btn-secondary" href="/settings#metatrader" data-button-icon="download"><span data-dash-mt5-label>MT5 sync &amp; import</span></a></div>
         <p class="dash-muted" data-month-note></p>
         <p class="dash-muted" data-month-broker-profit hidden></p>
@@ -137,6 +138,10 @@
     <div data-w-hold hidden></div>
   </main>
   </div>
+  <dialog class="n-out dash-dialog dash-pnl-dialog" id="dash-pnl-dialog" data-pnl-dialog aria-labelledby="dash-pnl-title">
+    <div class="dash-dialog-header"><h2 id="dash-pnl-title">P&amp;L breakdown</h2><form method="dialog"><button class="btn btn-secondary" aria-label="Close P&amp;L breakdown" autofocus>×</button></form></div>
+    <div data-pnl-body></div>
+  </dialog>
   <dialog class="n-out dash-dialog" data-plan-dialog data-motion-grow aria-labelledby="dash-plan-title">
     <div class="dash-dialog-header">
       <h2 id="dash-plan-title">Pre-market plan</h2>

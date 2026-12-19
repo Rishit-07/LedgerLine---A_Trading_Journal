@@ -13,6 +13,7 @@ import { nudgeMentorDecision } from '../features/spaces/mentor-decision-nudge.js
 import { bindDashboardTicker } from './dashboard-ticker.js';
 import { bindDashboardPullSync } from './dashboard-pull-sync.js';
 import { paintDashboardHeadline } from './dashboard-report-net.js';
+import { bindDashboardPnlDetails } from './dashboard-pnl-details.js';
 import { bindDashboardPlan } from './dashboard-plan.js';
 import { refreshDashboardMt5Shortcut } from './dashboard-mt5-shortcut.js';
 import { bindWidgets } from '../features/dashboard/widgets.js';
@@ -185,6 +186,7 @@ export function renderDashboard(landing, { initial, load, name, email, uid, plan
 
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   let data = initial;
+  const refreshPnlDetails = bindDashboardPnlDetails(page, () => data, signal);
   let streak;
   const paintTicker = bindDashboardTicker(page, signal);
   const paintPlan = bindDashboardPlan(page, request, () => data, (plan) => { data = { ...data, plan }; });
@@ -198,6 +200,7 @@ export function renderDashboard(landing, { initial, load, name, email, uid, plan
   function renderData() {
     fillDashboard(page, data, name);
     paintDashboardHeadline(page,data);
+    refreshPnlDetails();
     paintTicker(data, streak?.current);
     paintPlan();
     recent(data.recentTrades ?? data.today, true);
